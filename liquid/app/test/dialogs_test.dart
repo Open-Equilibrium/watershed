@@ -1,7 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/settings_page.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/confirm.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/dialog_form.dart';
@@ -39,6 +42,50 @@ class _WaitingState() extends State<_Waiting> with Waits<_Waiting> {
 }
 
 void main() {
+  testWidgets('faint dialog text stays readable over contrasting content', (
+    tester,
+  ) async {
+    for (final mode in Brightness.values) {
+      final theme = liquidTheme(mode);
+      final ws = theme.extension<WsTheme>()!.palette;
+      final key = GlobalKey();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme,
+          home: RepaintBoundary(
+            key: key,
+            child: ColoredBox(
+              color: mode == .light ? Colors.black : Colors.white,
+              child: SettingsDialog(
+                onClose: () {},
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final boundary = tester.renderObject<RenderRepaintBoundary>(
+        find.byKey(key),
+      );
+      final background = await tester.runAsync(() async {
+        final image = await boundary.toImage();
+        final bytes = (await image.toByteData())!;
+        final at = (image.width * (image.height ~/ 2) + image.width ~/ 2) * 4;
+        image.dispose();
+        return Color.fromARGB(
+          255,
+          bytes.getUint8(at),
+          bytes.getUint8(at + 1),
+          bytes.getUint8(at + 2),
+        );
+      });
+      final a = ws.textFaint.computeLuminance() + 0.05;
+      final b = background!.computeLuminance() + 0.05;
+      expect(a > b ? a / b : b / a, greaterThanOrEqualTo(4.5));
+    }
+  });
+
   final answers = <Object?>[];
   setUp(answers.clear);
 

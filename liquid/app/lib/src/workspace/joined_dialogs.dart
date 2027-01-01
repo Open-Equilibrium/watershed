@@ -48,6 +48,7 @@ Widget framedDialog({
     backgroundColor: Colors.transparent,
     elevation: 0,
     child: FloatingPanel(
+      dialog: true,
       width: width,
       constraints: const BoxConstraints(maxHeight: _dialogHeight),
       child: Material(type: .transparency, child: child),
