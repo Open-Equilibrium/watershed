@@ -154,6 +154,7 @@ impl<S: Store> Workspace<S> {
             cached,
             declaration: None,
             reads: Vec::new(),
+            growth: None,
             number: self.leased,
             acting,
         })
@@ -177,6 +178,7 @@ impl<S: Store> Workspace<S> {
                 declared,
                 app: &lease.app,
                 read,
+                growth: lease.growth.as_mut(),
                 reads: &mut lease.reads,
                 pending: None,
             };
@@ -196,6 +198,7 @@ impl<S: Store> Workspace<S> {
                 declared,
                 app: &lease.app,
                 read: acting.read,
+                growth: lease.growth.as_mut(),
                 reads: &mut lease.reads,
                 pending: Some(&mut acting.pending),
             };
@@ -489,6 +492,12 @@ impl<S: Store> Workspace<S> {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct Growth {
+    pub(crate) target: usize,
+    pub(crate) originals: HashMap<(BlockId, RowId), RowId>,
+}
+
 pub struct AppLease {
     block: BlockId,
     name: String,
@@ -500,6 +509,7 @@ pub struct AppLease {
     cached: Option<Hosted>,
     declaration: Option<Declaration>,
     reads: Vec<BlockId>,
+    pub(crate) growth: Option<Growth>,
     number: u64,
     acting: Option<Acting>,
 }
@@ -697,6 +707,7 @@ struct Access<'a, S: Store> {
     declared: &'a Declaration,
     app: &'a AppBlock,
     read: bool,
+    growth: Option<&'a mut Growth>,
     reads: &'a mut Vec<BlockId>,
     pending: Option<&'a mut Pending>,
 }
@@ -774,7 +785,7 @@ impl<S: Store> Access<'_, S> {
                 let answer = if op == "get" {
                     self.get(&table, request)
                 } else {
-                    self.list(&table, request)
+                    self.list(&table, request, owned)
                 };
                 self.workspace.reader = was;
                 answer
@@ -797,7 +808,13 @@ impl<S: Store> Access<'_, S> {
         let database = self.database(table)?;
         let row = RowId::stored(text_of(request, "id")?);
         self.workspace.table_doc(table)?;
-        let shown = self.workspace.calculated_row(table, &row)?;
+        let original = self
+            .growth
+            .as_ref()
+            .and_then(|growth| growth.originals.get(&(table.clone(), row.clone())))
+            .unwrap_or(&row);
+        let mut shown = self.workspace.calculated_row(table, original)?;
+        shown.id = row;
         let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
     }
@@ -808,7 +825,7 @@ impl<S: Store> Access<'_, S> {
             .hidden_fields(self.permission, table, database, &owned)
     }
 
-    fn list(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
+    fn list(&mut self, table: &BlockId, request: &Value, owned: bool) -> Result<Value, Error> {
         let database = self.database(table)?;
         let hidden = self.hidden(table, &database)?;
         let filters = filters_of(&database, &hidden, request.get("filter"))?;
@@ -826,6 +843,55 @@ impl<S: Store> Access<'_, S> {
             start: start as usize,
             ..RowQuery::with_limit(limit)
         };
+        if let Some(growth) = &mut self.growth
+            && !owned
+            && limit > 0
+        {
+            let sample = RowQuery {
+                start: 0,
+                limit: MAX_APP_PAGE_ROWS,
+                ..query.clone()
+            };
+            let page = self.workspace.rows_for(self.permission, table, &sample)?;
+            let target = growth.target;
+            let n = page.rows.len();
+            if n > 0 && page.count < target {
+                let mut rows = Vec::new();
+                let mut bytes = 0;
+                let cap = liquid_app_runtime::MAX_READ_BYTES_PER_CALL;
+                for at in query.start..query.start.saturating_add(limit).min(target) {
+                    let (index, replica) = if query.sorts.is_empty() {
+                        (at % n, at / n)
+                    } else {
+                        let index = at * n / target;
+                        (index, at - (index * target).div_ceil(n))
+                    };
+                    let source = &page.rows[index];
+                    let mut row = row_json_of(&database, source, &hidden);
+                    if replica > 0 {
+                        let seed = crate::root_map::seed_of(&[
+                            "growth/",
+                            table.as_str(),
+                            source.id.as_str(),
+                            &replica.to_string(),
+                        ]);
+                        let id = RowId::stored(&format!("{:032x}", u128::from_be_bytes(seed)));
+                        row["id"] = json!(id);
+                        growth
+                            .originals
+                            .insert((table.clone(), id), source.id.clone());
+                    }
+                    bytes += row.to_string().len();
+                    if bytes > cap {
+                        return Err(Error::App(format!(
+                            "App reads more than {cap} bytes in one call"
+                        )));
+                    }
+                    rows.push(row);
+                }
+                return Ok(json!({"rows": rows}));
+            }
+        }
         let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page
             .rows

@@ -168,6 +168,20 @@ fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alia
     );
     add(&mut w, &editor).unwrap();
     assert_eq!(peek(&mut w, &read_only).unwrap().value, 1);
+    let id = w.rows(&payroll, &all()).unwrap().rows.remove(0).id;
+    let href = format!("row:tasks/{id}");
+    let open = |w: &mut Workspace, call: &AppCall, link: &str| {
+        w.app_row(&call.permission, &p, &app, link).unwrap()
+    };
+    assert!(open(&mut w, &app_only, &href).is_none());
+    assert!(open(&mut w, &owner_call(), &format!("row:Payroll/{id}")).is_none());
+    assert_eq!(open(&mut w, &read_only, &href).unwrap().row, id);
+    let other = table(&mut w, &p, "Other").0;
+    let moved = apply(&mut w, moved_rows(&payroll, vec![id.clone()], &other)).unwrap();
+    assert!(open(&mut w, &owner_call(), &href).is_none());
+    w.revert(&owner(), &[moved.action]).unwrap();
+    apply(&mut w, row_removal(&payroll, &id)).unwrap();
+    assert!(open(&mut w, &read_only, &href).is_none());
 }
 
 #[test]

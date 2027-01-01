@@ -172,7 +172,11 @@ class CssViewState()
     scrolls: _scrolls,
     restyle: _restyle,
     visit: (href) {
-      if (!mounted) return;
+      if (!mounted || !widget.opening.current) return;
+      if (href.startsWith('row:')) {
+        widget.app.openRow?.call(href);
+        return;
+      }
       unawaited(
         AppLinks.visit(context, webAddress(href), refused: widget.app.refused),
       );
