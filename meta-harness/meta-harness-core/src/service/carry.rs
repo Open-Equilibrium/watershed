@@ -353,6 +353,16 @@ fn answered(error: String) -> Failure {
     }
 }
 
+fn unpacked(error: String) -> Failure {
+    if remote::may_pass(&error)
+        || [UNREVIEWED, STILL_ON, scheduled_tasks::TASK_CHANGED].contains(&&*error)
+    {
+        Failure::Passing(error)
+    } else {
+        Failure::Lasting(error)
+    }
+}
+
 async fn carry(shared: &Arc<Shared>, departed: &Departed, mut tries: Tries) -> Result<(), String> {
     let mut stopping = shared.stopping.clone();
     let mut pause = Pause::up_to(LAST_RETRY);
@@ -413,10 +423,7 @@ async fn deliver(
         unfinished_moves::liquid(&shared.store.db(), departed).map_err(Failure::Lasting)?;
     let agent = pack_agent(shared, thread, liquid, true)
         .await
-        .map_err(|error| match error.as_str() {
-            UNREVIEWED | STILL_ON => Failure::Passing(error),
-            _ => Failure::Lasting(error),
-        })?;
+        .map_err(unpacked)?;
     let tools = sets::carried(shared, thread).map_err(Failure::Lasting)?;
     let delivered = Delivered {
         agent: agent.as_ref().map(|agent| agent.id.clone()),
@@ -783,6 +790,59 @@ mod tests {
     use futures_util::FutureExt;
 
     use super::*;
+    use crate::harness::fake_t3::{Fake, chunk, ok};
+    use crate::service::{dispatch_tests::session, managed_tests::feeds};
+    use crate::tests::{Dir, agents::new_agent};
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_move_goes_on_when_t3_deletes_its_thread_while_the_automations_are_paused() {
+        let deleted = AtomicBool::new(false);
+        let fake = Fake::start(move |tag, _, id| match tag {
+            "scheduledTasks.subscribe" => {
+                let left = (!deleted.load(Ordering::SeqCst)).then(feeds);
+                let tasks: Vec<_> = left.into_iter().collect();
+                vec![chunk(id, vec![json!({"tasks": tasks})])]
+            }
+            "orchestration.getThreadLinkMetadata" => {
+                let gone = deleted.swap(true, Ordering::SeqCst);
+                let there = json!({"thread-1": {"projectId": null}});
+                vec![ok(id, if gone { json!({}) } else { there })]
+            }
+            "orchestration.subscribeShell" => {
+                let shell = json!({"snapshot": {"projects": [], "threads": []}});
+                vec![chunk(id, vec![shell])]
+            }
+            _ => vec![ok(id, json!({}))],
+        })
+        .await;
+        let home = Dir::new();
+        let shared = session(&home, &fake).await.shared.clone();
+        {
+            let db = shared.store.db();
+            let agent = new_agent(crate::Permissions::FullAccess);
+            let agent = crate::agents::create(&db, &home, &agent, "thread-1").unwrap();
+            let arrival = "INSERT INTO agent_arrival (agent, thread) VALUES (?1, 'thread-1')";
+            db.execute(arrival, [&agent.id]).unwrap();
+            routines::made(&db, &feeds()).unwrap();
+            let seen = crate::agents::Snapshot {
+                routines: vec![crate::agents::observed_routine(&feeds())],
+                ..Default::default()
+            };
+            crate::agents::set_seen(&db, &agent.id, &seen).unwrap();
+        }
+        let departed = Departed::of("thread-1", handoff("departed", "mine")).unwrap();
+        let tried = deliver(&shared, &departed, Tries::UntilArrived).await;
+        assert!(matches!(tried, Err(Failure::Passing(_))));
+        let packed = pack_agent(&shared, "thread-1", false, true).await.unwrap();
+        let along = packed.unwrap().carry.routines;
+        assert_eq!(along.len(), 1);
+        assert_eq!(
+            (&along[0]["id"], &along[0]["enabled"]),
+            (&json!("feeds"), &json!(true))
+        );
+        let restarting = unpacked("T3 is reconnecting; try again".to_owned());
+        assert!(matches!(restarting, Failure::Passing(_)));
+    }
 
     fn handoff(state: &str, id: &str) -> Handoff {
         serde_json::from_value(serde_json::json!({"state": state, "handoffId": id,
