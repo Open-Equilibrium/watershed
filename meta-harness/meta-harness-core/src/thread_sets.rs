@@ -4,7 +4,7 @@ use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::config::tools::{may_be_off, skill_names};
+use crate::config::tools::{intended, may_be_off, skill_names};
 use crate::config::{Managed, json as text_of};
 use crate::database::{Database, failed};
 use crate::{Blocks, CapabilitySet, SetChoice, Sets, ToolChanges};
@@ -121,7 +121,8 @@ type Ids = BTreeMap<String, String>;
 pub(crate) struct Offered {
     pub sets: Option<Sets>,
     named: BTreeMap<String, String>,
-    managed: Managed,
+    available: BTreeMap<String, bool>,
+    managed_skills: BTreeSet<String>,
     skills: BTreeSet<String>,
     pub servers: Servers,
     ceilings: Ceilings,
@@ -154,13 +155,25 @@ impl Offered {
             named.extend(name.map(|name| (folder.clone(), name.to_owned())));
         }
         let skills = may_be_off(&blocks.skills);
-        let gives = !managed.servers.is_empty() || !skills.is_empty();
+        let mut available: BTreeMap<_, _> = managed
+            .pending
+            .into_keys()
+            .map(|name| (name, false))
+            .collect();
+        for (name, recorded) in managed.servers {
+            let matches = blocks
+                .mcp_servers
+                .get(&name)
+                .is_some_and(|server| intended(server) == recorded);
+            available.insert(name, matches);
+        }
         Self {
-            gives_all: sets.is_none() && gives,
+            gives_all: sets.is_none() && (!available.is_empty() || !skills.is_empty()),
             servers: Servers::of(sets.as_ref(), blocks),
             sets,
             named,
-            managed,
+            available,
+            managed_skills: managed.skills,
             skills,
             ceilings,
         }
@@ -252,17 +265,17 @@ impl Offered {
             .iter()
             .filter(|name| !skills.contains_key(*name));
         let off: Vec<_> = off.map(|name| (name.clone(), false)).collect();
-        skills.retain(|name, _| self.managed.skills.contains(name));
+        skills.retain(|name, _| self.managed_skills.contains(name));
         if confined {
             skills.extend(off);
         }
         let mut servers = BTreeMap::new();
         for (name, _) in on(set.map(|set| &set.servers), &bound.changes.servers) {
-            if self.managed.servers.contains(&name) && !self.refuses(bound, &name) {
+            if self.available.get(&name) == Some(&true) && !self.refuses(bound, &name) {
                 servers.insert(name, true);
             }
         }
-        for name in self.managed.servers.iter().filter(|_| confined) {
+        for name in self.available.keys().filter(|_| confined) {
             servers.entry(name.clone()).or_insert(false);
         }
         self.told(ToolChanges { skills, servers })
@@ -545,6 +558,7 @@ pub(crate) fn follow(
     db: &Connection,
     [before, after]: [&Sets; 2],
     blocks: [&Blocks; 3],
+    requested: Option<&Sets>,
 ) -> Result<(), String> {
     let moved = before.workspace() != after.workspace();
     let skills = Names::new(
@@ -573,7 +587,21 @@ pub(crate) fn follow(
     for (thread, was) in all(db)?.into_iter().chain(copies) {
         let mut ceilings = seen(&was, &known[0]);
         let mut switches = servers.follow(&was.changes.servers);
+        if let Some(requested) = requested {
+            for (name, id) in &requested.server_ids {
+                if let Some(from) = servers.names[0].get(id)
+                    && was.changes.servers.get(*from) == Some(&false)
+                    && after.server_ids.get(name) != Some(id)
+                {
+                    switches.insert(name.clone(), false);
+                }
+            }
+        }
         if !moved {
+            switches.retain(|name, on| {
+                !*on || !servers.is_hosts(name)
+                    || before.server_ids.get(name) == after.server_ids.get(name)
+            });
             for (name, on) in &was.changes.servers {
                 if !*on
                     && let Some(id) = before.server_ids.get(name)
