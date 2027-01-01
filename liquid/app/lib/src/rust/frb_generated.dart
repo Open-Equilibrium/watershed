@@ -2865,7 +2865,7 @@ abstract class RustLibApi extends BaseApi {
     required String table,
   });
 
-  Future<List<BridgeRan>> crateApiReplicaLiquidWorkspaceRunDue({
+  Future<(List<BridgeRan>, int?)> crateApiReplicaLiquidWorkspaceRunDue({
     required LiquidWorkspace that,
   });
 
@@ -22939,7 +22939,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
-  Future<List<BridgeRan>> crateApiReplicaLiquidWorkspaceRunDue({
+  Future<(List<BridgeRan>, int?)> crateApiReplicaLiquidWorkspaceRunDue({
     required LiquidWorkspace that,
   }) {
     return handler.executeNormal(
@@ -22958,7 +22958,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
         },
         codec: SseCodec(
-          decodeSuccessData: sse_decode_list_bridge_ran,
+          decodeSuccessData:
+              sse_decode_record_list_bridge_ran_opt_casted_primitive_i_64,
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceRunDueConstMeta,
@@ -40572,6 +40573,20 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
     return (dco_decode_bridge_repeat(arr[0]), dco_decode_u_8(arr[1]));
+  }
+
+  @protected
+  (List<BridgeRan>, int?)
+  dco_decode_record_list_bridge_ran_opt_casted_primitive_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (
+      dco_decode_list_bridge_ran(arr[0]),
+      dco_decode_opt_CastedPrimitive_i_64(arr[1]),
+    );
   }
 
   @protected
@@ -61353,6 +61368,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  (List<BridgeRan>, int?)
+  sse_decode_record_list_bridge_ran_opt_casted_primitive_i_64(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_list_bridge_ran(deserializer);
+    var var_field1 = sse_decode_opt_CastedPrimitive_i_64(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
   (String, bool) sse_decode_record_string_bool(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var var_field0 = sse_decode_String(deserializer);
@@ -79698,6 +79724,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_record_list_bridge_ran_opt_casted_primitive_i_64(
+    (List<BridgeRan>, int?) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_bridge_ran(self.$1, serializer);
+    sse_encode_opt_CastedPrimitive_i_64(self.$2, serializer);
+  }
+
+  @protected
   void sse_encode_record_string_bool(
     (String, bool) self,
     SseSerializer serializer,
@@ -84236,7 +84272,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
         table: table,
       );
 
-  Future<List<BridgeRan>> runDue() =>
+  Future<(List<BridgeRan>, int?)> runDue() =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceRunDue(that: this);
 
   Future<void> saveAttachment({

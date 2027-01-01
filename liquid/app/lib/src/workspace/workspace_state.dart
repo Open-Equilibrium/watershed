@@ -846,11 +846,11 @@ class WorkspaceState(
           if (run.failure == null) ...run.notices,
       ];
       for (final text in notices.take(_mostNotices)) {
-        _notify(.warning, text);
+        _notify(.info, text);
       }
       if (notices.length > _mostNotices) {
         _notify(
-          .warning,
+          .info,
           'And ${notices.length - _mostNotices} more from “$name”',
         );
       }
@@ -1867,7 +1867,7 @@ class WorkspaceState(
       final private = await apply(mutation(.createArea, text: 'Private'));
       final id = newId();
       await apply(mutation(.createPage, area: private.area!, text: '', id: id));
-      return show ? OpenPage(private.area!, id, fresh: true) : null;
+      return OpenPage(private.area!, id, fresh: true);
     }
     if (!show || keptTabs.tabs.isNotEmpty) return null;
     final area = first.areas.first.id;
@@ -2041,19 +2041,31 @@ class WorkspaceState(
   }
 
   Timer? _due;
-  bool _checkingDue = false;
+  final _dated = <String, StreamSubscription<BridgeChange>>{};
+  late final _checks = Reread(_checkDue);
+  bool _scheduled = false;
+
+  void checkDue() {
+    if (_scheduled && !_disposed) unawaited(_checks());
+  }
 
   Future<void> _checkDue() async {
-    if (_checkingDue || _disposed) return;
-    _checkingDue = true;
+    if (!_scheduled || _disposed) return;
+    _due?.cancel();
+    var delay = const Duration(minutes: 1);
     try {
-      final results = await workspace.runDue();
-      if (!_disposed) ran(results);
+      final (results, next) = await workspace.runDue();
+      if (_disposed) return;
+      ran(results);
+      if (next != null) {
+        final left = DateTime.fromMillisecondsSinceEpoch(next * 1000)
+            .difference(DateTime.now());
+        if (left < delay) delay = left;
+      }
     } on Object catch (error) {
       if (!_disposed) readFailed(error);
-    } finally {
-      _checkingDue = false;
     }
+    if (_scheduled && !_disposed) _due = Timer(delay, checkDue);
   }
 
   Future<BridgeWorkspaceAutomation> automationNow(String id) async =>
@@ -2064,19 +2076,28 @@ class WorkspaceState(
     final answer = await read(query(.automations));
     if (_disposed) return;
     automations.value = answer.automations;
-    final scheduled = answer.automations.any(
+    _scheduled = answer.automations.any(
       (a) => a.on_ && a.setup.trigger?.minute != null,
     );
-    if (!scheduled) {
-      _due?.cancel();
-      _due = null;
-    } else if (_due == null) {
-      _due = Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => unawaited(_checkDue()),
-      );
-      unawaited(_checkDue());
+    final tables = {
+      for (final rule in answer.automations)
+        if (rule.on_ && rule.setup.trigger?.kind == BridgeTriggerKind.dateComes)
+          rule.setup.trigger!.table,
+    };
+    for (final table in _dated.keys.toSet().difference(tables)) {
+      unawaited(_dated.remove(table)!.cancel());
     }
+    for (final table in tables) {
+      _dated.putIfAbsent(
+        table,
+        () => follow(
+          workspace,
+          BridgeResource(kind: .table, block: table),
+        ).listen((_) => checkDue(), onError: readFailed),
+      );
+    }
+    _due?.cancel();
+    checkDue();
   }
 
   Future<void> rename(String page, String title) {
@@ -2416,7 +2437,7 @@ class WorkspaceState(
 
   Future<void> dispose() async {
     _disposed = true;
-    final followed = [..._followed];
+    final followed = [..._followed, ..._dated.values];
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
     rowPages.dispose();

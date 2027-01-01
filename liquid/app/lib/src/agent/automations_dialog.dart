@@ -414,6 +414,8 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
             MenuRow(
               icon: icon,
               label: label,
+              wrap: tasks.hosts.isEmpty && runs == Runs.atTime,
+              description: 'Needs a connected agent host',
               disabledReason: tasks.hosts.isEmpty
                   ? 'Liquid is not connected to an agent host'
                   : null,

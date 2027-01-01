@@ -94,26 +94,27 @@ impl Trigger {
 
 impl<S: Store> Workspace<S> {
     pub fn run_due(&mut self) -> Result<Vec<Ran>, Error> {
-        self.few_due(usize::MAX).map(|(runs, _)| runs)
+        self.few_due(usize::MAX).map(|(runs, ..)| runs)
     }
-    pub fn few_due(&mut self, limit: usize) -> Result<(Vec<Ran>, bool), Error> {
+    pub fn few_due(&mut self, limit: usize) -> Result<(Vec<Ran>, bool, Option<i64>), Error> {
         self.due_at(self.moment().at, limit)
     }
     #[cfg(feature = "test-clock")]
     pub fn due_after(&mut self, minutes: i64) -> Result<Vec<Ran>, Error> {
         self.due_at(self.moment().at + 60 * minutes, usize::MAX)
-            .map(|(runs, _)| runs)
+            .map(|(runs, ..)| runs)
     }
-    fn due_at(&mut self, now: i64, limit: usize) -> Result<(Vec<Ran>, bool), Error> {
+    fn due_at(&mut self, now: i64, limit: usize) -> Result<(Vec<Ran>, bool, Option<i64>), Error> {
         let mut ran = Vec::new();
         let stamp = self.changes;
         let zone = self.zone().0;
         let place = zone.iana_name().unwrap_or_default();
-        let waiting = self
+        let cached = self
             .next_date
             .as_ref()
-            .is_some_and(|(version, name, next)| *version == stamp && name == place && *next > now);
-        let mut next = i64::MAX;
+            .filter(|(version, name, next)| *version == stamp && name == place && *next > now);
+        let waiting = cached.is_some();
+        let mut next = cached.map_or(i64::MAX, |entry| entry.2);
         for automation in self.automations()? {
             let Some(trigger) = automation.setup.trigger.as_ref().filter(|t| t.scheduled()) else {
                 continue;
@@ -224,7 +225,7 @@ impl<S: Store> Workspace<S> {
                 }
                 Trigger::TimeComes(_, minute, repeat) => {
                     let today = self.zone().day(now);
-                    for current in (today - 62..=today).rev() {
+                    let occurrence = |current: i64| {
                         let date = date_of(current);
                         let week = (current + 3).rem_euclid(7) + 1;
                         let matches = match repeat {
@@ -233,8 +234,16 @@ impl<S: Store> Workspace<S> {
                             crate::Repeat::Weekly(n) => week == i64::from(*n),
                             crate::Repeat::Monthly(n) => date[8..].parse::<u8>() == Ok(*n),
                         };
-                        if matches
-                            && let Some(time) = local(&date, *minute)
+                        matches.then(|| local(&date, *minute)).flatten()
+                    };
+                    if let Some(time) = (today..=today + 62)
+                        .filter_map(occurrence)
+                        .find(|at| *at > now)
+                    {
+                        next = next.min(time);
+                    }
+                    for current in (today - 62..=today).rev() {
+                        if let Some(time) = occurrence(current)
                             && time <= now
                         {
                             if time > after
@@ -250,7 +259,7 @@ impl<S: Store> Workspace<S> {
                 _ => continue,
             }
             if !due.is_empty() && due.len().saturating_add(ran.len()) >= limit {
-                return Ok((ran, true));
+                return Ok((ran, true, Some(now)));
             }
             let mark = |clock: &Clock| Write::Keep {
                 kind: KeptKind::Clock,
@@ -319,6 +328,6 @@ impl<S: Store> Workspace<S> {
         if !waiting && ran.is_empty() && stamp == self.changes {
             self.next_date = Some((stamp, place.to_owned(), next));
         }
-        Ok((ran, false))
+        Ok((ran, false, (next != i64::MAX).then_some(next)))
     }
 }

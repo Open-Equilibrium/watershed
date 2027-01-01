@@ -47,6 +47,15 @@ Future<void> main(List<String> args) async {
     );
     LinuxPages.install();
   }
+  final settings = settingsDirectory(
+    Platform.environment,
+    defaultTargetPlatform,
+  );
+  final unread = SavedSettings<void>(null, null, 'the settings');
+  SettingsFile kept(String name) =>
+      SettingsFile(File('$settings/$name.json'), unread.problem);
+  final appearance = await AppearanceController.load(kept('appearance'));
+  runApp(OpeningLiquid(appearance.value));
   unawaited(watchAccessibility());
   final stem = RustLib.kDefaultExternalLibraryLoaderConfig.stem;
   await RustLib.init(
@@ -55,10 +64,6 @@ Future<void> main(List<String> args) async {
           ? '@executable_path/../Frameworks/$stem.framework/$stem'
           : 'lib$stem.so',
     ),
-  );
-  final settings = settingsDirectory(
-    Platform.environment,
-    defaultTargetPlatform,
   );
   if (Platform.isMacOS || Platform.isLinux) {
     final data = dataDirectory(Platform.environment, defaultTargetPlatform);
@@ -73,9 +78,6 @@ Future<void> main(List<String> args) async {
       stderr.writeln('Liquid could not remove old print copies.');
     }
   }
-  final unread = SavedSettings<void>(null, null, 'the settings');
-  SettingsFile kept(String name) =>
-      SettingsFile(File('$settings/$name.json'), unread.problem);
   unawaited(deleteSettings(settings, 'browser_history'));
   final agentHostsFile = kept('agent_hosts');
   final agentHosts = await AgentHostsSettings.load(agentHostsFile);
@@ -109,7 +111,6 @@ Future<void> main(List<String> args) async {
   for (final host in agentHosts.hosts) {
     unawaited(links.connect(host.address));
   }
-  AppLifecycleListener(onResume: links.retryAll);
   Timer? news;
   const MethodChannel('liquid/network').setMethodCallHandler((_) async {
     news ??= Timer(const Duration(seconds: 1), () {
@@ -125,6 +126,12 @@ Future<void> main(List<String> args) async {
     (dir) => openWorkspace(dir, show: false),
     file: kept('workspaces'),
     drafts: privateText.pageDrafts,
+  );
+  AppLifecycleListener(
+    onResume: () {
+      links.retryAll();
+      workspaces.current?.checkDue();
+    },
   );
   Future<SavedSettings<Map<String, Object?>>> savedMap(
     String name,
@@ -182,7 +189,7 @@ Future<void> main(List<String> args) async {
         kept('session_card'),
       ),
       layout: await LayoutSettingsController.load(kept('layout')),
-      appearance: await AppearanceController.load(kept('appearance')),
+      appearance: appearance,
       otherSettings: [
         unread,
         inks,
