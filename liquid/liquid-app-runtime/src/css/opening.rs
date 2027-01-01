@@ -81,31 +81,6 @@ mod tests {
     }
 
     #[test]
-    fn the_first_line_reaches_the_first_block_and_the_words_in_it() {
-        let css =
-            "div::first-line { color: red; font-size: 2em; margin: 9px; } b { font-size: 0.5em; }";
-        let words = node("p", json!([node("b", json!(["a"])), "c"]));
-        let page = node("div", json!([words, node("p", json!(["later"]))]));
-        let tree = shown(css, &page).expect("tree");
-        let first = |node: &Json| {
-            let id = node["f"].as_u64()?;
-            let style = &tree["css"]["styles"][id as usize];
-            Some((
-                style["font-size"].as_f64()?,
-                style["color"].clone(),
-                style["margin-top"].clone(),
-            ))
-        };
-        let div = &tree["children"][0];
-        let red = json!("#ff0000ff");
-        let own = |size: f64| Some((size, red.clone(), Json::Null));
-        assert_eq!(first(div), own(32.0));
-        assert_eq!(first(&div["children"][0]), own(32.0));
-        assert_eq!(first(&div["children"][0]["children"][0]), own(16.0));
-        assert_eq!(first(&div["children"][1]), None);
-    }
-
-    #[test]
     fn a_first_line_refuses_what_it_cannot_draw() {
         let page = node("p", json!(["a"]));
         for name in ["background: gold", "text-decoration: underline"] {

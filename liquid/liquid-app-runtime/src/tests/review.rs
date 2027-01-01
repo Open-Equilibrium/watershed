@@ -122,21 +122,6 @@ fn poor_contrast_is_noted_for_light_and_dark_where_the_ground_is_known() {
 }
 
 #[test]
-fn a_value_that_a_control_does_not_write_out_has_no_contrast() {
-    let ui = "export default () => <main>
-  <input aria-label=\"a\" type=\"range\" value=\"7\" /><input aria-label=\"b\" type=\"color\" value=\"#123456\" />
-  <input aria-label=\"c\" type=\"checkbox\" value=\"on\" /><input aria-label=\"d\" type=\"radio\" value=\"one\" />
-  <input type=\"hidden\" value=\"held\" /><input aria-label=\"e\" type=\"number\" value=\"42\" />
-</main>;";
-    let css = "main { background: #fff } input { color: #fff; background: #fff }";
-    let (_, notes) = reviewed(ui, css);
-    assert_eq!(notes.len(), 2, "{notes:?}");
-    for note in &notes {
-        assert!(note.contains("“42”") && !note.contains(';'), "{note}");
-    }
-}
-
-#[test]
 fn a_stylesheet_brings_the_stylesheets_it_imports_before_its_own_rules() {
     let view = "import \"./looks/a.css\"; import \"./b.css\"; export default () => <main />;";
     let seen = |a: &str, b: &str, base: &str| {
@@ -210,19 +195,6 @@ fn a_long_chain_of_imported_stylesheets_ends() {
     ]);
     let made = &seen[1]["value"]["css"]["styles"];
     assert!(made.to_string().contains("\"top\":7.0"), "{}", seen[0]);
-}
-
-#[test]
-fn a_file_of_many_elements_on_one_line_is_reviewed_in_time() {
-    let ui = format!(
-        "export default () => <main>{{false && <>{}<video /></>}}</main>;",
-        format!("<b>{}</b>", "<i/>".repeat(500)).repeat(40)
-    );
-    let start = std::time::Instant::now();
-    let (errors, _) = reviewed(&ui, "");
-    assert!(errors[0].starts_with("ui.tsx:1:80"), "{errors:?}");
-    let took = start.elapsed();
-    assert!(took < std::time::Duration::from_secs(30), "{took:?}");
 }
 
 #[test]

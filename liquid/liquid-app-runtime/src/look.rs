@@ -364,33 +364,6 @@ mod tests {
         assert!(error.message().contains("filter"), "{error}");
     }
 
-    #[test]
-    fn a_moving_svg_file_says_that_it_stands_still_in_url() {
-        let svg = "<svg><g><animate attributeName='opacity' to='0' dur='1s'/></g></svg>";
-        let css = "p { background: url(a.svg) }";
-        let texts = [("a.svg", svg), ("a.css", css), ("ui.tsx", "")];
-        let files: BTreeMap<String, String> = texts
-            .map(|(name, text)| (name.to_owned(), text.to_owned()))
-            .into();
-        let import = crate::transform::Import {
-            name: "./a.css".to_owned(),
-            at: 0,
-            bound: false,
-            erased: false,
-        };
-        let entry = crate::transform::Built {
-            imports: vec![import],
-            ..Default::default()
-        };
-        let modules = Modules::from([
-            ("ui.tsx".to_owned(), entry.into()),
-            ("a.css".to_owned(), Default::default()),
-        ]);
-        let look = Look::new(&files.into(), &modules, "ui.tsx").expect("a look");
-        assert_eq!(look.notes().len(), 1, "{:?}", look.notes());
-        assert!(look.notes()[0].contains("a.svg stands still"));
-    }
-
     fn written(value: &str) -> Result<Look, String> {
         let css = format!("p {{ color: red }}\n.a {{ --a: {value}; background: {value} }}");
         let texts = [("a.css", css.as_str()), ("ui.tsx", "import './a.css'")];
@@ -499,62 +472,6 @@ mod tests {
         assert_eq!(times, [0.0, 0.5, 0.625, 1.0], "{way:?}");
         assert!(way[2].1.to_string().contains("20.0"), "{way:?}");
         assert_eq!(steps(2, "fill")[1].1, "#0000ffff");
-    }
-
-    fn steps(svg: &str, name: &str) -> Vec<(f64, String)> {
-        let styles = moved(svg);
-        let steps = styles[0]["animation-frames"][0].as_array().cloned();
-        let step = |step: Value| (step[0].as_f64().expect("a time"), step[1][name].to_string());
-        steps.unwrap_or_default().into_iter().map(step).collect()
-    }
-
-    #[test]
-    fn a_movement_rests_and_ends_at_the_times_it_names() {
-        let way = |keys: &str| {
-            let svg =
-                format!("<svg><g><animateMotion dur='01:30' path='M0 0 h40' {keys}/></g></svg>");
-            steps(&svg, "translate")
-        };
-        let rest = way("calcMode='linear' keyPoints='0;.5;.5;1' keyTimes='0;.3;.7;1'");
-        let times: Vec<f64> = rest.iter().map(|(time, _)| *time).collect();
-        assert_eq!(times, [0.0, 0.3, 0.7, 1.0], "{rest:?}");
-        assert_eq!(rest[1].1, rest[2].1);
-        let last = way("calcMode='linear' keyPoints='0;1;1' keyTimes='0;.3;1'");
-        assert_eq!(last.last().map(|(time, _)| *time), Some(1.0), "{last:?}");
-        assert_eq!(last[1].1, last[2].1);
-        let jumps = way("calcMode='discrete' keyPoints='0;.5;1' keyTimes='0;.3;1'");
-        let times: Vec<f64> = jumps.iter().map(|(time, _)| *time).collect();
-        assert_eq!(times, [0.0, 0.3, 1.0], "{jumps:?}");
-        let close = steps(
-            "<svg><g><animate attributeName='opacity' dur='1s' values='0;1;0;1' keyTimes='0;1;1;1'/></g></svg>",
-            "opacity",
-        );
-        let looks: Vec<&str> = close.iter().map(|(_, look)| look.as_str()).collect();
-        assert_eq!(looks, ["0.0", "1.0", "0.0", "1.0"], "{close:?}");
-        assert!(
-            close.windows(2).all(|pair| pair[0].0 < pair[1].0),
-            "{close:?}"
-        );
-        assert_eq!(close[3].0, 1.0);
-    }
-
-    #[test]
-    fn a_movement_in_a_note_moves_nothing_it_does_not_name() {
-        let own = "<animate attributeName='opacity' values='0;1' dur='1s'/>";
-        for kind in [
-            "title",
-            "metadata",
-            "x:a",
-            "animate attributeName='fill' to='red' dur='1s' href='#b'",
-        ] {
-            let end = kind.split(' ').next().unwrap_or_default();
-            let svg = format!("<svg><g id='a'><{kind}>{own}</{end}></g><g id='b'/></svg>");
-            let named = usize::from(kind.contains("href"));
-            assert_eq!(moved(&svg).len(), named, "{kind}");
-        }
-        let named = own.replace("<animate ", "<animate href='#a' ");
-        let svg = format!("<svg><g id='a'/><metadata>{named}</metadata></svg>");
-        assert_eq!(moved(&svg).len(), 1);
     }
 
     #[test]

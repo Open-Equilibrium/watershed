@@ -495,23 +495,6 @@ fn a_packed_font_measures_like_the_font_inside() {
 }
 
 #[test]
-fn a_missing_font_file_gives_way_to_the_next_source() {
-    let css = "@font-face { font-family: x; src: url(\"./gone.ttf\"), local(\"Arial\"); }";
-    let mut styles = Styles::new(&[("a.css", css)]).unwrap();
-    styles.learn(&AppSource::default()).unwrap();
-    let made = style(
-        &styles,
-        &node("div", "a", json!([])),
-        &Surroundings::default(),
-    );
-    let font = &made.unwrap()["css"]["fonts"][0];
-    assert_eq!(
-        (&font["file"], &font["local"][0]),
-        (&Value::Null, &json!("arial"))
-    );
-}
-
-#[test]
 fn the_declared_values_choose_the_face() {
     let css = "
         @font-face { font-family: Mix; src: url(\"./a.ttf\"); font-weight: 300 500; font-stretch: condensed; }

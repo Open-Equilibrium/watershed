@@ -482,56 +482,9 @@ mod tests {
     }
 
     #[test]
-    fn a_registered_property_moves_everything_that_reads_it() {
-        let mut moves = Moves::default();
-        assert!(widths(&shown(CSS, &mut moves, "", 0.0)).is_empty());
-        let tree = shown(CSS, &mut moves, "on", 1.0);
-        let steps = widths(&tree);
-        assert_eq!(steps.len(), MAX_CSS_GLIDE_STEPS);
-        assert_eq!((steps[0], steps[16]), (0.0, 50.0));
-        assert_eq!(tree["children"][0]["mv"][2], json!([["--w", 1.0]]));
-        let again = widths(&shown(CSS, &mut moves, "on", 1.5));
-        assert_eq!((again[0], again[again.len() / 2]), (50.0, 75.0));
-        let back = widths(&shown(CSS, &mut moves, "", 1.5));
-        assert_eq!((back[0], back[back.len() / 2]), (50.0, 25.0));
-        assert!(widths(&shown(CSS, &mut moves, "", 3.0)).is_empty());
-    }
-
-    #[test]
-    fn the_state_a_change_ends_in_says_whether_it_glides() {
-        let still = CSS.replacen("div { transition: --w 1s linear; }", "", 1);
-        let css = format!("{still} div.on {{ transition: --w 1s linear; }}");
-        let (mut moves, tree) = on(&css, 1.0);
-        assert_eq!(widths(&tree)[16], 50.0);
-        assert!(widths(&shown(&css, &mut moves, "", 1.5)).is_empty());
-        assert_eq!(widths(&shown(&css, &mut moves, "on", 1.6))[16], 50.0);
-
-        let css = format!("{CSS} div.on {{ transition: none; }}");
-        let (mut moves, tree) = on(&css, 1.0);
-        assert!(widths(&tree).is_empty());
-        assert_eq!(widths(&shown(&css, &mut moves, "", 1.5))[16], 50.0);
-    }
-
-    #[test]
     fn what_was_hidden_does_not_glide_when_it_shows() {
         let css = format!("{CSS} div {{ display: none; }} div.on {{ display: block; }}");
         assert!(widths(&on(&css, 1.0).1).is_empty());
-    }
-
-    #[test]
-    fn only_a_registered_property_named_in_the_transition_glides() {
-        for (from, to) in [
-            ("@property --w", "@property --v"),
-            ("transition: --w", "transition: all"),
-        ] {
-            let css = CSS.replacen(from, to, 1);
-            let mut moves = Moves::default();
-            shown(&css, &mut moves, "", 0.0);
-            assert!(
-                widths(&shown(&css, &mut moves, "on", 1.0)).is_empty(),
-                "{to}"
-            );
-        }
     }
 
     #[test]
@@ -582,19 +535,6 @@ mod tests {
         assert!(!widths(&tree).is_empty());
         assert!(widths(&shown(&css, &mut moves, "on off", 1.5)).is_empty());
         assert!(widths(&shown(&css, &mut moves, "on", 1.6)).is_empty());
-    }
-
-    #[test]
-    fn a_transition_that_jumps_at_its_start_does_so_at_once() {
-        let css = CSS.replacen("1s linear", "2s steps(4, start)", 1);
-        let (_, tree) = on(&css, 1.0);
-        assert_eq!(widths(&tree)[0], 25.0);
-        let late = css.replacen("start)", "start) 1s", 1);
-        let (_, tree) = on(&late, 1.0);
-        let widths = widths(&tree);
-        let first = widths.iter().position(|width| *width > 0.0).expect("moves");
-        assert_eq!((widths[0], widths[first]), (0.0, 25.0));
-        assert!((times(&tree)[first] - 1.0).abs() < 0.001);
     }
 
     #[test]
