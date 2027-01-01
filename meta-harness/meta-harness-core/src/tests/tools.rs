@@ -782,3 +782,27 @@ async fn a_kept_name_and_a_local_destination_are_still_occupied() {
         assert_eq!(f.store.current_in(&t.held()).unwrap(), before);
     }
 }
+
+#[test]
+fn leaving_a_server_on_the_host_preserves_its_identity() {
+    let north = super::thread_sets::north();
+    let other = command_server("docs", "other", &[]);
+    let leave = [other.block()];
+    let wanted = blocks(vec![other]);
+    for previous in [Sets::default(), identified("docs")] {
+        let f = Fixture::new();
+        take(&f, &docs("docs"), Some(&previous));
+        let mut next = identified("docs");
+        next.server_ids.insert("docs".into(), "new".into());
+        let result = f
+            .store
+            .apply(&north, &wanted, Some(&next), [&[], &leave], ok);
+        assert!(matches!(
+            state(&result.unwrap(), "docs"),
+            BlockState::Differs(_)
+        ));
+        let current = f.store.current().unwrap();
+        assert_eq!(current.blocks, docs("docs"));
+        assert_eq!(current.sets.unwrap().server_ids, previous.server_ids);
+    }
+}

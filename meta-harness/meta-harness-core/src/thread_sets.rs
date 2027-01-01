@@ -558,6 +558,7 @@ pub(crate) fn follow(
     db: &Connection,
     [before, after]: [&Sets; 2],
     blocks: [&Blocks; 3],
+    requested: Option<&Sets>,
 ) -> Result<(), String> {
     let moved = before.workspace() != after.workspace();
     let skills = Names::new(
@@ -586,7 +587,21 @@ pub(crate) fn follow(
     for (thread, was) in all(db)?.into_iter().chain(copies) {
         let mut ceilings = seen(&was, &known[0]);
         let mut switches = servers.follow(&was.changes.servers);
+        if let Some(requested) = requested {
+            for (name, id) in &requested.server_ids {
+                if let Some(from) = servers.names[0].get(id)
+                    && was.changes.servers.get(*from) == Some(&false)
+                    && after.server_ids.get(name) != Some(id)
+                {
+                    switches.insert(name.clone(), false);
+                }
+            }
+        }
         if !moved {
+            switches.retain(|name, on| {
+                !*on || !servers.is_hosts(name)
+                    || before.server_ids.get(name) == after.server_ids.get(name)
+            });
             for (name, on) in &was.changes.servers {
                 if !*on
                     && let Some(id) = before.server_ids.get(name)
