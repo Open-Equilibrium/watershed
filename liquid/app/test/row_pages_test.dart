@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
+import 'package:liquid/src/workspace/table_data.dart' show cellOf;
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
@@ -609,10 +610,12 @@ void _elsewhere() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('New').last);
-    final link = kit.applied(.linkRow).single;
+    final row = kit.core.rowsOf(kit.tickets).last;
+    expect(cellOf(row, kit.id('epic'))!.links.single.id, kit.id('e1'));
+    await kit.workspace.undo();
     expect(
-      (link.block, link.field, link.link),
-      (kit.tickets, kit.id('epic'), kit.id('e1')),
+      kit.core.rowsOf(kit.tickets).map((r) => r.id),
+      isNot(contains(row.id)),
     );
   });
 

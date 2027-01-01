@@ -253,6 +253,55 @@ void main() {
     expect(kit.core.tables.map((table) => table.id), contains(table));
   });
 
+  testWidgets('New under a matching formula filter', (tester) async {
+    await kit.show(tester, [
+      TablePart(
+        expenseRows,
+        fields: [
+          ...expenseFields,
+          const BridgeField(
+            id: 'one',
+            name: 'One',
+            kind: .formula,
+            options: [],
+            formula: '1',
+          ),
+        ],
+      ),
+    ]);
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [
+          BridgeFilter(
+            field: kit.id('one'),
+            matches: .is_,
+            value: cell(.number, number: 1),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('Rent'));
+    await tap(tester, find.text('New').last);
+    expect(kit.core.rowsOf(view().block), hasLength(4));
+  });
+
+  testWidgets('an empty filtered Table offers to clear its filters', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [BridgeFilter(field: kit.id('name'), matches: .empty)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Clear filters for everyone');
+    expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
+  });
+
   testWidgets(
     'clearing Linked from keeps local search and sort off the saved tab',
     (tester) async {

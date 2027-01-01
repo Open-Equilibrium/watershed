@@ -272,8 +272,8 @@ extension _TableBlockGrid on _TableBlockState {
   });
 
   double get _along {
-    if (!_sideways.hasClients) return 0;
-    final position = _sideways.position;
+    final position = _sideways.positions.lastOrNull;
+    if (position == null) return 0;
     if (!position.hasContentDimensions) return position.pixels;
     final beyond = math.max(0.0, position.pixels - position.maxScrollExtent);
     final end = math.max(0.0, _starts.last - _shownWidth);
@@ -656,6 +656,7 @@ extension _TableBlockGrid on _TableBlockState {
                   _fixedOrShown(lines?.lineCount ?? count) * WsMetrics.rowTable,
               key: _rowsKey,
               child: CellDragArea(
+                key: PageStorageKey(_rows.shownTab),
                 drag: _rangeDrag,
                 begins: _maySelect,
                 child: ListView.builder(
@@ -667,21 +668,15 @@ extension _TableBlockGrid on _TableBlockState {
                     final at = lines?.at(shownLine);
                     if (at?.footer case final index? when grouped != null) {
                       final group = lines!.groups[index];
-                      return ListenableBuilder(
-                        listenable: _sideways,
-                        builder: (context, _) => Padding(
-                          padding: .only(left: _along),
-                          child: DecoratedBox(
-                            position: .foreground,
-                            decoration: ruledBox(ws),
-                            child: line(
-                              height: WsMetrics.rowTable,
-                              color: ws.subtle,
-                              cell: (index) => index == fields.length
-                                  ? const SizedBox.shrink()
-                                  : _subtotal(fields[index], group, numbers),
-                            ),
-                          ),
+                      return DecoratedBox(
+                        position: .foreground,
+                        decoration: ruledBox(ws),
+                        child: line(
+                          height: WsMetrics.rowTable,
+                          color: ws.subtle,
+                          cell: (index) => index == fields.length
+                              ? const SizedBox.shrink()
+                              : _subtotal(fields[index], group, numbers),
                         ),
                       );
                     }
@@ -1010,6 +1005,7 @@ extension _TableBlockGrid on _TableBlockState {
       ),
     );
     return ListenableBuilder(
+      key: PageStorageKey((widget.view.id, _tab.id)),
       listenable: _sideways,
       child: grid,
       builder: (_, child) => Stack(

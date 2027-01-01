@@ -86,7 +86,7 @@ class const RowPicksBar({
   required final BuildContext owner,
 }) extends StatefulWidget {
   @override
-  State<RowPicksBar> createState() => _RowPicksBarState();
+  State<RowPicksBar> createState() => RowPicksBarState();
 }
 
 enum _Sheet() {
@@ -95,7 +95,7 @@ enum _Sheet() {
   field,
 }
 
-class _RowPicksBarState() extends State<RowPicksBar> with Owns {
+class RowPicksBarState() extends State<RowPicksBar> with Owns {
   static const _afterTicks = Duration(milliseconds: 600);
 
   BridgeHeldInRows? _held;
@@ -119,9 +119,9 @@ class _RowPicksBarState() extends State<RowPicksBar> with Owns {
   }
 
   @override
-  void didUpdateWidget(RowPicksBar old) {
-    super.didUpdateWidget(old);
-    if (old.revision != widget.revision) unawaited(_read());
+  void didUpdateWidget(RowPicksBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.revision != widget.revision) unawaited(_read());
   }
 
   @override
@@ -247,6 +247,24 @@ class _RowPicksBarState() extends State<RowPicksBar> with Owns {
     } on Object catch (error) {
       state.report('Liquid could not read the selected rows: $error');
     }
+  }
+
+  Future<void> menuAt(Offset at) async {
+    final rows = _picks.rows;
+    final chosen = await showContextMenu<VoidCallback>(
+      context,
+      at,
+      (choose) => [
+        for (final action in [..._buttons, _moving]) action.entry(choose),
+        MenuRow(
+          icon: LucideIcons.trash,
+          label: 'Delete ${counted(rows.length, 'row')}',
+          danger: true,
+          onTap: () => choose(_deleting.run),
+        ),
+      ],
+    );
+    if (mounted && identical(rows, _picks.rows)) chosen?.call();
   }
 
   Future<void> _delete() => deletePicked(widget.owner, _state, _table, _picks);

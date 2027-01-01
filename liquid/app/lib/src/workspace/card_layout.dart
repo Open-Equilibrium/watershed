@@ -13,7 +13,6 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'joined_data.dart';
-import 'lookup.dart';
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
@@ -121,16 +120,15 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     final cells = {
       for (final MapEntry(:key, :value) in values.entries) key: ?value,
       for (final MapEntry(key: field, value: offered) in filled.entries)
-        if (!values.containsKey(field) &&
-            widget.data.database.fields.byId(field)?.kind != .id)
-          field: offered.first,
+        if (!values.containsKey(field)) field: offered.first,
     };
     final adding = _adding = Object();
     try {
-      final row = await widget.data.addRow(
-        widget.data.change(.addRow, last: true),
-        cells: cells,
-        filters: widget.tab.filters,
+      final row = await widget.data.addTo(
+        widget.data.block,
+        cells,
+        widget.tab.filters,
+        last: true,
       );
       if (mounted) {
         setState(() {
