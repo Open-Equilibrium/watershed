@@ -8,6 +8,7 @@ import 'package:liquid/src/diff/diff_model.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/browser.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/rust/api/config_proposals.dart';
 import 'package:liquid/src/rust/api/command_output.dart';
 import 'package:liquid/src/rust/api/host_settings.dart';
 import 'package:liquid/src/rust/api/attachments.dart';
@@ -1304,6 +1305,23 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     String workspace,
     BridgeCapabilities desired,
   ) async => _applied;
+
+  final configurationDecisions = <(BridgeConfigProposal, bool)>[];
+
+  @override
+  Future<List<BridgeConfigProposal>> configurationProposals() async => [];
+
+  @override
+  Future<void> decideConfiguration(
+    BridgeConfigProposal proposal,
+    bool allow,
+  ) async {
+    configurationDecisions.add((proposal, allow));
+  }
+
+  @override
+  Future<BridgeCheck> checkProposedFile(String file, String shown) async =>
+      const BridgeCheck(checked: false, diagnostics: []);
 
   @override
   Future<BridgeCapabilities> capabilitiesCurrent() async =>
