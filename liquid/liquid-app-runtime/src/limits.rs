@@ -15,6 +15,7 @@ pub const MAX_VIEW_NODES: usize = 3_000;
 pub const MAX_VIEW_DEPTH: usize = 56;
 pub const MAX_VIEW_TIMERS: usize = 100;
 pub const MAX_VIEW_ASKS: usize = 64;
+pub const MAX_VIEW_WATCHES: usize = 512;
 pub const MAX_VIEW_BYTES: usize = 256 * 1024;
 pub const MAX_DATABASE_BYTES: usize = 50 * 1024 * 1024;
 pub const MAX_DATABASE_ANSWER_BYTES: usize = 16 * 1024 * 1024;

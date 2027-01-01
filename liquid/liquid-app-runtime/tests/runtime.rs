@@ -1,7 +1,7 @@
 use liquid_app_runtime::AppErrorKind::{Build, Limit, Run, Worker};
 use liquid_app_runtime::{
     AppError, AppErrorKind, AppWorker, Confinement, Host, MAX_READ_BYTES_PER_CALL,
-    MAX_READ_ROWS_PER_CALL, MAX_WORKER_REQUEST_BYTES, MAX_WRITE_BYTES_PER_CALL,
+    MAX_READ_ROWS_PER_CALL, MAX_VIEW_WATCHES, MAX_WORKER_REQUEST_BYTES, MAX_WRITE_BYTES_PER_CALL,
     MAX_WRITES_PER_CALL, WALL_CLOCK_LIMIT_MS,
 };
 use rustix::process::{Pid, Signal, kill_process, test_kill_process};
@@ -287,6 +287,31 @@ fn a_view_worker_that_ignores_the_limit_on_actions_starts_64_in_each_answer() {
     assert_eq!(worker.open_view(1, &mut host).unwrap(), json!(1));
     let again = worker.view_event(1, 1, Value::Null, &mut host);
     assert_eq!((again.unwrap(), started), (json!(1), 128));
+}
+
+#[test]
+fn a_view_follows_only_so_many_queries_and_bytes_of_their_arguments_at_once() {
+    let ask = |slot: usize, args: &str| {
+        let request = json!({"op": "watch", "slot": slot, "name": "open", "args": args});
+        json!({"status": "ask", "request": request}).to_string()
+    };
+    let long = "x".repeat(MAX_WRITE_BYTES_PER_CALL / 4);
+    for (args, most) in [("", MAX_VIEW_WATCHES), (&*long, 3)] {
+        let asks: Vec<String> = (0..most + 2).map(|slot| ask(slot, args)).collect();
+        let again = [&*asks[0], &*asks[most + 1], VALUE];
+        let opened: Vec<&str> = asks.iter().map(String::as_str).collect();
+        let replies = [&[LOADED][..], &opened, &[VALUE], &again].concat();
+        let Peer(worker, _) = &mut peer("follower", &replies);
+        worker.load("app.ts", files(&[("app.ts", MATH)])).unwrap();
+        let mut followed = 0;
+        let mut host = Answers(|| {
+            followed += 1;
+            Ok(json!({"pending": true}))
+        });
+        worker.open_view(1, &mut host).unwrap();
+        worker.view_event(1, 1, Value::Null, &mut host).unwrap();
+        assert_eq!(followed, most + 1);
+    }
 }
 
 #[test]

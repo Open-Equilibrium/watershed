@@ -80,7 +80,7 @@ impl Host for AppCopy {
                 self.watched.insert(slot, (name.clone(), args.clone()));
                 Ok(json!({"value": self.query(&name, args)?}))
             }
-            ViewRequest::Action { name, args } => {
+            ViewRequest::Action { name, args, .. } => {
                 let value = self
                     .fork
                     .rehearse_action(&self.page, &self.block, &self.call, &name, args)

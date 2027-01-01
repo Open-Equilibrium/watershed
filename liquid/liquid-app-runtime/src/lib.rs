@@ -13,6 +13,7 @@ mod canvas;
 mod contrast;
 #[cfg(feature = "worker")]
 mod css;
+mod cut;
 mod database;
 #[cfg(feature = "worker")]
 mod database_worker;
@@ -57,6 +58,7 @@ mod worker;
 mod written;
 
 pub use asset::{AppSource, Asset, FontFacts, Measures, inspect, is_asset, is_font, is_picture};
+pub use cut::{at_most, until};
 pub use database::{DatabaseContents, DatabaseReader, DatabaseRows, DatabaseTable};
 pub use error::{AppError, AppErrorKind};
 pub use font_check::{Dropped, RebuiltFont, rebuild_font};

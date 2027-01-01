@@ -1,6 +1,6 @@
 use std::sync::{Arc, Mutex};
 
-use liquid_app_runtime::{AppError, AppErrorKind, Host};
+use liquid_app_runtime::{AppError, AppErrorKind, Host, until};
 use liquid_core::{BlockId, QueryLease};
 use serde_json::Value;
 
@@ -22,7 +22,8 @@ pub(crate) fn start(shared: &Arc<Mutex<Inner>>) {
 }
 
 fn drain(shared: Arc<Mutex<Inner>>) {
-    drain_with(shared, execute);
+    let life = locked(&shared).life.clone();
+    until(move || life.over(), || drain_with(shared, execute));
 }
 
 pub(crate) fn drain_with(

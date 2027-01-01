@@ -184,7 +184,9 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
         .get(&port)
         .and_then(|opened| opened.state.upgrade());
     let state = state.filter(|inner| !locked(inner).closing);
-    let workspace = LiquidWorkspace::shared(state.ok_or("the Workspace is closed")?);
+    let state = state.ok_or("the Workspace is closed")?;
+    let life = locked(&state).life.clone();
+    let workspace = LiquidWorkspace::shared(state, life);
     if let Some(day) = asked.remove("week") {
         let day = day.as_i64().ok_or("no day")?;
         state_of(&workspace.inner)?.workspace.begin_weeks(day);

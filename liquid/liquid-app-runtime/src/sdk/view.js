@@ -1,5 +1,5 @@
 const LIST = Symbol("list");
-const ORDERS = 32, WATCHED = 500;
+const ORDERS = 32, WATCHED = 500, QUERIES = 256;
 const FINDS = { ids: false, picks: [] };
 const HANDLES = 0, LAYOUT = 1, LATE = 2;
 let view = null;
@@ -229,6 +229,8 @@ function commit() {
   else view.waits = true;
 }
 
+const later = (run) => void view.queue.push({ run, pressed: view.pressed });
+
 const orderAt = (turn) => view.orders.findLast(([held]) => held <= turn)?.[1];
 
 function enact() {
@@ -250,7 +252,7 @@ function enact() {
 function render() {
   for (let turn = 0; ; turn++) {
     if (turn > 25) throw new Error("an effect sets state on every render; give useEffect its dependencies");
-    Object.assign(view, { dirty: false, host: null, canvases: [], order: [], refs: [], effects: [], eager: [] });
+    Object.assign(view, { dirty: false, host: null, canvases: [], order: [], refs: [], effects: [], eager: [], queries: 0 });
     view.turn++;
     view.top.seen = 0;
     const root = encode([{ type: view.component, props: {}, children: [] }], view.top, []);
@@ -275,12 +277,13 @@ globalThis.__liquid_view = {
     view = {
       component, top: new Node(null, null), turn: view?.turn ?? 0, dirty: true, fault: null, moved: true, nodes: view?.nodes ?? 0, handlers: view?.handlers ?? 0, tracked: 0, follows: 0,
       cells: 0, placed: false, waits: false, first: null, look: false, tree: null, themes: [], asks: SAID, gone: [], pending: [], orders: [], spare: [],
-      host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], layers: [],
+      host: null, last: null, stale: false, told: false, restore: new Set(), queue: [], pressed: false, layers: [],
       canvases: [], order: [], refs: [], effects: [], referred: new Set(), listeners: new Map(), slots: new Map(),
       coded: false, reads: [], readings: view?.readings ?? 0, timers: new Map(), frames: new Map(), window: new Map(), muted: false, focused: null, pens: new Set(), observers: new Set(), spared: new Set(), eager: [],
     };
   },
   notify() {
+    view.pressed = false;
     const due = view.look;
     if (due) notify();
     return due;
@@ -293,7 +296,8 @@ globalThis.__liquid_view = {
       restore();
       const next = view.queue.shift();
       if (next) {
-        next();
+        view.pressed = next.pressed;
+        next.run();
         return true;
       }
       if (!view.stale || !present() && !view.told) return false;
@@ -337,6 +341,7 @@ globalThis.__liquid_view = {
     return happen({ on, path, value: value !== null && typeof value === "object" ? value : { value } }, held.node);
   },
   step(step, turn) {
+    view.pressed = true;
     const order = orderAt(turn);
     const target = order?.[step.target];
     return happen(step, target?.order >= 0 ? target : null);

@@ -1,10 +1,15 @@
-use std::{io, sync::Arc};
+use std::{
+    io,
+    sync::{Arc, Weak},
+};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use liquid_app_runtime::{AppError, AppWorker, SentTree};
 use liquid_channel::Failure;
 use serde_json::{Value, json};
 
+use crate::app_check::{ENDLESS, MAX_LAYOUTS};
+use crate::app_checks::ended;
 use crate::app_copy::{AppCopy, CopySource, ON_COPY};
 use crate::{AppAsset, AppBlock, AppRuntime, Error};
 
@@ -14,6 +19,7 @@ pub type ReadAsset = Box<dyn Fn(&AppAsset) -> Result<Vec<u8>, Error> + Send>;
 
 pub struct AppRender {
     source: CopySource,
+    granted: Weak<()>,
     given: Vec<Vec<u8>>,
 }
 
@@ -26,11 +32,16 @@ fn refused(error: &AppError) -> Failure {
 }
 
 impl AppRender {
-    pub(crate) fn new(source: CopySource) -> Self {
+    pub(crate) fn new(source: CopySource, granted: Weak<()>) -> Self {
         Self {
             source,
+            granted,
             given: Vec::new(),
         }
+    }
+
+    pub fn ended(&self) -> impl Fn() -> bool + Clone + Send + Sync + 'static {
+        ended(self.granted.clone())
     }
 
     pub fn give(&mut self, files: Vec<Vec<u8>>) {
@@ -142,7 +153,10 @@ impl OpenRender {
         };
         tell(answer)?;
         let copy = &mut self.copy;
-        while self.refreshed != copy.actions {
+        for _ in 0..MAX_LAYOUTS {
+            if self.refreshed == copy.actions {
+                return Ok(());
+            }
             self.refreshed = copy.actions;
             for (slot, (name, args)) in copy.watched.clone() {
                 tell(match copy.query(&name, args) {
@@ -151,6 +165,6 @@ impl OpenRender {
                 })?;
             }
         }
-        Ok(())
+        say("crashed", ENDLESS)
     }
 }

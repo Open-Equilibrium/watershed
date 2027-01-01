@@ -15,6 +15,7 @@ use super::typing::Failing;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::workspace::{BridgeResource, BridgeResourceKind};
 use crate::fake_model::FakeModel;
+use crate::life::Life;
 use crate::replica_store::{Fails, Replica};
 use crate::state::{Inner, locked};
 
@@ -463,7 +464,7 @@ impl Model {
             asked.send(()).unwrap();
             answers.recv().unwrap();
         }));
-        let mut worker = LiquidWorkspace::shared(self.workspace().inner.clone());
+        let mut worker = LiquidWorkspace::shared(self.workspace().inner.clone(), Life::new());
         worker.attach_model(model, "Work Mac");
         let mut fails = self.fails();
         let mut key = Ok(());

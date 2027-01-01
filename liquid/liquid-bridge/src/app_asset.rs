@@ -1,6 +1,6 @@
 use std::io::BufRead;
 
-use liquid_channel::{Failure, MAX_FONT_BYTES, MAX_PICTURE_BYTES, RENDER_WAIT, is_font};
+use liquid_channel::{APP_WAIT, Failure, MAX_FONT_BYTES, MAX_PICTURE_BYTES, is_font};
 use liquid_core::{AppAsset, Error};
 use serde_json::Value;
 
@@ -44,7 +44,7 @@ impl Door {
             Ok((path, inner.workspace.app_runtime()?))
         })?;
         let size = sized(&path, args)?;
-        let bytes = received(reader, &[size], in_time(life, RENDER_WAIT))?.concat();
+        let bytes = received(reader, &[size], in_time(life, APP_WAIT))?.concat();
         let facts = runtime.inspect(&path, &bytes)?;
         self.step(who, |inner, actor| {
             let asset = inner.workspace.keep_asset(facts, &bytes)?;
