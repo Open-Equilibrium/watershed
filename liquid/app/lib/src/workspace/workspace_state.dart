@@ -52,7 +52,8 @@ const window = 500;
 
 const _seenChanges = 'seen changes';
 
-typedef Reveal = ({String page, String block, int? offset, String? find});
+typedef PageMatch = ({String line, TextRange word});
+typedef Reveal = ({String page, String block, int? offset, PageMatch? find});
 
 typedef NoticeSink = void Function(
   NoticeLevel level,
@@ -1237,11 +1238,13 @@ class WorkspaceState(
     String page,
     String id, {
     required bool comment,
-    String? find,
+    PageMatch? find,
     int? offset,
     bool aside = false,
   }) async {
+    final inputs = pendingPlacementsDropped.value;
     final opened = await openPageById(page, aside: aside);
+    if (find != null && pendingPlacementsDropped.value != inputs) return;
     if (comment) {
       commentReveal.value = opened ? (page: page, comment: id) : null;
     } else {

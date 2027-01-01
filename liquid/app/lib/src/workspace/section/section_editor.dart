@@ -1161,6 +1161,8 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
 
   @override
   Widget build(BuildContext context) {
+    final range = FindOnPage.range(context, widget.view?.call());
+    model.preview = range == null ? null : model.at(range.start).para;
     _look.prepare(context, inside: _inside, placeholder: widget.placeholder);
     final field = OverlayPortal(
       controller: _card,

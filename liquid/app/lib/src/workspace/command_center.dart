@@ -264,14 +264,23 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
   Future<void> _openPage(String page) => _state.openPageById(page);
 
   CommandItem _textHit(BridgeHit hit, String typed) {
-    final words = searchWords(typed);
-    final line = hit.text
-        .split('\n')
-        .firstWhere(
-          (line) => wordRanges(line, words).isNotEmpty,
-          orElse: () => hit.text,
+    final tokens = RegExp(r'[\p{L}\p{N}]+', unicode: true);
+    final words = tokens.allMatches(foldText(typed)).map((m) => m[0]!).toList();
+    PageMatch? hitLine;
+    for (final line in hit.text.split('\n')) {
+      for (final token in tokens.allMatches(foldText(line))) {
+        final word = words.where(token[0]!.startsWith).firstOrNull;
+        if (word == null) continue;
+        hitLine = (
+          line: line,
+          word: TextRange(start: token.start, end: token.start + word.length),
         );
-    final range = wordRanges(line, words).firstOrNull;
+        break;
+      }
+      if (hitLine != null) break;
+    }
+    final line = hitLine?.line ?? hit.text;
+    final range = hitLine?.word;
     final start = range == null || range.start <= 16 ? 0 : range.start - 16;
     final label = start == 0 ? line : '…${line.substring(start)}';
     final shift = start == 0 ? 0 : start - 1;
@@ -288,14 +297,11 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
           : hit.page == null
           ? null
           : _titleOf(hit.page!),
-      run: () => _openHit(
-        hit,
-        find: range == null ? typed : line.substring(range.start, range.end),
-      ),
+      run: () => _openHit(hit, find: hitLine),
     );
   }
 
-  Future<void> _openHit(BridgeHit hit, {String? find}) async {
+  Future<void> _openHit(BridgeHit hit, {PageMatch? find}) async {
     final page = hit.page;
     if (page == null) return;
     await _state.openPassage(

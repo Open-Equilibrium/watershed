@@ -75,13 +75,12 @@ class FileFind() extends ChangeNotifier {
 
   void clear() => read(const []);
 
-  void read(List<String> texts, {int? prefer}) {
+  void read(List<String> texts, {bool Function(FileMatch)? prefer}) {
     _texts = texts;
     if (pattern == null) return;
     _matches = _find();
     if (prefer != null) {
-      _at = _matches.indexWhere((match) => match.text == prefer);
-      steps++;
+      _at = _matches.indexWhere(prefer);
     }
     _at = _at.clamp(0, _matches.isEmpty ? 0 : _matches.length - 1);
     notifyListeners();

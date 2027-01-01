@@ -320,6 +320,7 @@ pub enum BridgeQueryKind {
     Comments,
     Outline,
     LinkedFrom,
+    PageText,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -648,6 +649,15 @@ pub struct BridgeHeading {
 
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
+pub struct BridgePageText {
+    pub view: String,
+    pub block: String,
+    pub kind: BridgeBlockKind,
+    pub text: String,
+}
+
+#[frb]
+#[derive(Debug, Clone, PartialEq)]
 pub struct BridgeAnswer {
     pub deletion: Option<BridgeDeletion>,
     #[frb(default = "const []")]
@@ -657,6 +667,8 @@ pub struct BridgeAnswer {
     pub areas: Vec<BridgeArea>,
     pub pages: Vec<BridgePage>,
     pub views: Vec<BridgeView>,
+    #[frb(default = "const []")]
+    pub page_text: Vec<BridgePageText>,
     pub count: i64,
     pub arranged: bool,
     pub text: Option<String>,

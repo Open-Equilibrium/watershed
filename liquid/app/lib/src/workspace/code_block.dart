@@ -89,7 +89,9 @@ class const CodeBlock({
   State<CodeBlock> createState() => _CodeBlockState();
 }
 
-class _CodeBlockState() extends TextBlockState<CodeBlock> {
+class _CodeBlockState()
+    extends TextBlockState<CodeBlock>
+    with AutomaticKeepAliveClientMixin<CodeBlock> {
   this : super(.code, 'Code Block');
 
   String _language = '';
@@ -117,16 +119,22 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
   void initState() {
     super.initState();
     focus.addListener(_redraw);
+    widget.views.find.addListener(updateKeepAlive);
     widget.views.ready.addListener(_redraw);
   }
 
   @override
   void dispose() {
+    widget.views.find.removeListener(updateKeepAlive);
     widget.views.ready.removeListener(_redraw);
     super.dispose();
   }
 
+  @override
+  bool get wantKeepAlive => focus.hasFocus || widget.views.find.keeps(focus);
   void _redraw() {
+    updateKeepAlive();
+    if (focus.hasFocus) _field.currentState?.revealCaret();
     if (mounted) setState(() {});
   }
 
@@ -218,6 +226,7 @@ class _CodeBlockState() extends TextBlockState<CodeBlock> {
 
   @override
   Widget build(BuildContext context) {
+    super.build(context);
     final ws = context.ws;
     final header = Container(
       height: _headerHeight,

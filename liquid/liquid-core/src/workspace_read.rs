@@ -57,6 +57,36 @@ impl<S: Store> Workspace<S> {
         Ok(self.page(page)?.1.window(start, limit))
     }
 
+    pub fn view_texts(&mut self, page: &PageId) -> Result<Vec<(View, String)>, Error> {
+        use crate::BlockKind;
+        let (doc, order) = self.page(page)?;
+        let blocks: HashMap<_, _> = model::children(doc, model::BLOCKS).into_iter().collect();
+        let mut found = Vec::with_capacity(order.len());
+        for view in order.window(0, usize::MAX) {
+            let block = view.block.as_str();
+            let text = match view.kind {
+                BlockKind::Section => {
+                    let object = blocks
+                        .get(block)
+                        .and_then(|entry| model::child(doc, entry, model::TEXT));
+                    match object {
+                        Some(object) => crate::section::editor_text(doc, &object)?,
+                        None => String::new(),
+                    }
+                }
+                BlockKind::Code => model::code(doc, block)
+                    .map(|code| code.text)
+                    .unwrap_or_default(),
+                BlockKind::Database | BlockKind::Calculation | BlockKind::Chart => {
+                    view.title.clone()
+                }
+                _ => String::new(),
+            };
+            found.push((view, text));
+        }
+        Ok(found)
+    }
+
     pub fn arranged(&mut self, page: &PageId) -> Result<bool, Error> {
         Ok(self.page(page)?.1.arranged())
     }

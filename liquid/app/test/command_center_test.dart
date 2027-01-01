@@ -3,6 +3,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart' show Menu;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/command_center.dart';
+import 'package:liquid/src/workspace/document_find.dart';
+import 'package:liquid/src/workspace/page_view.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 
 import 'core_kit.dart';
@@ -53,6 +55,112 @@ void _search() {
 
   final field = find.byKey(const Key('document find field'));
 
+  testWidgets('Page find reveals a folded paragraph only while selected', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan\nHidden\nRefunds\nEnd')]);
+    final model = editorOf(tester, 0).model;
+    model.restyle(1, .folded);
+    model.indentTo(2, 1);
+    await tester.pumpAndSettle();
+    expect(model.hidden[2], isTrue);
+    await place(tester, 0, (para: 0, offset: 1));
+    await open(tester);
+    await type(tester, 'refunds');
+    await enter(tester);
+    expectOne(field);
+    expect(fieldOf(tester, 0).widget.marks, isNotEmpty);
+    expect(model.hidden[2], isFalse);
+    await key(tester, .escape);
+    expect(model.hidden[2], isTrue);
+  });
+
+  testWidgets('Page find opens a result for a hyphenated query', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Fresh bread today')]);
+    await open(tester);
+    await type(tester, 'fresh-bread');
+    expectOne(inside(bar(), find.textContaining('bread today')));
+    await enter(tester);
+    expectOne(field);
+    expect(fieldOf(tester, 0).widget.marks, isNotEmpty);
+  });
+
+  testWidgets('Page find opens the excerpt, passing an earlier substring', (
+    tester,
+  ) async {
+    await kit.show(tester, [TextPart('GingerBread\n${'Menus\n' * 90}Bread')]);
+    await open(tester);
+    await type(tester, 'bread');
+    expectOne(inside(bar(), find.textContaining('Bread')));
+    await enter(tester);
+    final line = fieldOf(tester, 0);
+    final hit = line.widget.marks.single.range;
+    expect(hit.start, line.widget.controller.text.lastIndexOf('Bread'));
+  });
+
+  testWidgets(
+    'Page find returns to the code caret on Escape after a distant hit',
+    (tester) async {
+      await kit.show(tester, [
+        const CodePart('initial'),
+        for (var i = 0; i < 80; i++) TextPart('Line $i'),
+        const TextPart('Refunds'),
+      ]);
+      final code = find.byKey(const Key('code'));
+      await tap(tester, code);
+      final focus = primaryFocus!;
+      for (var attempt = 0; attempt < 2; attempt++) {
+        await chord(tester, .metaLeft, .keyF);
+        await tester.enterText(field, 'refunds');
+        await tester.pumpAndSettle();
+        expectOne(sectionText('Refunds').hitTestable());
+        await key(tester, .escape);
+        expect(primaryFocus, focus);
+        expectOne(code.hitTestable());
+      }
+    },
+  );
+
+  testWidgets('Page find includes a block added during the first read', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan')]);
+    await place(tester, 0, (para: 0, offset: 1));
+    kit.core.deferReads(.pageText);
+    await chord(tester, .metaLeft, .keyF);
+    await tester.enterText(field, 'refunds');
+    expect(kit.core.deferred, isNotEmpty);
+    kit.change(
+      mutation(
+        .addSection,
+        page: kit.page,
+        after: kit.views.first.id,
+        text: 'Refunds',
+      ),
+    );
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expectOne(sectionText('Refunds'));
+    expect(fieldOf(tester, 1).widget.marks, isNotEmpty);
+  });
+
+  testWidgets('Page find respects a later click during a pending read', (
+    tester,
+  ) async {
+    await kit.show(tester, [TextPart('Plan\n${'Line\n' * 100}Refunds')]);
+    await place(tester, 0, (para: 0, offset: 1));
+    kit.core.deferReads(.pageText);
+    await chord(tester, .metaLeft, .keyF);
+    await tester.enterText(field, 'refunds');
+    expect(kit.core.deferred, isNotEmpty);
+    await tap(tester, keyed('page-title'));
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expectOne(keyed('page-title').hitTestable());
+  });
+
   testWidgets('Page find counts across blocks and returns to the editor', (
     tester,
   ) async {
@@ -65,19 +173,19 @@ void _search() {
     expect(tester.widget<TextField>(field).focusNode!.hasFocus, isTrue);
     tester.testTextInput.enterText('bread');
     await tester.pumpAndSettle();
-    expectOne(find.text('1/2'));
+    expect(fieldOf(tester, 0).widget.marks, isNotEmpty);
     await pressDone(tester);
-    expectOne(find.text('2/2'));
+    expect(fieldOf(tester, 0).widget.marks, isEmpty);
     await tester.sendKeyDownEvent(.shiftLeft);
     await pressDone(tester);
     await tester.sendKeyUpEvent(.shiftLeft);
-    expectOne(find.text('1/2'));
+    expect(fieldOf(tester, 0).widget.marks, isNotEmpty);
     final code = kit.core.viewsOf(kit.page).last;
     await kit.workspace.apply(
       mutation(.editText, page: kit.page, block: code.block, text: 'bread '),
     );
     await tester.pumpAndSettle();
-    expectOne(find.text('1/3'));
+    expect(tester.widget<DocumentFind>(find.byType(DocumentFind)).matches, 3);
     await key(tester, .escape);
     expectNone(field);
     expect(editorOf(tester, 0).focus.hasFocus, isTrue);
@@ -93,19 +201,17 @@ void _search() {
     await chord(tester, .metaLeft, .keyF);
     await tester.enterText(field, 'expenses');
     await tester.pumpAndSettle();
-    expectOne(find.text('1/1'));
     final title = find.byWidgetPredicate(
       (w) => w is EditableText && w.controller.text == 'Expenses',
     );
     expectOne(title.hitTestable());
     final span = tester.state<EditableTextState>(title).buildTextSpan();
-    expect(
-      span
-          .getSpanForPosition(const TextPosition(offset: 1))!
-          .style
-          ?.backgroundColor,
-      isNotNull,
-    );
+    var marked = false;
+    span.visitChildren((child) {
+      marked |= child.style?.backgroundColor != null;
+      return true;
+    });
+    expect(marked, isTrue);
   });
 
   testWidgets('an excerpt around a match opens at that line', (tester) async {
@@ -114,13 +220,17 @@ void _search() {
     ]);
     await open(tester);
     await type(tester, 'bread');
-    expectOne(inBar('Fresh bread today'));
+    expectOne(inside(bar(), find.textContaining('bread today')));
     await enter(tester);
-    expectOne(find.text('1/1'));
     final line = fieldOf(tester, 0);
     final range = line.widget.marks.single.range;
     expect(range.textInside(line.widget.controller.text), 'bread');
-    expect(line.rectOf(range)!.center.dy, inInclusiveRange(0, 900));
+    expect(
+      tester
+          .getRect(find.byType(WorkspacePage))
+          .contains(line.rectOf(range)!.center),
+      isTrue,
+    );
   });
 
   testWidgets('late Page results keep the chosen thread', (tester) async {

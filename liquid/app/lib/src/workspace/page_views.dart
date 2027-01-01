@@ -493,6 +493,7 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   void clearPending() {
+    find.cancelPlacement();
     _seek.value = null;
     _after = null;
     _reveal = null;
@@ -516,7 +517,7 @@ class PageViews(final WorkspaceState state, final String page)
     if (state.reveal.value case final reveal? when reveal.page == page) {
       state.reveal.value = null;
       if (reveal.find case final query?) {
-        find.start(query: query, block: reveal.block);
+        find.start(hit: query, block: reveal.block);
         return;
       }
       _reveal = reveal;

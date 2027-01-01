@@ -257,24 +257,32 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     super.dispose();
   }
 
-  FileMatch? _lastMatch;
+  final _blocks = GlobalKey();
+  (int, FileMatch?)? _lastMatch;
 
   void _found() {
     final find = _views.find;
-    if (_lastMatch == find.match) return;
-    _lastMatch = find.match;
+    final current = (find.steps, find.match);
+    if (!find.placing || _lastMatch == current) return;
+    _lastMatch = current;
     if (find.place case final place?) unawaited(_showFound(place, find.match!));
   }
 
   Future<void> _showFound(FindPlace place, FileMatch match) async {
     bool live() =>
-        mounted && _views.find.match == match && _views.find.place == place;
+        mounted &&
+        _views.find.placing &&
+        _views.find.match == match &&
+        _views.find.place == place;
     if (place.index < 0) {
       if (_scroll.hasClients) _scroll.jumpTo(0);
       return;
     }
     if (_views.indexOf(place.view) == null) await _views.viewAt(place.index);
     if (!live()) return;
+    if (_blocks.currentContext?.findRenderObject() case final _BlockList list) {
+      list.seek(place.index, live);
+    }
     final shown = await _scrollTo(place.view, live);
     if (shown != null && shown.mounted && live() && place.title) {
       unawaited(Scrollable.ensureVisible(shown, alignment: 0.1));
@@ -1195,8 +1203,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                       block: _block,
                     )
                   else
-                    SliverList.builder(
-                      key: const ValueKey('Blocks'),
+                    _Blocks(
+                      key: _blocks,
                       itemCount: _views.count ?? 0,
                       findChildIndexCallback: (key) =>
                           _views.indexOf((key as ValueKey<String>).value),
@@ -1310,6 +1318,54 @@ const double _contentStart = 40;
 const double _titleTop = 6;
 const pageTitleTop = _titleTop + WsMetrics.sizeButton;
 const double _titleBottom = 14;
+
+class _Blocks({
+  super.key,
+  required super.itemCount,
+  required super.findChildIndexCallback,
+  required super.itemBuilder,
+}) extends SliverList {
+  this : super.builder();
+
+  @override
+  RenderSliverList createRenderObject(BuildContext context) =>
+      _BlockList(childManager: context as SliverMultiBoxAdaptorElement);
+}
+
+class _BlockList({required super.childManager}) extends RenderSliverList {
+  int? _index;
+  bool Function()? _live;
+
+  void seek(int index, bool Function() live) {
+    if (firstChild == null ||
+        index >= indexOf(firstChild!) - childCount &&
+            index <= indexOf(lastChild!) + childCount) {
+      return;
+    }
+    _index = index;
+    _live = live;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    final index = _index;
+    final live = _live;
+    _index = null;
+    _live = null;
+    if (index != null && live!() && index < childManager.childCount) {
+      collectGarbage(childCount, 0);
+      addInitialChild(
+        index: index,
+        layoutOffset: index == 0
+            ? 0
+            : constraints.scrollOffset +
+                  constraints.viewportMainAxisExtent * 0.3,
+      );
+    }
+    super.performLayout();
+  }
+}
 
 class const _Floor({
   required final Size? floor,

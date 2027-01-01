@@ -2091,6 +2091,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePage dco_decode_bridge_page(dynamic raw);
 
   @protected
+  BridgePageText dco_decode_bridge_page_text(dynamic raw);
+
+  @protected
   BridgePairing dco_decode_bridge_pairing(dynamic raw);
 
   @protected
@@ -3417,6 +3420,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePage> dco_decode_list_bridge_page(dynamic raw);
+
+  @protected
+  List<BridgePageText> dco_decode_list_bridge_page_text(dynamic raw);
 
   @protected
   List<BridgeParagraph> dco_decode_list_bridge_paragraph(dynamic raw);
@@ -7584,6 +7590,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgePage sse_decode_bridge_page(SseDeserializer deserializer);
 
   @protected
+  BridgePageText sse_decode_bridge_page_text(SseDeserializer deserializer);
+
+  @protected
   BridgePairing sse_decode_bridge_pairing(SseDeserializer deserializer);
 
   @protected
@@ -9310,6 +9319,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgePage> sse_decode_list_bridge_page(SseDeserializer deserializer);
+
+  @protected
+  List<BridgePageText> sse_decode_list_bridge_page_text(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<BridgeParagraph> sse_decode_list_bridge_paragraph(
@@ -14837,6 +14851,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bridge_page(BridgePage self, SseSerializer serializer);
 
   @protected
+  void sse_encode_bridge_page_text(
+    BridgePageText self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_pairing(BridgePairing self, SseSerializer serializer);
 
   @protected
@@ -17092,6 +17112,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_page(
     List<BridgePage> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_page_text(
+    List<BridgePageText> self,
     SseSerializer serializer,
   );
 
