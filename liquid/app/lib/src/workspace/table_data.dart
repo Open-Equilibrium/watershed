@@ -547,6 +547,26 @@ class TableData(
     region: regionOf(numbers, days),
   );
 
+  Future<void> saveTyped(
+    String row,
+    BridgeField field,
+    String text,
+    BridgeCell? from, [
+    BridgeCell? value,
+  ]) async {
+    if (!field.found) {
+      value ??= text.isEmpty ? emptyValue : textValue(.text, text);
+      await setCell(row, field.id, value, from: from, typed: text);
+      return;
+    }
+    try {
+      await typeFound(row, field.id, text, from: from);
+    } on Object catch (error) {
+      views.state.refused(error);
+      rethrow;
+    }
+  }
+
   Future<BridgeTyped?> typeFound(
     String row,
     String field,

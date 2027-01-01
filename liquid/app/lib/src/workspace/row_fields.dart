@@ -21,6 +21,7 @@ import 'cell_values.dart';
 import 'field_panel.dart' show ShownField;
 import 'field_rules.dart';
 import 'lookup.dart';
+import 'pending_values.dart';
 import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
@@ -50,30 +51,22 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   BridgeField? _day;
   final _before = <String, BridgeCell>{};
 
+  late final _pending = _data.views.state.pendingValues;
+  RowPlace get _at => (table: _data.block, row: widget.row.id);
+  PendingValue? _prior(BridgeField field) =>
+      _pending.unread(_data.block, widget.row, field.id);
+
   void _begin(BridgeField field) {
-    final prior = _data.views.state.pendingValues.unread(
-      _data.block,
-      widget.row,
-      field.id,
-    );
+    final prior = _prior(field);
     _before[field.id] =
-        (prior?.from != null && _refused(field) ? prior!.from : _held(field)) ??
-        emptyValue;
+        (prior == null ? _held(field) : prior.original) ?? emptyValue;
   }
 
   bool _refused(BridgeField field) =>
-      _data.views.state.pendingValues.refusal(
-        _data.block,
-        widget.row.id,
-        field.id,
-      ) !=
-      null;
+      _pending.refusal(_data.block, widget.row.id, field.id) != null;
 
   void _discard(BridgeField field) {
-    _data.views.state.pendingValues.discard((
-      table: _data.block,
-      row: widget.row.id,
-    ), field.id);
+    _pending.discard(_at, field.id);
     _texts[field.id]?.edited = false;
   }
 
@@ -82,12 +75,10 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   @override
   void initState() {
     super.initState();
-    final state = _data.views.state;
-    listen(state.pendingValues, () {
-      final at = (table: _data.block, row: widget.row.id);
-      if (state.pendingValues.touched.contains(at)) setState(() {});
+    listen(_pending, () {
+      if (_pending.touched.contains(_at)) setState(() {});
     });
-    _finished = state.finishing.addFitting(_keepTyped);
+    _finished = _data.views.state.finishing.addFitting(_keepTyped);
   }
 
   bool _keepTyped() {
@@ -153,37 +144,12 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     final value = typedValue(field.kind, text, _data.numbers, _data.days);
     if (value == null && !field.found) return false;
     held.edited = false;
-    (field.found
-            ? _typeFound(field, text)
-            : _data
-                  .setCell(
-                    widget.row.id,
-                    field.id,
-                    value!,
-                    from: _before[field.id],
-                    typed: text,
-                  )
-                  .then<void>((_) {}))
+    _data
+        .saveTyped(widget.row.id, field, text, _before[field.id], value)
         .onError((_, _) {
           if (mounted && _nodeOf(field.id).hasFocus) held.edited = true;
         });
     return true;
-  }
-
-  Future<void> _typeFound(BridgeField field, String text) {
-    final TableData(:views, :typeFound) = _data;
-    return typeFound(
-      widget.row.id,
-      field.id,
-      text,
-      from: _before[field.id],
-    ).then(
-      (_) {},
-      onError: (Object error) {
-        views.state.refused(error);
-        throw error;
-      },
-    );
   }
 
   void _closePick({bool back = true}) {
@@ -199,11 +165,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     _closePick();
     _day = field.kind == .date ? field : null;
     _begin(field);
-    final prior = _data.views.state.pendingValues.unread(
-      _data.block,
-      widget.row,
-      field.id,
-    );
+    final prior = _prior(field);
     _pickText.begin(
       _day == null ? '' : prior?.typed ?? _data.shownDay(_held(field)),
     );
@@ -297,7 +259,9 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       _pickText,
       confirm: confirm,
       from: _before[field.id],
-      onFound: (typed) => _typeFound(field, typed).ignore(),
+      onFound: (typed) => _data
+          .saveTyped(widget.row.id, field, typed, _before[field.id])
+          .ignore(),
     );
     if (problem == null) return true;
     if (!told) _data.views.state.report(problem);
@@ -361,11 +325,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   Widget _typedField(BridgeField field) {
     final ws = context.ws;
     final held = _held(field);
-    final prior = _data.views.state.pendingValues.unread(
-      _data.block,
-      widget.row,
-      field.id,
-    );
+    final prior = _prior(field);
     final text = _textOf(
       field,
       prior?.typed ??
@@ -481,6 +441,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       children: [
         for (final field in widget.fields)
           ConstrainedBox(
+            key: ValueKey(field.id),
             constraints: const BoxConstraints(minHeight: 30),
             child: Row(
               children: [

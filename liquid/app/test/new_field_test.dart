@@ -111,6 +111,142 @@ void main() {
     await key(tester, .enter);
   }
 
+  Future<void> discount(WidgetTester tester) async {
+    await show(tester);
+    await tap(tester, plus);
+    tester.testTextInput.enterText('Discount');
+    await tester.pump();
+  }
+
+  testWidgets('a concurrent field rename survives a delayed local save', (
+    tester,
+  ) async {
+    await discount(tester);
+    final held = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.renameField};
+    await key(tester, .enter);
+    kit.change(
+      mutation(
+        .renameField,
+        block: kit.blockAt(0),
+        field: fields().last.id,
+        text: 'Other',
+      ),
+    );
+    await letArrive(tester, held);
+    expect(fields().last.name, 'Other');
+    expectOne(find.text('Discount'));
+    expectOne(find.textContaining('now “Other”'));
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await tap(tester, find.text('Discard change'));
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
+  testWidgets('retrying a refused name creates just one field', (tester) async {
+    await show(tester);
+    final held = kit.core.holds['add_found_field'] = Completer<void>();
+    kit.core.failures['add_found_field'] = 'refused';
+    await tap(tester, plus);
+    tester.testTextInput.enterText('Discount');
+    await letArrive(tester, held);
+    expectOne(find.text('Discount'));
+    var left = false;
+    expect(await kit.workspace.mayClose(() => left = true), isFalse);
+    await tester.pumpAndSettle();
+    kit.core.failures.clear();
+    kit.core.refuseKinds = {.renameField};
+    await tap(tester, find.text('Try again'));
+    expect(fields().last.name, 'Column 3');
+    await tap(tester, keyed('status open'));
+    expect(left, isFalse);
+    final table = kit.blockAt(0);
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+    kit.workspace.openTable(table);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Discount'));
+    kit.core.refuseKinds.clear();
+    await tap(tester, find.text('Try again'));
+    expect(fields().map((field) => field.name), [
+      'Customer',
+      'Amount',
+      'Discount',
+    ]);
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
+  testWidgets('a failed read after creation keeps the name', (tester) async {
+    await show(tester);
+    final held = kit.core.holds['add_found_field'] = Completer<void>();
+    await tap(tester, plus);
+    tester.testTextInput.enterText('Discount');
+    kit.core.refuseQueries = 'offline';
+    await letArrive(tester, held);
+    kit.core.refuseQueries = null;
+    await key(tester, .enter);
+    expect(fields().last.name, 'Discount');
+  });
+
+  testWidgets('a deleted field leaves the draft recoverable', (tester) async {
+    await discount(tester);
+    final table = kit.blockAt(0);
+    kit.change(mutation(.removeField, block: table, field: fields().last.id));
+    kit.change(
+      mutation(
+        .addField,
+        block: table,
+        text: 'Replacement',
+        fieldKind: .text,
+        last: true,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(fields().last.name, 'Replacement');
+    expectOne(find.text('Discount'));
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+  });
+
+  testWidgets('each successive field receives typing without a click', (
+    tester,
+  ) async {
+    await show(tester);
+    for (final name in ['North', 'South', 'East', 'West']) {
+      final delay = name == 'West' ? Completer<void>() : null;
+      if (delay != null) kit.core.holds['add_found_field'] = delay;
+      await tap(tester, plus);
+      if (delay != null) {
+        kit.workspace.dropPendingPlacements();
+        tester.testTextInput.enterText('W');
+        kit.core.deferred = [];
+        kit.core.deferredKinds = {.rows};
+        await letArrive(tester, delay);
+        expect(tester.widget<TextField>(naming).controller!.text, 'W');
+        kit.core.deferredKinds = {};
+        for (final read in kit.core.deferred!) {
+          read.complete();
+        }
+        await tester.pumpAndSettle();
+      }
+      tester.testTextInput.enterText(name);
+      await key(tester, .enter);
+      expect(fields().last.name, name);
+    }
+  }, variant: const TargetPlatformVariant({.linux, .macOS}));
+
+  testWidgets('a quick name and Enter survive a slow field write', (
+    tester,
+  ) async {
+    await show(tester);
+    final added = kit.core.holds['add_found_field'] = Completer();
+    await tap(tester, plus);
+    kit.workspace.dropPendingPlacements();
+    tester.testTextInput.enterText('Early');
+    await key(tester, .enter);
+    await letArrive(tester, added);
+    expect(fields().last.name, 'Early');
+  });
+
   testWidgets('＋ adds a field, asks only for its name and lets the first '
       'value decide the kind', (tester) async {
     await show(tester);
@@ -164,7 +300,7 @@ void main() {
     await type(tester, '= Amount * (');
     expect(fields().last.kind, FieldKind.text);
     expectOne(find.textContaining('Liquid did not write “= Amount * (”'));
-    await key(tester, .enter);
+    await pressKeys(tester, [.arrowUp, .enter]);
     expect(textIn(tester, editor).controller.text, '= Amount * (');
     await pressKeys(tester, [.escape, .enter]);
     expect(textIn(tester, editor).controller.text, '');
@@ -207,7 +343,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await key(tester, .enter);
+    await pressKeys(tester, [.arrowUp, .enter]);
     expect(textIn(tester, editor).controller.text, 'none');
     await key(tester, .enter);
     expect(last(), ['none', null, null]);

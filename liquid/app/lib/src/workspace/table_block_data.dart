@@ -195,14 +195,6 @@ extension _TableBlockData on _TableBlockState {
               name: widget.view.title,
               fields: [for (final column in joined.columns) column.field],
             );
-      if (_fieldAdded case final field?) {
-        if (database?.fields.any((shown) => shown.id == field) ?? false) {
-          _fieldAdded = null;
-          _toLastField = true;
-        } else if (read > _readsAtFieldAdd) {
-          _fieldAdded = null;
-        }
-      }
       _update(() {
         if (opening && joined == null) _rows.opening(answer);
         _database = database;
@@ -211,8 +203,8 @@ extension _TableBlockData on _TableBlockState {
         _revision++;
       });
       _fieldMenus.read();
-      if (_fieldAdded == null && database?.fields.byId(_naming) == null) {
-        _naming = null;
+      if (_naming != null && database?.fields.byId(_naming) == null) {
+        _endNaming();
       }
       if (joined == null) {
         unawaited(_readLinks(database));
@@ -222,7 +214,6 @@ extension _TableBlockData on _TableBlockState {
       _cells.relocate(_indexOf);
     } on Object catch (error) {
       if (read > _readsAtRowAdd) _rowAdded = false;
-      if (read > _readsAtFieldAdd) _fieldAdded = null;
       _report(error);
       return;
     }

@@ -409,7 +409,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     void create() {
       if (_listed != null) _openList(null);
       if (joined == null) {
-        unawaited(addRow({widget.date!.id: _dayValue(key)}));
+        unawaited(addRow(key, {widget.date!.id: _dayValue(key)}));
       } else {
         setState(() => _entering = key);
       }
@@ -534,7 +534,8 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
 
   Widget _withEntry(String day, Widget child) {
     final data = joined;
-    if (data == null || _entering != day) return child;
+    if (data == null) return withNewCard(day, child);
+    if (_entering != day) return child;
     final offered = data.offered({
       ...widget.data.views.state.newRowValues(widget.tab.filters),
       widget.date!.id: [_dayValue(day)],
