@@ -9,6 +9,7 @@ import '../text.dart';
 import 'ai_value.dart' show markOn;
 import 'cell_values.dart';
 import 'field_panel.dart' show ShownKind;
+import 'field_rules.dart';
 import 'lookup.dart';
 import 'page_views.dart';
 import 'region.dart';
@@ -18,7 +19,11 @@ typedef Regrouping = ({BridgeField field, BridgeCell value, BridgeCell? from});
 
 typedef RowGroup = ({BridgeCell group, BridgeCell? sub});
 
-class const TableWriter(final PageViews views, final String block) {
+class const TableWriter(
+  final PageViews views,
+  final String block, {
+  final List<BridgeField> fields = const [],
+}) {
   String? get onPage => views.page.isEmpty ? null : views.page;
 
   BridgeMutation change(
@@ -154,20 +159,31 @@ class const TableWriter(final PageViews views, final String block) {
     );
   }
 
-  Future<String> addRow(
-    BridgeMutation add, {
-    Map<String, BridgeCell> cells = const {},
-    List<BridgeFilter> filters = const [],
-  }) => views.state.turn(() async {
+  List<BridgeFieldCell> rowCells(
+    Map<String, BridgeCell> cells,
+    List<BridgeFilter> filters,
+  ) {
     final here = views.state.rowPages[views.page]?.row;
     final values = {
-      for (final cell in add.cells) cell.field: cell.value,
       ...cells,
       if (here != null)
         for (final filter in filters)
           if (filter.matches == .thisRow)
             filter.field: linksValue([BridgeLinkedRow(id: here, name: '')]),
     };
+    return [
+      for (final entry in values.entries)
+        if (fields.byId(entry.key)?.kind.rules.entry case final kind?
+            when kind != .shown)
+          BridgeFieldCell(field: entry.key, value: entry.value),
+    ];
+  }
+
+  Future<String> addRow(
+    BridgeMutation add, {
+    Map<String, BridgeCell> cells = const {},
+    List<BridgeFilter> filters = const [],
+  }) => views.state.turn(() async {
     final applied = await write(
       mutation(
         add.kind,
@@ -177,10 +193,10 @@ class const TableWriter(final PageViews views, final String block) {
         after: add.after,
         afterTable: add.afterTable,
         last: add.last,
-        cells: [
-          for (final entry in values.entries)
-            BridgeFieldCell(field: entry.key, value: entry.value),
-        ],
+        cells: rowCells({
+          for (final cell in add.cells) cell.field: cell.value,
+          ...cells,
+        }, filters),
       ),
       inTurn: true,
     );
@@ -203,6 +219,7 @@ class TableData(
   required final NumberFormat numbers,
   required final String days,
 }) extends TableWriter {
+  this : super(fields: database.fields);
   late final dayFormat = shownDays(days);
   late final options = {
     for (final field in database.fields)

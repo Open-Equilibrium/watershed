@@ -320,7 +320,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   WorkspaceState get _state => widget.views.state;
   String get _page => widget.views.page;
   String get _block => widget.view.block;
-  TableWriter get _table => TableWriter(widget.views, _block);
+  TableWriter get _table => TableWriter(widget.views, _block, fields: _fields);
 
   final _looks = KeptLooks<Object>();
 

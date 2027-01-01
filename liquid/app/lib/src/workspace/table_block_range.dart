@@ -166,21 +166,10 @@ extension _TableBlockRange on _TableBlockState {
     );
   }
 
-  List<BridgeFieldCell> _newRowCells() {
-    final here = _state.rowPages[_page]?.row;
-    return [
-      for (final filter in _liveFilters)
-        if (filter.matches == .thisRow && here != null)
-          BridgeFieldCell(
-            field: filter.field,
-            value: linksValue([BridgeLinkedRow(id: here, name: '')]),
-          ),
-      for (final MapEntry(key: field, value: values)
-          in _state.newRowValues(_liveFilters).entries)
-        if (_database?.fields.byId(field)?.kind != .id)
-          BridgeFieldCell(field: field, value: values.first),
-    ];
-  }
+  List<BridgeFieldCell> _newRowCells() => _table.rowCells({
+    for (final entry in _state.newRowValues(_liveFilters).entries)
+      entry.key: entry.value.first,
+  }, _liveFilters);
 
   Future<void> _paste({bool plain = false}) async {
     final range = _range.range;
