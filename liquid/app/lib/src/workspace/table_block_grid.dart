@@ -968,7 +968,7 @@ extension _TableBlockGrid on _TableBlockState {
                 cell: (i) => _cells.editing && _cells.selected == (count, i)
                     ? _cells.editor(context, fields[i])
                     : _cells.selected == (count, i) && _cells.refused != null
-                    ? Text(_cells.refused!.$2)
+                    ? Text(_cells.refused!.text)
                     : i == 0
                     ? _newLine(fields, widths)
                     : const SizedBox.shrink(),

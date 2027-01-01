@@ -24,6 +24,103 @@ void main() {
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
 
+  Future<void> startNew(WidgetTester tester) async {
+    await kit.show(tester, [
+      TablePart([], fields: [expenseFields.first, expenseFields[3]]),
+    ]);
+    await tabTo(tester, keyed('table grid'));
+  }
+
+  testWidgets('quitting with a locally invalid New amount', (tester) async {
+    await startNew(tester);
+    await pressKeys(tester, [.arrowRight, .enter]);
+    await tester.enterText(editor(), 'twelve');
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+  });
+
+  testWidgets('a second entry does not discard an earlier refusal', (
+    tester,
+  ) async {
+    await startNew(tester);
+    kit.core.refuseNext = 1;
+    await pressKeys(tester, [.keyA, .enter]);
+    expect(kit.core.rowsOf(kit.blockAt(0)), isEmpty);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await pressKeys(tester, [.keyB, .enter]);
+    expect(kit.core.rowsOf(kit.blockAt(0)).single.cells.single.value.text, 'b');
+    await key(tester, .f2);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'a');
+  });
+
+  testWidgets('a slow Tab saves the amount alongside its name', (tester) async {
+    await startNew(tester);
+    final gate = kit.core.gate = Completer();
+    await pressKeys(tester, [.keyA, .tab, .digit4, .enter]);
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    final rows = kit.core.rowsOf(kit.blockAt(0));
+    expect(rows, hasLength(1));
+    expect(rows.single.cells.map((c) => c.value.number), contains(4));
+  });
+
+  testWidgets('input method commits before a frame preserve both fragments', (
+    tester,
+  ) async {
+    await startNew(tester);
+    for (final word in ['日', '本']) {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: word,
+          composing: const TextRange(start: 0, end: 1),
+          selection: const TextSelection.collapsed(offset: 1),
+        ),
+      );
+      tester.testTextInput.enterText(word);
+    }
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(
+      kit.core.rowsOf(kit.blockAt(0)).single.cells.single.value.text,
+      '日本',
+    );
+  }, variant: TargetPlatformVariant.only(.linux));
+
+  testWidgets(
+    'changing a View externally while editing New preserves the draft',
+    (tester) async {
+      await startNew(tester);
+      await key(tester, .keyA);
+      kit.retab((tab) => copiedTab(tab, layout: .list));
+      await tester.pumpAndSettle();
+      final canLeave = await kit.workspace.mayClose(() {});
+      final stored = kit.core.rowsOf(kit.blockAt(0));
+      expect(
+        stored.any((r) => r.cells.any((c) => c.value.text == 'a')) || !canLeave,
+        isTrue,
+      );
+    },
+  );
+
+  testWidgets('a delayed rejection after navigating away stays recoverable', (
+    tester,
+  ) async {
+    await startNew(tester);
+    final table = kit.blockAt(0);
+    final gate = kit.core.gate = Completer();
+    await pressKeys(tester, [.keyA, .enter]);
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+    kit.core.refuseNext = 1;
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    kit.workspace.openTable(table);
+    await tester.pumpAndSettle();
+    expect(kit.core.rowsOf(table), isEmpty);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+  });
+
   testWidgets('typed appointment retains its time and zone on New', (
     tester,
   ) async {

@@ -20,6 +20,7 @@ import 'field_rules.dart';
 import 'file_cells.dart';
 import 'lookup.dart';
 import 'media_block.dart';
+import 'pending_values.dart';
 import 'paste.dart';
 import 'same_content.dart';
 import 'table_cells.dart';
@@ -45,9 +46,11 @@ class CellSelection({
   required final bool Function(KeyEvent event, Command command) pressed,
   required final bool Function() hasNew,
   required final void Function(String? row, int field) insertBelow,
-  required final Future<void> Function(
+  required final Set<UnsentText> drafts,
+  required final String Function() table,
+  required final Future<String?> Function(
     BridgeField field,
-    String text,
+    UnsentText entry,
     int? next,
   )
   saveNew,
@@ -334,6 +337,7 @@ class CellSelection({
   }
 
   void _place(int row, int field) {
+    _following = null;
     onNew = hasNew() && row == rowCount();
     selected = (row, field);
     onPlaced?.call();
@@ -360,7 +364,12 @@ class CellSelection({
   void _relocate(int row, int? Function(String row) rowIndex) {
     if (onNew) {
       final at = fields().indexWhere((field) => field.id == _fieldId);
-      if (!hasNew() || at < 0) return clear();
+      if (at < 0) return clear();
+      if (!hasNew()) {
+        selected = (row, at);
+        finish();
+        return clear();
+      }
       selected = (rowCount(), at);
       return;
     }
@@ -401,6 +410,7 @@ class CellSelection({
 
   void clear() {
     if (editing) editVersion++;
+    _following = null;
     onNew = false;
     selected = null;
     onPlaced?.call();
@@ -434,23 +444,45 @@ class CellSelection({
     });
   }
 
-  final _refused = <(String, String, String)>[];
+  Future<String?>? _following;
   int editVersion = 0;
 
-  (String, String, String)? get refused => onNew && !editing
-      ? _refused.where((entry) => entry.$1 == _fieldId).firstOrNull
+  UnsentText? get refused => onNew && !editing && _following == null
+      ? drafts
+            .where(
+              (entry) =>
+                  entry.place == (table(), _fieldId) && entry.refusal != null,
+            )
+            .firstOrNull
       : null;
 
   bool commit({required bool stay, int? next}) {
     final target = _edited;
     if (onNew && edit.text.trim().isNotEmpty) {
       final field = fields()[selected!.$2];
-      final text = edit.text;
-      saveNew(field, text, next).catchError((Object problem) {
-        if (_disposed) return report('Could not save “$text”: $problem');
-        _refused.add((field.id, text, '$problem'));
-        _changed();
-      });
+      final entry = UnsentText(
+        (table(), field.id),
+        edit.text,
+        emptyValue,
+        target: _following,
+      );
+      drafts.add(entry);
+      final saving = saveNew(field, entry, next).then(
+        (row) {
+          drafts.remove(entry);
+          return row;
+        },
+        onError: (Object problem) {
+          entry.refusal = '$problem';
+          if (!_disposed) _changed();
+          return null;
+        },
+      );
+      _following = null;
+      if (next != null && next >= 0 && next < fields().length) {
+        _place(rowCount(), next);
+        _following = saving;
+      }
     }
     if (target == null || !edit.edited) {
       _endEdit(stay: stay);
@@ -701,18 +733,25 @@ class CellSelection({
       selected == null && hasNew() && rowCount() == 0 && fields().isNotEmpty;
 
   bool _opens(String typed) {
+    if (editing) {
+      edit.value = textAtEnd(edit.text + typed);
+      return true;
+    }
     if (_emptyGrid) _select(0, 0);
     if (onNew) {
       final kind = fields()[selected!.$2].kind;
       if (!kind.typed && kind != .date && kind != .select) return false;
-      final draft = refused;
-      if (draft != null) _refused.remove(draft);
-      _startEdit(typed.isEmpty ? draft?.$2 ?? '' : typed);
-      if (draft != null) refuse(draft.$3);
+      final draft = typed.isEmpty ? refused : null;
+      if (draft != null) {
+        drafts.remove(draft);
+        _following = draft.target;
+      }
+      _startEdit(draft?.text ?? typed);
+      if (draft != null) refuse(draft.refusal!);
       return true;
     }
     final field = target?.$2;
-    if (field == null || editing || picking) return false;
+    if (field == null || picking) return false;
     if (field.kind.typed || field.found && field.kind == .checkbox) {
       _startEdit(typed);
     } else if (field.kind.picked) {

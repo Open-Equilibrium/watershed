@@ -86,6 +86,7 @@ import 'page_block.dart';
 import 'page_template.dart';
 import 'page_views.dart';
 import 'several_values.dart';
+import 'pending_values.dart';
 import 'paste.dart';
 import 'paste_questions.dart';
 import 'pending_setup.dart';
@@ -206,8 +207,10 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
           ? _insertRow(after)
           : _addRow(after: after, field: field, edit: false),
     ),
-    saveNew: (field, text, next) =>
-        _addRow(draft: (field, text), field: next, edit: false),
+    drafts: _state.pendingValues.drafts,
+    table: () => _block,
+    saveNew: (field, draft, next) =>
+        _state.track(_addRow(draft: (field, draft), field: next, edit: false)),
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
     openAgent: (row) => openRowAgent(_state, row.table ?? _block, row),
@@ -876,7 +879,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                   _belowCells(),
                   _foundChip(),
                   _pastedChip(),
-                  if (_cells.error ?? _cells.refused?.$3 case final error?
+                  if (_cells.error ?? _cells.refused?.refusal case final error?
                       when !_cells.picking)
                     Padding(
                       padding: const .only(top: WsMetrics.space2),
