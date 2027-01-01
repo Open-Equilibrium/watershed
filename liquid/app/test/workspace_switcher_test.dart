@@ -49,6 +49,34 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('probe deleted Page after switch leaves an empty Area', (
+    tester,
+  ) async {
+    final spaces = await show(tester);
+    final state = spaces.current!;
+    final first = state.open.value!;
+    final other = await state.createArea('Other');
+    final id = newId();
+    await state.apply(mutation(.createPage, area: other, id: id, text: 'Lost'));
+    state.open.value = OpenPage(other, id);
+    await tester.pumpAndSettle();
+    state.open.value = first;
+    await tester.pumpAndSettle();
+    unawaited(spaces.create());
+    await settle(tester);
+    final former = opened['Workspace']!;
+    former.reopen();
+    await former.bridge.apply(mutation: mutation(.deletePage, page: id));
+    await tap(tester, keyed('workspace 0'));
+    expect(spaces.current!.open.value!.page, first.page);
+    expect(
+      spaces.current!.pages(other).value.any((page) => page.id == id),
+      isFalse,
+    );
+    await chord(tester, .metaLeft, .bracketLeft);
+    expect(spaces.current!.open.value?.page == id, isFalse);
+  });
+
   testWidgets('returning to a Workspace keeps Back and Forward', (
     tester,
   ) async {

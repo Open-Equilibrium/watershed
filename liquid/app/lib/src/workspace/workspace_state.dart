@@ -1029,8 +1029,10 @@ class WorkspaceState(
     _remember(_filesKey, value());
   }
 
+  bool areaRead(String area) => _places.containsKey(area);
+
   void _forgetFiles() {
-    final read = areas.value.every((area) => _places.containsKey(area.id));
+    final read = areas.value.every((area) => areaRead(area.id));
     if (!read) return;
     final here = {
       for (final area in areas.value)
