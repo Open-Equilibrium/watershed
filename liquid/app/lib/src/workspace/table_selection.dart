@@ -43,7 +43,13 @@ class CellSelection({
   required final Future<void> Function(BridgeMedia file) save,
   required final bool Function(KeyEvent event, Command command) pressed,
   required final bool Function() hasNew,
-  required final void Function(String? row, int field, String? typed) addRow,
+  required final void Function(String? row, int field) insertBelow,
+  required final Future<void> Function(
+    BridgeField field,
+    String text,
+    int? next,
+  )
+  saveNew,
   required final void Function(String row) removeRow,
   required final void Function(String row, {bool aside}) openRow,
   required final void Function(BridgeRow row) openAgent,
@@ -196,23 +202,10 @@ class CellSelection({
     }
   }
 
-  void enter(int row, int field, [String? typed = '']) {
-    final events = _waiting;
-    cancelNew();
+  void enter(int row, int field) {
     select(row, field);
     cellsFocus.requestFocus();
-    if (typed != null) {
-      if (typed.isEmpty) {
-        _open();
-      } else {
-        _opens(typed);
-      }
-    }
-    if (events != null) {
-      for (final event in events) {
-        _cellKey(cellsFocus, event);
-      }
-    }
+    _open();
   }
 
   void _open() {
@@ -406,7 +399,6 @@ class CellSelection({
   }
 
   void clear() {
-    cancelNew();
     onNew = false;
     selected = null;
     onPlaced?.call();
@@ -424,6 +416,7 @@ class CellSelection({
 
   void _startEdit(String text) {
     _edited = target;
+    if (onNew) edit.begin(text, edited: text.isNotEmpty);
     if (_edited case (final row, final field, final cell)) {
       _unwritten.remove((rowKey(row), field.id));
       edit.begin(text, edited: text != typedText(field, cell, numbers));
@@ -438,8 +431,23 @@ class CellSelection({
     });
   }
 
-  bool commit({required bool stay}) {
+  final _refused = <(String, String, String)>[];
+
+  (String, String, String)? get refused => onNew && !editing
+      ? _refused.where((entry) => entry.$1 == _fieldId).firstOrNull
+      : null;
+
+  bool commit({required bool stay, int? next}) {
     final target = _edited;
+    if (onNew && edit.text.trim().isNotEmpty) {
+      final field = fields()[selected!.$2];
+      final text = edit.text;
+      saveNew(field, text, next).catchError((Object problem) {
+        if (_disposed) return report('Could not save “$text”: $problem');
+        _refused.add((field.id, text, '$problem'));
+        _changed();
+      });
+    }
     if (target == null || !edit.edited) {
       _endEdit(stay: stay);
       return true;
@@ -540,14 +548,17 @@ class CellSelection({
             selected != null &&
             hasNew()) {
           if (pressed(event, .insertRowBelow)) {
-            _newRow(null);
+            _insert();
           } else {
             _move(1, 0);
           }
         }
       case .tab:
-        if (commit(stay: true)) {
-          _tab(back: HardwareKeyboard.instance.isShiftPressed);
+        final back = HardwareKeyboard.instance.isShiftPressed;
+        if (onNew) {
+          commit(stay: true, next: selected!.$2 + (back ? -1 : 1));
+        } else if (commit(stay: true)) {
+          _tab(back: back);
         }
       case .escape:
         _endEdit(stay: true);
@@ -569,10 +580,7 @@ class CellSelection({
       }
       final typed = event.character;
       if (typed == null || !_printable(typed)) return .ignored;
-      pickText.value = TextEditingValue(
-        text: pickText.text + typed,
-        selection: .collapsed(offset: pickText.text.length + 1),
-      );
+      pickText.value = textAtEnd(pickText.text + typed);
       return .handled;
     }
     if (editing) {
@@ -581,18 +589,7 @@ class CellSelection({
       }
       final typed = event.character;
       if (typed == null || !_printable(typed)) return .ignored;
-      edit.value = TextEditingValue(
-        text: edit.text + typed,
-        selection: .collapsed(offset: edit.text.length + 1),
-      );
-      return .handled;
-    }
-    if (_waiting case final events?) {
-      if (event is KeyDownEvent &&
-          !keys.isControlPressed &&
-          !keys.isMetaPressed) {
-        events.add(event);
-      }
+      edit.value = textAtEnd(edit.text + typed);
       return .handled;
     }
     if (_letters.takes(event)) return .skipRemainingHandlers;
@@ -601,13 +598,7 @@ class CellSelection({
         (event.logicalKey == .enter || event.logicalKey == .numpadEnter)) {
       return .handled;
     }
-    if (selected == null &&
-        hasNew() &&
-        rowCount() == 0 &&
-        fields().isNotEmpty &&
-        event.logicalKey != .tab) {
-      _select(0, 0);
-    }
+    if (_emptyGrid && event.logicalKey != .tab) _select(0, 0);
     if ((selected, event.logicalKey)
         case (
           null,
@@ -633,7 +624,7 @@ class CellSelection({
     final edits = field?.kind.typed ?? false;
     final picks = field?.kind.picked ?? false;
     if (pressed(event, .insertRowBelow)) {
-      if (event is! KeyRepeatEvent) _newRow(null);
+      if (event is! KeyRepeatEvent) _insert();
       return .handled;
     }
     final column = fields().elementAtOrNull(selected!.$2);
@@ -664,8 +655,8 @@ class CellSelection({
         _move(0, 1);
       case .tab:
         _tab(back: keys.isShiftPressed);
-      case .enter || .numpadEnter when onNew:
-        _newRow('');
+      case .enter || .numpadEnter || .f2 when onNew:
+        _opens('');
       case .enter || .numpadEnter when edits || picks:
         _open();
       case .enter || .numpadEnter when field?.kind == .agent:
@@ -695,27 +686,24 @@ class CellSelection({
     return .handled;
   }
 
-  List<KeyEvent>? _waiting;
-  bool get waitingForRow => _waiting != null;
-
-  void _newRow(String? typed) {
-    if (hasNew()) _waiting = [];
-    addRow(typed == null ? _rowId : null, selected!.$2, typed);
+  void _insert() {
+    final (row, field) = (_rowId, selected!.$2);
+    if (hasNew()) clear();
+    insertBelow(row, field);
   }
 
-  void cancelNew() => _waiting = null;
+  bool get _emptyGrid =>
+      selected == null && hasNew() && rowCount() == 0 && fields().isNotEmpty;
 
   bool _opens(String typed) {
-    if (selected == null &&
-        hasNew() &&
-        rowCount() == 0 &&
-        fields().isNotEmpty) {
-      _select(0, 0);
-    }
+    if (_emptyGrid) _select(0, 0);
     if (onNew) {
       final kind = fields()[selected!.$2].kind;
-      if (!kind.typed && !kind.picked) return false;
-      _newRow(typed);
+      if (!kind.typed && kind != .date && kind != .select) return false;
+      final draft = refused;
+      if (draft != null) _refused.remove(draft);
+      _startEdit(typed.isEmpty ? draft?.$2 ?? '' : typed);
+      if (draft != null) refuse(draft.$3);
       return true;
     }
     final field = target?.$2;

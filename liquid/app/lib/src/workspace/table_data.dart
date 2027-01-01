@@ -222,8 +222,12 @@ class TableData(
     filters: filters,
   );
 
-  Map<String, BridgeCell>? titleFor(String table, String title) {
-    final field = _titleOf(table);
+  Map<String, BridgeCell>? entryFor(
+    String table,
+    String title, [
+    BridgeField? column,
+  ]) {
+    final field = column ?? _titleOf(table);
     final cell = switch (field?.kind) {
       .text => textValue(.text, title),
       .number => switch (numbers.tryParse(title)) {
@@ -245,8 +249,8 @@ class TableData(
     return cell == null ? null : {field!.id: cell};
   }
 
-  String titleRefusal(String table) {
-    final field = _titleOf(table);
+  String entryRefusal(String table, [BridgeField? column]) {
+    final field = column ?? _titleOf(table);
     final takes = switch (field?.kind) {
       .number => 'a number',
       .date => 'a date',

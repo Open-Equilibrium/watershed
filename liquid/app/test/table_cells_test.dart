@@ -24,6 +24,179 @@ void main() {
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
 
+  testWidgets('a New draft can be discarded or refused and retried', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TablePart([])]);
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .f2);
+    expectOne(editor());
+    await pressKeys(tester, [.escape, .enter]);
+    expectOne(editor());
+    await key(tester, .escape);
+    expect(kit.core.rowsOf(kit.blockAt(0)), isEmpty);
+    kit.core.refuseNext = 1;
+    await pressKeys(tester, [.keyA, .enter]);
+    expectOne(kit.inTable(find.text('refused')));
+    expectOne(kit.inTable(find.text('a')));
+    await key(tester, .enter);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'a');
+    await key(tester, .enter);
+    expect(kit.core.rowsOf(kit.blockAt(0)).single.cells.first.value.text, 'a');
+  });
+
+  testWidgets('New accepts an existing Select value in its column', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      TablePart([], fields: [expenseFields.first, expenseFields[2]]),
+    ]);
+    await tabTo(tester, keyed('table grid'));
+    await pressKeys(tester, [.arrowRight, .enter]);
+    await tester.enterText(editor(), 'Home');
+    await key(tester, .enter);
+    expect(
+      kit.core.rowsOf(kit.blockAt(0)).single.cells.single.value.text,
+      kit.id('home'),
+    );
+  });
+
+  testWidgets('Tab advances in the saved row', (tester) async {
+    await kit.show(tester, [
+      TablePart([], fields: [expenseFields.first, expenseFields[3]]),
+    ]);
+    await tabTo(tester, keyed('table grid'));
+    await pressKeys(tester, [.keyA, .tab, .digit4, .enter]);
+    expect(
+      kit.core.rowsOf(kit.blockAt(0)).single.cells.map((c) => c.value.number),
+      contains(4),
+    );
+  });
+
+  testWidgets('insertion stays visible in a long Table', (tester) async {
+    await kit.show(tester, [
+      TablePart([
+        for (var i = 0; i < 50; i++)
+          rowWith('r$i', {'name': cell(.text, text: 'Row $i')}),
+      ]),
+    ]);
+    await tap(tester, cellOf('r1', 'name'));
+    await chord(tester, .shiftLeft, .enter);
+    final inserted = kit.core.rowsOf(kit.blockAt(0))[2];
+    expectOne(
+      kit
+          .inTable(
+            find.byKey(ValueKey('cell ${inserted.id} ${kit.id('name')}')),
+          )
+          .hitTestable(),
+    );
+    await pressKeys(tester, [.keyX, .enter]);
+    expect(kit.core.rowsOf(kit.blockAt(0))[2].cells.single.value.text, 'x');
+  });
+
+  void append(WidgetTester tester, String text) {
+    final current = tester.widget<TextField>(editor()).controller!.text;
+    tester.testTextInput.enterText(current + text);
+  }
+
+  testWidgets('New saves a matching name during search', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, keyed('table search'));
+    await tester.enterText(keyed('table search field'), 'gro');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+    await tap(tester, cellOf('r1', 'name'));
+    await key(tester, .arrowDown);
+    final gate = kit.core.gate = Completer();
+    await key(tester, .keyG);
+    append(tester, 'row');
+    await key(tester, .enter);
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(
+      kit.core.rowsOf(kit.blockAt(0)).last.cells.firstOrNull?.value.text,
+      'grow',
+    );
+  });
+
+  testWidgets('Backspace corrects a New draft', (tester) async {
+    await kit.show(tester, const [TablePart([])]);
+    await tabTo(tester, keyed('table grid'));
+    final gate = kit.core.gate = Completer();
+    await key(tester, .keyA);
+    append(tester, 'b');
+    await key(tester, .backspace);
+    append(tester, 'c');
+    await key(tester, .enter);
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(kit.core.rowsOf(kit.blockAt(0)).single.cells.first.value.text, 'ac');
+  });
+
+  testWidgets('two input method commits make one row', (tester) async {
+    await kit.show(tester, const [TablePart([])]);
+    await tabTo(tester, keyed('table grid'));
+    final gate = kit.core.gate = Completer();
+    for (final word in ['日', '日本']) {
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: word,
+          composing: TextRange(start: word.length - 1, end: word.length),
+          selection: TextSelection.collapsed(offset: word.length),
+        ),
+      );
+      tester.testTextInput.enterText(word);
+      await tester.pumpAndSettle();
+    }
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    final rows = kit.core.rowsOf(kit.blockAt(0));
+    expect(rows.map((r) => r.cells.firstOrNull?.value.text), ['日本']);
+  }, variant: TargetPlatformVariant.only(.linux));
+
+  testWidgets('a click after Enter keeps the submitted New value', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r2', 'name'));
+    await key(tester, .arrowDown);
+    final gate = kit.core.gate = Completer();
+    await key(tester, .keyA);
+    append(tester, 'b');
+    await key(tester, .enter);
+    await tap(tester, cellOf('r1', 'name'));
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    await pressKeys(tester, [.keyX, .enter]);
+    expect(
+      kit.core
+          .rowsOf(kit.blockAt(0))
+          .map(
+            (r) => r.cells
+                .where((c) => c.field == kit.id('name'))
+                .firstOrNull
+                ?.value
+                .text,
+          ),
+      ['x', 'Electricity', 'ab'],
+    );
+  });
+
+  testWidgets('undo a typed New row', (tester) async {
+    await kit.show(tester, const [TablePart([])]);
+    await tabTo(tester, keyed('table grid'));
+    await pressKeys(tester, [.keyA, .enter]);
+    expect(kit.core.rowsOf(kit.blockAt(0)).single.cells.first.value.text, 'a');
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(kit.core.rowsOf(kit.blockAt(0)), isEmpty);
+  });
+
   testWidgets('Enter continues down the column through New', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, kit.inTable(find.text('New')));
@@ -40,34 +213,45 @@ void main() {
       ['Flour', 's', 'm'],
     );
   });
-  testWidgets('Shift+Enter selects the inserted row', (tester) async {
+  testWidgets('Shift+Enter immediately leaves the old row', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));
     final gate = kit.core.gate = Completer();
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await key(tester, .enter);
-    await tester.sendKeyUpEvent(.shiftLeft);
+    await chord(tester, .shiftLeft, .enter);
     await pressKeys(tester, [.keyX, .enter]);
     kit.core.gate = null;
     gate.complete();
     await tester.pumpAndSettle();
-    expect(kit.core.rowsOf(kit.blockAt(0))[1].cells.first.value.text, 'x');
+    final rows = kit.core.rowsOf(kit.blockAt(0));
+    expect(
+      rows.first.cells
+          .firstWhere((cell) => cell.field == kit.id('name'))
+          .value
+          .text,
+      'Groceries',
+    );
+    expect(rows[1].cells, isEmpty);
   });
 
-  testWidgets('an empty Table keeps keys typed while its first row loads', (
-    tester,
-  ) async {
-    await kit.show(tester, const [TablePart([])]);
-    await tabTo(tester, keyed('table grid'));
-    final gate = kit.core.gate = Completer();
-    await tester.sendKeyEvent(.keyA);
-    await tester.sendKeyEvent(.keyB);
-    await tester.sendKeyEvent(.enter);
-    kit.core.gate = null;
-    gate.complete();
-    await tester.pumpAndSettle();
-    expect(kit.core.rowsOf(kit.blockAt(0)).single.cells.first.value.text, 'ab');
-  });
+  testWidgets(
+    'New saves consecutive entries in order while the first write waits',
+    (tester) async {
+      await kit.show(tester, const [TablePart([])]);
+      await tabTo(tester, keyed('table grid'));
+      final gate = kit.core.gate = Completer();
+      await tester.sendKeyEvent(.keyA);
+      await tester.sendKeyEvent(.keyB);
+      await tester.sendKeyEvent(.enter);
+      await pressKeys(tester, [.keyC, .enter]);
+      kit.core.gate = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        kit.core.rowsOf(kit.blockAt(0)).map((r) => r.cells.single.value.text),
+        ['ab', 'c'],
+      );
+    },
+  );
 
   testWidgets('Shift+F10 opens the selected cell menu', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);

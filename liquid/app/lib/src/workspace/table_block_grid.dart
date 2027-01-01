@@ -960,37 +960,34 @@ extension _TableBlockGrid on _TableBlockState {
                 ),
               ),
             ),
-            ListenableBuilder(
-              listenable: _sideways,
-              builder: (context, child) => Padding(
-                padding: .only(left: _along),
-                child: child,
-              ),
-              child: Align(
-                alignment: .centerLeft,
-                child: SizedBox(
-                  width: width,
-                  child: Stack(
-                    children: [
-                      _newLine(fields, widths),
-                      if (_cells.selected case (_, final field)
-                          when _cells.onNew)
-                        Positioned(
-                          left: field == 0 ? 0 : starts[field] - _along,
-                          width: widths[field],
-                          top: 0,
-                          bottom: 0,
-                          child: IgnorePointer(
-                            child: DecoratedBox(
-                              decoration: _cells.mark(context, count, field)!,
-                            ),
-                          ),
-                        ),
-                    ],
+            if (_cells.onNew)
+              line(
+                height: WsMetrics.rowTable,
+                color: ws.card,
+                mark: (i) => _cells.mark(context, count, i),
+                cell: (i) => _cells.editing && _cells.selected == (count, i)
+                    ? _cells.editor(context, fields[i])
+                    : _cells.selected == (count, i) && _cells.refused != null
+                    ? Text(_cells.refused!.$2)
+                    : i == 0
+                    ? _newLine(fields, widths)
+                    : const SizedBox.shrink(),
+              )
+            else
+              ListenableBuilder(
+                listenable: _sideways,
+                builder: (context, child) => Padding(
+                  padding: .only(left: _along),
+                  child: child,
+                ),
+                child: Align(
+                  alignment: .centerLeft,
+                  child: SizedBox(
+                    width: width,
+                    child: _newLine(fields, widths),
                   ),
                 ),
               ),
-            ),
             if (lines?.hidden case final hidden?
                 when hidden.isNotEmpty && grouped != null)
               ListenableBuilder(

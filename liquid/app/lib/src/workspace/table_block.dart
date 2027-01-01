@@ -182,7 +182,6 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   _FoundNote? _foundNote;
 
   var _rowAdded = false;
-  int _rowsWriting = 0;
   int _readsAtRowAdd = 0;
 
   String? _fieldAdded;
@@ -202,13 +201,13 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     save: (file) => saveCopy(_state, file),
     pressed: (event, command) => Keymap.of(context).pressed(event, command),
     hasNew: () => _tab.layout == .table && !_overTables && _rows.count != null,
-    addRow: (after, field, typed) {
-      if (_overTables || _tab.layout != .table) {
-        unawaited(_insertRow(after));
-      } else {
-        unawaited(_addRow(after: after, field: field, typed: typed));
-      }
-    },
+    insertBelow: (after, field) => unawaited(
+      _overTables || _tab.layout != .table
+          ? _insertRow(after)
+          : _addRow(after: after, field: field, edit: false),
+    ),
+    saveNew: (field, text, next) =>
+        _addRow(draft: (field, text), field: next, edit: false),
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
     openAgent: (row) => openRowAgent(_state, row.table ?? _block, row),
@@ -417,17 +416,9 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _titleFocus.requestFocus();
   }
 
-  ({String row, void Function(int)? show})? _pending;
+  ({String row, String? field, bool edit})? _pending;
 
-  void _forgetRow() {
-    if (_cells.waitingForRow &&
-        _cells.cellsFocus.hasPrimaryFocus &&
-        HardwareKeyboard.instance.logicalKeysPressed.isNotEmpty) {
-      return;
-    }
-    _pending = null;
-    _cells.cancelNew();
-  }
+  void _forgetRow() => _pending = null;
 
   String? _broughtRow;
 
@@ -437,11 +428,12 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     final row = pending.row;
     if (_rows.indexWhere((shown) => rowKey(shown) == row) case final at?) {
       _pending = null;
-      if (pending.show case final show?) {
-        show(at);
-        return;
-      }
-      _cells.select(at, _tab.layout == .list ? _titleIndex : 0);
+      final field = pending.field == null
+          ? (_tab.layout == .list ? _titleIndex : 0)
+          : _fields.indexWhere((f) => f.id == pending.field);
+      if (field < 0) return;
+      if (pending.edit) return _cells.enter(at, field);
+      _cells.select(at, field);
       _cells.cellsFocus.requestFocus();
     } else if (_broughtRow != row) {
       _broughtRow = row;
@@ -472,7 +464,6 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       _state.inform('A filter hides this row.');
     }
     _pending = null;
-    _cells.cancelNew();
   }
 
   void _lookUpRow() {
@@ -489,7 +480,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       }
       _tabId = tab.id;
     }
-    _pending = (row: row, show: null);
+    _pending = (row: row, field: null, edit: false);
     afterBuild(_findPendingRow);
   }
 
@@ -885,7 +876,8 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                   _belowCells(),
                   _foundChip(),
                   _pastedChip(),
-                  if (_cells.error case final error? when !_cells.picking)
+                  if (_cells.error ?? _cells.refused?.$3 case final error?
+                      when !_cells.picking)
                     Padding(
                       padding: const .only(top: WsMetrics.space2),
                       child: Text(error, style: smallStyle(ws.danger)),

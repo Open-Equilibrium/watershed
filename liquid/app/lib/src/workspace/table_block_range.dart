@@ -177,7 +177,8 @@ extension _TableBlockRange on _TableBlockState {
           ),
       for (final MapEntry(key: field, value: values)
           in _state.newRowValues(_liveFilters).entries)
-        if (_database?.fields.byId(field)?.kind != .id)
+        if (_database?.fields.byId(field)?.kind case final kind?
+            when kind != .id && !kind.fromHistory)
           BridgeFieldCell(field: field, value: values.first),
     ];
   }
