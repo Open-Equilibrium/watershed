@@ -50,7 +50,9 @@ meta sessions answer THREAD REQUEST accept   # printed after exit code 2
 meta attach THREAD
 ```
 
-Leave out `--model` to see which models this host offers. Permissions start at `approval-required`. [Agents cannot use these commands](../SECURITY.md#meta-harness-service-and-configuration), nor `meta config approve`, `reject` and `mcp`.
+Leave out `--model` to see which models this host offers. Permissions start at `approval-required`. [Agents cannot use these commands](../SECURITY.md#meta-harness-service-and-configuration), nor `meta config import`, `approve`, `reject` and `mcp`.
+
+Run [`meta config import`](../docs/concept/V-Spec_MetaHarness.html#setup-import) in a terminal on the computer with your personal Claude Code or Codex files. Review the selected changes, then review the resulting proposal separately with `meta config pending`.
 
 Set an MCP value on each host with `meta config mcp set-env SERVER KEY` or `meta config mcp set-header SERVER KEY`. Type one hidden line and press Enter, or pipe one value. The command removes one final line break. Empty input changes nothing and returns an error. Append `--clear` to remove the value.
 

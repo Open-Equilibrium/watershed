@@ -15,6 +15,8 @@ pub struct SkillSource {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Submission {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_revision: Option<u64>,
     pub changes: Vec<Change>,
     #[serde(default, deserialize_with = "unique")]
     pub sources: BTreeMap<String, SkillSource>,
@@ -28,6 +30,12 @@ impl Proposed {
 
 impl Submission {
     pub(crate) fn checked(self, base_revision: u64) -> Result<Proposed, String> {
+        if self
+            .reviewed_revision
+            .is_some_and(|expected| expected != base_revision)
+        {
+            return Err("The configuration changed. Review it again.".to_owned());
+        }
         let mut skills = BTreeSet::new();
         for change in &self.changes {
             if let Change::Skill { name, files } = change {
@@ -46,7 +54,7 @@ impl Submission {
                 ));
             }
         }
-        if skills.is_empty() {
+        if skills.is_empty() && self.reviewed_revision.is_none() {
             Ok(Proposed::Changes(self.changes))
         } else {
             Ok(Proposed::Sourced {
@@ -82,7 +90,7 @@ impl SkillSource {
 #[derive(Deserialize)]
 pub(super) struct Files(#[serde(deserialize_with = "unique")] pub BTreeMap<String, String>);
 
-fn unique<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
+pub(super) fn unique<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
     input: D,
 ) -> Result<BTreeMap<String, V>, D::Error> {
     struct Entries<T>(std::marker::PhantomData<T>);

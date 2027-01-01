@@ -297,6 +297,7 @@ impl Store {
     pub fn propose(&self, client: &str, summary: &str, proposed: Proposed) -> Result<u64, String> {
         self.file_proposal(client, summary, |revision| match proposed {
             Proposed::Changes(changes) => Submission {
+                reviewed_revision: None,
                 changes,
                 sources: Default::default(),
             }

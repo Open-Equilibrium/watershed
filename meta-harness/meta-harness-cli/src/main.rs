@@ -3,6 +3,7 @@ mod args;
 mod device_call;
 mod guard;
 mod hosts;
+mod import;
 mod install;
 mod launched;
 mod login;
@@ -30,6 +31,7 @@ usage: meta <command>
   --version                 show the version of this program
   serve                     run Meta-Harness in the foreground, without the login service
   status                    show whether Meta-Harness runs, its T3 Code release and revision
+  config import             review personal Claude Code or Codex files locally and propose changes
   config show               print the current configuration revision as JSON
   config propose FILE [SUMMARY]
                             propose the changes in FILE, a JSON array or {changes, sources} (format:
@@ -180,7 +182,7 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         if open_to_agents {
             connect(&home).await
         } else {
-            guard::person(&home).await
+            guard::person(&home, matches!(args, ["config", "import"])).await
         }
     };
     let mut out = std::io::stdout();
@@ -315,6 +317,7 @@ fn number(text: &str) -> Result<u64, String> {
 fn submission(text: &str) -> Result<Submission, serde_json::Error> {
     if text.trim_start().starts_with('[') {
         Ok(Submission {
+            reviewed_revision: None,
             changes: serde_json::from_str(text)?,
             sources: Default::default(),
         })
@@ -325,6 +328,7 @@ fn submission(text: &str) -> Result<Submission, serde_json::Error> {
 
 async fn config(host: &remote::Host, args: &[&str]) -> Result<(), String> {
     match args {
+        ["import"] => import::run(host).await,
         ["show"] => print(&host.config().await?),
         ["propose", file, summary @ ..] => {
             let text =

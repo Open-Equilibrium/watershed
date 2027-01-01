@@ -16,6 +16,8 @@ mod check;
 mod claude_state;
 pub(crate) mod desired;
 mod homes;
+mod import;
+pub use import::review_import;
 pub(crate) mod instance_homes;
 pub(crate) mod kept;
 mod keys;

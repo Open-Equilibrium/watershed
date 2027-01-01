@@ -8,6 +8,8 @@ Still accepted, but stated only in their canonical doc: [toolchain](../../TESTIN
 
 ## Meta-Harness and agents
 
+- **ADR-0476** (2027-01-01) — Keep [setup import](../concept/V-Spec_MetaHarness.html#setup-import) in the source computer’s terminal so unreviewed personal files stay there. One explicit selection makes one proposal. Drop MCP values and require full text review because prose may hide passwords. [Limits](../../SECURITY.md#configuration-and-installation)
+
 - **ADR-0474** (2027-01-01) — The agent fetches Skills. Keep its source claims and the host’s base revision with the proposal so the person can review the exact files without granting Meta-Harness repository access. Approval changes one host. [Review](../design/guidelines.md#patterns), [limits](../../SECURITY.md#meta-harness-service-and-configuration)
 
 - **ADR-0467** (2026-12-29) — Switch whole MCP servers only. A terminal can reach the same service, so choosing individual tools suggested protection it could not give. Remove the MCP relay. A thread's own switch-off survives copies, moves and Undo of a deletion by server id. Otherwise the host's followed Workspace supplies the set. Liquid schema 12 and Meta-Harness form 4 refuse earlier stores unchanged (ADR-0439). API 59 rejects older peers. [Security](../../SECURITY.md#meta-harness-service-and-configuration)
