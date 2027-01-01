@@ -303,6 +303,7 @@ pub struct BridgeWorkspaceAutomation {
     pub came_with: Option<String>,
     pub missing: Vec<MissingPart>,
     pub pairing: ChosenPairing,
+    pub mark: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

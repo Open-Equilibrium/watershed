@@ -4,6 +4,7 @@ import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/joined.dart';
@@ -119,6 +120,20 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
     final done = CoreLibrary.instance.ask(bridge, {'person': mutation}) as Map;
     return done['row'] as String?;
   }
+
+  BridgeWorkspaceAutomation automation(String id) =>
+      ask(.automations).automations.singleWhere((kept) => kept.id == id);
+
+  void switchTo(String id, {required bool on}) => now(
+    (bridge) => bridge.apply(
+      mutation: mutation(
+        .setAutomationOn,
+        automation: id,
+        on: on,
+        named: [automation(id).mark],
+      ),
+    ),
+  );
 
   void beginWeeks(int daysAfterMonday) =>
       CoreLibrary.instance.ask(bridge, {'week': daysAfterMonday});

@@ -917,6 +917,7 @@ class BridgeWorkspaceAutomation {
   final String? cameWith;
   final List<MissingPart> missing;
   final ChosenPairing pairing;
+  final String mark;
 
   const BridgeWorkspaceAutomation({
     required this.id,
@@ -930,6 +931,7 @@ class BridgeWorkspaceAutomation {
     this.cameWith,
     required this.missing,
     required this.pairing,
+    required this.mark,
   });
 
   @override
@@ -944,7 +946,8 @@ class BridgeWorkspaceAutomation {
       template.hashCode ^
       cameWith.hashCode ^
       missing.hashCode ^
-      pairing.hashCode;
+      pairing.hashCode ^
+      mark.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -961,5 +964,6 @@ class BridgeWorkspaceAutomation {
           template == other.template &&
           cameWith == other.cameWith &&
           missing == other.missing &&
-          pairing == other.pairing;
+          pairing == other.pairing &&
+          mark == other.mark;
 }

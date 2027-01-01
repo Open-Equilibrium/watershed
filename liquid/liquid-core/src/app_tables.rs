@@ -1,34 +1,63 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use automerge::AutoCommit;
+use sha2::Sha256;
 
 use crate::app::{Declaration, DeclaredField, DeclaredTable, kind_of};
+use crate::loss::{Hashed, mark};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::{
     AreaId, BlockId, Cell, Changed, Document, Error, FieldId, FieldKind, FieldLoss, Mutation,
-    PageId, Place, SelectOption, database, link_index,
+    PageId, Place, RowId, SelectOption, database, link_index,
 };
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppDrops {
+    pub lost: Vec<String>,
+    pub mark: String,
+}
+
+#[derive(Default)]
+struct Dropping {
+    lost: Vec<String>,
+    hasher: Sha256,
+}
+
+impl Dropping {
+    fn add(&mut self, lost: String, held: &impl serde::Serialize) -> Result<(), Error> {
+        serde_json::to_writer(Hashed(&mut self.hasher), &(&lost, held))
+            .map_err(|_| Error::WrongKind)?;
+        self.lost.push(lost);
+        Ok(())
+    }
+}
 
 impl<S: Store> Workspace<S> {
     pub(crate) fn drops_of(
         &mut self,
         app: &BlockId,
         declared: &Declaration,
-    ) -> Result<Vec<String>, Error> {
+    ) -> Result<AppDrops, Error> {
         let owned = self.owned_tables(app)?;
-        let mut drops = Vec::new();
+        let mut drops = Dropping::default();
         for (table, name) in &owned {
             match declared.tables.iter().find(|known| known.name == *name) {
                 None => {
-                    if self.has_rows(table)? {
-                        drops.push(format!("the Table {name} with its rows"));
+                    let (_, index) = self.table_index(table)?;
+                    let cells = |(row, cells)| (row, BTreeMap::from_iter(cells));
+                    let rows: Vec<(_, BTreeMap<_, _>)> = index.entries().map(cells).collect();
+                    if !rows.is_empty() {
+                        drops.add(format!("the Table {name} with its rows"), &rows)?;
                     }
                 }
-                Some(known) => drops.extend(self.dropped_by(table, known, &owned)?),
+                Some(known) => self.dropped_by(table, known, &owned, &mut drops)?,
             }
         }
-        Ok(drops)
+        Ok(AppDrops {
+            lost: drops.lost,
+            mark: mark(drops.hasher),
+        })
     }
 
     pub(crate) fn reconcile_app(
@@ -40,7 +69,7 @@ impl<S: Store> Workspace<S> {
         template: Option<&PageId>,
     ) -> Result<Written, Error> {
         let owned = self.owned_tables(app)?;
-        let drops = self.drops_of(app, declared)?;
+        let drops = self.drops_of(app, declared)?.lost;
         if !drops.is_empty() && !confirm {
             return Err(Error::App(format!(
                 "this change would drop {}; confirm it to apply",
@@ -110,11 +139,6 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    fn has_rows(&mut self, table: &BlockId) -> Result<bool, Error> {
-        let (_, index) = self.table_index(table)?;
-        Ok(!index.rows.is_empty())
-    }
-
     fn narrowed_links(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Links, Error> {
         let brought = brought(self.table_doc(table)?, table)?;
         let mut live = HashMap::new();
@@ -136,32 +160,33 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         known: &DeclaredTable,
         owned: &[(BlockId, String)],
-    ) -> Result<Vec<String>, Error> {
+        drops: &mut Dropping,
+    ) -> Result<(), Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let links = self.narrowed_links(table, known)?;
         let (doc, index) = self.table_index(table)?;
         let brought = brought(doc, table)?;
-        let mut drops = Vec::new();
         let mut changes = Vec::new();
         for field in &brought {
-            let holds = |option: Option<&Cell>| {
-                index.entries().any(|(_, cells)| match option {
-                    Some(cell) => {
-                        let wanted = crate::Match::AnyOf(cell.clone());
-                        crate::database_query::matches(cells.get(field.id.as_str()), &wanted)
-                    }
-                    None => cells
-                        .get(field.id.as_str())
-                        .is_some_and(|cell| *cell != Cell::Empty),
-                })
+            let held = |option: Option<&Cell>| -> Vec<(&RowId, &Cell)> {
+                let wanted = option.map(|cell| crate::Match::AnyOf(cell.clone()));
+                let cells = index.entries();
+                let cells =
+                    cells.filter_map(|(row, cells)| Some((row, cells.get(field.id.as_str())?)));
+                let lost = cells.filter(|(_, cell)| match &wanted {
+                    Some(wanted) => crate::database_query::matches(Some(cell), wanted),
+                    None => **cell != Cell::Empty,
+                });
+                lost.collect()
             };
             let Some(declared) = known
                 .fields
                 .iter()
                 .find(|candidate| candidate.name == field.name)
             else {
-                if holds(None) {
-                    drops.push(format!("the field {} of {}", field.name, known.name));
+                let held = held(None);
+                if !held.is_empty() {
+                    drops.add(format!("the field {} of {}", field.name, known.name), &held)?;
                 }
                 continue;
             };
@@ -190,26 +215,35 @@ impl<S: Store> Workspace<S> {
                         option.id.as_str() == id && declared.options.contains(&option.name)
                     }),
                 };
-                let crowded =
-                    database::surplus(index, &database, &field.id, &kept, 2, (0, 0))?.count;
-                if crowded > 0 {
-                    drops.push(format!(
-                        "all but one value of {} of {}",
-                        field.name, known.name
-                    ));
+                let all = (0, usize::MAX);
+                let crowded = database::surplus(index, &database, &field.id, &kept, 2, all)?;
+                let crowded: HashSet<_> = crowded.shown.into_iter().map(|row| row.id).collect();
+                if !crowded.is_empty() {
+                    let mut held = held(None);
+                    held.retain(|(row, _)| crowded.contains(row));
+                    let lost = format!("all but one value of {} of {}", field.name, known.name);
+                    drops.add(lost, &held)?;
                 }
             }
             for option in &field.options {
-                if !declared.options.contains(&option.name)
-                    && holds(Some(&Cell::Select(option.id.clone())))
-                {
-                    drops.push(format!("the option {} of {}", option.name, field.name));
+                if declared.options.contains(&option.name) {
+                    continue;
+                }
+                let held = held(Some(&Cell::Select(option.id.clone())));
+                if !held.is_empty() {
+                    drops.add(
+                        format!("the option {} of {}", option.name, field.name),
+                        &held,
+                    )?;
                 }
             }
         }
-        let losses = self.losses(&changes)?.into_iter();
-        drops.extend(losses.map(|loss| lost(&loss, &known.name)));
-        Ok(drops)
+        if let Some(loss) = self.losses(&changes)? {
+            for field in &loss.fields {
+                drops.add(lost(field, &known.name), &loss.mark)?;
+            }
+        }
+        Ok(())
     }
 }
 

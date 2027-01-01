@@ -780,6 +780,8 @@ mutations! {
         }
         RestoreAppVersion {
             block: BlockId,
+            #[serde(default, skip_serializing_if = "Option::is_none")]
+            action: Option<ActionId>,
             number: u32,
             confirm: bool,
         }

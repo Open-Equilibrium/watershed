@@ -18411,7 +18411,7 @@ fn wire__crate__api__replica__LiquidWorkspace_app_drops_impl(
             >>::sse_decode(&mut deserializer);
             let api_page = <String>::sse_decode(&mut deserializer);
             let api_block = <String>::sse_decode(&mut deserializer);
-            let api_version = <Option<i64>>::sse_decode(&mut deserializer);
+            let api_version = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -32782,6 +32782,18 @@ impl SseDecode for crate::api::workspace::BridgeAppDraft {
     }
 }
 
+impl SseDecode for crate::api::workspace::BridgeAppDrops {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_lost = <Vec<String>>::sse_decode(deserializer);
+        let mut var_mark = <String>::sse_decode(deserializer);
+        return crate::api::workspace::BridgeAppDrops {
+            lost: var_lost,
+            mark: var_mark,
+        };
+    }
+}
+
 impl SseDecode for crate::api::workspace::BridgeAppFile {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -41834,6 +41846,7 @@ impl SseDecode for crate::api::automation::BridgeWorkspaceAutomation {
         let mut var_cameWith = <Option<String>>::sse_decode(deserializer);
         let mut var_missing = <Vec<liquid_core::MissingPart>>::sse_decode(deserializer);
         let mut var_pairing = <liquid_core::ChosenPairing>::sse_decode(deserializer);
+        let mut var_mark = <String>::sse_decode(deserializer);
         return crate::api::automation::BridgeWorkspaceAutomation {
             id: var_id,
             setup: var_setup,
@@ -41846,6 +41859,7 @@ impl SseDecode for crate::api::automation::BridgeWorkspaceAutomation {
             came_with: var_cameWith,
             missing: var_missing,
             pairing: var_pairing,
+            mark: var_mark,
         };
     }
 }
@@ -55995,6 +56009,27 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppDraft>
     }
 }
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppDrops {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        [
+            self.lost.into_into_dart().into_dart(),
+            self.mark.into_into_dart().into_dart(),
+        ]
+        .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for crate::api::workspace::BridgeAppDrops
+{
+}
+impl flutter_rust_bridge::IntoIntoDart<crate::api::workspace::BridgeAppDrops>
+    for crate::api::workspace::BridgeAppDrops
+{
+    fn into_into_dart(self) -> crate::api::workspace::BridgeAppDrops {
+        self
+    }
+}
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeAppFile {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
@@ -67795,6 +67830,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::automation::BridgeWorkspaceAu
             self.came_with.into_into_dart().into_dart(),
             self.missing.into_into_dart().into_dart(),
             self.pairing.into_into_dart().into_dart(),
+            self.mark.into_into_dart().into_dart(),
         ]
         .into_dart()
     }
@@ -73302,6 +73338,14 @@ impl SseEncode for crate::api::workspace::BridgeAppDraft {
             self.connections,
             serializer,
         );
+    }
+}
+
+impl SseEncode for crate::api::workspace::BridgeAppDrops {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<String>>::sse_encode(self.lost, serializer);
+        <String>::sse_encode(self.mark, serializer);
     }
 }
 
@@ -79614,6 +79658,7 @@ impl SseEncode for crate::api::automation::BridgeWorkspaceAutomation {
         <Option<String>>::sse_encode(self.came_with, serializer);
         <Vec<liquid_core::MissingPart>>::sse_encode(self.missing, serializer);
         <liquid_core::ChosenPairing>::sse_encode(self.pairing, serializer);
+        <String>::sse_encode(self.mark, serializer);
     }
 }
 

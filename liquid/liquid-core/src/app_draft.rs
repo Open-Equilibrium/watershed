@@ -7,6 +7,7 @@ use sha2::{Digest, Sha256};
 use crate::Limit;
 use crate::app::{CONNECTIONS, ENTRY, check_files, put_connections, read_connections};
 use crate::app_files::{AppAsset, AppFiles, put_files, read_files};
+use crate::app_tables::AppDrops;
 use crate::id;
 use crate::model;
 use crate::store::Store;
@@ -28,7 +29,7 @@ const SUMMARY: &str = "summary";
 const IN_USE: &str = "version";
 const FIRST: &str = "First version";
 
-type VersionFiles = (ActionId, String, AppFiles, BTreeMap<String, BlockId>);
+type VersionFiles = (String, AppFiles, BTreeMap<String, BlockId>);
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppDraft {
@@ -247,7 +248,7 @@ fn existing_draft(doc: &AutoCommit, action: &str) -> Result<ObjId, Error> {
     draft(doc).ok_or_else(|| Error::App(format!("the App has no draft to {action}")))
 }
 
-fn shown_draft(doc: &AutoCommit, shown: &str, action: &str) -> Result<ObjId, Error> {
+pub(crate) fn shown_draft(doc: &AutoCommit, shown: &str, action: &str) -> Result<ObjId, Error> {
     let draft = existing_draft(doc, action)?;
     if content(doc, &draft)? != shown {
         return Err(Error::DraftChanged);
@@ -507,11 +508,11 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         block: &BlockId,
-        version: Option<u32>,
-    ) -> Result<Vec<String>, Error> {
+        version: Option<&ActionId>,
+    ) -> Result<AppDrops, Error> {
         let (entry, files) = match version {
-            Some(number) => {
-                let (_, entry, files, _) = self.version_files(page, block, number)?;
+            Some(version) => {
+                let (entry, files, _) = self.version_files(page, block, version)?;
                 (entry, files)
             }
             None => {
@@ -559,12 +560,12 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         block: &BlockId,
-        number: u32,
+        (action, number): (&ActionId, u32),
         confirm: bool,
     ) -> Result<Written, Error> {
         self.end_checks(block);
         let area = self.app_area(block)?;
-        let (action, entry, files, connections) = self.version_files(page, block, number)?;
+        let (entry, files, connections) = self.version_files(page, block, action)?;
         let doc = self.app_doc(block)?;
         if model::string(doc, &ROOT, IN_USE).as_deref() == Some(action.as_str()) {
             return Err(Error::NoChange);
@@ -593,17 +594,15 @@ impl<S: Store> Workspace<S> {
         &mut self,
         page: &PageId,
         block: &BlockId,
-        number: u32,
+        action: &ActionId,
     ) -> Result<VersionFiles, Error> {
         self.app_on(page, block)?;
-        let action = self
-            .app_versions(block)?
-            .into_iter()
-            .find(|version| version.number == number)
-            .map(|version| version.action)
-            .ok_or_else(|| Error::App(format!("the App has no version v{number}")))?;
+        let versions = stored_versions(self.app_doc(block)?, &ROOT);
+        if !versions.iter().any(|(version, _)| version == action) {
+            return Err(Error::NotFound);
+        }
         let shown = Document::App(block.clone());
-        let applied = self.target(&action)?;
+        let applied = self.target(action)?;
         let target = self
             .heads_at(std::slice::from_ref(&shown), &applied)?
             .into_iter()
@@ -617,7 +616,6 @@ impl<S: Store> Workspace<S> {
         let then = model::earlier(doc, &target)?;
         let files = read_files(&then, &ROOT)?;
         Ok((
-            action,
             model::string(&then, &ROOT, ENTRY).unwrap_or_default(),
             files,
             read_connections(&then, &ROOT),

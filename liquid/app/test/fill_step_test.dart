@@ -194,6 +194,41 @@ void main() {
     expect(_kept(kit).setup.outside, true);
   }, variant: _mac);
 
+  for (final ticks in [false, true]) {
+    testWidgets('switching on ${ticks ? 'with rows from outside ' : ''}'
+        'counts only for the setup shown', (tester) async {
+      final kit = await _show(tester);
+      await _edit(tester, kit, sorting(kit, more: [_assigned()]));
+      await tap(tester, _switch);
+      kit.change(
+        mutation(
+          .setAutomation,
+          automation: _kept(kit).id,
+          automationSetup: sorting(
+            kit,
+            more: [
+              BridgeStep(
+                kind: .assign,
+                cells: const [],
+                assign: assignOf(hostName: 'Build server'),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (ticks) {
+        await tap(tester, find.text('Agents may work on rows from outside'));
+      }
+      await tap(tester, find.text('Switch on'));
+      expect(_kept(kit).on_, false);
+      expect(_kept(kit).setup.outside, false);
+      expectOne(find.textContaining('a new thread on Build server'));
+      await tap(tester, find.text('Switch on'));
+      expect(_kept(kit).on_, true);
+    }, variant: _mac);
+  }
+
   for (final (index, step) in ['fill', 'assign'].indexed) {
     testWidgets(
       'the permission for rows from outside goes with the $step step',
