@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/database.dart';
 import '../rust/api/workspace.dart';
+import 'cell_values.dart';
+import 'same_content.dart';
 import 'media_block.dart' show PendingUpload;
 import 'table_data.dart' show cellOf;
 
@@ -11,12 +13,13 @@ typedef RowPlace = ({String table, String row});
 
 class PendingValue(
   final BridgeCell? cell,
-  var Future<BridgeApplied?> Function()? _write,
-  final BridgeCell? from,
+  var Future<BridgeApplied?> Function(BridgeCell? from)? _write,
+  var BridgeCell? from,
   final String? typed,
 ) {
   int? _revision;
   Object? _refused;
+  BridgeCell? _conflict;
   PendingValue? _before;
   PendingValue? _unsaved;
 
@@ -25,6 +28,7 @@ class PendingValue(
 
 class PendingValues(
   final bool Function() _keeps,
+  final Future<BridgeCell?> Function(RowPlace, String) _read,
   final Future<void> Function(Future<void> Function() work) _turn,
 ) extends ChangeNotifier {
   final _rows = <RowPlace, Map<String, PendingValue>>{};
@@ -61,7 +65,7 @@ class PendingValues(
     RowPlace at,
     String field,
     BridgeCell? cell,
-    Future<BridgeApplied?> Function() write, {
+    Future<BridgeApplied?> Function(BridgeCell? from) write, {
     required bool whole,
     BridgeCell? from,
     String? typed,
@@ -69,7 +73,14 @@ class PendingValues(
     final before = _rows[at]?[field];
     final value = PendingValue(cell, write, from, typed)
       .._before = before?._stored;
-    if (!whole && before?._revision == null) value._unsaved = before;
+    if (before != null && before._revision == null) {
+      if (!whole ||
+          from != null &&
+              before.from != null &&
+              sameContent(from, before.cell ?? emptyValue)) {
+        value._unsaved = before;
+      }
+    }
     return _send(at, field, value);
   }
 
@@ -85,23 +96,40 @@ class PendingValues(
             ? _put(at, field, value._stored)
             : last?._before = value._stored;
       } on Object catch (error) {
+        var refusal = error;
+        if (value.from != null && _rows[at]?[field] == value) {
+          final current = await _read(at, field).onError((_, _) => null);
+          if (current != null && !sameContent(current, value.from)) {
+            value._conflict = current;
+            final shown = switch (current.kind) {
+              .number => current.number,
+              .empty => 'empty',
+              _ => current.text ?? current.kind.name,
+            };
+            refusal = '$error: $shown';
+          }
+        }
         final last = _rows[at]?[field] == value;
         final keeps =
             value.from != null || again || value._unsaved != null || _keeps();
-        if (keeps) value._refused = error;
+        if (keeps) value._refused = refusal;
         if (last) _put(at, field, keeps ? value : value._stored);
-        if (!again && !(last && keeps)) rethrow;
+        if (!again && value.from == null && !(last && keeps)) rethrow;
       }
     });
   }
 
   Future<void> _save(PendingValue value) async {
     if (value._unsaved case final earlier? when earlier._refused != null) {
-      await _save(earlier);
-      value._before = earlier._stored;
+      if (value.from == null) {
+        await _save(earlier);
+        value._before = earlier._stored;
+      } else {
+        value.from = earlier.from;
+      }
     }
     value._unsaved = null;
-    final revision = (await value._write!())?.revision ?? 0;
+    final revision = (await value._write!(value.from))?.revision ?? 0;
     value
       .._write = null
       .._refused = null;
@@ -111,11 +139,21 @@ class PendingValues(
       .._before = null;
   }
 
-  Future<void> tryAgain() => Future.wait([
+  Future<void> tryAgain(RowPlace place, String cell) => Future.wait([
     for (final MapEntry(key: at, value: fields) in {..._rows}.entries)
       for (final MapEntry(key: field, :value) in fields.entries)
-        if (value._refused != null) _send(at, field, value),
+        if (value._refused != null &&
+            (value._conflict == null || (place, cell) == (at, field)))
+          _retry(at, field, value),
   ]);
+
+  Future<void> _retry(RowPlace at, String field, PendingValue value) {
+    if (value._conflict case final current?) {
+      value.from = current;
+      value._conflict = null;
+    }
+    return _send(at, field, value);
+  }
 
   void discard([RowPlace? only, String? cell]) {
     for (final MapEntry(key: at, value: fields) in {..._rows}.entries) {

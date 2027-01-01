@@ -223,8 +223,9 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   void _mutate(BridgeMutation change) => _state.apply(change).ignore();
 
   Future<void> _write(
-    BridgeAutomationSetup Function(BridgeAutomationSetup now) change,
-  ) {
+    BridgeAutomationSetup Function(BridgeAutomationSetup now) change, {
+    bool rename = false,
+  }) {
     final automation = _automation;
     if (automation == null) return Future.value();
     final pending = _pending;
@@ -238,6 +239,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
       return Future.value();
     }
     final next = change(_draft ?? now);
+    final BridgeAutomationSetup toSave;
     if (_choosingTrigger ||
         unfinishedAutomation(setup: next, on_: automation.on_)) {
       _base ??= now;
@@ -247,11 +249,15 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
           _need(table);
         }
       }
-      return Future.value();
+      if (!rename) return Future.value();
+      toSave = change(now);
+      _base = toSave;
+    } else {
+      _base = _draft = null;
+      toSave = next;
     }
-    _base = _draft = null;
     final saved = pending.edit(
-      (_) => next,
+      (_) => toSave,
       (next) =>
           () => _state.apply(
             mutation(
@@ -400,7 +406,8 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                   owner: _state,
                   stored: setup.name,
                   live: false,
-                  rename: (name) => _write((now) => _with(now, name: name)),
+                  rename: (name) =>
+                      _write((now) => _with(now, name: name), rename: true),
                 ),
               ),
             ],

@@ -498,6 +498,13 @@ extension SessionHosts on SessionState {
     }) {
       if (_agents.inEnvironment(environment) == null) {
         panelMemory.forget(environment);
+        if (!_agents.addresses.any(
+          (other) =>
+              other != address &&
+              _agents.lastEnvironmentOf(other) == environment,
+        )) {
+          forgetEnvironment(environment);
+        }
       }
     }
     _threadLists.forget(address);

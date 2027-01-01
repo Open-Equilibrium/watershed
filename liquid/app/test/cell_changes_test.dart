@@ -302,6 +302,53 @@ void main() {
     });
   }
 
+  testWidgets('a later edit survives a failed write to the same cell', (
+    tester,
+  ) async {
+    await show(tester);
+    hold();
+    for (final name in ['first', 'second']) {
+      await tester.enterText(cardText, name);
+      await submitField(tester);
+    }
+    kit.core.refuseNext = 1;
+    final left = kit.workspace.mayClose(() {});
+    await release(tester);
+    expect(stored('name'), 'second');
+    expect(await left, isTrue);
+  });
+
+  testWidgets('a conflicting edit shows the stored value before retry', (
+    tester,
+  ) async {
+    await show(tester);
+    hold();
+    await tester.enterText(cardText, 'mine');
+    await submitField(tester);
+    void elsewhere(String text) {
+      kit.change(
+        mutation(
+          .setCell,
+          block: table(),
+          row: kit.id('r1'),
+          field: kit.id('name'),
+          cell: cell(.text, text: text),
+        ),
+      );
+    }
+
+    elsewhere('theirs');
+    await release(tester);
+    expect(stored('name'), 'theirs');
+    expectOne(inside(unsaved, find.textContaining('theirs')));
+    elsewhere('newer');
+    await tap(tester, offered('Try again'));
+    expect(stored('name'), 'newer');
+    expectOne(inside(unsaved, find.textContaining('newer')));
+    await tap(tester, offered('Try again'));
+    expect(stored('name'), 'mine');
+  });
+
   testWidgets('text Liquid cannot save keeps it open, and is saved on another '
       'try or discarded', (tester) async {
     await show(tester);

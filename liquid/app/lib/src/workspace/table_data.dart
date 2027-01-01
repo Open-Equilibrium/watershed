@@ -75,7 +75,7 @@ class const TableWriter(final PageViews views, final String block) {
     String row,
     String field,
     BridgeCell? cell,
-    Future<BridgeApplied?> Function() write, {
+    Future<BridgeApplied?> Function(BridgeCell? from) write, {
     bool whole = true,
     BridgeCell? from,
     String? typed,
@@ -101,9 +101,11 @@ class const TableWriter(final PageViews views, final String block) {
       row,
       field,
       cell.kind == .empty ? null : cell,
-      () async => applied = await write(
-        change(.setCell, row: row, field: field, cell: cell, from: from),
+      (expected) async => applied = await views.write(
+        change(.setCell, row: row, field: field, cell: cell, from: expected),
+        const [],
         inTurn: true,
+        shouldReport: expected == null ? null : unreported,
       ),
       from: from,
       typed: typed,
@@ -122,7 +124,7 @@ class const TableWriter(final PageViews views, final String block) {
     row,
     field,
     shown,
-    () => write(
+    (_) => write(
       change(
         .changeValues,
         row: row,
@@ -452,7 +454,7 @@ class TableData(
       text: name,
       color: nextColor(field),
     );
-    _pending(row.id, field.id, shown(row, field.id), () async {
+    _pending(row.id, field.id, shown(row, field.id), (_) async {
       final chosen = option ??= (await write(add, inTurn: true)).option!;
       return write(
         field.several
@@ -490,7 +492,7 @@ class TableData(
             if (on || held.id != link.id) held,
         if (on && !(field.several && heldValues(now).contains(link.id))) link,
       ]),
-      () => write(
+      (_) => write(
         change(.linkRow, row: row.id, field: field.id, link: link.id, on: on),
         inTurn: true,
       ),
@@ -537,10 +539,10 @@ class TableData(
       row,
       field,
       text.isEmpty ? null : textValue(.text, text),
-      () async => (typed = await views.state.direct<BridgeTyped>(
+      (expected) async => (typed = await views.state.direct<BridgeTyped>(
         (workspace) => workspace.typeFound(
           typed: BridgeTypedCell(
-            from: from,
+            from: expected,
             table: block,
             row: row,
             field: field,

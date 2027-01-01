@@ -20,6 +20,9 @@ Widget unsavedMarked(
   final why? => UnsavedValue(
     state: state,
     why: '$why',
+    onRetry: () => unawaited(
+      state.pendingValues.tryAgain((table: table, row: row), field),
+    ),
     onDiscard: () =>
         state.pendingValues.discard((table: table, row: row), field),
     child: child,
@@ -32,6 +35,7 @@ class const UnsavedValue({
   required final WorkspaceState state,
   required final String why,
   required final VoidCallback onDiscard,
+  required final VoidCallback onRetry,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -100,11 +104,7 @@ class _UnsavedValueState() extends State<UnsavedValue> with Owns {
             Wrap(
               spacing: WsMetrics.space2,
               children: [
-                SecondaryButton(
-                  label: 'Try again',
-                  onPressed: () =>
-                      unawaited(widget.state.pendingValues.tryAgain()),
-                ),
+                SecondaryButton(label: 'Try again', onPressed: widget.onRetry),
                 GhostButton(
                   label: 'Discard change',
                   onPressed: widget.onDiscard,

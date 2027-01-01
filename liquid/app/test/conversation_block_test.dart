@@ -728,6 +728,30 @@ void main() {
     expect(textIn(tester, composerIn(tiles.last)).controller.text, 'Once');
   });
 
+  testWidgets('deleting a thread clears its draft even with a Block open', (
+    tester,
+  ) async {
+    final kit = _Kit(tester)..on('thread-1');
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    await writeIn(tester, composerIn(tiles), 'Half a thought');
+    final listed = kit.session.listedThread('thread-1', kit.host)!;
+    await kit.session.delete(listed, worktree: false);
+    await tester.pumpAndSettle();
+    expect(kit.session.composerDrafts.unsent, isEmpty);
+  });
+
+  testWidgets('removing a conversation Block clears its unsent draft', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    await kit.show([null]);
+    await writeIn(tester, composerIn(tiles), 'Half a thought');
+    final views = kit.workspace.currentPage.value!;
+    await views.removeBlock(views.at(0)!);
+    await tester.pumpAndSettle();
+    expect(kit.session.composerDrafts.unsent, isEmpty);
+  });
+
   testWidgets('unsent text outlives leaving and ⌘⏎ stays on the Page', (
     tester,
   ) async {

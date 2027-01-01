@@ -325,6 +325,20 @@ void main() {
     expect(saved(kit).conditions.single.value?.number, 95);
   });
 
+  testWidgets('quit saves a rename without publishing an unfinished step', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await showBudget(tester, kit);
+    addAutomation(kit, 'Flag expenses');
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag expenses'));
+    await choose(tester, 'add action', 'set a field');
+    await tester.enterText(keyed('automation name'), 'Review expenses');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+    expect((saved(kit).name, saved(kit).steps.length), ('Review expenses', 1));
+  });
+
   testWidgets('a live rule keeps its last steps until a value is chosen', (
     tester,
   ) async {

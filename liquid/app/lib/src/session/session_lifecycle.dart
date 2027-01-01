@@ -201,16 +201,41 @@ extension SessionLifecycle on SessionState {
         matching.firstOrNull;
   }
 
+  Map<BlockPlace, DraftKey> get unsentBlocks => {
+    ...blockDrafts,
+    for (final beside in _beside)
+      if (beside.block case final at? when beside.thread.draft)
+        at: draftOfThread(beside.thread.key),
+  };
+
+  void forgetBlock(BlockPlace at, DraftKey key) {
+    if (unsentBlocks[at] != key ||
+        _beside.any((s) => s.block == at && s.thread.starting.value)) {
+      return;
+    }
+    blockDrafts.remove(at);
+    composerDrafts.drop(key);
+  }
+
+  void forgetEnvironment(String environment) {
+    final local = {
+      for (final draft in _drafts) draftOfThread(draft.key),
+      ...unsentBlocks.values,
+    };
+    for (final key in composerDrafts.unsent.keys) {
+      if (key.environment == environment && !local.contains(key)) {
+        composerDrafts.drop(key);
+      }
+    }
+  }
+
   List<SavedDraft> _unsentEntries() {
     final starts = {
       for (final draft in _drafts)
         if (!draft.newAgent) draftOfThread(draft.key): draft,
     };
     final blocks = {
-      for (final MapEntry(key: at, value: key) in blockDrafts.entries) key: at,
-      for (final beside in _beside)
-        if (beside.block case final at? when beside.thread.draft)
-          draftOfThread(beside.thread.key): at,
+      for (final MapEntry(key: at, value: key) in unsentBlocks.entries) key: at,
     };
     final unsent = composerDrafts.unsent;
     return [
@@ -226,6 +251,10 @@ extension SessionLifecycle on SessionState {
             'thread': key.thread,
             'newAgent': key.newAgent,
             'text': content.text,
+            if (composerDrafts.unconfirmed[key]
+                case (:final id, content: [final text])
+                when text == content.text.trim())
+              'retry': id,
             'files': content.files,
             if (at != null) 'block': {'page': at.page, 'id': at.block},
             if (start != null)
@@ -271,7 +300,11 @@ extension SessionLifecycle on SessionState {
           key = draftOfThread(shown.thread.key);
         }
       }
-      composerDrafts.restoreUnsent(key, entry['text'] as String? ?? '', [
+      final text = entry['text'] as String? ?? '';
+      if (entry['retry'] case final String id) {
+        composerDrafts.unconfirmed[key] = (content: [text.trim()], id: id);
+      }
+      composerDrafts.restoreUnsent(key, text, [
         ...?(entry['files'] as List<Object?>?)?.whereType<String>(),
       ]);
     }

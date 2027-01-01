@@ -79,16 +79,42 @@ void main() {
     await before.type('Plan the release');
     await before.attachFiles();
     await before.open('one');
-    await before.type('Then test it');
+    before.session.sendError = 'The host closed before it answered.';
+    await before.submit('Then test it');
 
     final after = await start();
     await after.open('one');
     expect(after.draft.text, 'Then test it');
+    await after.submit();
+    expect(after.session.sendIds.single, before.session.sendIds.single);
     await tap(tester, _row('Plan the release'));
     expect(after.draft.text, 'Plan the release');
     expectOne(find.text('notes.txt'));
     expect(after.state.composerDrafts.attachments.lost, isTrue);
     expect(after.submitButton.disabledReason, isNotNull);
+  });
+
+  testWidgets('removing a host clears its saved thread text', (tester) async {
+    final store = FakePrivateText();
+    final texts = PrivateText(() async => store);
+    final chat = await showChat(tester, privateText: texts);
+    await texts.load();
+    await chat.type('Only here');
+    String saved() =>
+        String.fromCharCodes(store.files['composer-drafts'] ?? []);
+    expect(saved(), contains('Only here'));
+    await chat.state.addHost('another', FakeAgentHost());
+    chat.state.failHost(null, 'offline');
+    await chat.state.removeHost('another');
+    await tester.pumpAndSettle();
+    expect(saved(), contains('Only here'));
+    await chat.state.removeHost(null);
+    await tester.pumpAndSettle();
+    expect(saved(), isNot(contains('Only here')));
+    await chat.state.addHost(null, FakeAgentHost());
+    await chat.open('thread-1');
+    await chat.type('After adding it back');
+    expect(saved(), contains('After adding it back'));
   });
 
   testWidgets('a stashed prompt leaves the open draft without a row', (
