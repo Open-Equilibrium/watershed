@@ -114,6 +114,7 @@ impl<S: Store> Workspace<S> {
             used: HashSet::new(),
             failed: None,
             reader: self.reader.clone(),
+            turn: self.turn.clone(),
             began: self.moment(),
         };
         let area = self.using(&mut acting.used, |w| {
@@ -311,6 +312,7 @@ impl<S: Store> Workspace<S> {
         let mut pending = acting.pending;
         pending.unasked = !asked;
         let reader = std::mem::replace(&mut self.reader, acting.reader);
+        let turn = std::mem::replace(&mut self.turn, acting.turn);
         let applied = self.on_one_day(|w| {
             if !pending.held {
                 return w.commit_app_action(call, block, action, pending, None);
@@ -325,7 +327,7 @@ impl<S: Store> Workspace<S> {
             );
             proposed.map(Some)
         });
-        self.reader = reader;
+        (self.reader, self.turn) = (reader, turn);
         Ok(ActionRun {
             value,
             applied: applied?,
@@ -512,6 +514,7 @@ struct Acting {
     used: HashSet<Document>,
     failed: Option<AppError>,
     reader: Option<Permission>,
+    turn: Option<crate::AgentTurn>,
     began: Moment,
 }
 

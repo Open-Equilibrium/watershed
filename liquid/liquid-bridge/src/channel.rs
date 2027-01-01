@@ -601,7 +601,9 @@ impl Door {
             true,
             |inner| {
                 let actor = who(inner)?;
-                inner.workspace.lease_run(&actor, args)
+                let leased = inner.workspace.lease_run(&actor, args);
+                inner.workspace.in_turn(None);
+                leased
             },
             |inner, run| {
                 inner.notify(&run.changed());

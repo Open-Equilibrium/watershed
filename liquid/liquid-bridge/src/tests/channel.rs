@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
@@ -531,4 +532,52 @@ fn a_channel_whose_wait_keeps_failing_still_ends_once_it_is_closed() {
     assert!(runs_on(&stopped, failing));
     drop(stop);
     assert!(!runs_on(&stopped, failing));
+}
+
+#[test]
+fn an_app_action_keeps_the_turn_of_its_agent_while_another_agent_runs_one() {
+    let _listing = listing();
+    threads::forget();
+    let served = Served::new("turn-run");
+    let workspace = &served.workspace;
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    threads::read_turns(|thread| Some(format!("turn-of-{thread}")));
+    let apps = ["maker", "other"].map(|thread| {
+        served.remember(thread, "scribe");
+        let (host, role) = (DESK.into(), Template::CanEdit.id().to_string());
+        workspace
+            .allow_agent_grant(host, thread.into(), "scribe".into(), role, None, None)
+            .unwrap();
+        app_on_new_page(workspace, thread, &[("app.ts", COUNTS)]).2
+    });
+    let run = |thread: &str, app: &str, busy: &str| {
+        let args = json!({"app": app, "action": "addTask", "args": {"title": busy}});
+        served.ask(thread, "app run", args).unwrap();
+    };
+    std::thread::scope(|scope| {
+        scope.spawn(|| run("maker", &apps[0], "500"));
+        std::thread::sleep(Duration::from_millis(200));
+        scope.spawn(|| run("other", &apps[1], "900"));
+    });
+    let history = workspace.with_core(|core| core.history(None, 1000));
+    let mut turns: Vec<_> = history.unwrap().unwrap().into_iter().collect();
+    turns.retain(|action| matches!(action.operation, liquid_core::Operation::App { .. }));
+    let turns = turns.iter().map(|action| match &action.actor {
+        liquid_core::Actor::App { caller, .. } => match &**caller {
+            liquid_core::Actor::Agent { thread, .. } => {
+                (&**thread, action.turn.as_ref().map(|turn| &*turn.run))
+            }
+            other => panic!("{other:?}"),
+        },
+        other => panic!("{other:?}"),
+    });
+    assert_eq!(
+        turns.collect::<BTreeMap<_, _>>(),
+        BTreeMap::from([
+            ("maker", Some("turn-of-maker")),
+            ("other", Some("turn-of-other"))
+        ])
+    );
 }
