@@ -110,8 +110,9 @@ extension _TableBlockEdits on _TableBlockState {
     if (draft case (final field, final entry)) {
       final named = data.entryFor(_block, entry.text, field);
       if (named == null) throw data.entryRefusal(_block, field);
-      if (entry.target case final target?) {
-        final row = await target;
+      final target = entry.target!;
+      if (entry.from != null) {
+        final row = await target.id;
         if (row == null) throw 'The preceding row was not saved.';
         await data.write(
           data.change(
@@ -122,9 +123,11 @@ extension _TableBlockEdits on _TableBlockState {
             from: entry.from as BridgeCell?,
           ),
         );
+        target.cells.addAll(named);
         return row;
       }
       cells.addAll(named);
+      target.cells.addAll(cells);
     }
     final above = after == null ? null : _rowNamed(after);
     if (after != null && above == null) return null;

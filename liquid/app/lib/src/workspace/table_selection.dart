@@ -337,8 +337,8 @@ class CellSelection({
   }
 
   void _place(int row, int field) {
-    _following = null;
     onNew = hasNew() && row == rowCount();
+    if (!onNew) _following = null;
     selected = (row, field);
     onPlaced?.call();
     explaining = false;
@@ -444,7 +444,8 @@ class CellSelection({
     });
   }
 
-  Future<String?>? _following;
+  PendingRow? _following;
+  UnsentText? _retry;
   int editVersion = 0;
 
   UnsentText? get refused => onNew && !editing && _following == null
@@ -460,11 +461,12 @@ class CellSelection({
     final target = _edited;
     if (onNew && edit.text.trim().isNotEmpty) {
       final field = fields()[selected!.$2];
+      final row = _retry?.target ?? _following ?? PendingRow();
       final entry = UnsentText(
         (table(), field.id),
         edit.text,
-        emptyValue,
-        target: _following,
+        _following == null ? _retry?.from : row.cells[field.id] ?? emptyValue,
+        target: row,
       );
       drafts.add(entry);
       final saving = saveNew(field, entry, next).then(
@@ -478,12 +480,13 @@ class CellSelection({
           return null;
         },
       );
-      _following = null;
+      if (entry.from == null) row.id = saving;
       if (next != null && next >= 0 && next < fields().length) {
         _place(rowCount(), next);
-        _following = saving;
+        _following = row;
       }
     }
+    if (next == null) _following = null;
     if (target == null || !edit.edited) {
       _endEdit(stay: stay);
       return true;
@@ -742,10 +745,8 @@ class CellSelection({
       final kind = fields()[selected!.$2].kind;
       if (!kind.typed && kind != .date && kind != .select) return false;
       final draft = typed.isEmpty ? refused : null;
-      if (draft != null) {
-        drafts.remove(draft);
-        _following = draft.target;
-      }
+      _retry = draft;
+      if (draft != null) drafts.remove(draft);
       _startEdit(draft?.text ?? typed);
       if (draft != null) refuse(draft.refusal!);
       return true;

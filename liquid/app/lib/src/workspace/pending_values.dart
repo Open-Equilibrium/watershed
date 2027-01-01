@@ -12,11 +12,16 @@ import 'table_data.dart' show cellOf;
 
 typedef RowPlace = ({String table, String row});
 
+class PendingRow() {
+  late Future<String?> id;
+  final cells = <String, BridgeCell>{};
+}
+
 class UnsentText(
   final Object place,
   final String text,
   final Object? from, {
-  final Future<String?>? target,
+  final PendingRow? target,
 }) {
   String? refusal;
 }
