@@ -116,6 +116,7 @@ impl<S: Store> Workspace<S> {
             reader: self.reader.clone(),
             turn: self.turn.clone(),
             began: self.moment(),
+            week_begins: self.week_begins(),
         };
         let area = self.using(&mut acting.used, |w| {
             let area = w.app_area(block)?;
@@ -231,6 +232,7 @@ impl<S: Store> Workspace<S> {
         };
         allowed
             && self.held.is_none()
+            && self.week_begins() == acting.week_begins
             && (&now.zone, now.day()) == (&acting.began.zone, acting.began.day())
             && self.app_on(&acting.page, &lease.block).is_ok()
     }
@@ -526,6 +528,7 @@ struct Acting {
     reader: Option<Permission>,
     turn: Option<crate::AgentTurn>,
     began: Moment,
+    week_begins: i64,
 }
 
 #[derive(Default)]
