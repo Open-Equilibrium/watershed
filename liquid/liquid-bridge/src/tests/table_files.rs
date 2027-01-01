@@ -34,7 +34,9 @@ fn a_file_is_imported_exported_and_updates_the_table_it_came_from() {
     space.apply(ids).unwrap();
 
     let whole = space.whole_table(table.clone()).unwrap();
-    let export = space.export_cells(whole.range, whole.names).unwrap();
+    let export = space
+        .export_cells(whole.range, whole.names, false, None)
+        .unwrap();
     assert_eq!((export.rows, export.fields), (2, 4));
     let text = String::from_utf8(export.bytes).unwrap();
     assert_eq!(

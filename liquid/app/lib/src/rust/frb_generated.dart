@@ -2400,6 +2400,8 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
     required BridgeCellRange range,
     required List<String> names,
+    required bool preview,
+    String? sheet,
   });
 
   Future<BridgeExport> crateApiReplicaLiquidWorkspaceExportMarkdown({
@@ -19706,6 +19708,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LiquidWorkspace that,
     required BridgeCellRange range,
     required List<String> names,
+    required bool preview,
+    String? sheet,
   }) {
     return handler.executeNormal(
       NormalTask(
@@ -19717,6 +19721,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_box_autoadd_bridge_cell_range(range, serializer);
           sse_encode_list_String(names, serializer);
+          sse_encode_bool(preview, serializer);
+          sse_encode_opt_String(sheet, serializer);
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
@@ -19729,7 +19735,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspaceExportCellsConstMeta,
-        argValues: [that, range, names],
+        argValues: [that, range, names, preview, sheet],
         apiImpl: this,
       ),
     );
@@ -19738,7 +19744,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspaceExportCellsConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_export_cells",
-        argNames: ["that", "range", "names"],
+        argNames: ["that", "range", "names", "preview", "sheet"],
       );
 
   @override
@@ -83193,10 +83199,14 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<BridgeTableExport> exportCells({
     required BridgeCellRange range,
     required List<String> names,
+    required bool preview,
+    String? sheet,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceExportCells(
     that: this,
     range: range,
     names: names,
+    preview: preview,
+    sheet: sheet,
   );
 
   Future<BridgeExport> exportMarkdown({
