@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show RenderSliver;
-import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'addressed_text.dart';
@@ -168,8 +167,6 @@ class _MenuState() extends State<Menu> with Owns {
   late var _shown = _laidOut();
   int? _highlight;
   int? _pointed;
-  int? _slidUnder;
-  Duration? _resetAt;
 
   List<_Shown> _laidOut() => [
     for (final (top, entry) in widget.entries.indexed) ...[
@@ -206,10 +203,7 @@ class _MenuState() extends State<Menu> with Owns {
     super.didUpdateWidget(old);
     _shown = _laidOut();
     final reset = widget.resetOn != old.resetOn;
-    if (reset) {
-      _resetAt = SchedulerBinding.instance.currentFrameTimeStamp;
-      if (_scroll.hasClients) _scroll.jumpTo(0);
-    }
+    if (reset && _scroll.hasClients) _scroll.jumpTo(0);
     if (widget.highlight case final index?
         when reset || index != old.highlight) {
       if (reset || index != _pointed) {
@@ -254,19 +248,7 @@ class _MenuState() extends State<Menu> with Owns {
     widget.onHighlight?.call(index);
   }
 
-  bool get _resetting {
-    final scheduler = SchedulerBinding.instance;
-    return scheduler.schedulerPhase == .postFrameCallbacks &&
-        scheduler.currentFrameTimeStamp == _resetAt;
-  }
-
-  void _enter(int index) {
-    _slidUnder = _resetting ? index : null;
-    if (_slidUnder == null) _hover(index);
-  }
-
   void _hover(int index) {
-    _slidUnder = null;
     if (index == _at) return;
     _pointed = index;
     _highlightAt(index);
@@ -438,11 +420,8 @@ class _MenuState() extends State<Menu> with Owns {
     final tint = row.danger ? ws.danger : null;
     final reason = row.disabledReason;
     final shown = MouseRegion(
-      onEnter: (_) {
-        if (_actionable(index)) _enter(index);
-      },
-      onHover: (_) {
-        if (_slidUnder == index) _hover(index);
+      onHover: (event) {
+        if (event.delta != Offset.zero && _actionable(index)) _hover(index);
       },
       child: GestureDetector(
         behavior: .opaque,
@@ -1243,7 +1222,7 @@ final class const Picker({
   KeyEventResult key(KeyEvent event) {
     if (event is KeyUpEvent) return .ignored;
     if (field case final text? when !text.value.composing.isCollapsed) {
-      return .ignored;
+      return event.logicalKey == .escape ? .skipRemainingHandlers : .ignored;
     }
     if (event.logicalKey == .escape) {
       if (onEscape case final close?) {

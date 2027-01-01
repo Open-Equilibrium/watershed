@@ -277,7 +277,7 @@ class _TablesDialogState() extends State<_TablesDialog> with FocusOnOpen {
                     Expanded(child: cellText(name, style: uiStyle(ws.text))),
                     if (_state.tablePath(table, area: false) case final place
                         when place.isNotEmpty)
-                      Flexible(child: OneLine(place, smallStyle(ws.textFaint))),
+                      Expanded(child: OneLine(place, smallStyle(ws.textFaint))),
                     if (count != null)
                       Text(
                         '${numbers.format(count)} '

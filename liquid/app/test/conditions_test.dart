@@ -65,6 +65,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('changing a filter shows just the unfinished replacement', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await store(tester, [on('date', .empty)]);
+    await tap(tester, _strip);
+    await pickTest(tester, 'is between');
+    expectOne(inside(keyed('conditions'), find.byTooltip('Remove')));
+    expectOne(find.bySemanticsLabel('Test: is between'));
+    expect(filters().single.matches, BridgeMatch.empty);
+  });
+
   testWidgets('quit saves an unfinished valid filter value', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await store(tester, [on('amount', .above, value: numberValue(100))]);

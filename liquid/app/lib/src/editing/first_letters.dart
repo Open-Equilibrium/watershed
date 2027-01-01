@@ -42,13 +42,14 @@ class FirstLetters({
 
   void _listen() {
     if (!plainInsertions) return;
-    if (focus.hasPrimaryFocus == (_connection != null)) return;
+    if (focus.hasPrimaryFocus && _connection?.attached == true) return;
     if (_connection case final open?) {
       _connection = null;
       _value = .empty;
       _accented = false;
-      return open.close();
+      open.close();
     }
+    if (!focus.hasPrimaryFocus) return;
     _connection = TextInput.attach(
       this,
       TextInputConfiguration(viewId: View.of(focus.context!).viewId),

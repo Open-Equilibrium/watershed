@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
@@ -59,6 +60,89 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> focusValue(WidgetTester tester) async {
+    await tap(tester, field('Label'));
+    await key(tester, .tab);
+  }
+
+  Future<void> price(WidgetTester tester) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Price', '45')]),
+    ]);
+    await focusValue(tester);
+  }
+
+  testWidgets('typing after Tab starts the Calculation value', (tester) async {
+    await price(tester);
+    await tester.sendKeyEvent(.digit7, character: '7');
+    await tester.sendKeyEvent(.digit8, character: '8');
+    await tester.pumpAndSettle();
+    expect(
+      textIn(tester, value()).controller.selection,
+      const TextSelection.collapsed(offset: 2),
+    );
+    await key(tester, .enter);
+    expect(linesOf(0).single.formula, '78');
+    if (defaultTargetPlatform == .linux) {
+      await focusValue(tester);
+      final system = tester.testTextInput;
+      system.updateEditingValue(
+        const TextEditingValue(
+          text: '´',
+          selection: .collapsed(offset: 1),
+          composing: TextRange(start: 0, end: 1),
+        ),
+      );
+      await tester.sendKeyEvent(.keyE);
+      system.updateEditingValue(
+        const TextEditingValue(text: 'é', selection: .collapsed(offset: 1)),
+      );
+      await key(tester, .keyT);
+      await key(tester, .enter);
+      expect(linesOf(0).single.formula, '"ét"');
+    }
+  }, variant: const TargetPlatformVariant({.linux, .macOS}));
+
+  testWidgets('Enter submits before the first Calculation frame', (
+    tester,
+  ) async {
+    await price(tester);
+    await tester.sendKeyEvent(.digit7, character: '7');
+    await key(tester, .enter);
+    expect(linesOf(0).single.formula, '7');
+    expectNone(value());
+  });
+
+  testWidgets('Space opens the stored Calculation value', (tester) async {
+    await price(tester);
+    await tester.sendKeyEvent(.space, character: ' ');
+    await tester.pumpAndSettle();
+    expect(textIn(tester, value()).controller.text, '45');
+    await key(tester, .enter);
+    expect(linesOf(0).single.formula, '45');
+  });
+
+  testWidgets('composition survives opening a Calculation and Escape', (
+    tester,
+  ) async {
+    await price(tester);
+    await tester.sendKeyEvent(.digit7, character: '7');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'ni',
+        selection: .collapsed(offset: 2),
+        composing: TextRange(start: 0, end: 2),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final input = textIn(tester, value()).controller;
+    expect(input.text, '7ni');
+    expect(input.value.composing, const TextRange(start: 1, end: 3));
+    await key(tester, .escape);
+    expectOne(value());
+    expect(linesOf(0).single.formula, '45');
+  }, variant: TargetPlatformVariant.only(.linux));
+
   testWidgets('/calc adds a Calculation Block whose line takes a label and a '
       'value', (tester) async {
     await kit.show(tester, [const TextPart('Trip'), const TextPart('')]);
@@ -110,7 +194,14 @@ void main() {
         setup('Total income', 'SUM(ABOVE)'),
       ], title: 'October budget'),
     ]);
-    expectOne(inBlock(find.text('3650')));
+    final total = inBlock(find.text('3650'));
+    expectOne(total);
+    final at = tester.getCenter(total);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: at);
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(total), at);
     expectOne(find.text('October budget'));
 
     kit.core.refuseQueries = 'the disk is gone';
