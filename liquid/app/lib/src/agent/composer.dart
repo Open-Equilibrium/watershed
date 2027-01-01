@@ -153,6 +153,7 @@ class _ComposerState() extends State<Composer> with Owns {
     listen(_stash, _rebuild);
     widget.controller.addListener(_offer);
     listen(_usage, _usageChanged);
+    listen(_thread.git, _rebuild);
     listen(_thread.model, _usage.follow);
     listen(_thread.model, _mentions.learnSkills);
     listen(_thread.turns, _usage.follow);
@@ -760,6 +761,11 @@ class _ComposerState() extends State<Composer> with Owns {
             _thread.preparing,
             _thread.openFailed,
             _thread.issue,
+            _thread.base,
+            _thread.newWorktree,
+            state.agents.composing,
+            _thread.git.value.status,
+            _thread.git.value.problem,
             state.startRoot,
             controller,
             _attachments,
@@ -786,6 +792,7 @@ class _ComposerState() extends State<Composer> with Owns {
                 (editing != null || _attachments.canSend) &&
                 _keys.isEmpty &&
                 !_thread.preparing.value &&
+                _thread.worktreeRefusal == null &&
                 !attaching;
             final submitting = !sendable && _submitting > 0;
             final blocked = _keys.isNotEmpty
@@ -806,7 +813,7 @@ class _ComposerState() extends State<Composer> with Owns {
                 ? 'Loading the thread…'
                 : submitting
                 ? 'Submitting message'
-                : 'Type a message first';
+                : _thread.worktreeRefusal ?? 'Type a message first';
             final approving = _waitingApprovals.isNotEmpty;
             final queued = _thread.queued.value;
             final suggestion = controller.text.isEmpty ? _suggestion : null;
