@@ -180,6 +180,13 @@ class PendingValues(
     _track(save());
   }
 
+  void keep(UnsentText draft) {
+    drafts.add(draft);
+    scheduleMicrotask(() {
+      if (hasListeners) notifyListeners();
+    });
+  }
+
   void discardDraft(UnsentText draft) {
     drafts.remove(draft);
     notifyListeners();

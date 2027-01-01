@@ -207,7 +207,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
           ? _insertRow(after)
           : _addRow(after: after, field: field, edit: false),
     ),
-    drafts: _state.pendingValues.drafts,
+    pending: _state.pendingValues,
     table: () => _block,
     saveNew: (field, draft, next) =>
         _state.track(_addRow(draft: (field, draft), field: next, edit: false)),
@@ -596,7 +596,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
       ..dispose();
     _cells.removeListener(_cellsChanged);
     if (!_cells.finish()) {
-      _cells.report('${_cells.error} It was not kept, as the Table closed.');
+      _cells.keepDraft('${_cells.error} The Table closed.');
     }
     for (final finished in _finished) {
       finished();
