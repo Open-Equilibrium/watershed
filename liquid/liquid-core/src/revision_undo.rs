@@ -549,7 +549,6 @@ impl<S: Store> Workspace<S> {
         for action in chosen {
             let is_whole = taking_back(vec![&action]) != Err(Error::Purged);
             if !is_whole || !self.kept(&action)? {
-                refused.get_or_insert(Error::Purged);
                 purged += 1;
             } else if let Err(error) = self.check_import_undo(&action) {
                 if error != Error::Conflict {
@@ -615,6 +614,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         match actions.is_empty() {
+            true if purged > 0 => Err(refused.unwrap_or(Error::Purged)),
             true => Err(refused.unwrap_or(Error::NoChange)),
             false => Ok((actions, stays)),
         }

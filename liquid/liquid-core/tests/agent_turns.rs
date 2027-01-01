@@ -458,3 +458,25 @@ fn undo_says_that_an_older_change_went_back_when_the_revert_was_deleted_for_good
     assert_eq!(desk.cells(&name)[0], text("Press kit"));
     assert_eq!(undone.left.notices.len(), 1);
 }
+
+#[test]
+fn a_purged_change_does_not_mask_a_conflict_on_the_rest_of_a_turn() {
+    let mut desk = Desk::new();
+    begin(&mut desk, "run-1");
+    let table = new_table_by_agent(&mut desk, None);
+    let draft = new_page_by_agent(&mut desk, "Draft");
+    desk.w.in_turn(None);
+    desk.person(moved_rows(&desk.table, vec![desk.rows[0].clone()], &table));
+    delete_page(&mut desk.w, &draft);
+    desk.w.purge(&owner(), &Purge::Page(draft)).unwrap();
+    let turn = lines(&mut desk, None)
+        .into_iter()
+        .find(|line| line[0].turn.is_some())
+        .unwrap();
+    let actions: Vec<_> = turn.into_iter().flat_map(|entry| entry.actions).collect();
+    assert_eq!(
+        desk.w.revert(&owner(), &actions).map(drop),
+        Err(Error::Conflict)
+    );
+    assert_eq!(desk.w.rows(&table, &all()).unwrap().count, 1);
+}
