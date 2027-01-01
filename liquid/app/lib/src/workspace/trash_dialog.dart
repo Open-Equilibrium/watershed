@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../reveal_file.dart';
 import '../search_menu.dart' show SearchField;
 import '../rust/api/history.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -522,7 +523,26 @@ class _TrashDialogState() extends State<TrashDialog> {
     );
   }
 
+  WorkspaceEntry? _checked;
+  Future<bool>? _unavailable;
+
   Widget _detail(_Row row) {
+    final space = row.space;
+    if (_checked != space) {
+      _checked = space;
+      _unavailable = space == null
+          ? null
+          : widget.spaces!.keyUnavailable(space);
+    }
+    if (space == null) return _preview(row, false);
+    return FutureBuilder<bool>(
+      key: ValueKey(space),
+      future: _unavailable,
+      builder: (_, result) => _preview(row, result.data),
+    );
+  }
+
+  Widget _preview(_Row row, bool? unavailable) {
     final e = row.entry;
     final space = row.space;
     final ws = context.ws;
@@ -563,11 +583,19 @@ class _TrashDialogState() extends State<TrashDialog> {
               ),
               Wrap(
                 children: [
-                  SecondaryButton(
-                    label: 'Delete for good…',
-                    color: ws.danger,
-                    onPressed: () => unawaited(_run(() => _delete(row))),
-                  ),
+                  if (unavailable == true && space != null)
+                    SecondaryButton(
+                      label: 'Show folder',
+                      onPressed: () => unawaited(
+                        _run(() => widget.spaces!.showFolder(space)),
+                      ),
+                    )
+                  else if (unavailable == false)
+                    SecondaryButton(
+                      label: 'Delete for good…',
+                      color: ws.danger,
+                      onPressed: () => unawaited(_run(() => _delete(row))),
+                    ),
                   PrimaryButton(
                     label: 'Restore',
                     focusNode: _restore,
@@ -590,9 +618,14 @@ class _TrashDialogState() extends State<TrashDialog> {
                   shownWorkspace(space.name),
                   style: Theme.of(context).textTheme.headlineSmall,
                 ),
-                const Text(
-                  'A Workspace is one encrypted file, so its Pages can be read once it is restored.',
-                ),
+                if (unavailable == true)
+                  Text(
+                    'Liquid couldn’t read the key, so unlock your $keyStoreName and reopen Trash to try again, or remove the folder yourself.',
+                  )
+                else
+                  const Text(
+                    'A Workspace is one encrypted file, so its Pages can be read once it is restored.',
+                  ),
                 const Text(
                   'Its Automations rest. After restoring, those that are due run at once.',
                 ),
