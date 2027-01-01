@@ -425,6 +425,10 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
             .moveBlockUp: () => unawaited(_views.stepBlock(_view.id, -1)),
             .moveBlockDown: () => unawaited(_views.stepBlock(_view.id, 1)),
           }),
+          const Keys(.arrowUp).repeating: () =>
+              _views.adjacent(widget.index, -1),
+          const Keys(.arrowDown).repeating: () =>
+              _views.adjacent(widget.index, 1),
           ...Fixed.deleteBlock.bind([_delete, _delete]),
           const Keys(.escape).activator: () => _views.selected.value = null,
         },

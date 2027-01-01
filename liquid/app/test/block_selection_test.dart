@@ -28,6 +28,58 @@ void main() {
 
   List<String> blocks() => [for (final view in kit.views) view.id];
 
+  for (final back in [false, true]) {
+    for (final block in [TablePart(expenses), const AppPart('Fitness')]) {
+      testWidgets('held arrow crosses ${block.runtimeType} backwards $back', (
+        tester,
+      ) async {
+        await kit.show(tester, [
+          const TextPart('Plan'),
+          block,
+          const TextPart('Later'),
+        ]);
+        await place(tester, back ? 1 : 0, (para: 0, offset: 2));
+        final arrow = back
+            ? LogicalKeyboardKey.arrowUp
+            : LogicalKeyboardKey.arrowDown;
+        await tester.sendKeyDownEvent(arrow);
+        await tester.pumpAndSettle();
+        for (var i = 0; i < 6; i++) {
+          await tester.sendKeyRepeatEvent(arrow);
+          await tester.pump(const Duration(milliseconds: 35));
+        }
+        await tester.sendKeyUpEvent(arrow);
+        await tester.pumpAndSettle();
+        expect(editorOf(tester, back ? 0 : 1).focus.hasFocus, isTrue);
+      });
+    }
+  }
+  for (final tab in [false, true]) {
+    testWidgets('return after selecting a cell then Delete, Tab $tab', (
+      tester,
+    ) async {
+      await kit.show(tester, [
+        const TextPart('Plan'),
+        TablePart(expenses),
+        const TextPart('Later'),
+      ]);
+      await tester.tap(
+        find.byKey(ValueKey('cell ${kit.id('r1')} ${kit.id('name')}')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tapAt(tester.getCenter(section(0)));
+      await tester.pumpAndSettle();
+      expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+      expect(editorOf(tester, 0).caret.offset, 4);
+      await tester.sendKeyEvent(tab ? .tab : .arrowDown);
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(.delete);
+      await tester.pumpAndSettle();
+      expect(kit.applied(.setCell), isEmpty);
+      expect(find.text('Groceries'), findsOneWidget);
+    });
+  }
+
   for (final backwards in [false, true]) {
     testWidgets(
       'vertical arrow reaches the adjacent Table (backwards $backwards)',

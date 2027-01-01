@@ -298,6 +298,22 @@ extension _TableBlockRange on _TableBlockState {
   KeyEventResult? _rangeKey(KeyEvent event) {
     if (_naming != null) return null;
     if (_pickKey(event) case final done?) return done;
+    if (!widget.fullPage && !_range.several && !_picks.active) {
+      final row = _cells.selected?.$1;
+      final by = switch (event.logicalKey) {
+        .arrowUp when row == 0 || row == null && event is KeyRepeatEvent => -1,
+        .arrowDown
+            when row == (_rows.count ?? 0) - 1 ||
+                row == null && event is KeyRepeatEvent =>
+          1,
+        _ => 0,
+      };
+      if (by != 0 &&
+          Keys(event.logicalKey).repeating.accepts(event, .instance)) {
+        final index = widget.views.indexOf(widget.view.id);
+        if (index != null && widget.views.adjacent(index, by)) return .handled;
+      }
+    }
     if (_cells.selected == null) return null;
     final keys = HardwareKeyboard.instance;
     final alone = !keys.isOtherLeadPressed && !keys.isAltPressed;

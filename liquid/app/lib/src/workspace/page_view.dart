@@ -190,7 +190,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
         if (!_titleFocus.hasFocus) _title.write();
       });
     }
-    _views.adjacent = _adjacent;
+    _views.onAdjacent = _adjacent;
     _views.ready.addListener(_readied);
     listen(_views.caret, _seek);
     _views.addListener(() => _reveal(load: false));
@@ -247,6 +247,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     super.dispose();
   }
 
+  int _blockMoves = 0;
+
   Future<void> _adjacent(int index, int by) async {
     final state = widget.state;
     final open = state.open.value;
@@ -269,20 +271,19 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
       _views.moveCaret(Caret(view.id, by < 0 ? caretEnd : 0, kind: view.kind));
       return;
     }
+    _blockMoves++;
     final shown = await _scrollTo(view.id, live);
     if (shown == null || !shown.mounted || !live()) return;
     if (!_inView(shown, view.id)) _showCaret(shown, view.id);
-    final grid = TableBlock.grid(_views, view.id);
-    if (grid != null) {
-      for (var i = 0; i < 2 && grid.context == null; i++) {
+    if (view.kind == .database) {
+      for (var i = 0; ; i++) {
+        if (TableBlock.enterGrid(_views, view.id)) return;
+        if (i == 2) break;
         await WidgetsBinding.instance.endOfFrame;
         if (!shown.mounted || !live()) return;
       }
     }
-    final focus = grid?.context == null
-        ? Focus.maybeOf(shown, createDependency: false)
-        : grid;
-    focus?.requestFocus();
+    Focus.maybeOf(shown, createDependency: false)?.requestFocus();
   }
 
   Future<void> _seek() async {
@@ -290,10 +291,9 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     if (caret == null) return;
     _views.outline.seeking(caret.heading);
     final serial = _views.caretSerial;
-    final inputs = widget.state.pendingPlacementsDropped;
-    final start = inputs.value;
+    final start = _blockMoves;
     bool live() =>
-        mounted && serial == _views.caretSerial && inputs.value == start;
+        mounted && serial == _views.caretSerial && _blockMoves == start;
     var settled = 0;
     for (var tries = 0; tries < 100 && settled < 3; tries++) {
       final shown = await _scrollTo(caret.view, live);

@@ -125,11 +125,18 @@ class const TableBlock({
   @override
   State<TableBlock> createState() => _TableBlockState();
 
-  static FocusNode? grid(PageViews views, String view) =>
-      switch (views.cellDrops[view]) {
-        final _TableBlockState table => table._cells.cellsFocus,
-        _ => null,
-      };
+  static bool enterGrid(PageViews views, String view) {
+    final table = views.cellDrops[view];
+    if (table is! _TableBlockState) return false;
+    final cells = table._cells;
+    if (cells.cellsFocus.context == null) return false;
+    if (!cells.editing && !cells.picking) {
+      table._picks.clear();
+      if (cells.selected != null) cells.clear();
+    }
+    cells.cellsFocus.requestFocus();
+    return true;
+  }
 }
 
 class _TableBlockState() extends State<TableBlock> implements CellDrop {

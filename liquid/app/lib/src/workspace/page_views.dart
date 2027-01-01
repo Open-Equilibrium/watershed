@@ -88,7 +88,15 @@ class PageViews(final WorkspaceState state, final String page)
 
   PageComments? comments;
   VoidCallback? enterTitle;
-  late final void Function(int index, int by) adjacent;
+  void Function(int index, int by)? onAdjacent;
+
+  bool adjacent(int index, int by) {
+    final move = onAdjacent;
+    final target = index + by;
+    if (move == null || target < 0 || target >= (count ?? 0)) return false;
+    move(index, by);
+    return true;
+  }
 
   late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {

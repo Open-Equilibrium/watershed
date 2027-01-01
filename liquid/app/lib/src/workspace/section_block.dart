@@ -388,14 +388,7 @@ class SectionBlockState()
     );
   }
 
-  bool _adjacent(int by) {
-    final target = widget.index + by;
-    if (_view == null || target < 0 || target >= (_views.count ?? 0)) {
-      return false;
-    }
-    _views.adjacent(widget.index, by);
-    return true;
-  }
+  bool _adjacent(int by) => _view != null && _views.adjacent(widget.index, by);
 
   bool _joinAbove() {
     if (widget.index == 0 || _view == null) return false;
