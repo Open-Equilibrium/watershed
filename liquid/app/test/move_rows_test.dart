@@ -136,6 +136,24 @@ final _dialog = find.byKey(const Key('move rows'));
 Finder _inDialog(Finder finder) => inside(_dialog, finder);
 
 void main() {
+  testWidgets('Trash names the former Table before deleting moved rows', (
+    tester,
+  ) async {
+    final kit = _Desk();
+    await kit.showDesk(tester);
+    await kit.openMove(tester, 't1');
+    await kit.choose(tester, 'points', 'Add “Points” to Requests');
+    await tap(tester, _inDialog(find.text('Move')));
+    kit.change(mutation(.deleteTable, block: kit.requests));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Trash'));
+    for (final action in ['Delete for good…', 'Empty…']) {
+      await tap(tester, find.text(action));
+      expectOne(find.textContaining('came from “Tickets”', findRichText: true));
+      await tap(tester, find.text('Cancel'));
+    }
+  });
+
   testWidgets('a row moves with its fitting values, and Undo takes it back', (
     tester,
   ) async {

@@ -210,15 +210,15 @@ void main() {
       await tester.pumpAndSettle();
       kit.core.deferReads(.tablesTaken);
       await tap(tester, find.byKey(const Key('table actions')));
-      await tester.tap(find.text('Delete Table…'));
+      await tester.tap(find.text('Move to Trash'));
       await tester.pump();
-      expectOne(find.text('Delete the Table “Expenses”?'));
+      expectOne(find.text('Move the Table “Expenses” to Trash?'));
       await key(tester, .escape);
       kit.core.resumeReads();
       await tester.pumpAndSettle();
       expect(kit.core.tables.single.id, table);
       await tap(tester, find.byKey(const Key('table actions')));
-      await tap(tester, find.text('Delete Table…'));
+      await tap(tester, find.text('Move to Trash'));
       expect(kit.core.tables, isEmpty);
       await kit.workspace.undo();
       await tester.pumpAndSettle();
@@ -234,7 +234,7 @@ void main() {
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
-    await tap(tester, find.text('Delete Table…'));
+    await tap(tester, find.text('Move to Trash'));
     expectOne(mentioning(['Deleting', 'Table', 'removes or changes']));
     expectOne(find.text('Chart “Spending”, shows no data'));
     expectOne(find.text('Calculation “Left”, shows an error'));

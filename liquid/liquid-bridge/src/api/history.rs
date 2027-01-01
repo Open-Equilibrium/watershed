@@ -233,6 +233,13 @@ pub struct BridgeReverted {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BridgeReturned {
+    pub action: String,
+    pub left: BridgeLeft,
+    pub went: Vec<BridgeWent>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeWent {
     pub title: String,
     pub words: Option<String>,
@@ -474,4 +481,102 @@ impl LiquidWorkspace {
 
 fn version_at(page: &String, to: &String) -> Result<(PageId, ActionId), String> {
     Ok((given(page, "page")?, given(to, "version")?))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum BridgeTrashKind {
+    Page,
+    Template,
+    Table,
+    Source,
+    App,
+}
+
+pub struct BridgeTrashItem {
+    pub unreadable: bool,
+    pub kind: BridgeTrashKind,
+    pub id: String,
+    pub name: String,
+    pub icon: String,
+    pub parent: Option<String>,
+}
+
+pub struct BridgeTrashed {
+    pub restore_blocker: Option<String>,
+    pub action: String,
+    pub original: String,
+    pub actor: BridgeActor,
+    pub at: i64,
+    pub review: bool,
+    pub area: String,
+    pub area_name: String,
+    pub path: Vec<String>,
+    pub fallback: bool,
+    pub item: BridgeTrashItem,
+    pub below: Vec<BridgeTrashItem>,
+}
+
+fn trash_item(item: liquid_core::TrashItem) -> BridgeTrashItem {
+    use BridgeTrashKind as Kind;
+    let (kind, id) = match item.target {
+        Purge::Page(id) if item.template => (Kind::Template, id.to_string()),
+        Purge::Page(id) => (Kind::Page, id.to_string()),
+        Purge::Table(id) => (Kind::Table, id.to_string()),
+        Purge::Source(id) => (Kind::Source, id.to_string()),
+        Purge::App(id) => (Kind::App, id.to_string()),
+    };
+    BridgeTrashItem {
+        unreadable: item.unreadable,
+        kind,
+        id,
+        name: item.name,
+        icon: item.icon,
+        parent: item.parent.mirror(),
+    }
+}
+
+impl LiquidWorkspace {
+    pub fn trash(&self) -> Result<Vec<BridgeTrashed>, String> {
+        Ok(self
+            .ask(Workspace::trash)?
+            .into_iter()
+            .map(|entry| BridgeTrashed {
+                restore_blocker: entry.restore_blocker().map(str::to_owned),
+                action: entry.action.mirror(),
+                original: entry.original.mirror(),
+                actor: entry.actor.mirror(),
+                at: entry.at,
+                review: entry.review,
+                area: entry.area.id.mirror(),
+                area_name: entry.area.name,
+                path: entry.path,
+                fallback: entry.fallback,
+                item: trash_item(entry.item),
+                below: entry.below.into_iter().map(trash_item).collect(),
+            })
+            .collect())
+    }
+
+    pub fn restore_trash(&self, action: String) -> Result<BridgeReturned, String> {
+        let id = given(&action, "action")?;
+        self.change(|workspace, owner| workspace.restore_trash(owner, &id))
+            .map(|done| BridgeReturned {
+                action: done.action.mirror(),
+                left: done.left.mirror(),
+                went: done.went.mirror(),
+            })
+            .map_err(message)
+    }
+
+    pub fn purge_trash(&self, action: String) -> Result<Option<String>, String> {
+        let id = given(&action, "action")?;
+        self.change(|workspace, owner| workspace.purge_trash(owner, &id))
+            .map_err(message)?;
+        Ok(self.ask(Workspace::clear_log).err())
+    }
+
+    pub fn trash_table(&self, table: String, start: u32) -> Result<Vec<Vec<String>>, String> {
+        let table = given(&table, "table")?;
+        self.ask(|workspace| workspace.trash_table(&table, start as usize))
+    }
 }

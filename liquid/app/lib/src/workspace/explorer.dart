@@ -491,7 +491,7 @@ class _AreaState() extends State<_Area> {
             key: ValueKey(key),
             actions: [
               RowAction(
-                'Remove Source',
+                'Delete',
                 () => unawaited(widget.state.removeSource(source.id)),
                 danger: true,
               ),
@@ -1217,4 +1217,22 @@ class const _DragFeedback({required final String name})
       ),
     );
   }
+}
+
+class const TrashDrop({
+  super.key,
+  required final WorkspaceState state,
+  required final Widget child,
+}) extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) => DragTarget<_RowDrag>(
+    onWillAcceptWithDetails: (details) => details.data.kind == .page,
+    onAcceptWithDetails: (details) => unawaited(
+      deletePageAsked(context, state, details.data.area, details.data.id),
+    ),
+    builder: (context, candidates, _) => DecoratedBox(
+      decoration: roundedBox(candidates.isEmpty ? null : context.ws.selected),
+      child: child,
+    ),
+  );
 }

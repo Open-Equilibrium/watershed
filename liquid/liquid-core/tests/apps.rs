@@ -5,10 +5,10 @@ use std::slice::from_ref;
 
 use common::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup, BlockId,
-    Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Found, Grant, Mutation,
-    NamedAgent, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive, Step, Store,
-    Target, Template, Trigger,
+    ActionId, Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup,
+    BlockId, Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Found, Grant,
+    Mutation, NamedAgent, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive,
+    Step, Store, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -251,7 +251,14 @@ fn deleting_an_app_for_good_leaves_nothing_of_it_in_the_store() {
         },
     )
     .unwrap();
-    w.purge(&owner(), &Purge::App(app.clone())).unwrap();
+    let deleted = w.trash().unwrap();
+    assert_eq!(deleted.len(), 1);
+    assert_eq!(deleted[0].item.target, Purge::App(app.clone()));
+    w.restore_trash(&owner(), &deleted[0].action).unwrap();
+    assert!(w.database(&habits).unwrap().is_some());
+    w.undo(&owner()).unwrap().unwrap();
+    let deleted = w.trash().unwrap();
+    w.purge_trash(&owner(), &deleted[0].action).unwrap();
     let mut store = w.into_store();
     assert!(store.chunks(&Document::App(app)).unwrap().is_empty());
     assert!(store.chunks(&Document::Table(habits)).unwrap().is_empty());
@@ -1572,4 +1579,451 @@ fn deleting_the_rows_that_hold_every_view_of_an_app_names_its_tables() {
         named,
         [liquid_core::Dependent::Table(habits, "Habits".into())]
     );
+}
+
+#[test]
+fn trash_rehomes_an_app_only_after_its_page_is_gone_for_good() {
+    let (mut w, area, home) = app_workspace();
+    let (app, view) = create_app(&mut w, &home, HABITS);
+    let name = "Fitness";
+    apply(
+        &mut w,
+        Mutation::RenameView {
+            page: home.clone(),
+            view: view.clone(),
+            title: name.into(),
+        },
+    )
+    .unwrap();
+    let table = table_id(&mut w, "Habits");
+    let r = row(&mut w, &table);
+    let p = w.row_page(&table, &r).unwrap();
+    let (nested, _) = common::table(&mut w, &p, "Details");
+    let other = page(&mut w, &area, "Other");
+    block(&mut w, show_table(&other, &table));
+    automate(
+        &mut w,
+        rule(
+            "On add",
+            liquid_core::Trigger::RowAdded(table.clone()),
+            vec![notify("hi")],
+        ),
+    );
+    let removed = apply(
+        &mut w,
+        Mutation::RemoveView {
+            page: home.clone(),
+            view,
+        },
+    )
+    .unwrap()
+    .action;
+    let deleted = delete_page(&mut w, &home);
+    assert!(w.restore_trash(&owner(), &removed).is_err());
+    w.purge_trash(&owner(), &deleted).unwrap();
+    let restore = w.restore_trash(&owner(), &removed).unwrap();
+    let first = &w.pages(&area).unwrap()[0];
+    assert_eq!(first.title, name);
+    assert_ne!(first.id, home);
+    w.check_app_read(&owner_call(), &first.id, &app).unwrap();
+    assert_eq!(w.apps().unwrap()[0].page, first.id);
+    assert!(w.database(&table).unwrap().is_some());
+    assert!(w.database(&nested).unwrap().is_some());
+    assert_eq!(w.views(&other, 0, 10).unwrap().len(), 1);
+    assert_eq!(w.automations().unwrap().len(), 1);
+    w.revert(&owner(), &[restore.action]).unwrap();
+    assert!(w.automations().unwrap().is_empty());
+    assert_eq!(w.pages(&area).unwrap().len(), 1);
+    assert!(w.apps().unwrap().is_empty());
+    assert!(w.database(&table).unwrap().is_none());
+    assert!(w.database(&nested).unwrap().is_none());
+    let trash = w.trash().unwrap();
+    assert_eq!(trash.len(), 1);
+    assert_eq!(trash[0].item.target, Purge::App(app));
+    w.restore_trash(&owner(), &trash[0].action).unwrap();
+    assert_eq!(w.pages(&area).unwrap().len(), 2);
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(w.pages(&area).unwrap().len(), 1);
+    assert!(w.apps().unwrap().is_empty());
+}
+
+#[test]
+fn trash_rehomes_all_apps_removed_together() {
+    let (mut w, _, home) = app_workspace();
+    create_app(&mut w, &home, NO_TABLES);
+    create_app(&mut w, &home, NO_TABLES);
+    let views = w.views(&home, 0, 2).unwrap();
+    let removed = apply(
+        &mut w,
+        Mutation::RemoveViews {
+            page: home.clone(),
+            first: views[0].id.clone(),
+            last: views[1].id.clone(),
+        },
+    )
+    .unwrap()
+    .action;
+    let deleted = delete_page(&mut w, &home);
+    w.purge_trash(&owner(), &deleted).unwrap();
+    w.restore_trash(&owner(), &removed).unwrap();
+    assert_eq!(w.apps().unwrap().len(), 2);
+    assert!(w.trash().unwrap().is_empty());
+    w.undo(&owner()).unwrap().unwrap();
+    assert!(w.apps().unwrap().is_empty());
+    assert_eq!(w.trash().unwrap()[0].below.len(), 1);
+}
+
+#[test]
+fn trash_returns_views_to_a_live_row_page_and_isolates_a_damaged_app() {
+    let (mut w, area, home) = app_workspace();
+    let (t, _) = titled_table(&mut w, &area, "Trips");
+    let r = row(&mut w, &t);
+    let rp = w.row_page(&t, &r).unwrap();
+    let (nested, _) = table(&mut w, &rp, "Costs");
+    let (app, view) = create_app(&mut w, &rp, NO_TABLES);
+    let removed = apply(&mut w, remove_view(&rp, &view)).unwrap().action;
+    let deleted = delete_table(&mut w, &nested);
+    let [mut w, broken] = devices(w);
+    assert!(
+        w.trash()
+            .unwrap()
+            .iter()
+            .all(|e| !e.fallback && e.item.parent.as_ref() == Some(&rp))
+    );
+    w.restore_trash(&owner(), &deleted).unwrap();
+    w.restore_trash(&owner(), &removed).unwrap();
+    assert_eq!(w.views(&rp, 0, 10).unwrap().len(), 2);
+    let (mut w, _) = unread_document(broken, &Document::App(app));
+    assert_eq!(w.trash().unwrap().len(), 2);
+    w.restore_trash(&owner(), &deleted).unwrap();
+    w.purge_trash(&owner(), &removed).unwrap();
+    assert!(w.trash().unwrap().is_empty());
+    assert!(w.pages(&area).unwrap().iter().any(|page| page.id == home));
+}
+
+#[test]
+fn trash_returns_an_app_after_its_living_page_lost_earlier_versions() {
+    let (mut w, area, home) = app_workspace();
+    let (app, view) = create_app(&mut w, &home, NO_TABLES);
+    let deleted = apply(&mut w, remove_view(&home, &view)).unwrap().action;
+    w.purge(&owner(), &Purge::Page(home.clone())).unwrap();
+    w.restore_trash(&owner(), &deleted).unwrap();
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+    assert_eq!(w.views(&home, 0, 10).unwrap().len(), 1);
+    assert_eq!(w.pages(&area).unwrap().len(), 1);
+}
+
+#[test]
+fn trash_restores_an_app_after_its_row_page_is_purged() {
+    let (mut w, area, _) = app_workspace();
+    let (t, _) = titled_table(&mut w, &area, "Trips");
+    let r = row(&mut w, &t);
+    let p = w.row_page(&t, &r).unwrap();
+    let (app, view) = create_app(&mut w, &p, HABITS);
+    let removed = apply(&mut w, remove_view(&p, &view)).unwrap().action;
+    remove_row(&mut w, &t, &r);
+    w.purge(&owner(), &Purge::Table(t)).unwrap();
+    let entry = w.trash().unwrap().remove(0);
+    assert!(entry.fallback && entry.item.parent.is_none());
+    w.restore_trash(&owner(), &removed).unwrap();
+    let new = &w.pages(&area).unwrap()[0];
+    assert_eq!(new.title, entry.item.name);
+    w.check_app_read(&owner_call(), &new.id, &app).unwrap();
+}
+
+#[test]
+fn earlier_versions_of_an_app_table_take_what_lies_under_removed_rows() {
+    use liquid_core::Store;
+    for damaged in [false, true] {
+        let (mut w, _, home) = app_workspace();
+        create_app(&mut w, &home, HABITS);
+        let habits = table_id(&mut w, "Habits");
+        let r = row(&mut w, &habits);
+        let p = w.row_page(&habits, &r).unwrap();
+        let (costs, _) = table(&mut w, &p, "Costs");
+        remove_row(&mut w, &habits, &r);
+        let other = area(&mut w, "Other");
+        if damaged {
+            w = unread(w, &other).0;
+        }
+        w.purge(&owner(), &Purge::Table(habits)).unwrap();
+        let mut store = w.into_store();
+        for doc in [Document::Page(p), Document::Table(costs)] {
+            assert!(store.chunks(&doc).unwrap().is_empty(), "{doc:?}");
+        }
+    }
+}
+
+#[test]
+fn a_version_from_before_an_app_sends_the_app_to_trash() {
+    let (mut w, _, home) = app_workspace();
+    let before = apply(&mut w, new_section(&home, "Plan")).unwrap().action;
+    let (app, _) = create_app(&mut w, &home, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let restored = w.restore(&owner(), &home, &before).unwrap().action;
+    assert_eq!((w.apps().unwrap(), w.tables().unwrap()), (vec![], vec![]));
+    assert!(w.search("Habits", Found::Table, 5).unwrap().is_empty());
+    let entry = w.trash().unwrap().remove(0);
+    assert_eq!(entry.original, restored);
+    assert_eq!(entry.item.target, Purge::App(app.clone()));
+    w.restore_trash(&owner(), &entry.action).unwrap();
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+    assert_eq!(w.tables().unwrap()[0].id, habits);
+    w.undo(&owner()).unwrap().unwrap();
+    let entry = w.trash().unwrap().remove(0);
+    w.purge_trash(&owner(), &entry.action).unwrap();
+    assert!(w.trash().unwrap().is_empty());
+    assert_eq!(w.views(&home, 0, 9).unwrap().len(), 1);
+}
+
+#[test]
+fn an_app_a_version_brought_back_returns_to_trash_on_undo() {
+    let (mut w, _, home) = app_workspace();
+    let (app, view) = create_app(&mut w, &home, HABITS);
+    let made = w.history(None, 1).unwrap()[0].id.clone();
+    let deleted = apply(&mut w, remove_view(&home, &view)).unwrap().action;
+    w.restore(&owner(), &home, &made).unwrap();
+    assert!(w.trash().unwrap().is_empty());
+    w.undo(&owner()).unwrap().unwrap();
+    let entry = w.trash().unwrap().remove(0);
+    assert_eq!(entry.original, deleted);
+    w.restore_trash(&owner(), &entry.action).unwrap();
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+}
+
+#[test]
+fn an_app_reverted_from_trash_is_shown_after_its_page_lost_earlier_versions() {
+    let (mut w, _, home) = app_workspace();
+    let (app, view) = create_app(&mut w, &home, NO_TABLES);
+    let deleted = apply(&mut w, remove_view(&home, &view)).unwrap().action;
+    w.purge(&owner(), &Purge::Page(home.clone())).unwrap();
+    let back = w.revert(&owner(), &[deleted]).unwrap().action;
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+    w.revert(&owner(), &[back]).unwrap();
+    assert!(w.views(&home, 0, 9).unwrap().is_empty());
+    assert_eq!(w.trash().unwrap().len(), 1);
+    w.undo(&owner()).unwrap().unwrap();
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+}
+
+#[test]
+fn trash_refuses_to_guess_whether_an_unreadable_app_uses_a_file() {
+    let (mut w, area, home) = app_workspace();
+    let (app, view) = create_app(&mut w, &home, NO_TABLES);
+    apply(
+        &mut w,
+        Mutation::RenameView {
+            page: home,
+            view,
+            title: "Fitness".into(),
+        },
+    )
+    .unwrap();
+    let p = page(&mut w, &area, "Trip");
+    let media = file(&mut w, "notes.txt");
+    block(
+        &mut w,
+        Mutation::AddMediaBlock {
+            id: None,
+            page: p.clone(),
+            after: None,
+            name: media.name,
+            media_type: media.media_type,
+            attachment: media.attachment.clone(),
+        },
+    );
+    let deleted = delete_page(&mut w, &p);
+    let (mut w, _) = unread_document(w, &Document::App(app));
+    assert!(matches!(
+        w.forget_unused(vec![media.attachment]),
+        Err(Error::Refused(text)) if !text.contains("Fitness")
+    ));
+    let error = w.purge_trash(&owner(), &deleted).unwrap_err();
+    assert!(
+        matches!(&error, Error::Refused(text) if text.contains("App") && text.contains("Fitness")),
+        "{error:?}"
+    );
+    w.restore_trash(&owner(), &deleted).unwrap();
+}
+
+#[test]
+fn an_app_deleted_with_its_page_stays_in_trash_after_a_version_that_showed_it_is_undone() {
+    for purge_first in [false, true] {
+        let (mut w, area, home) = app_workspace();
+        let (app, _) = create_app(&mut w, &home, HABITS);
+        let other = page(&mut w, &area, "Also here");
+        let shown = apply(
+            &mut w,
+            Mutation::AddAppView {
+                page: other.clone(),
+                after: None,
+                app: app.clone(),
+                title: "Daily".into(),
+            },
+        )
+        .unwrap();
+        let Some(Created::Block { view, .. }) = &shown.created else {
+            panic!("a View")
+        };
+        apply(&mut w, remove_view(&other, view)).unwrap();
+        let deleted = delete_page(&mut w, &home);
+        assert_eq!(
+            w.trash().unwrap()[0].below[0].target,
+            Purge::App(app.clone())
+        );
+        w.restore(&owner(), &other, &shown.action).unwrap();
+        if purge_first {
+            w.purge_trash(&owner(), &deleted).unwrap();
+        }
+        w.undo(&owner()).unwrap().unwrap();
+        assert!(w.apps().unwrap().is_empty());
+        let trash = w.trash().unwrap();
+        let entry = trash.iter().find(|entry| {
+            std::iter::once(&entry.item)
+                .chain(&entry.below)
+                .any(|item| item.target == Purge::App(app.clone()))
+        });
+        let entry = entry.unwrap_or_else(|| panic!("in Trash, Page purged {purge_first}"));
+        let action = entry.action.clone();
+        let [mut back, mut gone] = devices(w);
+        back.restore_trash(&owner(), &action).unwrap();
+        assert_eq!(back.apps().unwrap().len(), 1);
+        gone.purge_trash(&owner(), &action).unwrap();
+        let mut store = gone.into_store();
+        assert!(store.chunks(&Document::App(app)).unwrap().is_empty());
+    }
+}
+
+fn app_sent_to_trash_by_a_version() -> (Workspace, PageId, BlockId, [ActionId; 2]) {
+    let (mut w, _, home) = app_workspace();
+    let (plan, above) = block(&mut w, new_section(&home, "Plan"));
+    let then = latest(&mut w);
+    let (app, view) = create_app(&mut w, &home, HABITS);
+    let down = Mutation::MoveViews {
+        page: home.clone(),
+        first: view.clone(),
+        last: view.clone(),
+        after: Some(above),
+    };
+    apply(&mut w, down).unwrap();
+    let rename = Mutation::RenameView {
+        page: home.clone(),
+        view,
+        title: "Fitness".into(),
+    };
+    apply(&mut w, rename).unwrap();
+    let habits = table_id(&mut w, "Habits");
+    row(&mut w, &habits);
+    apply(&mut w, splice(&home, &plan, 5, 0, " B")).unwrap();
+    let restored = w.restore(&owner(), &home, &then).unwrap().action;
+    apply(&mut w, splice(&home, &plan, 5, 0, " C")).unwrap();
+    let deleted = w.trash().unwrap().remove(0).action;
+    (w, home, app, [restored, deleted])
+}
+
+#[test]
+fn trash_restores_only_the_app_a_version_sent_there() {
+    let (mut w, home, app, [restored, deleted]) = app_sent_to_trash_by_a_version();
+    let shown = |w: &mut Workspace| {
+        let titles = w
+            .views(&home, 0, 9)
+            .unwrap()
+            .into_iter()
+            .map(|view| view.title);
+        (
+            texts(w, &home).concat(),
+            titles.collect::<Vec<_>>(),
+            w.apps().unwrap().len(),
+        )
+    };
+    let with_app = |text: &str| {
+        let titles = vec![String::new(), "Fitness".into()];
+        (vec![text.to_owned(), "App".into()], titles, 1)
+    };
+    let without = |text: &str| (vec![text.to_owned()], vec![String::new()], 0);
+    let is_in_trash = |w: &mut Workspace| {
+        let trash = w.trash().unwrap();
+        assert_eq!(trash.len(), 1);
+        assert!(!trash[0].fallback);
+        assert_eq!(trash[0].original, restored);
+        assert_eq!(trash[0].item.target, Purge::App(app.clone()));
+        trash[0].action.clone()
+    };
+    assert_eq!(shown(&mut w), without("Plan C"));
+    assert_eq!(is_in_trash(&mut w), deleted);
+    let done = w.restore_trash(&owner(), &deleted).unwrap();
+    assert_eq!((done.left, done.went), (Default::default(), Vec::new()));
+    assert_eq!(shown(&mut w), with_app("Plan C"));
+    w.check_app_read(&owner_call(), &home, &app).unwrap();
+    let habits = table_id(&mut w, "Habits");
+    assert_eq!(w.rows(&habits, &all()).unwrap().rows.len(), 1);
+    assert!(w.trash().unwrap().is_empty());
+
+    let [mut w, mut whole] = devices(w);
+    whole.revert(&owner(), from_ref(&restored)).unwrap();
+    let both = shown(&mut whole);
+    assert!(both.0[0].contains(" B") && both.0[0].contains(" C"));
+    assert_eq!((both.1, both.2), (with_app("").1, 1));
+    whole.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut whole), with_app("Plan C"));
+    whole.undo(&owner()).unwrap().unwrap();
+    is_in_trash(&mut whole);
+
+    w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut w), without("Plan C"));
+    let again = is_in_trash(&mut w);
+    let [w, whole] = devices(w);
+    let [mut w, mut purged] = devices(w);
+    let [mut whole, mut once_more] = devices(whole);
+    whole.revert(&owner(), from_ref(&restored)).unwrap();
+    assert_eq!(
+        (shown(&mut whole).1, shown(&mut whole).2),
+        (with_app("").1, 1)
+    );
+    assert!(whole.trash().unwrap().is_empty());
+    once_more.redo(&owner()).unwrap().unwrap();
+    assert_eq!(shown(&mut once_more), with_app("Plan C"));
+    w.restore_trash(&owner(), &again).unwrap();
+    assert_eq!(shown(&mut w), with_app("Plan C"));
+    purged.purge_trash(&owner(), &again).unwrap();
+    purged.revert(&owner(), from_ref(&restored)).unwrap();
+    assert_eq!(
+        (shown(&mut purged).1, shown(&mut purged).2),
+        (without("").1, 0)
+    );
+    assert!(purged.trash().unwrap().is_empty());
+}
+
+#[test]
+fn an_app_a_version_sent_to_trash_gets_a_new_page_once_its_place_is_gone() {
+    for page_too in [false, true] {
+        let (mut w, home, app, [_, deleted]) = app_sent_to_trash_by_a_version();
+        let area = w.areas().unwrap()[0].id.clone();
+        if page_too {
+            let page = delete_page(&mut w, &home);
+            assert!(matches!(
+                w.restore_trash(&owner(), &deleted),
+                Err(Error::Refused(_))
+            ));
+            w.purge_trash(&owner(), &page).unwrap();
+        } else {
+            w.purge(&owner(), &Purge::Page(home.clone())).unwrap();
+        }
+        let before = w.pages(&area).unwrap();
+        let entry = w.trash().unwrap().remove(0);
+        assert!(entry.fallback && entry.item.parent.is_none());
+        w.restore_trash(&owner(), &entry.action).unwrap();
+        let pages = w.pages(&area).unwrap();
+        assert_eq!(
+            (pages.len(), &pages[0].title[..]),
+            (before.len() + 1, "Fitness")
+        );
+        w.check_app_read(&owner_call(), &pages[0].id, &app).unwrap();
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(w.pages(&area).unwrap(), before);
+        let entry = w.trash().unwrap().remove(0);
+        assert_eq!(entry.item.target, Purge::App(app.clone()));
+        w.purge_trash(&owner(), &entry.action).unwrap();
+        assert!(w.trash().unwrap().is_empty());
+    }
 }

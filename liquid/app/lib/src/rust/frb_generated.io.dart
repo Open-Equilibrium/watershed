@@ -2266,6 +2266,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRetention dco_decode_bridge_retention(dynamic raw);
 
   @protected
+  BridgeReturned dco_decode_bridge_returned(dynamic raw);
+
+  @protected
   BridgeReverted dco_decode_bridge_reverted(dynamic raw);
 
   @protected
@@ -2650,6 +2653,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeTranscriptItem dco_decode_bridge_transcript_item(dynamic raw);
+
+  @protected
+  BridgeTrashItem dco_decode_bridge_trash_item(dynamic raw);
+
+  @protected
+  BridgeTrashKind dco_decode_bridge_trash_kind(dynamic raw);
+
+  @protected
+  BridgeTrashed dco_decode_bridge_trashed(dynamic raw);
 
   @protected
   BridgeTrialCount dco_decode_bridge_trial_count(dynamic raw);
@@ -3642,6 +3654,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeTranscriptItem> dco_decode_list_bridge_transcript_item(
     dynamic raw,
   );
+
+  @protected
+  List<BridgeTrashItem> dco_decode_list_bridge_trash_item(dynamic raw);
+
+  @protected
+  List<BridgeTrashed> dco_decode_list_bridge_trashed(dynamic raw);
 
   @protected
   List<BridgeTrialCount> dco_decode_list_bridge_trial_count(dynamic raw);
@@ -7756,6 +7774,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeRetention sse_decode_bridge_retention(SseDeserializer deserializer);
 
   @protected
+  BridgeReturned sse_decode_bridge_returned(SseDeserializer deserializer);
+
+  @protected
   BridgeReverted sse_decode_bridge_reverted(SseDeserializer deserializer);
 
   @protected
@@ -8246,6 +8267,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeTranscriptItem sse_decode_bridge_transcript_item(
     SseDeserializer deserializer,
   );
+
+  @protected
+  BridgeTrashItem sse_decode_bridge_trash_item(SseDeserializer deserializer);
+
+  @protected
+  BridgeTrashKind sse_decode_bridge_trash_kind(SseDeserializer deserializer);
+
+  @protected
+  BridgeTrashed sse_decode_bridge_trashed(SseDeserializer deserializer);
 
   @protected
   BridgeTrialCount sse_decode_bridge_trial_count(SseDeserializer deserializer);
@@ -9582,6 +9612,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeTranscriptItem> sse_decode_list_bridge_transcript_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeTrashItem> sse_decode_list_bridge_trash_item(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeTrashed> sse_decode_list_bridge_trashed(
     SseDeserializer deserializer,
   );
 
@@ -15003,6 +15043,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_returned(
+    BridgeReturned self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_reverted(
     BridgeReverted self,
     SseSerializer serializer,
@@ -15700,6 +15746,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeTranscriptItem self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_trash_item(
+    BridgeTrashItem self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_trash_kind(
+    BridgeTrashKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_trashed(BridgeTrashed self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_trial_count(
@@ -17381,6 +17442,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_transcript_item(
     List<BridgeTranscriptItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_trash_item(
+    List<BridgeTrashItem> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_trashed(
+    List<BridgeTrashed> self,
     SseSerializer serializer,
   );
 

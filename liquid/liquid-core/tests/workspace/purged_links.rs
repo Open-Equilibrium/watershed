@@ -66,6 +66,40 @@ fn counting(w: &mut Workspace, page: &PageId, table: &BlockId) -> BlockId {
     )
 }
 
+#[test]
+fn a_waiting_view_returns_with_its_table_beside_a_text_that_reads_a_chart() {
+    let (mut w, area, plan) = private_page("Plan");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    apply(&mut w, show_table(&plan, &costs)).unwrap();
+    let total = counting(&mut w, &plan, &costs);
+    inline_value(&mut w, &plan, (&plan, &total));
+    let version = w.history(None, 1).unwrap()[0].id.clone();
+    let gone = delete_table(&mut w, &costs);
+    w.restore(&owner(), &plan, &version).unwrap();
+    assert_eq!(w.views(&plan, 0, 9).unwrap().len(), 2);
+    w.revert(&owner(), &[gone]).unwrap();
+    assert_eq!(w.views(&plan, 0, 9).unwrap().len(), 3);
+}
+
+#[test]
+fn a_version_shows_a_waiting_view_as_restoring_it_would() {
+    let (mut w, area, plan) = private_page("Plan");
+    let costs = table_in_area(&mut w, &area, "Costs");
+    apply(&mut w, show_table(&plan, &costs)).unwrap();
+    let shown = w.history(None, 1).unwrap()[0].id.clone();
+    let gone = delete_table(&mut w, &costs);
+    apply(&mut w, new_section(&plan, "Now")).unwrap();
+    let version = w.restore(&owner(), &plan, &shown).unwrap().action;
+    w.revert(&owner(), &[gone]).unwrap();
+    apply(&mut w, new_section(&plan, "Later")).unwrap();
+    let mut then = w.preview(&plan, &version).unwrap();
+    assert!(then.database(&costs).unwrap().is_some());
+    w.restore(&owner(), &plan, &version).unwrap();
+    let views = w.views(&plan, 0, 9).unwrap();
+    assert_eq!(then.views(&plan, 0, 9).unwrap(), views);
+    assert!(views.iter().any(|view| view.block == costs));
+}
+
 fn kept_action(w: &mut Workspace, id: &ActionId) -> String {
     let changes = format!("{:?}", w.changes(from_ref(id)).unwrap());
     let history = w.history(None, 100).unwrap();
@@ -211,5 +245,19 @@ fn a_change_list_names_a_child_page_by_its_title_of_now() {
     for id in [deleted, back] {
         let shown = format!("{:?}", w.changes(&[id]).unwrap());
         assert!(shown.contains("Plan") && shown.contains("Notes"), "{shown}");
+    }
+}
+
+#[test]
+fn purging_a_page_removes_the_text_of_subpages_deleted_with_it() {
+    let (mut w, area, trip) = private_page("Trip");
+    let child = made_page(&mut w, &area, &trip, "Packing");
+    let nested = made_page(&mut w, &area, &child, "Carry-on");
+    section(&mut w, &nested, None, "Bring the map");
+    delete(&mut w, &trip);
+    w.purge(&owner(), &Purge::Page(trip)).unwrap();
+    let mut store = w.into_store();
+    for page in [nested, child] {
+        assert!(store.chunks(&Document::Page(page)).unwrap().is_empty());
     }
 }

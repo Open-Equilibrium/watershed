@@ -577,7 +577,7 @@ void _elsewhere() {
     kit.workspace.openTable(kit.tickets);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
-    await tap(tester, find.text('Delete Table…'));
+    await tap(tester, find.text('Move to Trash'));
     expectTextWith('Checklist goes with it');
     expectTextWith('Its 2 rows go with it, 1 of them with a Page');
   });

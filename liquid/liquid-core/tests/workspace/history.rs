@@ -920,3 +920,350 @@ fn typing_after_a_mark_leaves_it_revertible_and_reports_the_edits() {
     assert!(!w.changes(&edits).unwrap().is_empty());
     assert_eq!(w.later_change(&[marked.action]).unwrap(), None);
 }
+
+#[test]
+fn trash_tracks_the_current_deletion_and_restores_only_that_branch() {
+    let Subpage {
+        mut workspace,
+        parent,
+        page,
+        area,
+        ..
+    } = subpage_with_a_source();
+    let first = delete_page(&mut workspace, &parent);
+    let list = workspace.trash().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].action, first);
+    assert_eq!(list[0].below.len(), 2);
+    let mut preview = workspace.preview(&page, &first).unwrap();
+    assert_eq!(texts(&mut preview, &page), [["Pack shirts"]]);
+    workspace.restore_trash(&owner(), &first).unwrap();
+    assert!(workspace.trash().unwrap().is_empty());
+    workspace.undo(&owner()).unwrap().unwrap();
+    let list = workspace.trash().unwrap();
+    assert_eq!(list.len(), 1);
+    workspace.restore_trash(&owner(), &list[0].action).unwrap();
+    let child = delete_page(&mut workspace, &page);
+    let again = delete_page(&mut workspace, &parent);
+    let list = workspace.trash().unwrap();
+    assert_eq!(list.len(), 2);
+    assert_eq!(list[0].action, again);
+    assert!(list[0].below.is_empty());
+    assert!(list[1].fallback);
+    assert!(workspace.purge_trash(&owner(), &first).is_err());
+    workspace.purge_trash(&owner(), &again).unwrap();
+    workspace.restore_trash(&owner(), &child).unwrap();
+    assert_eq!(
+        workspace.page_entry(&area, &page).unwrap().unwrap().parent,
+        None
+    );
+    assert_eq!(workspace.sources(&area).unwrap().len(), 1);
+}
+
+#[test]
+fn trash_displays_a_table_and_refuses_a_stranger_and_stale_deletions() {
+    let (mut w, _, page) = private_page("Trip");
+    let (table, _) = table(&mut w, &page, "Expenses");
+    let hotel = row(&mut w, &table);
+    let name = w.database(&table).unwrap().unwrap().fields[0].id.clone();
+    set_cell(&mut w, &table, &hotel, &name, Cell::Text("Hotel".into()));
+    let action = delete_table(&mut w, &table);
+    let stranger = Actor::Person(PersonId::new("other"));
+    assert_eq!(w.purge_trash(&stranger, &action), Err(Error::NotAllowed));
+    assert_eq!(w.restore_trash(&stranger, &action), Err(Error::NotAllowed));
+    assert_eq!(w.trash_table(&table, 0).unwrap()[1][0], "Hotel");
+    w.restore_trash(&owner(), &action).unwrap();
+    assert!(w.purge_trash(&owner(), &action).is_err());
+    assert!(w.database(&table).unwrap().is_some());
+}
+
+#[test]
+fn trash_restores_at_the_top_when_the_parent_is_missing_even_if_it_returns() {
+    let (mut w, area, home) = private_page("Home");
+    page(&mut w, &area, "Other");
+    let child = id_of!(
+        Page,
+        created(&mut w, new_page(&area, Some(&home), "Travel"))
+    );
+    let old = delete_page(&mut w, &child);
+    let parent = delete_page(&mut w, &home);
+    w.restore_trash(&owner(), &old).unwrap();
+    assert_eq!(w.pages(&area).unwrap()[0].id, child);
+    w.restore_trash(&owner(), &parent).unwrap();
+    assert_eq!(w.page_entry(&area, &child).unwrap().unwrap().parent, None);
+}
+
+#[test]
+fn deleting_earlier_versions_keeps_separate_deletions() {
+    for joined in [false, true] {
+        let (mut w, area, review) = private_page("Review");
+        let trip = if joined {
+            page(&mut w, &area, "Trip")
+        } else {
+            review.clone()
+        };
+        let (costs, _) = table(&mut w, &trip, "Costs");
+        let deleted = if joined {
+            let (plans, view) = table(&mut w, &review, "Plans");
+            let join = view_tables(&review, &view, vec![plans, costs.clone()]);
+            apply(&mut w, join).unwrap();
+            delete_page(&mut w, &trip)
+        } else {
+            delete_table(&mut w, &costs)
+        };
+        let remaining = w.views(&review, 0, 10).unwrap();
+        w.purge(&owner(), &Purge::Page(review.clone())).unwrap();
+        assert_eq!(w.trash().unwrap()[0].action, deleted);
+        assert!(
+            entries(&mut w)
+                .iter()
+                .any(|e| e.actions.contains(&deleted) && e.revertable && !e.purged)
+        );
+        let [mut trash, mut history] = devices(w);
+        trash.restore_trash(&owner(), &deleted).unwrap();
+        history.revert(&owner(), from_ref(&deleted)).unwrap();
+        for w in [&mut trash, &mut history] {
+            assert!(w.page_entry(&area, &trip).unwrap().is_some());
+            assert!(w.tables().unwrap().iter().any(|known| known.id == costs));
+            assert_eq!(w.views(&review, 0, 10).unwrap(), remaining);
+        }
+    }
+}
+
+#[test]
+fn trash_keeps_every_shared_table_deletion_restorable() {
+    for mut seed in super::undo::seeds(0..0).chain([17, 83, 239, 511]) {
+        let (mut w, area, home) = private_page("Home");
+        let mut pages = Vec::new();
+        for title in ["Trip", "Plan", "Notes"] {
+            let p = page(&mut w, &area, title);
+            let (t, _) = table(&mut w, &p, title);
+            block(&mut w, show_table(&home, &t));
+            pages.push((p, t));
+        }
+        let (own, _) = table(&mut w, &home, "Shared");
+        pages.push((home, own));
+        for step in 0..18 {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1);
+            let pick = (seed >> 32) as usize;
+            let (p, t) = &pages[pick % pages.len()];
+            let entries = w.trash().unwrap();
+            let selected = entries.get(pick % entries.len().max(1));
+            match ((seed >> 16) % 7, selected) {
+                (0, Some(e)) => {
+                    w.restore_trash(&owner(), &e.action).unwrap();
+                }
+                (1, Some(e)) => {
+                    w.purge_trash(&owner(), &e.action).unwrap();
+                    assert_eq!(w.trash().unwrap().len(), entries.len() - 1);
+                }
+                (2, _) if step > 2 => {
+                    w.undo(&owner()).unwrap();
+                }
+                (3, _) if w.database(t).unwrap().is_some() => {
+                    delete_table(&mut w, t);
+                }
+                (choice, _) if w.page_entry(&area, p).unwrap().is_some() => {
+                    if choice == 6 {
+                        w.purge(&owner(), &Purge::Page(p.clone())).unwrap();
+                        let after = w.trash().unwrap();
+                        assert!(
+                            after
+                                .iter()
+                                .map(|e| &e.action)
+                                .eq(entries.iter().map(|e| &e.action))
+                        );
+                    } else {
+                        delete_page(&mut w, p);
+                    }
+                }
+                _ => continue,
+            }
+            for e in w.trash().unwrap() {
+                let [next, mut probe] = devices(w);
+                w = next;
+                probe.restore_trash(&owner(), &e.action).unwrap();
+                for item in std::iter::once(e.item).chain(e.below) {
+                    match item.target {
+                        Purge::Page(id) => assert!(probe.page_entry(&area, &id).unwrap().is_some()),
+                        Purge::Table(id) => assert!(probe.database(&id).unwrap().is_some()),
+                        _ => panic!("unexpected deletion"),
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn trash_keeps_a_page_when_the_other_end_of_a_join_is_purged() {
+    let (mut w, area, home) = private_page("Home");
+    let other = page(&mut w, &area, "Other");
+    section(&mut w, &other, None, "notes");
+    let (t, _) = table(&mut w, &other, "Costs");
+    let (own, view) = table(&mut w, &home, "Own");
+    apply(&mut w, view_tables(&home, &view, vec![own, t.clone()])).unwrap();
+    let first = delete_page(&mut w, &other);
+    let second = delete_page(&mut w, &home);
+    w.purge_trash(&owner(), &second).unwrap();
+    w.restore_trash(&owner(), &first).unwrap();
+    assert_eq!(texts(&mut w, &other), [["Database"], ["notes"]]);
+    assert!(w.database(&t).unwrap().is_some());
+}
+
+#[test]
+fn trash_isolates_a_damaged_source_and_can_clear_it() {
+    let (mut w, area, home) = private_page("Home");
+    let source = id_of!(
+        Source,
+        created(
+            &mut w,
+            Mutation::AddSource {
+                area,
+                parent: None,
+                name: "notes".into(),
+                kind: SourceKind::File,
+            }
+        )
+    );
+    let removal = apply(
+        &mut w,
+        Mutation::RemoveSource {
+            source: source.clone(),
+        },
+    )
+    .unwrap();
+    let deleted = delete_page(&mut w, &home);
+    let (mut w, _) = unread_document(w, &Document::Source(source));
+    assert_eq!(w.trash().unwrap().len(), 2);
+    w.restore_trash(&owner(), &deleted).unwrap();
+    w.purge_trash(&owner(), &removal.action).unwrap();
+    assert!(w.trash().unwrap().is_empty());
+}
+
+#[test]
+fn trash_previews_the_current_deletion_even_in_a_group_revert() {
+    let (mut w, _, home) = private_page("Home");
+    let (b, _) = section(&mut w, &home, None, "old");
+    let first = delete_page(&mut w, &home);
+    let restored = w.restore_trash(&owner(), &first).unwrap();
+    apply(&mut w, splice(&home, &b, 1, 0, "new ")).unwrap();
+    let rename = apply(&mut w, rename_page(&home, "Changed")).unwrap();
+    w.revert(&owner(), &[rename.action, restored.action])
+        .unwrap();
+    let current = w.trash().unwrap().remove(0);
+    let mut preview = w.preview(&home, &current.action).unwrap();
+    w.restore_trash(&owner(), &current.action).unwrap();
+    assert_eq!(texts(&mut preview, &home), texts(&mut w, &home));
+    assert_eq!(w.pages(&current.area.id).unwrap()[0].title, "Home");
+}
+
+#[test]
+fn trash_keeps_a_deleted_table_across_purging_its_page_or_earlier_versions() {
+    for remove in [false, true] {
+        let (mut w, _, home) = private_page("Home");
+        let (table, _) = table(&mut w, &home, "Costs");
+        let deleted = delete_table(&mut w, &table);
+        w.restore_trash(&owner(), &deleted).unwrap();
+        let latest = w.undo(&owner()).unwrap().unwrap().action;
+        if remove {
+            let page = delete_page(&mut w, &home);
+            w.purge_trash(&owner(), &page).unwrap();
+        } else {
+            w.purge(&owner(), &Purge::Page(home)).unwrap();
+        }
+        let [mut restore, mut empty] = devices(w);
+        restore.restore_trash(&owner(), &latest).unwrap();
+        assert!(restore.database(&table).unwrap().is_some());
+        empty.purge_trash(&owner(), &latest).unwrap();
+        assert!(empty.trash().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn trash_purges_hidden_descendants_but_leaves_separate_deletions() {
+    use liquid_core::Store;
+    let (mut w, area, home) = private_page("Home");
+    let (days, _) = table(&mut w, &home, "Days");
+    let r = row(&mut w, &days);
+    let p = w.row_page(&days, &r).unwrap();
+    let (costs, _) = table(&mut w, &p, "Costs");
+    let (other, _) = table(&mut w, &p, "Other");
+    let separate = delete_table(&mut w, &other);
+    remove_row(&mut w, &days, &r);
+    let source = listed_source(&mut w, &area, &home);
+    w.undo(&owner()).unwrap();
+    let deleted = delete_page(&mut w, &home);
+    w.purge_trash(&owner(), &deleted).unwrap();
+    w.restore_trash(&owner(), &separate).unwrap();
+    assert!(w.database(&other).unwrap().is_some());
+    let mut store = w.into_store();
+    for doc in [
+        Document::Source(source),
+        Document::Table(costs),
+        Document::Page(p),
+    ] {
+        assert!(store.chunks(&doc).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn trash_can_clear_a_damaged_branch_beside_an_unreadable_area() {
+    use liquid_core::Store;
+    let (mut w, area_id, home) = private_page("Home");
+    let other = area(&mut w, "Other");
+    page(&mut w, &other, "Leave alone");
+    let trip = page(&mut w, &area_id, "Trip");
+    let (t, _) = table(&mut w, &trip, "Costs");
+    let row_id = row(&mut w, &t);
+    let row_page = w.row_page(&t, &row_id).unwrap();
+    section(&mut w, &row_page, None, "notes");
+    let deleted = delete_page(&mut w, &trip);
+    let clean = delete_page(&mut w, &home);
+    let (w, _) = unread(w, &other);
+    let doc = Document::Table(t);
+    let (mut w, _) = unread_document(w, &doc);
+    let list = w.trash().unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(
+        list.iter()
+            .any(|e| e.below.iter().any(|item| item.unreadable))
+    );
+    w.restore_trash(&owner(), &clean).unwrap();
+    w.purge_trash(&owner(), &deleted).unwrap();
+    let mut store = w.into_store();
+    assert!(store.chunks(&doc).unwrap().is_empty());
+    assert!(store.chunks(&Document::Page(row_page)).unwrap().is_empty());
+}
+
+#[test]
+fn trash_keeps_a_new_join_when_a_former_member_returns() {
+    let (mut w, _, home) = private_page("Home");
+    let (a, v) = table(&mut w, &home, "A");
+    let (b, _) = table(&mut w, &home, "B");
+    let (c, _) = table(&mut w, &home, "C");
+    apply(&mut w, view_tables(&home, &v, vec![a.clone(), b.clone()])).unwrap();
+    let deleted = delete_table(&mut w, &b);
+    apply(&mut w, view_tables(&home, &v, vec![a.clone(), c.clone()])).unwrap();
+    w.restore_trash(&owner(), &deleted).unwrap();
+    assert!(w.database(&b).unwrap().is_some());
+    let view = w.view(&home, &v).unwrap().unwrap();
+    assert_eq!(view.tables(), [a, c]);
+}
+
+#[test]
+fn trash_isolates_a_deletion_received_without_its_action() {
+    let (mut w, area, home) = private_page("Home");
+    let trip = page(&mut w, &area, "Trip");
+    section(&mut w, &trip, None, "notes");
+    let [mut here, mut there] = devices(w);
+    let remote = delete_page(&mut there, &trip);
+    receive(&mut here, &mut there, &Document::Area(area));
+    let local = delete_page(&mut here, &home);
+    let list = here.trash().unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().any(|e| e.action == remote && e.item.unreadable));
+    here.restore_trash(&owner(), &local).unwrap();
+    here.purge_trash(&owner(), &remote).unwrap();
+    assert!(here.trash().unwrap().is_empty());
+}

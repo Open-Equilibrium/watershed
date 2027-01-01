@@ -83,6 +83,8 @@ class const WorkspacePage({
   required final WorkspaceState state,
   required final OpenPage open,
   final bool version = false,
+  final ({String title, String icon})? deleted,
+  final Widget? below,
   final bool closed = false,
   final List<BridgeObjectChange> marks = const [],
   final List<HostAgent> agents = const [],
@@ -174,7 +176,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
       widget.row?.unread() ??
       widget.state.rowPages[widget.open.page]?.title;
 
-  String get _stored => _known ?? '';
+  String get _stored => _known ?? widget.deleted?.title ?? '';
 
   @override
   void initState() {
@@ -775,7 +777,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     child: ListenableBuilder(
       listenable: widget.state.pages(widget.open.area),
       builder: (context, _) {
-        final icon = widget.state.iconOf(widget.open.page);
+        final icon =
+            widget.deleted?.icon ?? widget.state.iconOf(widget.open.page);
         if (widget.row case final row?) {
           return Column(
             crossAxisAlignment: .stretch,
@@ -1179,6 +1182,16 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
               ),
             ),
           ),
+          if (widget.below case final below?)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const .only(
+                  left: _contentStart,
+                  right: WsMetrics.reviewMargin,
+                ),
+                child: _column(SizedBox(width: double.infinity, child: below)),
+              ),
+            ),
           if (_comments case final comments?) ...[
             SliverToBoxAdapter(
               child: TapButton(
@@ -1515,7 +1528,7 @@ class const _Breadcrumb({
                             MenuRow(
                               key: const Key('delete page'),
                               icon: LucideIcons.trash,
-                              label: 'Delete',
+                              label: 'Move to Trash',
                               danger: true,
                               onTap: () => choose(
                                 () => unawaited(

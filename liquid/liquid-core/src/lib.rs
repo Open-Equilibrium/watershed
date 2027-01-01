@@ -130,6 +130,8 @@ mod places;
 mod private_text;
 mod proposal;
 mod purge;
+mod trash;
+pub use trash::{TrashItem, Trashed};
 mod references;
 mod repository_link;
 mod restoring;

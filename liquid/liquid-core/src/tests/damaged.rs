@@ -277,6 +277,45 @@ fn beside_an_area_that_cannot_be_read_only_what_it_cannot_hold_is_changed() {
     std::fs::remove_file(file).unwrap();
 }
 
+#[test]
+fn a_purge_keeps_a_deletion_in_an_area_that_cannot_be_read() {
+    let (mut w, broken, lisbon) = started::<Flaky>();
+    let area = work(&mut w);
+    let rows = new_table(&mut w, &area, "Rows");
+    let row = id_of!(Row, created(&mut w, new_row(&rows, Vec::new())));
+    let ropes = w.row_page(&rows, &row).unwrap();
+    let mut add = |page: &PageId, name: &str| {
+        let add = Mutation::AddDatabaseBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+            name: name.into(),
+            layout: crate::Layout::Table,
+        };
+        match created(&mut w, add) {
+            Created::Block { block, view } => (block, view),
+            other => panic!("{other:?}"),
+        }
+    };
+    let (boats, _) = add(&lisbon, "Boats");
+    let (own, view) = add(&ropes, "Own");
+    let join = Mutation::SetViewTables {
+        page: ropes.clone(),
+        view,
+        tables: vec![own, boats.clone()],
+    };
+    apply(&mut w, join).unwrap();
+    let deleted = apply(&mut w, Mutation::DeletePage { page: lisbon }).unwrap();
+    apply(&mut w, super::changes::remove_row(&rows, &row)).unwrap();
+    let mut w = without(w, &broken);
+    let purge = Purge::Page(ropes);
+    assert_eq!(w.purge(&owner(), &purge).map(|_| ()), unreadable());
+    w.store.unreadable = None;
+    w.purge(&owner(), &purge).unwrap();
+    w.restore_trash(&owner(), &deleted.action).unwrap();
+    assert!(w.database(&boats).unwrap().is_some());
+}
+
 fn grants(w: &mut Workspace<Flaky>) -> usize {
     let roles = w.roles().unwrap();
     roles.iter().map(|role| role.setup.grants.len()).sum()

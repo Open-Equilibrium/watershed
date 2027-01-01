@@ -357,7 +357,7 @@ impl<S: Store> Workspace<S> {
         self.home(page, &home)
     }
 
-    fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
+    pub(crate) fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
         let mut unread = None;
         let mut closed = None;
         for table in self.every_table()? {

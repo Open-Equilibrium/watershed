@@ -134,7 +134,7 @@ class SourcePlace({
   @override
   List<Widget> goneActions(VoidCallback retry) => [
     SecondaryButton(label: 'Change repository…', onPressed: onChangeRepository),
-    SecondaryButton(label: 'Remove Source…', onPressed: onRemoveSource),
+    SecondaryButton(label: 'Move to Trash', onPressed: onRemoveSource),
   ];
 
   @override

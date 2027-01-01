@@ -243,7 +243,7 @@ class _RepositorySourceRowState() extends State<_RepositorySourceRow> {
       ],
       null,
       RowAction(
-        'Remove Source…',
+        'Move to Trash',
         () => unawaited(removeRepositorySource(context, widget.state, open)),
         danger: true,
       ),

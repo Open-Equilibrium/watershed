@@ -362,7 +362,7 @@ class _TablePageState() extends State<TablePage> with Owns {
                                 if (table.app == null)
                                   (
                                     LucideIcons.trash,
-                                    'Delete Table…',
+                                    'Move to Trash',
                                     () => unawaited(
                                       deleteTableAsked(
                                         context,

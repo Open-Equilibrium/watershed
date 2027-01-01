@@ -144,7 +144,8 @@ void main() {
     final file = SettingsFile(File('${dir.path}/sidebar.json'));
     final state = WorkspaceState(CoreWorkspace().bridge, layout: file)
       ..toggleFold('tables');
-    await state.layoutSaved;
+    await state.drain();
+    await state.dispose();
     expect(await file.load(), {
       'folded': ['tables'],
     });

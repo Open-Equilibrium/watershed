@@ -859,7 +859,7 @@ void main() {
       (dir) async => (state: null, problem: null, unopened: null),
     );
     final listed = followable(workspaces, const {'Workspace': 'area-1'});
-    expect(listed.current.workspace, 'area-1');
+    expect(listed.current!.workspace, 'area-1');
   });
 
   test('a Workspace chosen while the host is being read is not replaced by '

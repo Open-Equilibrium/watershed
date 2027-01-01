@@ -170,9 +170,12 @@ impl LiquidWorkspace {
         self.edit(Mutation::RenameSource { source, name })
     }
 
-    pub fn remove_source(&self, source_id: String) -> Result<(), String> {
+    pub fn remove_source(&self, source_id: String) -> Result<String, String> {
         let source = given(&source_id, "source")?;
-        self.edit(Mutation::RemoveSource { source })
+        Ok(self
+            .done(Mutation::RemoveSource { source })?
+            .action
+            .to_string())
     }
 
     pub fn move_source(

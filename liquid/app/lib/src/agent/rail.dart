@@ -23,6 +23,7 @@ class const Rail({
   required final RailItem selected,
   required final ValueChanged<RailItem> onSelect,
   required final VoidCallback onSettings,
+  final Widget? trash,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -48,6 +49,25 @@ class const Rail({
                 onPressed: () => onSelect(item),
               ),
           const Spacer(),
+          ?trash,
+          if (trash != null && !items.contains(RailItem.capabilities))
+            Tooltip(
+              message: 'Capabilities belong to a Workspace',
+              child: Semantics(
+                label: 'Capabilities',
+                enabled: false,
+                child: SizedBox(
+                  height: 38,
+                  child: Center(
+                    child: Tumbled(
+                      .capabilities,
+                      size: 20,
+                      color: context.ws.textDisabled,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           if (items.contains(RailItem.capabilities))
             _RailButton(
               glyph: .capabilities,

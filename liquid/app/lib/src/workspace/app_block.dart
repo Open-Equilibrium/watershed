@@ -33,6 +33,7 @@ class const AppBlock({
 class _AppBlockState() extends State<AppBlock> with Owns {
   late final AppView _app;
   BridgeApp? _summary;
+  bool _lastView = false;
 
   AppEntry get _entry => AppEntry(
     id: widget.view.block,
@@ -64,11 +65,16 @@ class _AppBlockState() extends State<AppBlock> with Owns {
 
   Future<void> _load() async {
     try {
-      final summary = await widget.views.state.appViewSummary(
+      final (summary, lastView) = await widget.views.state.appViewSummary(
         widget.views.page,
         widget.view,
       );
-      if (mounted) setState(() => _summary = summary);
+      if (mounted) {
+        setState(() {
+          _summary = summary;
+          _lastView = lastView;
+        });
+      }
     } on Object {
       return;
     }
@@ -104,7 +110,7 @@ class _AppBlockState() extends State<AppBlock> with Owns {
     const MenuDivider(),
     MenuRow(
       icon: LucideIcons.trash,
-      label: 'Delete',
+      label: _lastView ? 'Move to Trash' : 'Delete',
       danger: true,
       onTap: () => unawaited(
         widget.views

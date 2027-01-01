@@ -1,4 +1,5 @@
 import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 
@@ -34,32 +35,51 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('a Page with subpages asks first, naming them, and Cancel keeps '
-      'the tree', (tester) async {
-    await show(tester);
-    await named(tester, 'Trip');
-    for (var at = 0; at < 2; at++) {
-      await kit.workspace.apply(
-        mutation(.createPage, area: area(), parent: kit.page, text: ''),
+  testWidgets(
+    'Trash finds a subpage and restores the whole branch by keyboard',
+    (tester) async {
+      await show(tester);
+      await named(tester, 'Trip');
+      for (var at = 0; at < 2; at++) {
+        await kit.workspace.apply(
+          mutation(
+            .createPage,
+            area: area(),
+            parent: kit.page,
+            text: 'Packing $at',
+          ),
+        );
+      }
+      await tester.pumpAndSettle();
+
+      await rowMenu(tester, 'Trip', 'Move to Trash');
+      expect(titles(), isEmpty);
+      await tap(tester, find.byTooltip('Trash'));
+      expect(find.text('Trip', findRichText: true), findsAtLeastNWidgets(2));
+      await tester.enterText(
+        find.bySemanticsLabel('Search Trash'),
+        'Packing 1',
       );
-    }
-    await tester.pumpAndSettle();
-
-    await rowMenu(tester, 'Trip', 'Delete');
-    expectOne(find.text('Its 2 subpages go with it.'));
-    expectOne(find.text('Undo or History brings everything back.'));
-    await tap(tester, find.text('Cancel'));
-    expect(titles(), ['Trip', '', '']);
-
-    await rowMenu(tester, 'Trip', 'Delete');
-    await tap(tester, find.text('Delete Page'));
-    expect(titles(), isEmpty);
-  });
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expectOne(find.bySemanticsLabel('Restore'));
+      await tap(tester, find.text('Delete for good…'));
+      await key(tester, .enter);
+      expectNone(find.text('Delete for good'));
+      await tap(tester, find.text('Restore'));
+      expect(titles(), ['Trip', 'Packing 0', 'Packing 1']);
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(titles(), isEmpty);
+    },
+  );
 
   testWidgets('a Page without subpages is deleted at once', (tester) async {
     await show(tester);
     await named(tester, 'Trip');
-    await rowMenu(tester, 'Trip', 'Delete');
+    await rowMenu(tester, 'Trip', 'Move to Trash');
     expect(titles(), isEmpty);
     expectOne(keyed('status undo'));
     await kit.workspace.undo();

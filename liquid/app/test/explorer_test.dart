@@ -414,9 +414,10 @@ void main() {
     }
 
     await foldAndUnfold('Trip');
-    await choose('Trip', 'Delete');
-    expectOne(find.text('Delete the Page “Trip”?'));
-    await tap(tester, find.text('Cancel'));
+    await choose('Trip', 'Move to Trash');
+    expectNone(inSidebar('Trip'));
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
     await renameTripToPorto(tester);
     expectOne(inSidebar('Porto'));
     await foldAndUnfold('Porto');

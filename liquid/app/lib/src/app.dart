@@ -87,8 +87,7 @@ class _LiquidAppState() extends State<LiquidApp> with Owns {
                     workspace: widget.workspaces?.current ?? widget.workspace,
                     hosts: widget.agentHosts,
                     folder: switch (widget.workspaces) {
-                      final workspaces? =>
-                        workspaces.entries[workspaces.at].dir,
+                      final workspaces? => workspaces.selected?.dir ?? '',
                       null => 'Workspace',
                     },
                     openAgentHosts: () => _settings.value = .agentHosts,

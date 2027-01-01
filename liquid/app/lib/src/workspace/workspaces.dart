@@ -23,6 +23,13 @@ const newWorkspaceName = 'New Workspace';
 
 final _folder = RegExp(r'^Workspace(-[0-9a-f]{32})?$');
 
+final _trash = RegExp(r'^Trash-([0-9]+)-(Workspace(?:-[0-9a-f]{32})?)$');
+
+extension DeletedWorkspace on WorkspaceEntry {
+  String get original => _trash.firstMatch(dir)![2]!;
+  int get deletedAt => int.parse(_trash.firstMatch(dir)![1]!);
+}
+
 class Workspaces._(
   final String root,
   final SettingsFile? _file,
@@ -30,6 +37,10 @@ class Workspaces._(
   var List<WorkspaceEntry> _entries,
 ) extends ChangeNotifier {
   List<WorkspaceEntry> get entries => .unmodifiable(_entries);
+
+  final _trashed = <WorkspaceEntry>[];
+  List<WorkspaceEntry> get trashed => .unmodifiable(_trashed);
+  WorkspaceEntry? get selected => _entries.elementAtOrNull(_at);
 
   int _at = 0;
   int get at => _at;
@@ -64,17 +75,15 @@ class Workspaces._(
     SettingsFile? file,
   }) async {
     final json = await file?.load();
-    final entries = _listIn(json);
-    final known = {for (final entry in entries) entry.dir};
+    final known = {for (final entry in _listIn(json)) entry.dir: entry};
+    final entries = <WorkspaceEntry>[];
+    final found = <String>{};
     if (file != null) {
-      final found = <String>[];
       try {
         await for (final folder in Directory(root).list(followLinks: false)) {
           if (folder is! Directory) continue;
           final dir = folder.uri.pathSegments.reversed.elementAt(1);
-          if (_folder.hasMatch(dir) &&
-              !known.contains(dir) &&
-              await _recoverable(folder.path, file.unread)) {
+          if (_trash.hasMatch(dir) || _folder.hasMatch(dir)) {
             found.add(dir);
           }
         }
@@ -83,15 +92,46 @@ class Workspaces._(
           file.told?.call('Could not list Workspaces: ${error.message}');
         }
       }
-      for (final dir in found..sort()) {
+    }
+    final deleted = <WorkspaceEntry>[];
+    for (final dir in found.where(_trash.hasMatch)) {
+      final match = _trash.firstMatch(dir)!;
+      final time = int.tryParse(match[1]!);
+      if (time == null || time > 8640000000000000) continue;
+      if (known.containsKey(dir) && await _finishDeletion('$root/$dir')) {
+        continue;
+      }
+      final entry = known[dir] ?? known[match[2]];
+      deleted.add((dir: dir, name: entry?.name ?? '', icon: entry?.icon ?? ''));
+    }
+    for (final entry in known.values) {
+      if (_folder.hasMatch(entry.dir)) {
+        if (found.contains(entry.dir) ||
+            !deleted.any((gone) => gone.original == entry.dir)) {
+          entries.add(entry);
+        }
+      } else if (!found.contains(entry.dir) &&
+          found.contains(entry.original) &&
+          !known.containsKey(entry.original)) {
+        entries.add((dir: entry.original, name: entry.name, icon: entry.icon));
+      }
+    }
+    for (final dir in found.where(_folder.hasMatch).toList()..sort()) {
+      if (!entries.any((e) => e.dir == dir) &&
+          await _recoverable('$root/$dir', file!.unread)) {
         entries.add((dir: dir, name: '', icon: ''));
       }
     }
-    if (entries.isEmpty) entries.add((dir: 'Workspace', name: '', icon: ''));
+    if (entries.isEmpty && deleted.isEmpty && json?['list'] == null) {
+      entries.add((dir: 'Workspace', name: '', icon: ''));
+    }
     final opened = json?['open'];
     final at = entries.indexWhere((entry) => entry.dir == opened);
     final workspaces = Workspaces._(root, file, open, entries);
-    workspaces._listed = known;
+    workspaces._listed = known.keys.toSet();
+    workspaces._trashed.addAll(
+      deleted..sort((a, b) => b.deletedAt.compareTo(a.deletedAt)),
+    );
     await workspaces._openAt(at < 0 ? 0 : at, save: json == null);
     return workspaces;
   }
@@ -107,7 +147,8 @@ class Workspaces._(
                 'name': final String name,
                 'icon': final String icon,
               }
-              when _folder.hasMatch(dir) && dirs.add(dir))
+              when (_folder.hasMatch(dir) || _trash.hasMatch(dir)) &&
+                  dirs.add(dir))
             (dir: dir, name: name, icon: icon),
     ];
   }
@@ -130,12 +171,57 @@ class Workspaces._(
     }
   }
 
+  static Future<bool> _finishDeletion(String path) async {
+    try {
+      final folder = Directory(path);
+      final names = await folder
+          .list(followLinks: false)
+          .map((file) => file.path)
+          .toSet();
+      if (names.isEmpty) {
+        await folder.delete();
+      } else if (names.contains('$path/replica.deleting') &&
+          !names.contains('$path/replica.db')) {
+        await LiquidWorkspace.deleteTrashedWorkspace(dir: path);
+      } else {
+        return false;
+      }
+      return true;
+    } on Object {
+      return false;
+    }
+  }
+
   Future<void> switchTo(int index) => _queued(() async {
     if (index == _at || index < 0 || index >= _entries.length) return;
     if (!await _mayClose(() => switchTo(index))) return;
     await _close();
-    await _openAt(index);
+    await _openAt(await _deletedElsewhere(_entries[index]) ? _at : index);
   });
+
+  Future<bool> _deletedElsewhere(WorkspaceEntry entry) async {
+    await _saving;
+    final kept = await _file?.kept();
+    if (kept == null || !_listed.contains(entry.dir)) return false;
+    final list = _listIn(kept);
+    if (list.any((e) => e.dir == entry.dir)) return false;
+    final at = _entries.indexOf(entry);
+    _entries = [..._entries]..removeAt(at);
+    _at = max(0, min(at < _at ? _at - 1 : _at, _entries.length - 1));
+    _trashed.insertAll(
+      0,
+      list.where((e) => _trash.hasMatch(e.dir) && e.original == entry.dir),
+    );
+    _file?.told?.call('Another open Liquid deleted this Workspace.');
+    notifyListeners();
+    return true;
+  }
+
+  Future<void> _openNear() async {
+    _at = max(0, min(_at, _entries.length - 1));
+    while (selected != null && await _deletedElsewhere(selected!)) {}
+    await _openAt(_at);
+  }
 
   Future<void>? _creating;
 
@@ -164,6 +250,15 @@ class Workspaces._(
   }
 
   Future<void> _openAt(int index, {bool save = true}) async {
+    if (_entries.isEmpty) {
+      _at = 0;
+      _problem = null;
+      _unopened = null;
+      _switching = false;
+      notifyListeners();
+      _save();
+      return;
+    }
     final dir = _entries[index].dir;
     final opened = await _open('$root/$dir');
     _at = index;
@@ -182,7 +277,7 @@ class Workspaces._(
   }
 
   Future<void> tryAgain() => _queued(() async {
-    if (_unopened != null) await _openAt(_at);
+    if (_unopened != null) await _openNear();
   });
 
   Future<void> chooseMissingFile() => _queued(() async {
@@ -200,6 +295,54 @@ class Workspaces._(
       return;
     }
     await _openAt(_at);
+  });
+
+  Future<void> moveToTrash(String dir) => _queued(() async {
+    final entry = selected;
+    if (entry == null || entry.dir != dir || _current == null) return;
+    if (!await _mayClose(() => moveToTrash(dir))) return;
+    final gone = 'Trash-${DateTime.now().millisecondsSinceEpoch}-$dir';
+    try {
+      await _close(
+        move: (workspace) =>
+            workspace.trashWorkspace(from: '$root/$dir', to: '$root/$gone'),
+      );
+    } on Object {
+      if (!await Directory('$root/$gone').exists() ||
+          await Directory('$root/$dir').exists()) {
+        await _openAt(_at);
+        rethrow;
+      }
+    }
+    _entries.removeAt(_at);
+    _trashed.insert(0, (dir: gone, name: entry.name, icon: entry.icon));
+    await _openNear();
+  });
+
+  Future<void> restore(WorkspaceEntry entry) => _queued(() async {
+    if (!_trashed.contains(entry)) return;
+    final dir = entry.original;
+    if (_entries.any((e) => e.dir == dir)) {
+      throw StateError('The Workspace folder is in use.');
+    }
+    if (!await _mayClose(() => restore(entry))) return;
+    await LiquidWorkspace.restoreWorkspace(
+      from: '$root/${entry.dir}',
+      to: '$root/$dir',
+    );
+    _trashed.remove(entry);
+    await _close();
+    _entries.add((dir: dir, name: entry.name, icon: entry.icon));
+    await _openAt(_entries.length - 1);
+  });
+
+  Future<void> deleteForGood(WorkspaceEntry entry) => _queued(() async {
+    if (!_trashed.contains(entry)) return;
+    await LiquidWorkspace.deleteTrashedWorkspace(dir: '$root/${entry.dir}');
+    _trashed.remove(entry);
+    _drafts.remove(entry.original);
+    notifyListeners();
+    _save();
   });
 
   Future<void> deleteOlder(String dir) => _queued(() async {
@@ -222,7 +365,7 @@ class Workspaces._(
     if (_entries.isEmpty) {
       _entries = [(dir: 'Workspace-${newId()}', name: '', icon: '')];
     }
-    await _openAt(_at = min(_at, _entries.length - 1));
+    await _openNear();
     if (!await _saving) return;
     try {
       for (final name in ['replica.deleting', 'replica.lock']) {
@@ -232,7 +375,7 @@ class Workspaces._(
     } on FileSystemException catch (_) {}
   });
 
-  Future<void> _close() async {
+  Future<void> _close({Future<void> Function(LiquidWorkspace)? move}) async {
     final state = _current;
     state?.named.removeListener(_named);
     _current = null;
@@ -244,7 +387,11 @@ class Workspaces._(
     if (state == null) return;
     await state.drain();
     await state.dispose();
-    state.workspace.dispose();
+    try {
+      await move?.call(state.workspace);
+    } finally {
+      state.workspace.dispose();
+    }
   }
 
   void _named() {
@@ -272,7 +419,8 @@ class Workspaces._(
   void _save() {
     final file = _file;
     if (file == null) return;
-    final (entries, open) = (_entries, _entries[_at].dir);
+    final entries = [..._entries, ..._trashed];
+    final open = selected?.dir;
     _saving = _saving
         .then((_) async {
           final kept = await file.kept();

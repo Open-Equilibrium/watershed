@@ -91,13 +91,13 @@ extension on _AreaState {
         )
       else if (table case final table?)
         RowAction(
-          'Delete Table…',
+          'Move to Trash',
           () => unawaited(deleteTableAsked(context, state, table)),
           danger: true,
         )
       else
         RowAction(
-          'Delete',
+          'Move to Trash',
           () => unawaited(deletePageAsked(context, state, drag.area, drag.id)),
           danger: true,
         ),

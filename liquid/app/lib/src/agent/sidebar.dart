@@ -31,6 +31,7 @@ class const Sidebar({
   final String? workspaceProblem,
   final Workspaces? workspaces,
   final VoidCallback? onUnopened,
+  final VoidCallback? onMoveWorkspace,
   final String? agentProblem,
   final Widget? capabilities,
   required final ValueChanged<AgentPage> onPage,
@@ -60,6 +61,7 @@ class const Sidebar({
             state: workspace,
             workspaces: workspaces,
             onUnopened: onUnopened,
+            onMoveWorkspace: onMoveWorkspace,
           ),
         Expanded(
           child: IndexedStack(

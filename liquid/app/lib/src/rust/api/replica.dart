@@ -359,6 +359,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   static Future<void> deleteOlder({required String dir}) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceDeleteOlder(dir: dir);
 
+  static Future<void> deleteTrashedWorkspace({required String dir}) => RustLib
+      .instance
+      .api
+      .crateApiReplicaLiquidWorkspaceDeleteTrashedWorkspace(dir: dir);
+
   Future<String> deny({required String proposal});
 
   Future<String> denyAgentGrant({required String host, required String thread});
@@ -579,6 +584,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? app,
   });
 
+  Future<String?> purgeTrash({required String action});
+
   Future<BridgeAnswer> query({required BridgeQuery query});
 
   Future<BridgeRangeSummary> rangeSummary({required BridgeCellRange range});
@@ -615,7 +622,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required List<String> named,
   });
 
-  Future<void> removeSource({required String sourceId});
+  Future<String> removeSource({required String sourceId});
 
   Future<void> removeSourceTab({
     required String sourceId,
@@ -630,6 +637,16 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required bool fields,
     String? told,
   });
+
+  Future<BridgeReturned> restoreTrash({required String action});
+
+  static Future<void> restoreWorkspace({
+    required String from,
+    required String to,
+  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceRestoreWorkspace(
+    from: from,
+    to: to,
+  );
 
   Future<bool> retryStart({required String start});
 
@@ -738,6 +755,15 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeRan> testWithoutAgent({required String automation});
 
   Future<List<BridgePending>> toReview();
+
+  Future<List<BridgeTrashed>> trash();
+
+  Future<List<List<String>>> trashTable({
+    required String table,
+    required int start,
+  });
+
+  Future<void> trashWorkspace({required String from, required String to});
 
   Future<List<String>> trialRows({
     required String table,

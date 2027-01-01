@@ -106,7 +106,11 @@ class _TemplatePickerState() extends State<TemplatePicker> with FocusOnOpen {
         () => _finish(() => _state.duplicatePage(entry.id)),
       ),
     null,
-    RowAction('Delete', () => unawaited(_delete(entry)), danger: true),
+    RowAction(
+      entry.area == null ? 'Delete' : 'Move to Trash',
+      () => unawaited(_delete(entry)),
+      danger: true,
+    ),
   ];
 
   @override
