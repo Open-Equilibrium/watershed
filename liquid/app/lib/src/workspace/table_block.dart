@@ -185,9 +185,9 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   var _rowAdded = false;
   int _readsAtRowAdd = 0;
 
-  String? _fieldAdded;
-
-  int _readsAtFieldAdd = 0;
+  Future<BridgeNewField>? _addingField;
+  final _nameKey = GlobalKey();
+  int _nameInput = 0;
 
   late final CellSelection _cells = CellSelection(
     rowAt: _rows.at,
@@ -815,11 +815,8 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                                               color: ws.subtle,
                                               alignment: .centerRight,
                                               child: SizedBox(
-                                                width: _addWidth,
-                                                child: AddField(
-                                                  onTap: () =>
-                                                      unawaited(_addField()),
-                                                ),
+                                                width: _addFieldWidth,
+                                                child: _addFieldHeader(),
                                               ),
                                             )
                                           else

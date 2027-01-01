@@ -424,7 +424,7 @@ extension _TableBlockGrid on _TableBlockState {
         field.kind == .date && _rows.timed.contains(field.id)
             ? 232.0
             : math.max(field.kind.rules.width, headerWidth(field)),
-      _addWidth,
+      _addFieldWidth,
     ];
     widths[titleAt] = 0;
     final others = widths.fold(0.0, (sum, width) => sum + width);
@@ -606,9 +606,9 @@ extension _TableBlockGrid on _TableBlockState {
                           index < fields.length &&
                           fields[index].id == _fieldMenus.open,
                       cell: (index) => index == fields.length
-                          ? AddField(onTap: () => unawaited(_addField()))
+                          ? _addFieldHeader()
                           : fields[index].id == _naming
-                          ? _NewNameField(name: _newName, focus: _newNameFocus)
+                          ? _nameEditor()
                           : Row(
                               children: [
                                 Icon(

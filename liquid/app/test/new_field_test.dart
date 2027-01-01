@@ -111,6 +111,46 @@ void main() {
     await key(tester, .enter);
   }
 
+  testWidgets('each successive field receives typing without a click', (
+    tester,
+  ) async {
+    await show(tester);
+    for (final name in ['North', 'South', 'East', 'West']) {
+      final delay = name == 'West' ? Completer<void>() : null;
+      if (delay != null) kit.core.holds['add_found_field'] = delay;
+      await tap(tester, plus);
+      if (delay != null) {
+        kit.workspace.dropPendingPlacements();
+        tester.testTextInput.enterText('W');
+        kit.core.deferred = [];
+        kit.core.deferredKinds = {.rows};
+        await letArrive(tester, delay);
+        expect(tester.widget<TextField>(naming).controller!.text, 'W');
+        kit.core.deferredKinds = {};
+        for (final read in kit.core.deferred!) {
+          read.complete();
+        }
+        await tester.pumpAndSettle();
+      }
+      tester.testTextInput.enterText(name);
+      await key(tester, .enter);
+      expect(fields().last.name, name);
+    }
+  }, variant: const TargetPlatformVariant({.linux, .macOS}));
+
+  testWidgets('a quick name and Enter survive a slow field write', (
+    tester,
+  ) async {
+    await show(tester);
+    final added = kit.core.holds['add_found_field'] = Completer();
+    await tap(tester, plus);
+    kit.workspace.dropPendingPlacements();
+    tester.testTextInput.enterText('Early');
+    await key(tester, .enter);
+    await letArrive(tester, added);
+    expect(fields().last.name, 'Early');
+  });
+
   testWidgets('＋ adds a field, asks only for its name and lets the first '
       'value decide the kind', (tester) async {
     await show(tester);

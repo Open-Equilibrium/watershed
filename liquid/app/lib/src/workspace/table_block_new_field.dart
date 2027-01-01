@@ -11,36 +11,72 @@ extension _TableBlockNewField on _TableBlockState {
     _cells.leavePick();
     _cells.clear();
     _newName.clear();
-    final inputs = _state.pendingPlacementsDropped.value;
-    final BridgeNewField added;
+    final table = _table;
+    _nameInput = _state.pendingPlacementsDropped.value;
+    final adding = _addingField = _state.direct(
+      (workspace) => workspace.addFoundField(table: table.block),
+      (_) => null,
+    );
+    _update(() => _toLastField = true);
+    _newNameFocus.requestFocus();
     try {
-      added = await _state.direct(
-        (workspace) => workspace.addFoundField(table: _block),
-        (_) => null,
-      );
+      final field = (await adding).field;
+      if (!mounted || adding != _addingField) return;
+      if (_database?.fields.byId(field) == null) await _readToEnd();
+      if (!mounted || adding != _addingField) return;
+      _update(() {
+        _addingField = null;
+        if (_nameInput == _state.pendingPlacementsDropped.value ||
+            _newName.text.isNotEmpty) {
+          _naming = _database?.fields.byId(field)?.id;
+        }
+      });
     } on Object catch (error) {
-      return _state.report('Liquid did not add a field: $error');
-    }
-    if (!mounted || _state.pendingPlacementsDropped.value != inputs) return;
-    _naming = added.field;
-    if (_database?.fields.any((field) => field.id == added.field) ?? false) {
-      _update(() => _toLastField = true);
-    } else {
-      _fieldAdded = added.field;
-      _readsAtFieldAdd = _reads;
-      unawaited(_read());
+      if (mounted && adding == _addingField) _endNaming(drop: true);
+      table.views.state.report('Liquid did not add a field: $error');
     }
   }
 
+  double get _addFieldWidth =>
+      _addWidth + (_addingField == null ? 0 : FieldKind.text.rules.width);
+
+  Widget _addFieldHeader() => _addingField == null
+      ? AddField(onTap: () => unawaited(_addField()))
+      : Padding(
+          padding: const .only(right: _addWidth),
+          child: _nameEditor(),
+        );
+
+  Widget _nameEditor() => Align(
+    key: _nameKey,
+    alignment: .centerLeft,
+    child: Semantics(
+      label: 'Field name',
+      child: NameText(
+        field: const Key('new field name'),
+        controller: _newName,
+        focusNode: _newNameFocus,
+        style: compactStyle(context.ws.text),
+        decoration: .collapsed(hintText: 'Field name'),
+      ),
+    ),
+  );
+
   void _endNaming({bool drop = false, bool closing = false}) {
-    final field = _naming;
-    if (field == null) return;
+    final (field, adding) = (_naming, _addingField);
+    if (field == null && adding == null) return;
     _naming = null;
+    _addingField = null;
     final name = _newName.text.trim();
     if (!drop && name.isNotEmpty) {
-      unawaited(
-        _writeField(_table.change(.renameField, field: field, text: name)),
-      );
+      final table = _table;
+      Future<void> rename() async {
+        final id = field ?? (await adding!).field;
+        await table.write(table.change(.renameField, field: id, text: name));
+        if (mounted) unawaited(_read());
+      }
+
+      _state.track(rename()).ignore();
     }
     if (!closing && mounted) _update(() {});
   }
@@ -51,8 +87,9 @@ extension _TableBlockNewField on _TableBlockState {
 
   KeyEventResult _newNameKey(FocusNode _, KeyEvent event) {
     final field = _naming;
+    _nameInput = _state.pendingPlacementsDropped.value;
     if (event is KeyUpEvent ||
-        field == null ||
+        field == null && _addingField == null ||
         !_newName.value.composing.isCollapsed) {
       return .ignored;
     }
@@ -263,40 +300,6 @@ extension _TableBlockNewField on _TableBlockState {
         _fieldMenus.close(drop: true);
         if (_sideways.hasClients) _silently(() => _sideways.jumpTo(0));
       },
-    );
-  }
-}
-
-class const _NewNameField({
-  required final TextEditingController name,
-  required final FocusNode focus,
-}) extends StatefulWidget {
-  @override
-  State<_NewNameField> createState() => _NewNameFieldState();
-}
-
-class _NewNameFieldState() extends State<_NewNameField> {
-  @override
-  void initState() {
-    super.initState();
-    widget.focus.requestFocus();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    return Align(
-      alignment: .centerLeft,
-      child: Semantics(
-        label: 'Field name',
-        child: NameText(
-          field: const Key('new field name'),
-          controller: widget.name,
-          focusNode: widget.focus,
-          style: compactStyle(ws.text),
-          decoration: .collapsed(hintText: 'Field name'),
-        ),
-      ),
     );
   }
 }
