@@ -810,8 +810,19 @@ impl<S: Store> Workspace<S> {
         for row in rows {
             made.push(self.move_row_over((from, row), &over, &mut pointed, &mut written)?);
         }
+        let mut displaced = HashSet::new();
         for (table, rows) in pointed {
             let (doc, index) = self.database_index(&table)?;
+            if table != *from {
+                for row in index.named(&rows) {
+                    if row.written {
+                        displaced.insert(row.page_in(&table));
+                    }
+                    written
+                        .index
+                        .push(crate::workspace_index::removed_row(&table, &row.id));
+                }
+            }
             index.reread(doc, &table, &rows)?;
             written.touched.push(Document::Table(table.clone()));
             written.changed.push(Changed::Table(table));
@@ -825,9 +836,13 @@ impl<S: Store> Workspace<S> {
                 .at(row)
                 .is_some_and(|row| row.written)
             {
+                displaced.remove(&page);
                 written.index.extend(self.page_text(&page)?);
                 written.changed.extend(self.reckoned(&page)?);
             }
+        }
+        for page in displaced {
+            written.index.extend(self.unindexed_page(&page)?);
         }
         self.relink_table(to)?;
         written.touched.push(Document::Workspace);
@@ -981,6 +996,14 @@ impl<S: Store> Workspace<S> {
             id,
             from: trail.clone(),
         };
+        if let Some(row) = &known
+            && let Some(previous) = self.table_index(to)?.1.at(row).filter(|row| row.written)
+        {
+            let previous = previous.page_in(to);
+            if previous != page || !had_text {
+                written.index.extend(self.unindexed_page(&previous)?);
+            }
+        }
         let (doc, index) = self.table_index(to)?;
         let made = take_in(
             doc,

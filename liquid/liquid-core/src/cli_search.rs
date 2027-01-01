@@ -10,7 +10,8 @@ use crate::search::{Found, IndexMatch, search_words, section_chunks, weight};
 use crate::section_value::HIDDEN;
 use crate::store::Store;
 use crate::{
-    Actor, AreaId, BlockId, Error, MAX_FILTER_TEXT, PageId, Paragraph, Permission, Workspace,
+    Actor, AreaId, BlockId, Document, Error, MAX_FILTER_TEXT, PageId, Paragraph, Permission,
+    Workspace,
 };
 
 const HITS_PER_PAGE_READ: usize = 10;
@@ -18,14 +19,13 @@ const UNSEARCHED: &str = "\u{10050}";
 
 #[derive(Clone)]
 enum Readable {
-    RowPage,
+    RowPage(BlockId),
     Page(AreaId),
 }
 
 struct Weighed {
     weight: f64,
     page: PageId,
-    table: Option<BlockId>,
     id: String,
 }
 
@@ -39,7 +39,7 @@ pub struct PageSearch {
     hits: std::vec::IntoIter<IndexMatch>,
     weighed: Vec<Weighed>,
     ordered: std::vec::IntoIter<Weighed>,
-    rights: HashMap<String, Option<Readable>>,
+    rights: HashMap<Document, Option<Readable>>,
     rights_at: Option<(Permission, u64)>,
     looked: usize,
     left: usize,
@@ -164,7 +164,11 @@ impl<S: Store> Workspace<S> {
             return Ok(false);
         }
         let known = search.rights.len();
-        let readable = self.right_to(permission, search, &page, hit.table.as_ref())?;
+        let table = match hit.table {
+            None if search.kind == Found::Text => self.live_row_page(&page)?,
+            hint => hint,
+        };
+        let readable = self.right_to(permission, search, &page, table.as_ref())?;
         if readable.is_none() {
             return Ok(search.rights.len() > known);
         }
@@ -180,7 +184,6 @@ impl<S: Store> Workspace<S> {
         search.weighed.push(Weighed {
             weight: weight(&search.words, texts.iter().map(|(_, text)| text.as_str())),
             page,
-            table: hit.table,
             id: hit.id,
         });
         Ok(true)
@@ -195,8 +198,13 @@ impl<S: Store> Workspace<S> {
         if !search.seen.insert(hit.page.clone()) {
             return Ok(());
         }
-        let entry = match self.right_to(permission, search, &hit.page, hit.table.as_ref())? {
-            Some(Readable::RowPage) => self.row_page_json(&hit.page)?,
+        let table = self.live_row_page(&hit.page)?;
+        let entry = match self.right_to(permission, search, &hit.page, table.as_ref())? {
+            Some(Readable::RowPage(table)) => Some(json!({
+                "id": hit.page.to_string(),
+                "title": self.row_page_title(&hit.page)?.unwrap_or_default(),
+                "table": table.to_string(),
+            })),
             Some(Readable::Page(area)) => {
                 let entry = self.page_entry(&area, &hit.page)?;
                 entry.map(|entry| page_json(&area, &entry))
@@ -260,12 +268,15 @@ impl<S: Store> Workspace<S> {
         page: &PageId,
         table: Option<&BlockId>,
     ) -> Result<Option<Readable>, Failure> {
-        let key = table.map_or(page.as_str(), BlockId::as_str);
-        if let Some(known) = search.rights.get(key) {
+        let key = match table {
+            Some(table) => Document::Table(table.clone()),
+            None => Document::Page(page.clone()),
+        };
+        if let Some(known) = search.rights.get(&key) {
             return Ok(known.clone());
         }
         let readable = self.readable(permission, page, table)?;
-        search.rights.insert(key.to_owned(), readable.clone());
+        search.rights.insert(key, readable.clone());
         Ok(readable)
     }
 
@@ -276,7 +287,10 @@ impl<S: Store> Workspace<S> {
         table: Option<&BlockId>,
     ) -> Result<Option<Readable>, Failure> {
         let (scope, place) = match table {
-            Some(table) => (Scope::Table(table.clone()), Readable::RowPage),
+            Some(table) => (
+                Scope::Table(table.clone()),
+                Readable::RowPage(table.clone()),
+            ),
             None => match self.listed_area(page)? {
                 Some(area) => (Scope::Page(page.clone()), Readable::Page(area)),
                 None => return Ok(None),

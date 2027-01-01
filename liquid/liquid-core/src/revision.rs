@@ -1773,9 +1773,10 @@ impl<S: Store> Workspace<S> {
         }
         let after = self.indexed(documents, parts)?;
         for (found, id) in before.ids.difference(&after.ids) {
-            index.extend(unindexed(&mut self.store, *found, id)?);
             if *found == crate::Found::Page {
                 index.extend(self.unindexed_page(&PageId::stored(id))?);
+            } else {
+                index.extend(unindexed(&mut self.store, *found, id)?);
             }
         }
         for (found, id) in before.ids.symmetric_difference(&after.ids) {
@@ -1827,7 +1828,7 @@ impl<S: Store> Workspace<S> {
         let mut index = self.row_writes(table, Some(rows))?;
         if named {
             let changed = rows.iter().cloned().collect();
-            for linker in self.link_dependents(table)? {
+            for linker in self.row_linkers(table, &changed)? {
                 let linking = self.linking_rows(&linker, table, Some(&changed))?;
                 index.extend(self.row_writes(&linker, Some(&linking))?);
             }

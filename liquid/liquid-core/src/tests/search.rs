@@ -204,3 +204,105 @@ fn a_revert_that_leaves_a_shared_row_page_to_one_table_indexes_its_text_there() 
     assert_eq!(w.row_of(&page).unwrap().unwrap().0, to);
     agrees(&mut w, "the revert");
 }
+
+#[test]
+fn removing_a_moved_row_updates_links_to_its_first_table() {
+    let (mut w, area, _) = started::<Flaky>();
+    let [from, to] = ["Open", "Done"].map(|name| super::new_table(&mut w, &area, name));
+    let title = w.first_field(&from).unwrap().unwrap();
+    let row = id_of!(
+        Row,
+        created(
+            &mut w,
+            new_row(&from, vec![(title, Cell::Text("Fjord".into()))])
+        )
+    );
+    let (orders, link) = super::linked_table(&mut w, &area, "Orders", &from);
+    created(
+        &mut w,
+        new_row(&orders, vec![(link, Cell::Links(vec![row.clone()]))]),
+    );
+    let moved = id_of!(Rows, created(&mut w, moved_rows(&from, vec![row], &to)));
+    assert_eq!(w.search("Fjord", crate::Found::Row, 9).unwrap().len(), 2);
+    apply(&mut w, super::changes::remove_row(&to, &moved[0])).unwrap();
+    agrees(&mut w, "removed after moving");
+    let owner = Actor::Person(w.owner().clone());
+    w.undo(&owner).unwrap().unwrap();
+    agrees(&mut w, "undo removal");
+    w.redo(&owner).unwrap().unwrap();
+    agrees(&mut w, "redo removal");
+}
+
+#[test]
+fn a_shared_page_stays_searchable_when_one_row_leaves_or_moves_on() {
+    for change in ["back", "onward", "remove"] {
+        let (mut w, area, _) = started::<Flaky>();
+        let owner = Actor::Person(w.owner().clone());
+        let from = super::new_table(&mut w, &area, "Open");
+        let on = id_of!(Page, created(&mut w, create_page(&area, None, "Done")));
+        let Created::Block { block: to, .. } = created(&mut w, table_block(&on, "Done")) else {
+            panic!()
+        };
+        let title = w.first_field(&from).unwrap().unwrap();
+        let row = id_of!(
+            Row,
+            created(
+                &mut w,
+                new_row(&from, vec![(title, Cell::Text("Fjord".into()))])
+            )
+        );
+        let page = w.row_page(&from, &row).unwrap();
+        if change != "back" {
+            add_text(&mut w, &page, None, "Budget");
+        }
+        let moved = apply(&mut w, moved_rows(&from, vec![row], &to)).unwrap();
+        let Some(Created::Rows(rows)) = moved.created else {
+            panic!()
+        };
+        w.revert(&owner, slice::from_ref(&moved.action)).unwrap();
+        w.restore(&owner, &on, &moved.action).unwrap();
+        match change {
+            "back" => {
+                add_text(&mut w, &page, None, "Budget");
+                apply(&mut w, moved_rows(&to, rows, &from)).unwrap();
+                agrees(&mut w, "back");
+                add_text(&mut w, &page, None, "Next year");
+            }
+            "onward" => {
+                let next = super::new_table(&mut w, &area, "Next");
+                apply(&mut w, moved_rows(&to, rows, &next)).unwrap();
+            }
+            _ => {
+                apply(&mut w, Mutation::RemoveRows { block: to, rows }).unwrap();
+            }
+        }
+        agrees(&mut w, change);
+    }
+}
+
+#[test]
+fn a_role_finds_a_readable_row_page_without_a_table_hint() {
+    let mut shop = Shop::new();
+    super::without_table_hint(&mut shop.w, &shop.shown_page);
+    let found = shop.found(json!({"search": "budget"}));
+    assert_eq!(found["pages"][0]["id"], shop.shown_page.as_str());
+}
+
+#[test]
+fn opening_an_old_index_drops_rows_that_no_longer_exist() {
+    use crate::{Found, IndexEntry, IndexWrite, Store};
+    let (w, _, _) = started::<Flaky>();
+    let mut store = w.into_store();
+    let stale = IndexWrite {
+        found: Found::Row,
+        id: "old/row".into(),
+        entry: Some(IndexEntry {
+            page: None,
+            table: None,
+            text: "Fjord".into(),
+        }),
+    };
+    store.index(&[stale], Some(12)).unwrap();
+    let mut w = Workspace::open(store).unwrap();
+    assert!(w.search("Fjord", Found::Row, 9).unwrap().is_empty());
+}

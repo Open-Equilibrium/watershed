@@ -1974,6 +1974,16 @@ fn read(workspace: &mut Workspace<Flaky>) -> (Vec<String>, String) {
     (workspace.store.inner.index_entries(), shown)
 }
 
+fn without_table_hint(w: &mut Workspace<Flaky>, page: &PageId) {
+    let mut entries = w.page_text(page).unwrap();
+    for write in &mut entries {
+        if let Some(entry) = &mut write.entry {
+            entry.table = None;
+        }
+    }
+    w.store.index(&entries, None).unwrap();
+}
+
 fn agrees(workspace: &mut Workspace<Flaky>, step: &str) -> (Vec<String>, String) {
     let mut store = workspace.store.inner.clone();
     store.drop_index();

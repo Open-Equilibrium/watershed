@@ -266,3 +266,21 @@ fn a_comment_lists_a_page_mention_once_and_keeps_its_punctuation() {
         "See Prices, then Prices and hidden."
     );
 }
+
+#[test]
+fn a_link_from_a_row_uses_its_current_table_name() {
+    let (mut w, area, prices) = started::<Flaky>();
+    let table = new_table(&mut w, &area, "Orders");
+    let row = id_of!(Row, created(&mut w, new_row(&table, Vec::new())));
+    let page = w.row_page(&table, &row).unwrap();
+    links(&mut w, &page, "See prices.", &prices);
+    without_table_hint(&mut w, &page);
+    let reader = role(
+        &mut w,
+        vec![Target::Page(prices.clone()), Target::Table(table)],
+    );
+    let found = w
+        .linked_from(&Permission::Role(reader), &prices, 0, 9)
+        .unwrap();
+    assert_eq!(found.links[0].context, "Orders");
+}
