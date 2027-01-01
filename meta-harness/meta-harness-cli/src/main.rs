@@ -9,6 +9,7 @@ mod login;
 mod metrics;
 mod pairing;
 mod prices;
+mod restarts;
 mod runs;
 mod schedule;
 mod sessions;
@@ -398,6 +399,7 @@ async fn serve_until(
     stopped: impl Future<Output = ()>,
 ) -> Result<(), String> {
     let mut stopped = std::pin::pin!(stopped);
+    let mut restarts = restarts::Restarts::new();
     loop {
         if let Some(updates) = updates.clone() {
             service.allow_updates(updates);
@@ -408,21 +410,18 @@ async fn serve_until(
             t3_version()
         );
         let lost = tokio::select! {
+            biased;
             () = &mut stopped => false,
-            () = service.disconnected() => true,
+            () = service.lost_t3() => true,
         };
         service.stop().await;
         if !lost {
             return Ok(());
         }
-        eprintln!("meta: lost T3. Restarting in five seconds.");
-        let restart = async {
-            tokio::time::sleep(std::time::Duration::from_secs(5)).await;
-            start_service(home).await
-        };
         service = tokio::select! {
+            biased;
             () = &mut stopped => return Ok(()),
-            started = restart => started?,
+            started = restarts.start(|| start_service(home)) => started?,
         };
     }
 }

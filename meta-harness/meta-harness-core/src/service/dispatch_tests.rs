@@ -585,3 +585,19 @@ async fn unpublished_t3_refuses_host_invitations_and_pairing_but_devices_still_p
     });
     assert_eq!(session.call(pairing).await, refused);
 }
+
+#[tokio::test]
+async fn t3_counts_as_lost_once_its_process_ended_and_status_fails_without_its_connection() {
+    let home = Dir::new();
+    let fake = Fake::start(|_, _, _| Vec::new()).await;
+    let session = session(&home, &fake).await;
+    let status = || session.call(Call::Host(HostCall::Status));
+    status().await.unwrap();
+    let host = &session.shared.host;
+    let lost = tokio::time::timeout(std::time::Duration::from_secs(5), host.lost_t3());
+    lost.await.unwrap();
+    assert!(host.client.connected());
+    fake.close();
+    crate::tests::until("disconnected".into(), || !host.client.connected()).await;
+    assert!(status().await.is_err());
+}

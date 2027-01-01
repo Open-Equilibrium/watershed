@@ -121,6 +121,10 @@ impl Server {
         self.process.runs()
     }
 
+    pub async fn ended(&self) {
+        self.process.reached(Stage::Ended).await;
+    }
+
     pub async fn stop(&mut self) {
         self.process.signal(crate::platform::terminate);
         let ended = self.process.reached(Stage::Ended);

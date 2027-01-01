@@ -239,6 +239,14 @@ impl Host {
             .await
     }
 
+    pub(crate) async fn lost_t3(&self) {
+        let server = self.server.lock().await;
+        tokio::select! {
+            () = server.ended() => {}
+            () = self.client.gone() => {}
+        }
+    }
+
     pub async fn shutdown(&self) {
         self.client.close();
         self.server.lock().await.stop().await;
