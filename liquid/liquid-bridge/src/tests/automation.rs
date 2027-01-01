@@ -685,7 +685,11 @@ fn runs_that_were_saved_are_told_when_the_rest_cannot_be() {
     let automations = all_of(BridgeResourceKind::Automations);
     space.watch(9, automations, break_disk).unwrap();
     held.fail(Fails::Nothing);
-    assert_eq!(space.run_due().unwrap().len(), 16);
+    let reports = space.run_due().unwrap();
+    let (failure, saved) = reports.split_last().unwrap();
+    assert_eq!(saved.len(), 16);
+    assert!(saved.iter().all(|run| run.failure.is_none()));
+    assert!(failure.automation.is_empty() && failure.failure.is_some());
     held.fail(Fails::Nothing);
     assert_eq!(space.run_due().unwrap().len(), 4);
 }

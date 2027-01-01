@@ -355,6 +355,22 @@ int main(int argc, char** argv) {
   web.pressed = 0;
   WAIT(received == GDK_KEY_b);
   g_assert(!web.pressed);
+  script(page, "dispatchEvent(new Event('touchstart'));0");
+  g_assert(!web.pressed);
+  auto touch = gdk_event_new(GDK_TOUCH_BEGIN);
+  auto stop = g_signal_connect(page, "event",
+                               G_CALLBACK(+[](GtkWidget*, GdkEvent*, gpointer) -> gboolean { return TRUE; }),
+                               nullptr);
+  gboolean handled = FALSE;
+  touch->touch.send_event = TRUE;
+  g_signal_emit_by_name(page, "event", touch, &handled);
+  g_assert(!web.pressed);
+  touch->touch.send_event = FALSE;
+  g_signal_emit_by_name(page, "event", touch, &handled);
+  g_assert(web.pressed == 1);
+  web.pressed = 0;
+  g_signal_handler_disconnect(page, stop);
+  gdk_event_free(touch);
   script(page, "onkeydown=before;0");
   events.clear();
   key(page, GDK_KEY_Escape);
