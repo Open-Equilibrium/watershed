@@ -1,4 +1,6 @@
-use liquid_core::{BlockId, Error, Found, IndexMatch, IndexWrite, PageId, block_of, is_chunk_of};
+use liquid_core::{
+    BlockId, Document, Error, Found, IndexMatch, IndexWrite, PageId, block_of, is_chunk_of,
+};
 use rusqlite::{Connection, params};
 use std::collections::{BTreeMap, HashMap};
 
@@ -121,7 +123,7 @@ pub(super) fn indexed(
     let sql = "SELECT search_rows.id, search.text FROM search_rows
                JOIN search ON search.rowid = search_rows.row
                WHERE search_rows.found = ?1 AND search_rows.id >= ?2 AND search_rows.id < ?3";
-    let keys = [found.word(), id, &format!("{id}$")];
+    let keys = [found.word(), id, &format!("{id}~")];
     let mut rows: Vec<(String, String)> = collect(db, sql, keys, |r| Ok((r.get(0)?, r.get(1)?)))?;
     rows.retain(|(row, _)| is_chunk_of(row, id));
     Ok(rows)
@@ -206,4 +208,10 @@ pub(super) fn write_index(db: &Connection, writes: &[IndexWrite]) -> Result<(), 
         }
     }
     Ok(())
+}
+
+pub(super) fn tables(writes: &[IndexWrite]) -> impl Iterator<Item = Document> {
+    let rows = writes.iter().filter(|write| write.found == Found::Row);
+    rows.filter_map(|write| BlockId::parse(write.id.split_once('/')?.0))
+        .map(Document::Table)
 }

@@ -341,17 +341,28 @@ impl Store for Replica {
     }
 
     fn index_version(&mut self) -> Result<u32, Error> {
-        read!(self, store => store.index_version())
+        if let Self::Preparing(work) = self {
+            return work.read(false, |db| db.index_version());
+        }
+        each!(self, store => store.index_version())
     }
 
     fn indexed(&mut self, found: Found, id: &str) -> Result<Vec<(String, String)>, Error> {
-        self.lists();
-        read!(self, store => store.indexed(found, id))
+        if found != Found::Row {
+            self.lists();
+        }
+        if let Self::Preparing(work) = self {
+            return work.read_index(found, |db| db.indexed(found, id));
+        }
+        each!(self, store => store.indexed(found, id))
     }
 
     fn indexed_of(&mut self, found: Found) -> Result<Vec<(String, Option<PageId>)>, Error> {
         self.lists();
-        read!(self, store => store.indexed_of(found))
+        if let Self::Preparing(work) = self {
+            return work.read_index(found, |db| db.indexed_of(found));
+        }
+        each!(self, store => store.indexed_of(found))
     }
 
     fn matched(
@@ -366,7 +377,10 @@ impl Store for Replica {
 
     fn every_match(&mut self, words: &[String], found: Found) -> Result<Vec<IndexMatch>, Error> {
         self.lists();
-        read!(self, store => store.every_match(words, found))
+        if let Self::Preparing(work) = self {
+            return work.read_index(found, |db| db.every_match(words, found));
+        }
+        each!(self, store => store.every_match(words, found))
     }
 
     fn excerpt(

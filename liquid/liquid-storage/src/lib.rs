@@ -155,6 +155,9 @@ impl Sqlite {
                 index_targets(&tx, seq, action)?;
             }
             write_index(&tx, &commit.index)?;
+            if let Some(changes) = &mut changes {
+                changes.extend(search::tables(&commit.index));
+            }
             index_targets(&tx, seq, commit.action)?;
             review(&tx, seq, commit.action, &commit.redact)?;
             erased |= !commit.redact.is_empty()
@@ -741,6 +744,9 @@ impl Store for Sqlite {
         let transaction = self.writing()?.savepoint().map_err(failed)?;
         write_chunks(&transaction, writes, &mut changes)?;
         write_index(&transaction, index)?;
+        if let Some(changes) = &mut changes {
+            changes.extend(search::tables(index));
+        }
         transaction.commit().map_err(failed)?;
         if let Some(changes) = changes {
             self.note(changes);
