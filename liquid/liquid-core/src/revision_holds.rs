@@ -136,15 +136,13 @@ impl<S: Store> Workspace<S> {
             if tables.count() < 2 {
                 continue;
             }
+            let mut stands = false;
             for landing in self.landings(action)? {
                 let (table, row) = &landing.stands;
-                if self.living(table, row)? == landing.stands
-                    && (self.table_name(table)?.is_none()
-                        || self.table_index(table)?.1.at(row).is_some())
-                {
-                    needed.extend(self.needed_by(action)?);
-                    break;
-                }
+                stands |= self.living(table, row)? == landing.stands;
+            }
+            if stands {
+                needed.extend(self.needed_by(action)?);
             }
         }
         Ok(needed)

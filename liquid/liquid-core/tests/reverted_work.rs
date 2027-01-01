@@ -451,36 +451,59 @@ fn a_value_lost_with_its_option_is_only_reported_as_gone() {
     let mut desk = Desk::new();
     let (kind, _) = desk.act(kind_change(&desk.table, &desk.name, FieldKind::Select));
     let name = desk.name.clone();
-    let option = desk.w.database(&desk.table).unwrap().unwrap().fields[0].options[1]
+    let existing = desk.w.database(&desk.table).unwrap().unwrap().fields[0].options[1]
         .id
         .clone();
-    let value = desk.set(0, &name, Cell::Select(option));
+    let value = desk.set(0, &name, Cell::Select(existing));
     let later = apply(&mut desk.w, value).unwrap();
+    let choice = option(&mut desk.w, &desk.table, &name, "Late");
+    let added = latest(&mut desk.w);
+    desk.person(desk.set(1, &name, Cell::Select(choice)));
+    let picked = latest(&mut desk.w);
     let done = desk.w.revert(&owner(), &[kind]).unwrap();
-    assert!(
-        done.went
-            .iter()
-            .any(|gone| gone.actions.contains(&later.action)),
-        "{done:?}"
-    );
+    for action in [added, picked, later.action] {
+        assert!(
+            done.went.iter().any(|gone| gone.actions.contains(&action)),
+            "{done:?}"
+        );
+    }
     assert!(done.stays.is_empty(), "{done:?}");
     assert_eq!(done.left.cells, 0);
 }
 
 #[test]
-fn a_removed_arrival_no_longer_stands_in_the_way_of_revert() {
+fn a_removed_arrival_still_needs_its_destination_for_undo() {
     let mut desk = Desk::new();
     let area = desk.w.areas().unwrap().remove(0).id;
     let old = table_in_area(&mut desk.w, &area, "Old");
-    let made = desk.w.history(None, 1).unwrap().remove(0).id;
+    let made = latest(&mut desk.w);
     let moved = moved_rows(&desk.table, vec![desk.rows[0].clone()], &old);
     let Created::Rows(rows) = created(&mut desk.w, moved) else {
         panic!()
     };
     remove_row(&mut desk.w, &old, &rows[0]);
-    desk.w.revert(&owner(), &[made]).unwrap();
-    assert!(desk.w.database(&old).unwrap().is_none());
-    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(
+        desk.w.revert(&owner(), &[made]).map(drop),
+        Err(Error::Conflict)
+    );
     assert!(desk.w.rows(&old, &all()).unwrap().rows.is_empty());
+    desk.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(desk.w.rows(&old, &all()).unwrap().rows[0].id, rows[0]);
     assert_eq!(desk.cells(&desk.name.clone()).len(), 2);
+}
+
+#[test]
+fn undoing_a_revert_brings_back_the_deleted_table_placeholder() {
+    let mut d = Desk::new();
+    let area = d.w.areas().unwrap().remove(0).id;
+    let other = page(&mut d.w, &area, "Other");
+    let (shown, _) = d.act(show_table(&other, &d.table));
+    let deleted = delete_table(&mut d.w, &d.table);
+    let before = texts(&mut d.w, &other);
+    d.w.revert(&owner(), &[shown]).unwrap();
+    d.w.undo(&owner()).unwrap().unwrap();
+    let after = texts(&mut d.w, &other);
+    d.w.restore_trash(&owner(), &deleted).unwrap();
+    assert_eq!(texts(&mut d.w, &other), before);
+    assert_eq!(after, before);
 }
