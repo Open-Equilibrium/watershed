@@ -15,6 +15,8 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../finishing.dart';
 import 'formula_text.dart';
+import 'pending_values.dart';
+import 'region.dart';
 import '../owns.dart';
 
 const formulaHint = 'A value, or = and a formula';
@@ -23,6 +25,7 @@ class const FormulaField({
   super.key,
   required final String formula,
   final FormulaText Function()? input,
+  final ({String id, Set<UnsentText> drafts})? line,
   final bool submit = false,
   required final Finishing finishing,
   final bool saveOnDispose = false,
@@ -57,26 +60,34 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   late final NumberFormat _numbers;
   bool _done = false;
   String? _loaded;
-  Future<void>? _inFlight;
+  late final _drafts = widget.line?.drafts;
+  UnsentText? _draft;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_loaded != null) return;
-    _numbers = NumberFormat.decimalPattern(numbersLocale(context));
+    _numbers = numbersIn(context)..turnOffGrouping();
     final (text, chips) = editable(
       widget.formula,
       widget.names,
-      decimal: _numbers.symbols.DECIMAL_SEP,
+      numbers: _numbers,
       always: widget.always,
     );
     _loaded = text;
     _text.always = widget.always;
-    if (widget.input == null) _text.load(text, chips);
+    final held = _draft = _drafts
+        ?.where((d) => d.place == widget.line!.id && d.refusal != null)
+        .firstOrNull;
+    if (widget.input == null) {
+      _text.load(held?.text ?? text, held?.from as List<Reference>? ?? chips);
+    }
     listen(_text, _typed);
     afterBuild(() {
       _focus.requestFocus();
-      if (widget.input != null || isComputed(widget.formula)) _typed();
+      if (widget.input != null || held != null || isComputed(widget.formula)) {
+        _typed();
+      }
       if (widget.submit) _submit();
     });
   }
@@ -88,7 +99,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   }
 
   void _submit() {
-    if (!_done) unawaited(_commit());
+    if (!_done) unawaited(_save());
   }
 
   (String?, String?) _read(List<Suggestion> known) {
@@ -145,31 +156,50 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     return known == null ? const [] : suggestionsFor(word.substring(1), known);
   }
 
-  Future<void> _commit() =>
-      _inFlight ??= _save().whenComplete(() => _inFlight = null);
-
   Future<void> _save() async {
-    final draft = _text.text;
-    if (draft == _loaded) return _finish();
-    final (formula, _) = _read(widget.known());
-    if (formula == null) return;
-    if (formula == widget.formula.trim()) return _finish();
+    final text = _text.text;
+    final saving = _draft?.refusal == null ? _draft : null;
+    if (saving?.text == text) return;
+    if (saving == null && text == _loaded) return _finish();
+    final (formula, issue) = _read(widget.known());
+    if (saving == null && formula == widget.formula.trim()) return _finish();
+    _clearDraft();
+    final draft = _draft = UnsentText(
+      widget.line?.id ?? this,
+      text,
+      _text.chips,
+    );
+    _drafts?.add(draft);
+    if (formula == null) {
+      draft.refusal = issue;
+      return;
+    }
     try {
       await widget.onCommit(formula);
-      _finish();
+      if (_draft != draft) return;
+      _clearDraft();
+      _loaded = text;
+      if (mounted && _text.text == text) _finish();
     } on Object catch (error) {
-      if (!mounted || _done || _text.text != draft) return;
+      draft.refusal = messageOf(error);
+      if (!mounted || _draft != draft || _text.text != text) return;
       setState(() {
         _invalid = true;
-        _issue = messageOf(error);
+        _issue = draft.refusal;
       });
       _menu.hide();
     }
   }
 
+  void _clearDraft() {
+    _drafts?.remove(_draft);
+    _draft = null;
+  }
+
   void _finish() {
     if (_done) return;
     _done = true;
+    _clearDraft();
     if (mounted) widget.onDone();
   }
 
@@ -189,7 +219,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     if (count > 0 && key == .tab) {
       _take(_suggestions[_chosen ?? 0]);
     } else if (key == .enter && (count == 0 || _chosen == null)) {
-      unawaited(_commit());
+      unawaited(_save());
       widget.onBack?.call();
     } else if (key == .escape && count > 0) {
       setState(() => _suggestions = const []);

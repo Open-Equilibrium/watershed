@@ -22,6 +22,7 @@ import 'formula_references.dart';
 import 'formula_text.dart';
 import 'page_block.dart';
 import 'pending_setup.dart';
+import 'pending_values.dart';
 import 'table_cells.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
@@ -206,6 +207,7 @@ class _CalculationBlockState() extends State<CalculationBlock> {
               key: ValueKey(line.id),
               line: line,
               finishing: _state.finishing,
+              drafts: _state.pendingValues.drafts,
               pending: _pending(line),
               focusLabel: _labelled == line.id,
               known: () => _known(line),
@@ -234,6 +236,7 @@ class const _Line({
   super.key,
   required final BridgeLine line,
   required final Finishing finishing,
+  required final Set<UnsentText> drafts,
   required final PendingSetup<LineSetup> pending,
   required final bool focusLabel,
   required final List<Suggestion> Function() known,
@@ -431,6 +434,7 @@ class _LineState() extends State<_Line> with Owns {
                 Expanded(
                   child: FormulaField(
                     finishing: widget.finishing,
+                    line: (id: _line.id, drafts: widget.drafts),
                     input: _typing ? _takeInput : null,
                     submit: _start == .submit,
                     formula: _line.formula,

@@ -67,17 +67,49 @@ void main() {
     systemFormats = {'LC_NUMERIC': 'de_DE'};
   }
 
-  testWidgets('deleting a fractional digit keeps the scale', (tester) async {
-    germanNumbers();
-    await kit.show(tester, [
-      CalculationPart([setup('Rate', '1.2345')]),
-    ]);
-    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
-    final loaded = tester.widget<TextField>(value()).controller!.text;
-    await type(tester, loaded.substring(0, loaded.length - 1));
-    await key(tester, .enter);
-    expect(linesOf(0).single.formula, '1.234', reason: loaded);
-  });
+  for (final (source, digit, change, expected) in [
+    ('1.2345', '5', '', '1.234'),
+    ('1.2e-7', '2', '3', '1.3e-7'),
+  ]) {
+    testWidgets('editing a digit of $source keeps the scale', (tester) async {
+      germanNumbers();
+      await kit.show(tester, [
+        CalculationPart([setup('Rate', source)]),
+      ]);
+      await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+      final loaded = textIn(tester, value()).controller.text;
+      await type(tester, loaded.replaceFirst(digit, change));
+      await key(tester, .enter);
+      final line = linesOf(0).single;
+      expect(line.kind, BridgeValueKind.number);
+      expect(line.formula, expected, reason: loaded);
+    });
+  }
+
+  for (final submitEarly in [false, true]) {
+    testWidgets(
+      'a delayed save keeps the correction (early Enter $submitEarly)',
+      (tester) async {
+        germanNumbers();
+        await kit.show(tester, [
+          CalculationPart([setup('Cost', '7')]),
+        ]);
+        await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+        await type(tester, '1,5');
+        kit.core.gate = Completer<void>();
+        kit.core.gatedKinds = {.setLine};
+        await key(tester, .enter);
+        await type(tester, '1,55');
+        if (submitEarly) await key(tester, .enter);
+        await letArrive(tester, kit.core.gate!);
+        if (!submitEarly) {
+          expectOne(inBlock(find.text('1,55')));
+          await key(tester, .enter);
+        }
+        expect(linesOf(0).single.formula, '1.55');
+      },
+    );
+  }
 
   testWidgets('Enter keeps an existing function call', (tester) async {
     await kit.show(tester, [
@@ -134,10 +166,13 @@ void main() {
       expectOne(inBlock(find.text(draft)));
       expectOne(inBlock(find.textContaining(reason)));
       expect(linesOf(0).first.formula, '7');
+      expect(await kit.workspace.mayClose(() {}), isFalse);
+      await tester.pumpAndSettle();
       await tap(tester, inBlock(find.text(draft)));
       await type(tester, '1,23');
       await key(tester, .enter);
       expect(linesOf(0).first.formula, '1.23');
+      expect(await kit.workspace.mayClose(() {}), isTrue);
     });
   }
 
@@ -343,6 +378,7 @@ void main() {
     expect(linesOf(0)[2].formula, '450');
     await key(tester, .escape);
     expectNone(value());
+    expect(await kit.workspace.mayClose(() {}), isTrue);
 
     final actions = inside(
       find.byKey(ValueKey(kit.id('line 3'))),

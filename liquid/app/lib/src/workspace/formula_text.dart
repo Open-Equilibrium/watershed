@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart' show BridgeField;
 import '../after_build.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'table_cells.dart' show numberText;
 
 const chipMark = '￼';
 
@@ -123,13 +125,16 @@ bool isComputed(String formula) {
 (String, List<Reference>) editable(
   String formula,
   List<String?> names, {
-  required String decimal,
+  required NumberFormat numbers,
   bool always = false,
 }) {
   final source = formula.trim();
-  if (always && source.isEmpty) return ('', const []);
+  if (source.isEmpty) return ('', const []);
   if (!always && !isComputed(source)) {
-    return (_literal(source) ?? source.replaceFirst('.', decimal), const []);
+    return (
+      _literal(source) ?? numberText(numbers, double.parse(source)),
+      const [],
+    );
   }
   final chips = <Reference>[];
   final text = _tokens(source, (token, at) {
