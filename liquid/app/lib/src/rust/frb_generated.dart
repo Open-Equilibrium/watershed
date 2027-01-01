@@ -124,7 +124,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1925948439;
+  int get rustContentHash => -2092278814;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3220,6 +3220,10 @@ abstract class RustLibApi extends BaseApi {
   List<BridgeNewValue> crateApiDatabaseValuesThatStay({
     required List<BridgeFilter> filters,
     required int weekBegins,
+  });
+
+  Future<bool> crateApiReplicaWorkspaceTrashKeyUnavailable({
+    required String dir,
   });
 
   RustArcIncrementStrongCountFnType
@@ -25812,6 +25816,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "values_that_stay",
         argNames: ["filters", "weekBegins"],
+      );
+
+  @override
+  Future<bool> crateApiReplicaWorkspaceTrashKeyUnavailable({
+    required String dir,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(dir, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 580,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiReplicaWorkspaceTrashKeyUnavailableConstMeta,
+        argValues: [dir],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiReplicaWorkspaceTrashKeyUnavailableConstMeta =>
+      const TaskConstMeta(
+        debugName: "workspace_trash_key_unavailable",
+        argNames: ["dir"],
       );
 
   RustArcIncrementStrongCountFnType

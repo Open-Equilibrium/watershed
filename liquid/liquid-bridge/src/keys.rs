@@ -133,9 +133,13 @@ pub(crate) fn read_key_name(dir: &Path) -> Result<Option<String>, String> {
 }
 
 pub(crate) fn read_name(path: &Path) -> Result<Option<String>, String> {
+    read_name_with(path, Link::Follow)
+}
+
+pub(crate) fn read_name_with(path: &Path, link: Link) -> Result<Option<String>, String> {
     let failed =
         |error: std::io::Error| format!("the replica's key name {}: {error}", path.display());
-    let file = match plain_files::read(path, Link::Follow) {
+    let file = match plain_files::read(path, link) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(failed(error)),

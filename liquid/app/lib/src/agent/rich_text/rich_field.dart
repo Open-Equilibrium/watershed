@@ -5,13 +5,13 @@ import 'package:flutter/services.dart';
 
 import '../../editing/line_field.dart';
 import '../../editing/line_history.dart';
+import '../../pasted_html.dart';
 import '../../spelling/spelling.dart';
 import '../../shortcuts/keymap.dart';
 import '../../workspace/paste.dart';
 import '../citation_text.dart';
 import '../prompt_formatter.dart';
 import 'inline_markdown.dart';
-import 'pasted_links.dart';
 import 'rich_draft.dart';
 import 'rich_look.dart';
 
