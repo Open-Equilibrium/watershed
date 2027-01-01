@@ -73,7 +73,7 @@ impl Watch {
 }
 
 pub struct Sqlite {
-    watching: Weak<Mutex<Touched>>,
+    watching: Vec<Weak<Mutex<Touched>>>,
     pending: Touched,
     connection: Connection,
     excerpts: Option<Box<Connection>>,
@@ -143,7 +143,7 @@ fn collect<T, C: FromIterator<T>>(
 
 impl Sqlite {
     pub fn commit_group(&mut self, group: &[Commit<'_>]) -> Result<(), Error> {
-        let mut changes = (self.watching.strong_count() > 0).then(Touched::new);
+        let mut changes = self.watched().then(Touched::new);
         let tx = self.writing()?.savepoint().map_err(failed)?;
         let mut erased = false;
         for commit in group {
@@ -177,22 +177,27 @@ impl Sqlite {
     }
 
     pub fn watch(&mut self) -> Watch {
-        self.note([Document::Workspace]);
         let written = Arc::default();
-        self.watching = Arc::downgrade(&written);
+        self.watching.retain(|watch| watch.strong_count() > 0);
+        self.watching.push(Arc::downgrade(&written));
         Watch(written)
     }
 
+    fn watched(&self) -> bool {
+        self.watching.iter().any(|watch| watch.strong_count() > 0)
+    }
+
     fn note(&mut self, changed: impl IntoIterator<Item = Document>) {
-        if let Some(written) = self.watching.upgrade() {
-            if self.trial {
-                self.pending.extend(changed);
-            } else {
-                written
-                    .lock()
-                    .unwrap_or_else(|e| e.into_inner())
-                    .extend(changed);
-            }
+        if !self.watched() {
+            return;
+        }
+        if self.trial {
+            return self.pending.extend(changed);
+        }
+        let changed = Touched::from_iter(changed);
+        for written in self.watching.iter().filter_map(Weak::upgrade) {
+            let mut written = written.lock().unwrap_or_else(|e| e.into_inner());
+            written.extend(changed.iter().cloned());
         }
     }
 
@@ -256,7 +261,7 @@ impl Sqlite {
             room,
             logged: had_a_log,
             trial: false,
-            watching: Weak::new(),
+            watching: Vec::new(),
             pending: Touched::new(),
         })
     }
@@ -732,7 +737,7 @@ impl Store for Sqlite {
     }
 
     fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
-        let mut changes = (self.watching.strong_count() > 0).then(Touched::new);
+        let mut changes = self.watched().then(Touched::new);
         let transaction = self.writing()?.savepoint().map_err(failed)?;
         write_chunks(&transaction, writes, &mut changes)?;
         write_index(&transaction, index)?;

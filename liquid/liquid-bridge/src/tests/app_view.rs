@@ -13,13 +13,16 @@ use super::access::every_kind;
 use super::app::{app_on_new_page, test_app_runtime};
 use super::opening::Memory;
 use super::reach::Progress;
-use super::space::{Space, query};
+use super::space::{Space, mutation, query};
 use super::t3::until;
 use super::workspace::{Folder, mutation, open, open_keyed, typed};
+use crate::api::database::BridgeRow;
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
+use crate::app_action::act;
 use crate::given::given;
+use crate::state::Inner;
 use crate::subscriptions::ViewOutcome;
 
 pub(super) const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -442,6 +445,130 @@ export default function Todos() {
         .iter()
         .filter(|action| matches!(action.operation, Operation::App { .. }));
     assert_eq!(saved.count(), 4);
+}
+
+pub(super) const COUNTS: &str = r#"import { app, query, action, table, text } from "liquid:app";
+const items = table("Items", { title: text() });
+const busy = (ms) => { const end = Date.now() + ms; while (Date.now() < end); };
+export default app({
+  tables: { items },
+  queries: { open: query(() => []) },
+  actions: {
+    addTask: action({ description: "Counts", args: { title: text() } }, (db, args) => {
+      const count = () => db.table(items).list({ limit: 1000 }).length;
+      const first = count();
+      const id = db.table(items).insert({ title: args.title });
+      busy(Number(args.title));
+      if (count() !== first + 1) throw new Error("two states");
+      db.table(items).update(id, { title: "saw " + first });
+    }),
+  },
+});
+"#;
+
+fn counting(name: &str) -> (Folder, LiquidWorkspace, String, String, BlockId) {
+    let (folder, workspace) = open(name);
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let ui = r#"import { useAction } from "liquid:app";
+export default function Counts() {
+  const add = useAction("addTask");
+  const press = async () => { await add({ title: "700" }); await add({ title: "0" }); };
+  return <button onClick={press}>Go</button>;
+}"#;
+    let files = [("app.ts", COUNTS), ("ui.tsx", ui)];
+    let (_, page, app) = app_on_new_page(&workspace, "Counts", &files);
+    let table = workspace.with_core(|core| core.tables()).unwrap();
+    let table = table.unwrap().remove(0).id;
+    (folder, workspace, page, app, table)
+}
+
+fn titles(workspace: &LiquidWorkspace, table: &BlockId) -> Vec<String> {
+    let rows = workspace.find(query!(Rows, block = table.as_str())).rows;
+    let title = |row: BridgeRow| {
+        let cell = row.cells.into_iter().next();
+        cell.and_then(|cell| cell.value.text).unwrap_or_default()
+    };
+    rows.into_iter().map(title).collect()
+}
+
+#[test]
+fn a_person_goes_on_while_an_app_computes_and_its_actions_stay_whole_and_in_order() {
+    let (_folder, workspace, page, app, table) = counting("app-computes");
+    let notes = workspace.make(mutation!(AddSection, page = &page, text = "Notes"));
+    let seen = watch(&workspace, 1, &page, &app, None);
+    let tree = wait_for(&workspace, 1, &seen, |tree| shows_text(tree, "Go"));
+    let acted = || {
+        let history = workspace.with_core(|core| core.history(None, 1000));
+        let history = history.unwrap().unwrap().into_iter();
+        let app = |action: &liquid_core::Action| matches!(action.operation, Operation::App { .. });
+        history.filter(app).count()
+    };
+    press(&workspace, 1, &tree);
+    let mut written = 0;
+    while acted() == 0 {
+        let more = typed(&page, notes.block.as_ref().unwrap(), 1, "x");
+        workspace.apply(more).unwrap();
+        written += 1;
+    }
+    assert!(
+        written > 10,
+        "only {written} changes while the App computed"
+    );
+    until(|| acted() == 2);
+    assert_eq!(titles(&workspace, &table), ["saw 0", "saw 1"]);
+}
+
+#[test]
+fn app_actions_among_other_changes_agree_with_one_order_of_them_all() {
+    let (_folder, workspace, page, app, table) = counting("app-order");
+    let (page, app): (PageId, BlockId) =
+        (PageId::parse(&page).unwrap(), BlockId::parse(&app).unwrap());
+    let call = workspace.state().unwrap().owner_call();
+    let run = |busy: u64| {
+        let args = json!({"title": busy.to_string()});
+        let lease = |inner: &mut Inner| {
+            let workspace = &mut inner.workspace;
+            workspace.lease_action(&page, &app, &call, "addTask", args.clone(), None)
+        };
+        act::<_, liquid_core::Error>(&workspace.inner, true, lease, |_, _| Ok(())).unwrap();
+    };
+    std::thread::scope(|scope| {
+        for turn in 0..2 {
+            let run = &run;
+            scope.spawn(move || (0..8).for_each(|at| run((at * 37 + turn * 53) % 90)));
+        }
+        let mut rows = Vec::new();
+        for at in 0..40 {
+            match at % 3 {
+                2 => {
+                    let row = rows.pop().unwrap();
+                    workspace.make(mutation!(RemoveRow, block = table.as_str(), row = row));
+                }
+                _ => rows.push(workspace.row(table.as_str())),
+            }
+            std::thread::sleep(Duration::from_millis(at * 17 % 40));
+        }
+    });
+    let history = workspace.with_core(|core| core.history(None, 1000));
+    let (mut count, mut saw) = (0, Vec::new());
+    for action in history.unwrap().unwrap().iter().rev() {
+        match &action.operation {
+            Operation::App { .. } => {
+                saw.push(format!("saw {count}"));
+                count += 1;
+            }
+            Operation::Mutation(Mutation::AddRow { .. }) => count += 1,
+            Operation::Mutation(Mutation::RemoveRow { .. }) => count -= 1,
+            _ => {}
+        }
+    }
+    let mut told = titles(&workspace, &table);
+    told.retain(|title| !title.is_empty());
+    told.sort();
+    saw.sort();
+    assert_eq!((saw.len(), &told), (16, &saw));
 }
 
 #[test]

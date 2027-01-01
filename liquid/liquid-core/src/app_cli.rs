@@ -14,8 +14,8 @@ use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    Actor, AppAsset, AppBlock, AppCall, AppEntry, AppFiles, BlockId, Changed, Created, Mutation,
-    Origin, PageId, agent_grant,
+    ActionRun, Actor, AppAsset, AppBlock, AppCall, AppEntry, AppFiles, AppLease, AppLoad, BlockId,
+    Changed, Created, Mutation, Origin, PageId, agent_grant,
 };
 
 const ENTRY: &str = "app.ts";
@@ -409,24 +409,67 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn app_run(&mut self, call: &mut Call) -> Answer {
-        let AppEntry {
-            page, id: block, ..
-        } = self.app_pick(call)?;
-        let run = self.run_action(
-            &page,
-            &block,
-            &Self::app_call(call),
-            call.required("action")?,
-            call.args.get("args").cloned().unwrap_or_else(|| json!({})),
-        )?;
-        let mut answer = json!({"result": run.value});
-        if let Some(applied) = &run.applied {
-            call.changed.extend(applied.changed.iter().cloned());
+        let mut lease = self.lease_called(call)?;
+        let (worker, outcome) = self.run_lease(&mut lease)?;
+        let run = self.finish_action(lease, Some(worker), outcome, true)?;
+        call.changed.extend(run.changed());
+        Ok(run.answer())
+    }
+
+    fn lease_called(&mut self, call: &Call) -> Result<AppLease, Failure> {
+        let AppEntry { page, id, .. } = self.app_pick(call)?;
+        let action = call.required("action")?;
+        let args = call.args.get("args").cloned();
+        let args = args.unwrap_or_else(|| json!({}));
+        Ok(self.lease_action(&page, &id, &Self::app_call(call), action, args, None)?)
+    }
+
+    fn called<T>(
+        &mut self,
+        actor: &Actor,
+        args: &Value,
+        work: impl FnOnce(&mut Self, &Call) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
+        self.on_one_day(|w| {
+            let reader = w.authority(actor)?;
+            let call = Call {
+                permission: &reader,
+                actor,
+                args,
+                changed: &mut Vec::new(),
+            };
+            w.reading_as(&reader, |w| work(w, &call))
+        })
+    }
+
+    pub fn lease_run(&mut self, actor: &Actor, args: &Value) -> Result<AppLease, Failure> {
+        self.called(actor, args, |w, call| w.lease_called(call))
+    }
+
+    pub fn app_to_list(&mut self, actor: &Actor, args: &Value) -> Result<Option<AppLoad>, Failure> {
+        self.called(actor, args, |w, call| {
+            let AppEntry { page, id, .. } = w.app_pick(call)?;
+            Ok(w.app_to_read(&page, &id)?)
+        })
+    }
+}
+
+impl ActionRun {
+    pub fn changed(&self) -> Vec<Changed> {
+        let applied = self.applied.iter();
+        applied
+            .flat_map(|applied| applied.changed.clone())
+            .collect()
+    }
+
+    pub fn answer(&self) -> Value {
+        let mut answer = json!({"result": self.value});
+        if let Some(applied) = &self.applied {
             answer["action"] = json!(applied.action.to_string());
             if let Some(Created::Proposal(proposal)) = &applied.created {
                 answer["proposal"] = json!(proposal.to_string());
             }
         }
-        Ok(answer)
+        answer
     }
 }

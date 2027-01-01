@@ -1,3 +1,6 @@
+use std::cell::OnceCell;
+use std::collections::{BTreeSet, HashMap, HashSet};
+
 use automerge::transaction::Transactable;
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host};
 use serde_json::{Value, json};
@@ -13,10 +16,11 @@ use crate::row_json::row_fields;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::workspace_commit::trigger;
+use crate::zone::Moment;
 use crate::{
     Action, ActionId, Actor, Allows, Applied, AreaId, BlockId, Capability, Cell, Changed, Created,
     Document, Error, Field, FieldId, FieldKind, IndexWrite, MemoryStore, Mutation, Operation,
-    OptionId, Origin, PageId, Permission, Place, Row, RowId, Trigger,
+    OptionId, Origin, PageId, Permission, Place, Row, RowId, Trigger, Write,
 };
 
 pub use liquid_channel::APP_PAGE_ROWS;
@@ -34,6 +38,8 @@ pub struct ActionRun {
     pub applied: Option<Applied>,
 }
 
+type Acted = (AppLease, AppWorker, Result<Value, AppError>);
+
 impl<S: Store> Workspace<S> {
     pub fn run_query_with(
         &mut self,
@@ -44,15 +50,7 @@ impl<S: Store> Workspace<S> {
         args: Value,
     ) -> Result<QueryRun, Error> {
         let mut lease = self.lease_query(page, block, call, query, args)?;
-        let args = lease.args.take();
-        let mut worker = lease.prepare()?;
-        let outcome = {
-            let mut host = Leased {
-                workspace: self,
-                lease: &mut lease,
-            };
-            worker.call_with(&format!("queries.{query}"), &[args], &mut host)
-        };
+        let (worker, outcome) = self.run_lease(&mut lease)?;
         self.finish_query(lease, Some(worker), outcome)
     }
 
@@ -80,7 +78,7 @@ impl<S: Store> Workspace<S> {
         call: &AppCall,
         query: &str,
         args: Value,
-    ) -> Result<QueryLease, Error> {
+    ) -> Result<AppLease, Error> {
         self.check_call(call)?;
         let app = self.app(page, block)?;
         let area = self.app_area(block)?;
@@ -89,6 +87,54 @@ impl<S: Store> Workspace<S> {
                 "the caller's Role does not allow reading the App for {query}"
             )));
         }
+        self.lease(block, call, (query, args), (app, area), None)
+    }
+
+    pub fn lease_action(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        call: &AppCall,
+        action: &str,
+        args: Value,
+        shown: Option<&AppBlock>,
+    ) -> Result<AppLease, Error> {
+        self.check_call(call)?;
+        let app = self.app(page, block)?;
+        if shown.is_some_and(|shown| *shown != app) {
+            return Err(Error::App("the App changed before the action ran".into()));
+        }
+        let mut acting = Acting {
+            page: page.clone(),
+            allowed: false,
+            read: false,
+            owned: Vec::new(),
+            pending: Pending::default(),
+            uncommitted: Uncommitted::default(),
+            used: HashSet::new(),
+            failed: None,
+            reader: self.reader.clone(),
+            turn: self.turn.clone(),
+            began: self.moment(),
+        };
+        let area = self.using(&mut acting.used, |w| {
+            let area = w.app_area(block)?;
+            let allows = w.app_allows(&call.permission, &area, block, Some(action))?;
+            (acting.allowed, acting.read) = (allows.apply, allows.read);
+            acting.owned = w.owned_tables(block)?;
+            Ok::<_, Error>(area)
+        })?;
+        self.lease(block, call, (action, args), (app, area), Some(acting))
+    }
+
+    fn lease(
+        &mut self,
+        block: &BlockId,
+        call: &AppCall,
+        (name, args): (&str, Value),
+        (app, area): (AppBlock, AreaId),
+        acting: Option<Acting>,
+    ) -> Result<AppLease, Error> {
         let cached = self.app_hosts.remove(block);
         let runtime = if cached.is_none() {
             Some(self.app_runtime()?)
@@ -97,9 +143,9 @@ impl<S: Store> Workspace<S> {
         };
         self.leased += 1;
         self.app_leases.insert(block.clone(), self.leased);
-        Ok(QueryLease {
+        Ok(AppLease {
             block: block.clone(),
-            query: query.to_owned(),
+            name: name.to_owned(),
             args,
             call: call.clone(),
             area,
@@ -109,44 +155,133 @@ impl<S: Store> Workspace<S> {
             declaration: None,
             reads: Vec::new(),
             number: self.leased,
+            acting,
         })
     }
 
-    pub fn query_read(
-        &mut self,
-        lease: &mut QueryLease,
-        request: &Value,
-    ) -> Result<Value, AppError> {
-        let declaration = lease
+    pub fn answer_app(&mut self, lease: &mut AppLease, request: &Value) -> Result<Value, AppError> {
+        let declared = lease
             .declaration
             .as_ref()
             .or_else(|| lease.cached.as_ref().map(|host| &host.declaration))
-            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the App query is not prepared"))?;
-        let mut access = Access::new(
-            self,
-            &lease.call,
-            &lease.area,
-            &lease.block,
-            declaration,
-            &lease.app,
-            None,
-        )
-        .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))?;
-        let value = access.request(request);
-        for read in access.reads {
-            if !lease.reads.contains(&read) {
-                lease.reads.push(read);
+            .ok_or_else(|| AppError::new(AppErrorKind::Worker, "the App call is not prepared"))?;
+        let Some(acting) = &mut lease.acting else {
+            let (read, owned) = self
+                .app_allows(&lease.call.permission, &lease.area, &lease.block, None)
+                .and_then(|allows| Ok((allows.read, self.owned_tables(&lease.block)?)))
+                .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))?;
+            let mut access = Access {
+                workspace: self,
+                permission: &lease.call.permission,
+                owned: &owned,
+                declared,
+                app: &lease.app,
+                read,
+                reads: &mut lease.reads,
+                pending: None,
+            };
+            return access.request(request);
+        };
+        if let Some(failed) = &acting.failed {
+            return Err(failed.clone());
+        }
+        let (began, reader) = (acting.began.clone(), acting.reader.clone());
+        let day = self.read_at.replace(OnceCell::from(began));
+        let reader = std::mem::replace(&mut self.reader, reader);
+        let answer = self.using(&mut acting.used, |workspace| {
+            let mut access = Access {
+                workspace,
+                permission: &lease.call.permission,
+                owned: &acting.owned,
+                declared,
+                app: &lease.app,
+                read: acting.read,
+                reads: &mut lease.reads,
+                pending: Some(&mut acting.pending),
+            };
+            access.request(request)
+        });
+        (self.read_at, self.reader) = (day, reader);
+        if let Err(error) = &answer {
+            acting.failed = Some(error.clone());
+            acting.pending = Pending::default();
+            self.rollback();
+        }
+        answer
+    }
+
+    fn using<T>(&mut self, used: &mut HashSet<Document>, work: impl FnOnce(&mut Self) -> T) -> T {
+        let others = self.used.replace(std::mem::take(used));
+        let done = work(self);
+        *used = std::mem::replace(&mut self.used, others).unwrap_or_default();
+        done
+    }
+
+    pub fn still_holds(&mut self, lease: &AppLease) -> bool {
+        let Some(acting) = &lease.acting else {
+            return true;
+        };
+        let (now, call) = (self.moment(), &lease.call);
+        let allowed = match &call.actor {
+            actor @ Actor::Agent { .. } => self.authority(actor).as_ref() == Ok(&call.permission),
+            _ => true,
+        };
+        allowed
+            && self.held.is_none()
+            && (&now.zone, now.day()) == (&acting.began.zone, acting.began.day())
+            && self.app_on(&acting.page, &lease.block).is_ok()
+    }
+
+    pub fn set_aside(&mut self, lease: &mut AppLease) {
+        let Some(acting) = &mut lease.acting else {
+            return;
+        };
+        let touched = &mut acting.pending.touched;
+        touched.sort_by_key(Document::key);
+        touched.dedup();
+        for document in touched {
+            let docs = &mut acting.uncommitted.docs;
+            if !docs.contains_key(document) {
+                let saved = self.docs.get(document).and_then(Loaded::saved);
+                docs.insert(document.clone(), saved);
             }
         }
-        value
+        self.exchange(&mut acting.uncommitted);
+    }
+
+    pub fn set_back(&mut self, lease: &mut AppLease) {
+        if let Some(acting) = &mut lease.acting {
+            self.exchange(&mut acting.uncommitted);
+        }
+    }
+
+    fn exchange(&mut self, other: &mut Uncommitted) {
+        for (document, kept) in &mut other.docs {
+            let held = match kept.take() {
+                Some(kept) => self.docs.insert(document.clone(), kept),
+                None => self.docs.remove(document),
+            };
+            *kept = held;
+        }
+        std::mem::swap(&mut self.pending, &mut other.writes);
+        std::mem::swap(&mut self.files_due, &mut other.files_due);
     }
 
     pub fn finish_query(
         &mut self,
-        mut lease: QueryLease,
+        mut lease: AppLease,
         worker: Option<AppWorker>,
         outcome: Result<Value, AppError>,
     ) -> Result<QueryRun, Error> {
+        self.keep_host(&mut lease, worker);
+        let value = outcome.map_err(app_error)?;
+        Ok(QueryRun {
+            value,
+            reads: lease.reads,
+        })
+    }
+
+    pub fn keep_host(&mut self, lease: &mut AppLease, worker: Option<AppWorker>) {
         if self.app_leases.get(&lease.block) == Some(&lease.number)
             && let (Some(worker), Some(declaration)) = (worker, lease.declaration.take())
             && crate::app::app_live(&self.docs, &lease.block)
@@ -159,10 +294,43 @@ impl<S: Store> Workspace<S> {
                 },
             );
         }
-        let value = outcome.map_err(app_error)?;
-        Ok(QueryRun {
+    }
+
+    pub fn finish_action(
+        &mut self,
+        mut lease: AppLease,
+        worker: Option<AppWorker>,
+        outcome: Result<Value, AppError>,
+        asked: bool,
+    ) -> Result<ActionRun, Error> {
+        self.keep_host(&mut lease, worker);
+        let value = outcome
+            .inspect_err(|_| self.rollback())
+            .map_err(app_error)?;
+        let acting = lease.acting.ok_or(Error::NotAllowed)?;
+        let (call, block, action) = (&lease.call, &lease.block, &lease.name);
+        let mut pending = acting.pending;
+        pending.unasked = !asked;
+        let reader = std::mem::replace(&mut self.reader, acting.reader);
+        let turn = std::mem::replace(&mut self.turn, acting.turn);
+        let applied = self.on_one_day(|w| {
+            if !pending.held {
+                return w.commit_app_action(call, block, action, pending, None);
+            }
+            w.rollback();
+            let proposed = w.propose_staged(
+                call.actor.clone(),
+                call.origin.clone(),
+                call.permission.clone(),
+                pending.steps,
+                Some((block.clone(), action.clone())),
+            );
+            proposed.map(Some)
+        });
+        (self.reader, self.turn) = (reader, turn);
+        Ok(ActionRun {
             value,
-            reads: lease.reads,
+            applied: applied?,
         })
     }
 
@@ -174,37 +342,8 @@ impl<S: Store> Workspace<S> {
         action: &str,
         args: Value,
     ) -> Result<ActionRun, Error> {
-        self.run_action_from(page, block, call, action, args, None)
-    }
-
-    pub fn run_action_from(
-        &mut self,
-        page: &PageId,
-        block: &BlockId,
-        call: &AppCall,
-        action: &str,
-        args: Value,
-        shown: Option<ShownApp<'_>>,
-    ) -> Result<ActionRun, Error> {
-        let app = shown.map(|shown| shown.app);
-        let (value, mut pending) = self.act(page, block, call, action, args, app)?;
-        pending.unasked = shown.is_some_and(|shown| !shown.pressed);
-        if pending.held {
-            self.rollback();
-            let applied = self.propose_staged(
-                call.actor.clone(),
-                call.origin.clone(),
-                call.permission.clone(),
-                pending.steps,
-                Some((block.clone(), action.to_owned())),
-            )?;
-            return Ok(ActionRun {
-                value,
-                applied: Some(applied),
-            });
-        }
-        let applied = self.commit_app_action(call, block, action, pending, None)?;
-        Ok(ActionRun { value, applied })
+        let (lease, worker, outcome) = self.act(page, block, call, action, args)?;
+        self.finish_action(lease, Some(worker), outcome, true)
     }
 
     fn act(
@@ -214,52 +353,24 @@ impl<S: Store> Workspace<S> {
         call: &AppCall,
         action: &str,
         args: Value,
-        shown: Option<&AppBlock>,
-    ) -> Result<(Value, Pending), Error> {
-        self.check_call(call)?;
-        let app = self.app(page, block)?;
-        if shown.is_some_and(|shown| *shown != app) {
-            return Err(Error::App("the App changed before the action ran".into()));
-        }
-        let area = self.app_area(block)?;
-        self.hosting(block, &app, |workspace, hosted| {
-            let declared = hosted
-                .declaration
-                .actions
-                .iter()
-                .find(|declared| declared.name == action)
-                .ok_or_else(|| Error::App(format!("the App has no action named {action}")))?;
-            if !workspace
-                .app_allows(&call.permission, &area, block, Some(action))?
-                .apply
-            {
-                return Err(Error::App(format!(
-                    "the caller's Role does not allow running {action}"
-                )));
-            }
-            validate_args(&declared.args, &args)?;
-            let mut access = Access::new(
-                workspace,
-                call,
-                &area,
-                block,
-                &hosted.declaration,
-                &app,
-                Some(action),
-            )?;
-            let outcome =
-                hosted
-                    .worker
-                    .call_with(&format!("actions.{action}"), &[args], &mut access);
-            let pending = access.pending;
-            match outcome {
-                Ok(value) => Ok((value, pending)),
-                Err(error) => {
-                    workspace.rollback();
-                    Err(app_error(error))
-                }
-            }
-        })
+    ) -> Result<Acted, Error> {
+        let mut lease = self.lease_action(page, block, call, action, args, None)?;
+        let (worker, outcome) = self.run_lease(&mut lease)?;
+        Ok((lease, worker, outcome))
+    }
+
+    pub(crate) fn run_lease(
+        &mut self,
+        lease: &mut AppLease,
+    ) -> Result<(AppWorker, Result<Value, AppError>), Error> {
+        let mut worker = lease.prepare()?;
+        let (export, args) = lease.export();
+        let mut host = Leased {
+            workspace: self,
+            lease,
+        };
+        let outcome = worker.call_with(&export, &[args], &mut host);
+        Ok((worker, outcome))
     }
 
     pub(crate) fn approve_run(
@@ -378,15 +489,9 @@ impl<S: Store> Workspace<S> {
     }
 }
 
-#[derive(Clone, Copy)]
-pub struct ShownApp<'a> {
-    pub app: &'a AppBlock,
-    pub pressed: bool,
-}
-
-pub struct QueryLease {
+pub struct AppLease {
     block: BlockId,
-    query: String,
+    name: String,
     args: Value,
     call: AppCall,
     area: AreaId,
@@ -396,15 +501,51 @@ pub struct QueryLease {
     declaration: Option<Declaration>,
     reads: Vec<BlockId>,
     number: u64,
+    acting: Option<Acting>,
 }
 
-impl QueryLease {
-    pub fn arguments(&self) -> Value {
-        self.args.clone()
-    }
+struct Acting {
+    page: PageId,
+    allowed: bool,
+    read: bool,
+    owned: Vec<(BlockId, String)>,
+    pending: Pending,
+    uncommitted: Uncommitted,
+    used: HashSet<Document>,
+    failed: Option<AppError>,
+    reader: Option<Permission>,
+    turn: Option<crate::AgentTurn>,
+    began: Moment,
+}
 
+#[derive(Default)]
+struct Uncommitted {
+    docs: HashMap<Document, Option<Loaded>>,
+    writes: Vec<Write>,
+    files_due: BTreeSet<(PageId, BlockId)>,
+}
+
+impl AppLease {
     pub fn reads(&self) -> &[BlockId] {
         &self.reads
+    }
+
+    pub fn uses(&self) -> Option<&HashSet<Document>> {
+        self.acting.as_ref().map(|acting| &acting.used)
+    }
+
+    pub fn is_ready(&self) -> bool {
+        self.cached
+            .as_ref()
+            .is_some_and(|hosted| hosted.runs(&self.app))
+    }
+
+    pub fn export(&mut self) -> (String, Value) {
+        let kind = match self.acting {
+            Some(_) => "actions",
+            None => "queries",
+        };
+        (format!("{kind}.{}", self.name), self.args.take())
     }
 
     pub fn prepare(&mut self) -> Result<AppWorker, Error> {
@@ -413,13 +554,24 @@ impl QueryLease {
             || self.runtime.take().ok_or(Error::NotFound),
             &self.app,
         )?;
-        let declared = hosted.declaration.queries.contains(&self.query);
-        self.declaration = Some(hosted.declaration);
-        if !declared {
-            return Err(Error::App(format!(
-                "the App has no query named {}",
-                self.query
-            )));
+        let declaration = self.declaration.insert(hosted.declaration);
+        let name = &self.name;
+        match &self.acting {
+            None if !declaration.queries.contains(name) => {
+                return Err(Error::App(format!("the App has no query named {name}")));
+            }
+            None => {}
+            Some(acting) => {
+                let declared = declaration.actions.iter().find(|known| known.name == *name);
+                let declared = declared
+                    .ok_or_else(|| Error::App(format!("the App has no action named {name}")))?;
+                if !acting.allowed {
+                    return Err(Error::App(format!(
+                        "the caller's Role does not allow running {name}"
+                    )));
+                }
+                validate_args(&declared.args, &self.args)?;
+            }
         }
         Ok(hosted.worker)
     }
@@ -434,7 +586,12 @@ impl Workspace<MemoryStore> {
         action: &str,
         args: Value,
     ) -> Result<Value, Error> {
-        let (value, pending) = self.act(page, block, call, action, args, None)?;
+        let (mut lease, worker, outcome) = self.act(page, block, call, action, args)?;
+        self.keep_host(&mut lease, Some(worker));
+        let value = outcome
+            .inspect_err(|_| self.rollback())
+            .map_err(app_error)?;
+        let pending = lease.acting.ok_or(Error::NotAllowed)?.pending;
         self.commit_app_action(call, block, action, pending, None)?;
         Ok(value)
     }
@@ -460,12 +617,12 @@ impl Workspace<MemoryStore> {
 
 struct Leased<'a, S: Store> {
     workspace: &'a mut Workspace<S>,
-    lease: &'a mut QueryLease,
+    lease: &'a mut AppLease,
 }
 
 impl<S: Store> Host for Leased<'_, S> {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
-        self.workspace.query_read(self.lease, request)
+        self.workspace.answer_app(self.lease, request)
     }
 }
 
@@ -533,45 +690,18 @@ pub(crate) fn renamed(mutation: &mut Mutation, from: &RowId, to: &RowId) {
     }
 }
 
-pub(crate) struct Access<'a, S: Store> {
+struct Access<'a, S: Store> {
     workspace: &'a mut Workspace<S>,
     permission: &'a Permission,
-    owned: Vec<(BlockId, String)>,
+    owned: &'a [(BlockId, String)],
     declared: &'a Declaration,
     app: &'a AppBlock,
     read: bool,
-    action: bool,
-    reads: Vec<BlockId>,
-    pending: Pending,
+    reads: &'a mut Vec<BlockId>,
+    pending: Option<&'a mut Pending>,
 }
 
-impl<'a, S: Store> Access<'a, S> {
-    fn new(
-        workspace: &'a mut Workspace<S>,
-        call: &'a AppCall,
-        area: &AreaId,
-        block: &BlockId,
-        declared: &'a Declaration,
-        app: &'a AppBlock,
-        action: Option<&str>,
-    ) -> Result<Self, Error> {
-        let owned = workspace.owned_tables(block)?;
-        let read = workspace
-            .app_allows(&call.permission, area, block, action)?
-            .read;
-        Ok(Self {
-            workspace,
-            permission: &call.permission,
-            owned,
-            declared,
-            app,
-            read,
-            action: action.is_some(),
-            reads: Vec::new(),
-            pending: Pending::default(),
-        })
-    }
-
+impl<S: Store> Access<'_, S> {
     fn resolve(&self, name: &str) -> Result<(BlockId, bool), Error> {
         if let Some((table, _)) = self.owned.iter().find(|(_, known)| known == name) {
             return Ok((table.clone(), true));
@@ -609,7 +739,7 @@ impl<'a, S: Store> Access<'a, S> {
     }
 
     fn may_write(&mut self, table: &BlockId, owned: bool, alias: &str) -> Result<(), Error> {
-        if !self.action {
+        if self.pending.is_none() {
             return Err(Error::App(
                 "a query cannot write; only an action can".into(),
             ));
@@ -776,13 +906,14 @@ impl<'a, S: Store> Access<'a, S> {
 
     fn mutate(&mut self, mutation: Mutation) -> Result<Option<Created>, Error> {
         let held = self.holds(&mutation)?;
-        let created = track(self.workspace, &mut self.pending, &mutation)?;
+        let pending = self.pending.as_mut().ok_or(Error::NotAllowed)?;
+        let created = track(self.workspace, pending, &mutation)?;
         let made = match &created {
             Some(Created::Row(row)) => Some(row.clone()),
             _ => None,
         };
-        self.pending.held |= held;
-        self.pending.steps.push(Staged { mutation, made });
+        pending.held |= held;
+        pending.steps.push(Staged { mutation, made });
         Ok(created)
     }
 

@@ -9,6 +9,7 @@ use std::{
 };
 
 const LOOK: Duration = Duration::from_millis(20);
+const QUICK: Duration = Duration::from_millis(3);
 
 type Cut = Box<dyn Fn() -> Option<AppError>>;
 
@@ -54,18 +55,24 @@ pub(crate) fn receive<T>(
     from: &Receiver<T>,
     deadline: Instant,
     late: impl FnOnce() -> AppError,
+    waits: &mut dyn FnMut(),
 ) -> Result<Option<T>, AppError> {
     let look = match CUTS.with_borrow(Vec::is_empty) {
         true => Duration::MAX,
         false => LOOK,
     };
+    let mut quick = true;
     loop {
         check()?;
         let left = deadline.saturating_duration_since(Instant::now());
-        match from.recv_timeout(left.min(look)) {
+        match from.recv_timeout(left.min(if quick { QUICK } else { look })) {
             Ok(received) => return Ok(Some(received)),
             Err(RecvTimeoutError::Disconnected) => return Ok(None),
             Err(RecvTimeoutError::Timeout) if Instant::now() >= deadline => return Err(late()),
+            Err(RecvTimeoutError::Timeout) if quick => {
+                quick = false;
+                waits();
+            }
             Err(RecvTimeoutError::Timeout) => {}
         }
     }
