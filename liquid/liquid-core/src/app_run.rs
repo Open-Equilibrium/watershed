@@ -154,6 +154,7 @@ impl<S: Store> Workspace<S> {
             cached,
             declaration: None,
             reads: Vec::new(),
+            growth: None,
             number: self.leased,
             acting,
         })
@@ -177,6 +178,7 @@ impl<S: Store> Workspace<S> {
                 declared,
                 app: &lease.app,
                 read,
+                growth: lease.growth.as_mut(),
                 reads: &mut lease.reads,
                 pending: None,
             };
@@ -196,6 +198,7 @@ impl<S: Store> Workspace<S> {
                 declared,
                 app: &lease.app,
                 read: acting.read,
+                growth: lease.growth.as_mut(),
                 reads: &mut lease.reads,
                 pending: Some(&mut acting.pending),
             };
@@ -500,6 +503,7 @@ pub struct AppLease {
     cached: Option<Hosted>,
     declaration: Option<Declaration>,
     reads: Vec<BlockId>,
+    pub(crate) growth: Option<(usize, bool)>,
     number: u64,
     acting: Option<Acting>,
 }
@@ -697,6 +701,7 @@ struct Access<'a, S: Store> {
     declared: &'a Declaration,
     app: &'a AppBlock,
     read: bool,
+    growth: Option<&'a mut (usize, bool)>,
     reads: &'a mut Vec<BlockId>,
     pending: Option<&'a mut Pending>,
 }
@@ -774,7 +779,7 @@ impl<S: Store> Access<'_, S> {
                 let answer = if op == "get" {
                     self.get(&table, request)
                 } else {
-                    self.list(&table, request)
+                    self.list(&table, request, owned)
                 };
                 self.workspace.reader = was;
                 answer
@@ -808,7 +813,7 @@ impl<S: Store> Access<'_, S> {
             .hidden_fields(self.permission, table, database, &owned)
     }
 
-    fn list(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
+    fn list(&mut self, table: &BlockId, request: &Value, owned: bool) -> Result<Value, Error> {
         let database = self.database(table)?;
         let hidden = self.hidden(table, &database)?;
         let filters = filters_of(&database, &hidden, request.get("filter"))?;
@@ -826,6 +831,29 @@ impl<S: Store> Access<'_, S> {
             start: start as usize,
             ..RowQuery::with_limit(limit)
         };
+        if let Some((target, grew)) = &mut self.growth
+            && !owned
+            && limit > 0
+        {
+            let sample = RowQuery {
+                start: 0,
+                limit: MAX_APP_PAGE_ROWS,
+                ..query.clone()
+            };
+            let page = self.workspace.rows_for(self.permission, table, &sample)?;
+            if !page.rows.is_empty() && page.count < *target {
+                let mut rows = Vec::new();
+                for at in query.start..query.start.saturating_add(limit).min(*target) {
+                    let mut row = row_json_of(&database, &page.rows[at % page.rows.len()], &hidden);
+                    if at >= page.rows.len() {
+                        row["id"] = json!(format!("{at:032x}"));
+                        *grew = true;
+                    }
+                    rows.push(row);
+                }
+                return Ok(json!({"rows": rows}));
+            }
+        }
         let page = self.workspace.rows_for(self.permission, table, &query)?;
         let rows: Vec<Value> = page
             .rows
