@@ -361,17 +361,6 @@ abstract final class SourcePlatform() {
 
   static Future<String?> Function() pickFolder = getDirectoryPath;
 
-  static Stream<void> Function(String path) watch = (path) {
-    try {
-      return switch (FileSystemEntity.typeSync(path)) {
-        .directory => Directory(path).watch(recursive: true),
-        _ => watchFolder(File(path).parent.path).where((at) => at == path),
-      };
-    } on FileSystemException {
-      return const Stream.empty();
-    }
-  };
-
   static Stream<String> Function(String folder) watchFolder = (folder) {
     final watched = Directory(folder);
     if (!watched.existsSync()) return const Stream.empty();
@@ -1164,11 +1153,6 @@ class WorkspaceState(
 
   late final sourceFiles = SourceFiles(this);
 
-  Stream<void> watchSource(String source) async* {
-    final path = await workspace.sourcePath(sourceId: source);
-    if (path != null) yield* SourcePlatform.watch(path);
-  }
-
   Future<void> pickSource(
     String area, {
     String? parent,
@@ -1399,7 +1383,7 @@ class WorkspaceState(
     try {
       await workspace.locateSource(sourceId: source, path: path);
       if (_disposed) return;
-      unawaited(sourceFiles.find(source));
+      sourceFiles.find(source);
       _located.add(source);
     } on Object catch (error) {
       return report('Liquid did not use this file: $error');

@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
@@ -225,6 +227,92 @@ void main() {
     expect(folders.keys, [folder.path]);
     await watchEnds();
     expect(folders, isEmpty, reason: 'a folder nobody can watch is left alone');
+  });
+
+  Future<String> addFolder(WidgetTester tester) async {
+    await kit.show(tester, const [TextPart('October')]);
+    kit.core.file('docs/drafts/idea.md');
+    await kit.workspace.addSource(
+      kit.core.areas.single.id,
+      path: kit.core.path('docs'),
+    );
+    await tester.pumpAndSettle();
+    return kit.core.sourcesOf(kit.core.areas.single.id).single.id;
+  }
+
+  Future<void> disclose(WidgetTester tester, int row) =>
+      tap(tester, find.byKey(const Key('source disclosure')).at(row));
+
+  testWidgets('an open subfolder follows its files and is found again when it '
+      'was made anew', (tester) async {
+    SourcePlatform.watchFolder = watch;
+    final source = await addFolder(tester);
+    kit.workspace.open.value = .source(
+      kit.core.areas.single.id,
+      source,
+      inside: 'drafts',
+    );
+    await tester.pumpAndSettle();
+    await disclose(tester, 0);
+    await disclose(tester, 1);
+
+    Future<void> lists(String name) async {
+      final shown = [
+        find.byKey(ValueKey('source entry $name')),
+        inside(find.byType(Sidebar), find.text(name)),
+      ];
+      final waited = Stopwatch()..start();
+      while (shown.any((finder) => finder.evaluate().isEmpty) &&
+          waited.elapsed < const Duration(seconds: 20)) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 5)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      shown.forEach(expectOne);
+    }
+
+    await lists('idea.md');
+    final reads = kit.core.called('source_folder').length;
+    for (var at = 0; at < 50; at++) {
+      kit.core.file('docs/drafts/$at.md');
+    }
+    await lists('0.md');
+    expect(
+      kit.core.called('source_folder'),
+      hasLength(lessThan(reads + 50)),
+      reason: 'many changes at once are read together',
+    );
+
+    Directory(kit.core.path('docs/drafts')).deleteSync(recursive: true);
+    kit.core.file('docs/drafts/anew.md');
+    await lists('anew.md');
+    kit.core.file('docs/drafts/later.md');
+    await lists('later.md');
+  });
+
+  testWidgets('only the folders that are shown are watched', (tester) async {
+    final source = await addFolder(tester);
+    final docs = kit.core.now((bridge) => bridge.sourcePath(sourceId: source))!;
+    final drafts = '$docs${Platform.pathSeparator}drafts';
+    kit.workspace.open.value = .source(kit.core.areas.single.id, source);
+    await tester.pumpAndSettle();
+    expect(folders.keys, [docs]);
+    kit.workspace.open.value = OpenPage(kit.core.areas.single.id, kit.page);
+    await tester.pumpAndSettle();
+    expect(folders, isEmpty);
+
+    await disclose(tester, 0);
+    expect(folders.keys, [docs]);
+    await disclose(tester, 1);
+    expect(folders.keys, unorderedEquals([docs, drafts]));
+    await disclose(tester, 0);
+    expect(folders, isEmpty);
+    await disclose(tester, 0);
+    expect(folders.keys, unorderedEquals([docs, drafts]));
+    await kit.workspace.removeSource(source);
+    await tester.pumpAndSettle();
+    expect(folders, isEmpty);
   });
 
   testWidgets('a Source stays found when what reads it fails', (tester) async {
