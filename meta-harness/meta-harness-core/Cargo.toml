@@ -29,6 +29,7 @@ rusqlite = { workspace = true, features = ["bundled"] }
 stored-words.workspace = true
 sha2.workspace = true
 serde_json.workspace = true
+toml_edit.workspace = true
 tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "process"] }
 tokio-tungstenite.workspace = true
 visible-text.workspace = true

@@ -17,13 +17,13 @@ class Spelling {
   ~Spelling();
   Spelling(const Spelling&) = delete;
   void refresh();
+  void clear();
   const auto& languages() const { return names; }
   std::vector<Hit> check(const std::string& text, const std::string& language);
   std::vector<std::string> guesses(std::string word, const std::string& language);
   void learn(std::string word, const std::string& language);
 
  private:
-  void clear();
   EnchantDict* dictionary(const std::string& language);
   EnchantBroker* broker = enchant_broker_init();
   std::map<std::string, EnchantDict*> loaded;

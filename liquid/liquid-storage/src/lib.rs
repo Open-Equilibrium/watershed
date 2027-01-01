@@ -21,7 +21,7 @@ mod search;
 use records::{Changing, Records, newest_first, pack_next, seq_of};
 use search::write_index;
 
-const VERSION: i64 = 15;
+const VERSION: i64 = 16;
 
 const PAGE: u64 = 4096;
 

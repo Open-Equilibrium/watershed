@@ -662,6 +662,19 @@ fn trash_moves_only_closed_workspaces_and_never_replaces_a_folder() {
         key: Some([9; 32]),
         ..Scripted::default()
     };
+    for unavailable in [
+        Scripted::default(),
+        Scripted {
+            unreadable: crate::keys::read_key_name(&bin).unwrap(),
+            ..Scripted::default()
+        },
+    ] {
+        assert!(LiquidWorkspace::trash_key_unavailable(&bin, &unavailable));
+        assert!(LiquidWorkspace::empty_trashed(&bin, &unavailable).is_err());
+        assert!(!bin.join(crate::keys::DELETING_FILE).exists());
+    }
+    assert!(!LiquidWorkspace::trash_key_unavailable(&bin, &keys));
+    assert!(!LiquidWorkspace::trash_key_unavailable(&bin, &wrong));
     assert!(LiquidWorkspace::empty_trashed(&bin, &wrong).is_err());
     assert!(bin.join(crate::keys::DATABASE_FILE).exists());
     let locked = Scripted {

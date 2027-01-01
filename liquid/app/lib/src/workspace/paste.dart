@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../pasted_html.dart' show maxPageHtml;
 import '../rust/api/cells.dart';
 import 'language_picker.dart';
 
@@ -100,7 +101,8 @@ Pasted _pastedFrom(Map<String, Object?> read) {
     if (read['vscode'] case final String data) {
       return Pasted(code: text, language: _vscodeLanguage(data), text: text);
     }
-    if (read['html'] case final String html when _onlyPre(html)) {
+    if (read['html'] case final String html
+        when html.length <= maxPageHtml && _onlyPre(html)) {
       return Pasted(code: text, text: text);
     }
   }
@@ -118,7 +120,7 @@ String? _linkTitle(Map<String, Object?> read) {
     return name.trim();
   }
   final html = read['html'];
-  if (html is! String) return null;
+  if (html is! String || html.length > maxPageHtml) return null;
   final match = _anchor.firstMatch(html.replaceAll(_wrapper, '').trim());
   if (match == null || match[1]!.trim() != (read['text'] as String?)?.trim()) {
     return null;

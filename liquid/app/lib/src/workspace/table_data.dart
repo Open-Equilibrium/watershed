@@ -200,6 +200,65 @@ class TableData(
 
   List<BridgeField> get cardable => database.fields;
 
+  String nameOf(String? table) => titled(database.name);
+  TableData table(String id) => this;
+
+  Future<String> addTo(
+    String table,
+    Map<String, BridgeCell> cells,
+    List<BridgeFilter> filters, {
+    BridgeRow? after,
+    bool last = false,
+  }) => addRow(
+    change(
+      .addRow,
+      last: last,
+      after: after?.id,
+      cells: [
+        for (final entry in cells.entries)
+          BridgeFieldCell(field: entry.key, value: entry.value),
+      ],
+    ),
+    filters: filters,
+  );
+
+  Map<String, BridgeCell>? titleFor(String table, String title) {
+    final field = _titleOf(table);
+    final cell = switch (field?.kind) {
+      .text => textValue(.text, title),
+      .number => switch (numbers.tryParse(title)) {
+        final number? => numberValue(number),
+        null => null,
+      },
+      .date => switch (parseDay(title, days)) {
+        final day? => textValue(.date, storedDays.format(day)),
+        null => null,
+      },
+      .select => switch (field!.options
+          .where((option) => option.name.toLowerCase() == title.toLowerCase())
+          .firstOrNull) {
+        final option? => textValue(.select, option.id),
+        null => null,
+      },
+      _ => null,
+    };
+    return cell == null ? null : {field!.id: cell};
+  }
+
+  String titleRefusal(String table) {
+    final field = _titleOf(table);
+    final takes = switch (field?.kind) {
+      .number => 'a number',
+      .date => 'a date',
+      .select => 'one of its values',
+      _ => 'no text',
+    };
+    return '“${titled(field?.name)}” in ${nameOf(table)} takes $takes';
+  }
+
+  BridgeField? _titleOf(String table) =>
+      this.table(table).database.fields.title;
+
   TableData of(BridgeRow row) => this;
 
   BridgeField? fieldIn(BridgeRow row, BridgeField column) => column;

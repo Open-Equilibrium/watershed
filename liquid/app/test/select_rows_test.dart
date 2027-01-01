@@ -98,6 +98,23 @@ void main() {
     await tap(tester, find.byKey(ValueKey('set value ${kit.id(value)}')));
   }
 
+  testWidgets(
+    'List extends across windows and leaves the Tick alone during selection',
+    (tester) async {
+      await show(tester, more: 105, layout: .list);
+      await tap(tester, box('r1'));
+      await shifted(tester, () => chord(tester, .metaLeft, .arrowDown));
+      await tap(tester, find.byKey(ValueKey('tick ${kit.id('r108')}')));
+      expect(held('r108', 'paid'), isNull);
+      await tap(tester, keyed('set field'));
+      await tap(tester, find.byKey(ValueKey('set field ${kit.id('paid')}')));
+      await tap(tester, keyed('set value true'));
+      expect(held('r108', 'paid')?.checked, isTrue);
+      expect(held('r2', 'paid')?.checked, isTrue);
+    },
+    variant: _mac,
+  );
+
   testWidgets('the header ticks at most 1,000 rows', (tester) async {
     await show(tester, more: 1000);
     await tick(tester, 'r1');
