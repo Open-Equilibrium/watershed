@@ -326,8 +326,7 @@ void main() {
       'Saved “Triage” as a template with the 2 Pages inside: each new Page '
           'gets its own “Tickets” and “Epics” without the rows and uses the '
           'same “Customers”; 1 Automation comes along, switched off',
-      'This is a template. Pages made from it use the same Table: '
-          'Customers.',
+      'This is a template. Pages made from it use the same “Customers”.',
     ]);
     await kit.workspace.rename(named('Sales'), 'Sales 2027');
     await tester.pumpAndSettle();
@@ -339,6 +338,27 @@ void main() {
       'Sales 2027',
     ]);
     expect(kit.core.tables, hasLength(3));
+  });
+
+  testWidgets('an App that stays shared is not called a Table', (tester) async {
+    await show(tester, title: 'Triage', parts: const [AppPart('Habits')]);
+    addPage('Sales');
+    kit.change(
+      mutation(
+        .addAppView,
+        page: named('Sales'),
+        block: kit.views.single.block,
+        text: 'Habits',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await rowMenu(tester, 'Triage', 'Save as template');
+    final line = inside(
+      find.byKey(const Key('template line')),
+      find.textContaining('Habits'),
+    );
+    expectOne(line);
+    expect(tester.widget<Text>(line).data, isNot(contains('Table')));
   });
 
   testWidgets('a template that comes along is not listed for general use', (

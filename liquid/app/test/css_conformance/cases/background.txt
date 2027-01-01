@@ -317,3 +317,12 @@ p { margin: 0; font: 20px/1 Ahem; color: transparent; background: #00f; backgrou
 .page > div { height: 10px; overflow: hidden; } i { display: block; width: 90px; height: 90px; box-sizing: border-box; border: 4px solid #0008; border-radius: 50%; background: conic-gradient(from -135deg, #0000 40deg, #c0271d 0 200deg, #0000 0), radial-gradient(#fbf6e4, #e6dcbd); } .page > div > i { width: 3000px; height: 3000px; border-radius: 0; background: linear-gradient(#0a0 50%, #00a); }
 ---
 <div className="page"><div><i /></div><section><i /></section></div>
+
+=== stops-out-of-order widths=300 paint=10
+.page { padding: 10px; }
+.page > div { height: 30px; margin: 5px; }
+.a { background: linear-gradient(90deg, #f00 60%, #0f0 20%, #00f, #fff); }
+.b { background: linear-gradient(90deg in oklab, #f00 60%, #0f0 20%, #00f, #fff); }
+.c { background: linear-gradient(90deg in oklab, #f00 150px, 90px, #0f0 30px, #00f); }
+---
+<div className="page"><div className="a"></div><div className="b"></div><div className="c"></div></div>

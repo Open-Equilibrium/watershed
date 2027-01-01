@@ -21,9 +21,20 @@ fn a_value_from_standard_input_loses_only_its_one_line_end() {
         ("token", "token"),
         ("line one\nline two\n\n", "line one\nline two\n"),
     ] {
-        assert_eq!(value_from(input.as_bytes()).unwrap(), value, "{input:?}");
+        assert_eq!(
+            value_from(input.as_bytes(), false).unwrap(),
+            value,
+            "{input:?}"
+        );
     }
-    assert!(value_from(&[0xff, 0xfe][..]).is_err());
+    assert_eq!(
+        value_from(&b" first \r\nsecond\n"[..], true).unwrap(),
+        " first "
+    );
+    for empty in ["", "\n", "\r\n"] {
+        assert!(value_from(empty.as_bytes(), false).is_err());
+    }
+    assert!(value_from(&[0xff, 0xfe][..], false).is_err());
 }
 
 #[cfg(unix)]

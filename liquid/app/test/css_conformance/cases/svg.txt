@@ -712,3 +712,24 @@ svg { display: block; }
 .clear { opacity: 0.28; filter: saturate(0.5); }
 ---
 <div className="page"><svg width="260" height="120"><g className="clear"><circle cx="40" cy="40" r="30" fill="#d22" /><circle cx="60" cy="50" r="30" fill="#22d" /></g><rect className="clear" x="120" y="20" width="60" height="60" fill="#0a0" stroke="#000" strokeWidth="6" /></svg></div>
+
+=== gradients-built-on-others widths=300 paint=10
+.page > svg { display: block; }
+---
+<div className="page">
+  <svg width="200" height="130" viewBox="0 0 200 130">
+    <defs>
+      <linearGradient id="stops"><stop offset="0" stopColor="#f00" /><stop offset="1" stopColor="#00f" /></linearGradient>
+      <linearGradient id="down" href="#stops" x2="0" y2="1" gradientTransform="scale(1 .5)" spreadMethod="reflect" />
+      <linearGradient id="own" href="#down"><stop offset="0" stopColor="#fc0" /><stop offset="1" stopColor="#060" /></linearGradient>
+      <radialGradient id="round" href="#stops" r=".4" />
+      <linearGradient id="one" href="#two" /><linearGradient id="two" href="#one" x2=".5"><stop offset="0" stopColor="#0aa" /><stop offset="1" stopColor="#a0a" /></linearGradient>
+      <linearGradient id="self" href="#self" />
+    </defs>
+    <rect width="90" height="30" fill="url(#down)" />
+    <rect x="100" width="90" height="30" fill="url(#own)" />
+    <rect y="40" width="90" height="40" fill="url(#round)" />
+    <rect x="100" y="40" width="90" height="40" fill="url(#one)" />
+    <rect y="90" width="90" height="30" fill="url(#self)" />
+  </svg>
+</div>

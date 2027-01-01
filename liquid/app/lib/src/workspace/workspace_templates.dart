@@ -183,9 +183,14 @@ class WorkspaceTemplates(final WorkspaceState _state) {
   ];
 
   static String _kept(BridgeTemplatePreview preview) {
-    String named(Set<String> names) => names.length > 3
-        ? plural(names.length, 'Table')
-        : joinedWithAnd([for (final name in names) '“${titled(name)}”']);
+    String named(Set<String> names) {
+      final shown = names.length > 3 ? 2 : names.length;
+      return joinedWithAnd([
+        for (final name in names.take(shown)) '“${titled(name)}”',
+        if (names.length > shown) '${names.length - shown} more',
+      ]);
+    }
+
     final BridgeTemplatePreview(:pages, :templates, :automations) = preview;
     final own = {
       for (final table in preview.tables) table.name,

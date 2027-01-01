@@ -551,9 +551,10 @@ impl Pass<'_, '_> {
         let kinds = words("container-type");
         let whole = kinds.iter().any(|kind| kind == "size");
         let along = kinds.iter().any(|kind| kind == "inline-size");
-        let (across, down) = match computed.word("writing-mode") {
-            "" | "horizontal-tb" => (whole || along, whole),
-            _ => (whole, whole || along),
+        let vertical = !matches!(computed.word("writing-mode"), "" | "horizontal-tb");
+        let (across, down) = match vertical {
+            false => (whole || along, whole),
+            true => (whole, whole || along),
         };
         if !across && !down && !self.styles.contained {
             return;
@@ -565,6 +566,7 @@ impl Pass<'_, '_> {
         self.containers.push(Held {
             names: words("container-name"),
             sides: (across, down),
+            vertical,
             size: self.sizes.get(&id).copied().unwrap_or(usual),
             variables: computed.variables.clone(),
         });

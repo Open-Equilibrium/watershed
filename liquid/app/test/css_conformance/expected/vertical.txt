@@ -1283,3 +1283,20 @@ div.page 0 0 300 266
 3x dde*8
 1x dde*2 000*4 dde*2
 10x dde*8
+=== containers-along-the-words e97ebd8d
+# 400
+div.page 0 0 400 252
+ div 0 0 200 80
+  i 0 0 30 10
+ div.v 0 86 200 80
+  i 190 86 10 30
+ div.v.l 0 172 200 80
+  i 190 172 10 10
+# 400 2x
+div.page 0 0 400 252
+ div 0 0 200 80
+  i 0 0 30 10
+ div.v 0 86 200 80
+  i 190 86 10 30
+ div.v.l 0 172 200 80
+  i 190 172 10 10

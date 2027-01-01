@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc};
 
-use crate::database::{CELLS, Database, FIELDS, any_cell};
+use crate::database::{CELLS, Database, FIELDS, any_cell, name_options_at};
 use crate::model::{self, BLOCKS, NAME};
 use crate::review::{Compared, FieldMark, field_marks};
 use crate::review_stand::{Path, cell_of, is_aside, value_in};
@@ -428,10 +428,18 @@ impl<S: Store> Workspace<S> {
         }
         let row = RowId::stored(&row[3]);
         let known = self.database(table)?.map(|known| known.fields);
-        let field = known.into_iter().flatten().find(|known| known.id == *field);
+        let mut known = known.into_iter().flatten();
+        let field = known.find(|known| known.id == *field);
         let title = self.row_title(table, &row)?;
         let doc = self.doc(&document)?;
-        let cell = field.and_then(|field| Some(any_cell(doc, table, &row, &field)?.text(&field)));
+        let (Some(mut field), Some((_, hash))) = (field, hash) else {
+            return Ok(None);
+        };
+        let cell = any_cell(doc, table, &row, &field);
+        let cell = cell.map(|cell| {
+            name_options_at(doc, table, &mut field, (&cell, hash));
+            cell.text(&field)
+        });
         Ok(cell
             .filter(|text| !text.is_empty())
             .map(|text| (title, text)))

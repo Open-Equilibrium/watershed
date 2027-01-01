@@ -87,6 +87,54 @@ void main() {
     expect(app.box('a').style.colour, isNot(const Color(0xffff0000)));
   });
 
+  testWidgets('keys and typing keep to what a field allows', variant: mac, (
+    tester,
+  ) async {
+    final app = await apps.open(
+      tester,
+      '<main onKeyDown={(event) => say(event.key)}>'
+      '<textarea className="fixed" readOnly={true} defaultValue="ab" />'
+      '<textarea className="full" maxLength={2} defaultValue="ab" />'
+      '<textarea className="free" maxLength={3} defaultValue="ab" />'
+      '<input className="still" type="number" readOnly={true} defaultValue="5" />'
+      '<input className="any" type="number" step="any" defaultValue="2.5" />'
+      '<input className="short" maxLength={4} /></main>',
+      css: 'textarea, input { display: block; width: 100px; height: 40px; }',
+    );
+    for (final (name, key, value) in [
+      ('fixed', LogicalKeyboardKey.enter, 'ab'),
+      ('full', LogicalKeyboardKey.enter, 'ab'),
+      ('free', LogicalKeyboardKey.enter, 'ab\n'),
+      ('still', _up, '5'),
+      ('any', _up, '3.5'),
+    ]) {
+      await app.press(name);
+      await app.keys([key]);
+      expect(app.value(name), value, reason: name);
+    }
+    await app.press('short');
+    for (final (before, typed, kept, composing) in const [
+      ('', 'abc😀', 'abc', false),
+      ('a', 'a👍🏽', 'a', true),
+      ('abcd', 'abcd\u0301', 'abcd', false),
+      ('ab', 'ab😀', 'ab😀', false),
+    ]) {
+      tester.testTextInput.enterText('');
+      tester.testTextInput.enterText(before);
+      tester.testTextInput.updateEditingValue(
+        TextEditingValue(
+          text: typed,
+          selection: .collapsed(offset: typed.length),
+          composing: composing
+              ? TextRange(start: before.length, end: typed.length)
+              : .empty,
+        ),
+      );
+      await app.rest();
+      expect(app.value('short'), kept, reason: typed);
+    }
+  });
+
   testWidgets('a refused form says why at its field', variant: mac, (
     tester,
   ) async {

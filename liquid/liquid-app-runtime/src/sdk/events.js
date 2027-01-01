@@ -86,7 +86,8 @@ const DEFAULTS = {
     emit("onChange", node, value);
   },
   onStep(node, { count }) {
-    const value = stepped(numeric(node), valueOf(node), count);
+    if (node.props.readOnly) return;
+    const value = stepped(numeric(node), valueOf(node), count, 1);
     if (value !== valueOf(node)) DEFAULTS.onInput(node, { value });
   },
   onBlur(node, value, path) {

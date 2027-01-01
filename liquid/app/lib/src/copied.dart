@@ -7,6 +7,20 @@ import 'controls.dart';
 import 'theme/icons.dart';
 import 'theme/theme.dart';
 
+Future<bool> copies(
+  Future<void> written, {
+  required ValueChanged<String>? onError,
+}) async {
+  try {
+    await written;
+    return true;
+  } on Object catch (error) {
+    final why = error is PlatformException ? error.message : null;
+    onError?.call('Could not copy: ${why ?? error}');
+    return false;
+  }
+}
+
 mixin Copied<T extends StatefulWidget> on State<T> {
   Timer? _shown;
 
@@ -16,14 +30,7 @@ mixin Copied<T extends StatefulWidget> on State<T> {
     Future<void> written, {
     required ValueChanged<String>? onError,
   }) async {
-    try {
-      await written;
-    } on Object catch (error) {
-      final why = error is PlatformException ? error.message : null;
-      onError?.call('Could not copy: ${why ?? error}');
-      return;
-    }
-    if (!mounted) return;
+    if (!await copies(written, onError: onError) || !mounted) return;
     _shown?.cancel();
     setState(
       () => _shown = Timer(const Duration(milliseconds: 1200), () {
