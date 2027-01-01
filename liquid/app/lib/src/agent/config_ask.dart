@@ -132,6 +132,7 @@ class _SkillReviewState() extends State<_SkillReview> {
   late final before = skill.before ?? const <String, String>{};
   late final after = skill.after ?? const <String, String>{};
   late final paths = {...before.keys, ...after.keys}.toList()..sort();
+  late final changed = paths.where((p) => before[p] != after[p]).toList();
   late bool full = before.isEmpty;
   final toggled = <String>{};
   final checks = <String, Future<BridgeCheck>>{};
@@ -147,7 +148,6 @@ class _SkillReviewState() extends State<_SkillReview> {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    final changed = paths.where((p) => before[p] != after[p]).length;
     return Column(
       crossAxisAlignment: .stretch,
       spacing: WsMetrics.space3,
@@ -210,7 +210,7 @@ class _SkillReviewState() extends State<_SkillReview> {
             Text(
               full
                   ? counted(after.length, 'proposed file')
-                  : 'Revision ${widget.revision} → proposed · $changed of ${paths.length} files changed',
+                  : 'Revision ${widget.revision} → proposed · ${changed.length} of ${paths.length} files changed',
               style: compactStyle(ws.textMuted),
             ),
           ],
@@ -241,7 +241,8 @@ class _SkillReviewState() extends State<_SkillReview> {
   Widget _file(BuildContext context, String path) {
     final ws = context.ws;
     final status = _status(path);
-    final open = (full || status != 'Unchanged') != toggled.contains(path);
+    final initial = (full ? paths : changed).take(2);
+    final open = initial.contains(path) != toggled.contains(path);
     final text = after[path] ?? before[path]!;
     final count =
         '\n'.allMatches(text).length +

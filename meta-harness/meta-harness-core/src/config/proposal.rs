@@ -50,7 +50,7 @@ impl Submission {
         for (name, source) in &self.sources {
             if !skills.contains(name) || !source.valid() {
                 return Err(format!(
-                    "Invalid source for Skill {name:?}. Give its HTTPS repository without credentials, full commit and optional license."
+                    "Invalid source for Skill {name:?}. Give its HTTPS repository in ASCII without credentials, full commit and optional license."
                 ));
             }
         }
@@ -72,10 +72,8 @@ impl SkillSource {
         address.len() <= MAX_FIELD
             && address.starts_with("https://")
             && !address.starts_with("https:///")
+            && address.bytes().all(|b| b.is_ascii_graphic())
             && !address.contains(['@', '?', '#', '\\'])
-            && !address
-                .chars()
-                .any(|c| c.is_whitespace() || visible_text::hides(c))
             && reqwest::Url::parse(address).is_ok_and(|url| url.has_host() && url.path().len() > 1)
             && matches!(self.commit.len(), 40 | 64)
             && self.commit.bytes().all(|b| b.is_ascii_hexdigit())

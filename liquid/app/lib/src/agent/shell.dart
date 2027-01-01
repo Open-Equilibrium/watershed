@@ -1701,7 +1701,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
               if (widget.state case final state?) LostToolsNotice(state),
               Expanded(
                 child: CapabilitiesContent(
-                  session: widget.state,
+                  session: _overTabs ? widget.state : null,
                   caps: caps,
                   agents: widget.state?.agents.list.value ?? const [],
                 ),

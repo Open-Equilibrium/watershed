@@ -593,6 +593,7 @@ fn the_host_records_only_well_formed_claims_outside_the_skill() {
     let url = "https://example.org/studio/guide";
     let commit = "a".repeat(40);
     assert!(submit("https://someone@example.org/guide", &commit, "MIT").is_err());
+    assert!(submit("https://ex\u{430}mple.org/studio/guide", &commit, "MIT").is_err());
     assert!(submit(url, "abc", "MIT").is_err());
     assert!(submit(url, &commit, "MIT\u{202e}").is_err());
     let number = submit(url, &commit, "MIT").unwrap();
