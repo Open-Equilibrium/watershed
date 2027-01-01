@@ -122,6 +122,38 @@ void main() {
     expectOne(find.textContaining('Plan and a later line', findRichText: true));
   });
 
+  testWidgets('a row link uses the current connection', (tester) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [
+      TablePart([]),
+      AppPart('App', connections: [AppConnection(alias: 'tasks', table: null)]),
+    ]);
+    final table = kit.core.tables.single.id;
+    final row = kit.core.receive(table, {});
+    final app = kit.core.apps.single;
+    Future<void> open() => kit.workspace.openAppRow(app, 'row:tasks/$row');
+    await open();
+    expect(kit.workspace.open.value?.row, isNull);
+    kit.change(
+      mutation(
+        .bindAppConnection,
+        page: kit.page,
+        block: app.id,
+        text: 'tasks',
+        table: table,
+      ),
+    );
+    final page = kit.workspace.open.value;
+    final late = open();
+    kit.workspace.open.value = null;
+    await late;
+    expect(kit.workspace.open.value, isNull);
+    kit.workspace.open.value = page;
+    await open();
+    expect(kit.workspace.open.value?.row, row);
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('Connections… binds a Table to an alias, and Remove unbinds it', (
     tester,
   ) async {
