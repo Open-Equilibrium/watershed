@@ -71,10 +71,10 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
     final bridge = connect(device);
     before?.call();
     workspace = WorkspaceState(bridge, weekBegins: weekBegins);
-    workspace.open.value = await workspace.start(
-      show: session == null || parts.isNotEmpty,
-    );
-    if (session == null || parts.isNotEmpty) {
+    final show = session == null || parts.isNotEmpty;
+    final first = await workspace.start(show: show);
+    if (show) {
+      workspace.open.value = first;
       page = workspace.open.value!.page;
       await add(parts);
       if (!fresh) {
