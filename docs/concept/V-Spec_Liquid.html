@@ -324,6 +324,7 @@ Role allow
 </div></section>
 
 <section id="history" class="section"><h2>11. History and Workspace CLI/API</h2><div class="body">
+<p>For a Workspace in Trash whose key cannot be read, keep Restore and offer Show folder for the exact folder in Trash (<a href="../design/guidelines.md">design</a>).</p>
 <p>History covers Liquid Workspace data only: Pages, Blocks, Views, Sources, Connections, Automations, Roles, App state, layout and settings. It supports attribution, diff, undo/revert and sync; it is not project-code VCS (<a href="../../SECURITY.md#mvp-vcs-boundary">SECURITY.md</a>). Attribution of entries to the extension that produced them is out of scope.</p>
 <pre><code>request → validate → effective permission → diff/proposal
 → apply atomically → record Action → emit event</code></pre>

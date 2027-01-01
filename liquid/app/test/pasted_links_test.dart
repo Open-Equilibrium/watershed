@@ -1,7 +1,39 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/rich_text/pasted_links.dart';
+import 'package:liquid/src/pasted_html.dart';
 
 void main() {
+  test('GitHub tasks, links and code keep Markdown structure', () {
+    expect(
+      pageMarkdown(
+        '<ul><li><input type="checkbox" checked> Fix <code>x</code><ul><li>nested</li></ul></li>'
+        '<li>See <a href="https://example.org/a">details</a></li></ul>'
+        '<ol><li>Test</li></ol><pre><code>if (x &lt; 2) {}</code></pre>',
+      ),
+      '- [x] Fix `x`\n    - nested\n- See [details](https://example.org/a)\n1. Test\n\n```\nif (x < 2) {}\n```',
+    );
+  });
+
+  test('only visible text and safe addresses reach Page Markdown', () {
+    expect(
+      pageMarkdown(
+        '<style>hidden</style><!--not shown--><h1>A&#x200b;B</h1>'
+        '<script>bad()</script><span style="display: none">secret</span>'
+        '<img src="https://example.org/x"><a href="javascript:bad()">label</a>',
+      ),
+      '# AB\n\nlabel',
+    );
+    for (final html in [
+      '<span>plain</span>',
+      '<div style="font-family: Consolas; white-space: pre;">'
+          '<span style="font-style: italic">  // hello</span></div>',
+      '<p style="mso-list:l0">1. a</p>',
+      '${'<div>' * 80}<b>x</b>',
+      '<b>${'a' * 3000000}</b>',
+    ]) {
+      expect(pageMarkdown(html), isNull);
+    }
+  });
+
   for (final (name, text, html, expected) in [
     (
       'keeps repeated labels with distinct destinations',

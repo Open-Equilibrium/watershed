@@ -184,6 +184,7 @@ impl Workbook {
         let _ = write!(self.line, r#"<row r="{n}">"#);
         for (letter, field) in self.columns.iter().zip(fields) {
             let Some(field) = field else { continue };
+            let start = self.line.len();
             let _ = write!(self.line, r#"<c r="{letter}{n}""#);
             let number = match row.cell(&field.id) {
                 Some(Cell::Number(value)) => Some((*value, number_code(&field.format, *value))),
@@ -225,6 +226,10 @@ impl Workbook {
                 let _ = write!(self.line, r#" s="{style}"><v>{number}</v></c>"#);
             } else {
                 let plain = crate::table_export::plain(field, row);
+                if plain.is_empty() {
+                    self.line.truncate(start);
+                    continue;
+                }
                 if plain.starts_with(['=', '+', '-', '@']) {
                     self.line.push_str(" s=\"2\"");
                 }
