@@ -15,6 +15,7 @@ import 'api/cells.dart';
 import 'api/chart.dart';
 import 'api/command_output.dart';
 import 'api/comment.dart';
+import 'api/config_proposals.dart';
 import 'api/database.dart';
 import 'api/details.dart';
 import 'api/diff_lines.dart';
@@ -347,6 +348,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Map<String, int> dco_decode_Map_String_CastedPrimitive_u_64_None(dynamic raw);
+
+  @protected
+  Map<String, String> dco_decode_Map_String_String_None(dynamic raw);
 
   @protected
   Map<String, PullRequestSummary>
@@ -1545,6 +1549,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeConfigKind dco_decode_bridge_config_kind(dynamic raw);
 
   @protected
+  BridgeConfigProposal dco_decode_bridge_config_proposal(dynamic raw);
+
+  @protected
   BridgeConversion dco_decode_bridge_conversion(dynamic raw);
 
   @protected
@@ -2165,6 +2172,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeProposedChanges dco_decode_bridge_proposed_changes(dynamic raw);
+
+  @protected
+  BridgeProposedSkill dco_decode_bridge_proposed_skill(dynamic raw);
 
   @protected
   BridgeProvider dco_decode_bridge_provider(dynamic raw);
@@ -3176,6 +3186,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<BridgeConfigChange> dco_decode_list_bridge_config_change(dynamic raw);
 
   @protected
+  List<BridgeConfigProposal> dco_decode_list_bridge_config_proposal(
+    dynamic raw,
+  );
+
+  @protected
   List<BridgeDatabaseTable> dco_decode_list_bridge_database_table(dynamic raw);
 
   @protected
@@ -3438,6 +3453,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeProposal> dco_decode_list_bridge_proposal(dynamic raw);
+
+  @protected
+  List<BridgeProposedSkill> dco_decode_list_bridge_proposed_skill(dynamic raw);
 
   @protected
   List<BridgeProvider> dco_decode_list_bridge_provider(dynamic raw);
@@ -4069,6 +4087,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   dco_decode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
     dynamic raw,
   );
+
+  @protected
+  Map<String, String>? dco_decode_opt_Map_String_String_None(dynamic raw);
 
   @protected
   String? dco_decode_opt_String(dynamic raw);
@@ -5314,6 +5335,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Map<String, int> sse_decode_Map_String_CastedPrimitive_u_64_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<String, String> sse_decode_Map_String_String_None(
     SseDeserializer deserializer,
   );
 
@@ -6888,6 +6914,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BridgeConfigKind sse_decode_bridge_config_kind(SseDeserializer deserializer);
 
   @protected
+  BridgeConfigProposal sse_decode_bridge_config_proposal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   BridgeConversion sse_decode_bridge_conversion(SseDeserializer deserializer);
 
   @protected
@@ -7660,6 +7691,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeProposedChanges sse_decode_bridge_proposed_changes(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeProposedSkill sse_decode_bridge_proposed_skill(
     SseDeserializer deserializer,
   );
 
@@ -8921,6 +8957,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  List<BridgeConfigProposal> sse_decode_list_bridge_config_proposal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   List<BridgeDatabaseTable> sse_decode_list_bridge_database_table(
     SseDeserializer deserializer,
   );
@@ -9325,6 +9366,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<BridgeProposal> sse_decode_list_bridge_proposal(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<BridgeProposedSkill> sse_decode_list_bridge_proposed_skill(
     SseDeserializer deserializer,
   );
 
@@ -10166,6 +10212,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   String?
   sse_decode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<String, String>? sse_decode_opt_Map_String_String_None(
     SseDeserializer deserializer,
   );
 
@@ -11766,6 +11817,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_Map_String_CastedPrimitive_u_64_None(
     Map<String, int> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_String_String_None(
+    Map<String, String> self,
     SseSerializer serializer,
   );
 
@@ -13832,6 +13889,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_bridge_config_proposal(
+    BridgeConfigProposal self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_bridge_conversion(
     BridgeConversion self,
     SseSerializer serializer,
@@ -14917,6 +14980,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_bridge_proposed_changes(
     BridgeProposedChanges self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_bridge_proposed_skill(
+    BridgeProposedSkill self,
     SseSerializer serializer,
   );
 
@@ -16577,6 +16646,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_list_bridge_config_proposal(
+    List<BridgeConfigProposal> self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_bridge_database_table(
     List<BridgeDatabaseTable> self,
     SseSerializer serializer,
@@ -17089,6 +17164,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_bridge_proposal(
     List<BridgeProposal> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_bridge_proposed_skill(
+    List<BridgeProposedSkill> self,
     SseSerializer serializer,
   );
 
@@ -18196,6 +18277,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_opt_CustomSerializer_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerShownText(
     String? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_Map_String_String_None(
+    Map<String, String>? self,
     SseSerializer serializer,
   );
 

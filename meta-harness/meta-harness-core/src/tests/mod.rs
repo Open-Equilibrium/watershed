@@ -166,3 +166,4 @@ pub(super) async fn fake_t3(path: &Path, script: &str) -> crate::t3::Verified {
     );
     crate::t3::verified(path).await.unwrap()
 }
+mod setup_import;

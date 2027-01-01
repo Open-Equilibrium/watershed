@@ -431,7 +431,7 @@ pub use table_paste::{
     Answers, Paste, PasteAnswer, PasteMisfit, PasteQuestion, PasteReport, PasteTarget, Pasted,
 };
 pub use table_range::{CellRange, RangeRow, RangeSummary, RangeTable};
-pub use text_diff::{DiffLine, differing_lines, ignoring_spaces, patch_lines};
+pub use text_diff::{DiffLine, changed_lines, differing_lines, ignoring_spaces, patch_lines};
 pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};

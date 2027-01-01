@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::path::Path;
 
 use meta_harness_core::{T3_THREAD, remote, running_t3};
@@ -6,10 +7,13 @@ const REFUSED: &str = "This command acts for a person, so it does not run inside
      session or a thread's terminal. An agent uses its T3 Code tools, which keep to its \
      permissions; a person uses another terminal or Liquid.";
 
-pub(crate) async fn person(home: &Path) -> Result<remote::Host, String> {
+pub(crate) async fn person(home: &Path, require_terminal: bool) -> Result<remote::Host, String> {
     let thread = std::env::var_os(T3_THREAD);
     if thread.is_some_and(|thread| !thread.is_empty()) {
         return Err(REFUSED.to_owned());
+    }
+    if require_terminal && (!std::io::stdin().is_terminal() || !std::io::stdout().is_terminal()) {
+        return Err("Configuration import requires an interactive terminal.".to_owned());
     }
     let host = match crate::connect(home).await {
         Ok(host) => host,
