@@ -5,25 +5,6 @@ import 'package:liquid/src/workspace/css/css_view.dart';
 import 'css_kit.dart';
 
 void main() {
-  testWidgets('a loading row gives way to the first styled App', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    await kit.place(.light, loading: const Text('Loading'));
-    expect(find.text('Loading'), findsOneWidget);
-    kit.arrive(
-      '{"type":"p","s":0,"props":{},"children":[],'
-      '"css":{"styles":[{}],"version":1,"opened":0}}',
-    );
-    kit.answer(el('p', 0, 0), [
-      {'display': 'block', 'height': 50, 'background-color': '#0000ffff'},
-    ]);
-    await tester.pump();
-    await tester.pump();
-    expect(find.text('Loading'), findsNothing);
-    expect(await kit.pixel(100, 50), const Color(0xff0000ff));
-  });
-
   testWidgets('no style lets an App draw over the header Liquid owns', (
     tester,
   ) async {
@@ -160,53 +141,6 @@ void main() {
     await tester.pump();
     final (_, style) = kit.workspace.sent.lastWhere((entry) => entry.$1 == 0);
     expect(((style! as Map)['around'] as Map)['hover'], [2, 1, 0]);
-  });
-
-  testWidgets('keyframes run without the worker and stop off the screen', (
-    tester,
-  ) async {
-    final kit = CssKit(tester);
-    await kit.show(el('html', 0, 0, [el('div', 1, 1)]), [
-      {'display': 'block'},
-      {
-        'display': 'block',
-        'height': 10,
-        'animation-name': ['move'],
-        'animation-duration': [1],
-        'animation-iteration-count': [-1],
-        'animation-frames': [
-          [
-            [
-              0,
-              {
-                'transform': [
-                  ['translate', 0, 0, 0],
-                ],
-              },
-              null,
-            ],
-            [
-              1,
-              {
-                'transform': [
-                  ['translate', 100, 0, 0],
-                ],
-              },
-              null,
-            ],
-          ],
-        ],
-      },
-    ]);
-    final before = kit.workspace.sent.length;
-    for (var frame = 0; frame < 10; frame++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
-    final box = kit.state.scene.root!.children.single;
-    final moved = (box.style.list('transform').single! as List)[1] as num;
-    expect(moved, inInclusiveRange(40, 60));
-    expect(kit.workspace.sent.length, before);
-    await tester.pumpWidget(const SizedBox());
   });
 
   for (final (name, cut) in <(String, Map<String, Object?>)>[

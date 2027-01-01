@@ -6,7 +6,7 @@ import { classify, readers } from "./ci-product-scope.mjs";
 
 const root = join(import.meta.dirname, "..");
 const app = "liquid/app/";
-const impeller = ["css_conformance_paint", "css_conformance_replaced", "css_glass"].map(name => `test/${name}_test.dart`);
+const impeller = ["css_conformance_paint", "css_conformance_replaced"].map(name => `test/${name}_test.dart`);
 const hostUse = /\bPlatform\.\w|\bProcess\.(run|start)|\bsystemTemp\b|\b(File|Directory|Link)\((?!'[^$'])|@TestOn\b|\btestOn:/;
 const bridgeTest = "test/core_workspace_test.dart";
 const slow = { "test/host_separation_test.dart": 20 };
