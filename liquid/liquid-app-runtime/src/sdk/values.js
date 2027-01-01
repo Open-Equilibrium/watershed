@@ -168,9 +168,10 @@ function outside(type, value, rules) {
     : `Please enter a valid value. The nearest valid value is ${near[0]}.`];
 }
 
-function stepped(props, text, count) {
+function stepped(props, text, count, free = null) {
   const rules = steps(props);
-  const { least, most, size, base } = rules;
+  const { least, most, base } = rules;
+  const size = rules.size ?? free;
   if (size === null) throw new Error('stepUp() and stepDown() need a step other than "any"');
   const held = amount(props.type, text);
   const local = new Date();

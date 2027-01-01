@@ -79,6 +79,18 @@ void main() {
       kit.tell({'heard': _sent(kit.events('onPaste').last)['seq']});
       await tester.pumpAndSettle();
       expect(text(tester).text, 'anewb');
+      await _paste(tester);
+      _copied(tester, 'later');
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'anewXb',
+          selection: .collapsed(offset: 5),
+        ),
+      );
+      kit.tell({'heard': _sent(kit.events('onPaste').last)['seq']});
+      await tester.pumpAndSettle();
+      expect(text(tester).text, 'anewnewXb');
+      expect(text(tester).selection, const TextSelection.collapsed(offset: 8));
     },
   );
 

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'css_conformance/live.dart';
+import 'css_kit.dart';
 
 const _face = 'main { font: 10px/1 Ahem; }';
 
@@ -115,6 +116,27 @@ void main() {
       );
     },
   );
+
+  testWidgets('a copy the system refuses is reported', (tester) async {
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async => call.method == 'Clipboard.setData'
+          ? throw PlatformException(code: 'busy', message: 'taken')
+          : null,
+    );
+    final kit = CssKit(tester);
+    await kit.show(el('p', 0, 0, ['Text']), [
+      {'display': 'block', 'font-size': 10, 'line-height': 1},
+    ]);
+    kit.state.input.selection.focus.requestFocus();
+    await tester.pump();
+    await tester.sendKeyDownEvent(.metaLeft);
+    await tester.sendKeyEvent(.keyA);
+    await tester.sendKeyEvent(.keyC);
+    await tester.sendKeyUpEvent(.metaLeft);
+    await tester.pump();
+    expect(kit.reported.single, contains('taken'));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets(
     'drag across controls without activating them',

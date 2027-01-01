@@ -20,6 +20,8 @@ pub struct Screen {
 pub enum Measure {
     Width,
     Height,
+    Inline,
+    Block,
     Ratio,
     Scale,
     Depth,
@@ -37,12 +39,26 @@ pub enum Feature {
 const DEPTH: f64 = 8.0;
 
 impl Feature {
+    pub fn turned(&self, vertical: bool) -> Self {
+        match self {
+            Self::Size(measure, how, equal, limit) => {
+                let measure = match (measure, vertical) {
+                    (Measure::Inline, false) | (Measure::Block, true) => Measure::Width,
+                    (Measure::Block, false) | (Measure::Inline, true) => Measure::Height,
+                    (measure, _) => *measure,
+                };
+                Self::Size(measure, *how, *equal, *limit)
+            }
+            other => other.clone(),
+        }
+    }
+
     pub fn holds(&self, screen: Screen) -> bool {
         match self {
             Self::Size(measure, how, equal, limit) => {
                 let held = match measure {
-                    Measure::Width => screen.width,
-                    Measure::Height => screen.height,
+                    Measure::Width | Measure::Inline => screen.width,
+                    Measure::Height | Measure::Block => screen.height,
                     Measure::Ratio => screen.width / screen.height.max(1.0),
                     Measure::Scale => screen.scale,
                     Measure::Depth => DEPTH,
@@ -208,8 +224,10 @@ fn feature(inner: &[Token]) -> Result<Media, String> {
 
 fn measure(name: &str) -> Option<Measure> {
     Some(match name.strip_prefix("device-").unwrap_or(name) {
-        "width" | "inline-size" => Measure::Width,
-        "height" | "block-size" => Measure::Height,
+        "width" => Measure::Width,
+        "height" => Measure::Height,
+        "inline-size" => Measure::Inline,
+        "block-size" => Measure::Block,
         "aspect-ratio" => Measure::Ratio,
         "resolution" | "-webkit-device-pixel-ratio" => Measure::Scale,
         "color" => Measure::Depth,
@@ -220,7 +238,7 @@ fn measure(name: &str) -> Option<Measure> {
 fn amount(measure: Measure, value: &[Token]) -> Result<f64, String> {
     let context = Context::default();
     match measure {
-        Measure::Width | Measure::Height => px(value, &context),
+        Measure::Width | Measure::Height | Measure::Inline | Measure::Block => px(value, &context),
         Measure::Ratio => {
             let halves = split(value, &Token::Delim('/')).into_iter();
             let halves = halves.map(|half| match evaluate(half, &context)? {

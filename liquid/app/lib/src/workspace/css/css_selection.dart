@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import '../../copied.dart';
 import '../../shortcuts/keymap.dart';
 import 'css_box.dart';
 import 'css_geometry.dart';
@@ -455,7 +456,10 @@ final class CssSelection(final CssInput input) {
 
   void _copy() {
     _menu.remove();
-    unawaited(Clipboard.setData(ClipboardData(text: _range.textInside(_text))));
+    final written = Clipboard.setData(
+      ClipboardData(text: _range.textInside(_text)),
+    );
+    unawaited(copies(written, onError: input.refused));
   }
 
   KeyEventResult key(FocusNode _, KeyEvent event) {

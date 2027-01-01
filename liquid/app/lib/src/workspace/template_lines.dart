@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../format.dart' show joinedWithAnd;
 import '../menu.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/workspace.dart';
@@ -108,8 +109,7 @@ class _PageLinesState() extends State<PageLines> with Owns {
         ? 'This is a template. What you change here is in every new Page made '
               'from it.'
         : 'This is a template. Pages made from it use the same '
-              '${_shared.length == 1 ? 'Table' : 'Tables'}: '
-              '${_shared.join(', ')}.',
+              '${joinedWithAnd([for (final name in _shared) '“$name”'])}.',
     actions: [
       _Parts(state: _state, area: widget.area, template: _page, open: _page),
       SecondaryButton(

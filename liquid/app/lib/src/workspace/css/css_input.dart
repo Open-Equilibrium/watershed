@@ -54,6 +54,7 @@ final class CssInput({
   required final void Function(String href) visit,
   required final void Function(Box box) pressed,
   required final void Function(Box box) land,
+  required final void Function(String notice) refused,
 }) {
   this {
     FocusManager.instance.addListener(_refocused);

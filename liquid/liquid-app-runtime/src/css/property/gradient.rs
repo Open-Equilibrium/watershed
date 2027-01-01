@@ -229,6 +229,13 @@ fn subdivided(found: &[Stop], way: &Way) -> Outcome<Vec<Stop<Rgba>>> {
     }
     places[0].get_or_insert([0.0, 0.0]);
     places[count - 1].get_or_insert([0.0, 100.0]);
+    let mut least = places[0].unwrap_or_default();
+    for place in places.iter_mut().flatten() {
+        if place.iter().zip(least).all(|(at, least)| *at <= least) {
+            *place = least;
+        }
+        least = *place;
+    }
     let between = |from: [f64; 2], to: [f64; 2], share: f64| {
         [0, 1].map(|index: usize| from[index] + (to[index] - from[index]) * share)
     };
@@ -260,7 +267,11 @@ fn subdivided(found: &[Stop], way: &Way) -> Outcome<Vec<Stop<Rgba>>> {
                 if (near[0] * whole[1] - near[1] * whole[0]).abs() > 1e-6 {
                     return Err("a hint in this colour space needs the unit of its stops".into());
                 }
-                let share = (near[0] + near[1]) / (whole[0] + whole[1]);
+                let whole = whole[0] + whole[1];
+                let share = match whole.abs() < 1e-6 {
+                    true => 0.5,
+                    false => (near[0] + near[1]) / whole,
+                };
                 0.5_f64.ln() / share.clamp(1e-6, 1.0 - 1e-6).ln()
             }
         };

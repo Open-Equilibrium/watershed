@@ -129,15 +129,15 @@ ui.Shader? _ramp(
   }
   places.first ??= 0;
   places.last ??= 1;
+  var least = double.negativeInfinity;
+  for (var i = 0; i < places.length; i++) {
+    if (places[i] case final place?) places[i] = least = math.max(least, place);
+  }
   for (var i = 1; i < places.length; i++) {
     if (places[i] != null) continue;
     final next = places.indexWhere((place) => place != null, i);
     final from = places[i - 1]!;
     places[i] = from + (places[next]! - from) / (next - i + 1);
-  }
-  var least = double.negativeInfinity;
-  for (var i = 0; i < places.length; i++) {
-    places[i] = least = math.max(least, places[i]!);
   }
   for (final hint in hints.toList().reversed) {
     if (hint == 0 || hint == colours.length - 1) continue;

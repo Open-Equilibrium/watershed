@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
+import '../../file_types.dart';
 import '../app_view.dart';
 import '../css/css_box.dart';
-import '../css/css_file_types.dart';
 import '../css/css_files.dart';
 import '../css/css_view.dart';
 import '../css/css_words.dart';

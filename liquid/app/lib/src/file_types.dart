@@ -1,5 +1,14 @@
 import 'package:file_selector/file_selector.dart';
 
+typedef FileDialog = Future<List<XFile>> Function(
+  List<XTypeGroup> types, {
+  required bool many,
+});
+
+FileDialog fileDialog = (types, {required many}) async => many
+    ? openFiles(acceptedTypeGroups: types)
+    : [?await openFile(acceptedTypeGroups: types)];
+
 const _families = {
   'image/*': 'public.image',
   'audio/*': 'public.audio',
@@ -15,13 +24,16 @@ List<XTypeGroup> typesOf(String accept) {
     final word = part.trim().toLowerCase();
     if (_families[word] case final family?) {
       families.add(family);
+      types.add(word);
     } else if (_ending.hasMatch(word)) {
-      endings.add(word.substring(1));
+      endings.addAll([word.substring(1), word.substring(1).toUpperCase()]);
     } else if (_type.hasMatch(word)) {
       types.add(word);
+    } else if (word.startsWith('.') || word.contains('/')) {
+      return const [];
     }
   }
-  if (endings.isEmpty && types.isEmpty && families.isEmpty) return const [];
+  if (endings.isEmpty && types.isEmpty) return const [];
   return [
     XTypeGroup(
       extensions: endings,
@@ -111,15 +123,11 @@ bool takes(List<XTypeGroup> types, String name) {
           (it) =>
               ending.endsWith('.$it') || type != '' && typeOf('.$it') == type,
         ) ||
-        group.mimeTypes!.contains(type) ||
-        group.uniformTypeIdentifiers!.any(
-          (family) =>
-              _families.entries.any(
-                (it) =>
-                    it.value == family &&
-                    type.startsWith(it.key.replaceFirst('*', '')),
-              ) ||
-              family == _families['text/*'] && _texts.contains(type),
+        group.mimeTypes!.any(
+          (it) =>
+              it == type ||
+              it.endsWith('/*') && type.startsWith(it.replaceFirst('*', '')) ||
+              it == 'text/*' && _texts.contains(type),
         ),
   );
 }

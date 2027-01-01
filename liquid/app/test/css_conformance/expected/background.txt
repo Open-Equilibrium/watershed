@@ -1889,3 +1889,36 @@ div.page 0 0 300 100
 1x - eee6cc f0e9d1 f3ecd5 f3edd6 f2ecd4 f0e9d0 eee5cb -
 1x fff 6e6a5d eee6cb efe7ce f0e8cf efe7ce eee5cb 6e6a5d
 1x fff*2 -*2 ece4c9 -*2
+=== stops-out-of-order 5f658081
+# 300
+div.page 0 0 300 130
+ div.a 15 15 270 30
+ div.b 15 50 270 30
+ div.c 15 85 270 30
+:
+1x fff
+1x fff -*27
+1x fff - f00*16 00d728 00a858 007987 004ab6 001ae5 1616ff 4545ff 7474ff a3a3ff d2d2ff
+1x fff - f00*16 00d729 00a858 007987 004ab6 001ae5 1616ff 4545ff 7474ff a3a3ff d3d3ff
+1x fff -*27
+1x fff - f00*16 00e673 00c7a3 00a5c4 007ede 004af4 023cff 3671ff 689aff 9abeff cde0ff
+1x fff - f00*16 00e673 00c6a3 00a5c3 007ede 004af4 023cff 3671ff 679aff 9abeff cde0ff
+1x fff - f00*16 00e673 00c7a3 00a5c4 007ede 004af4 023cff 3671ff 689aff 9abeff cde0ff
+1x fff -*28
+1x fff - f00*14 - 00f158 00e477 00d68f 00c7a2 00b9b2 00a9c0 0099cd 0088d8 0075e3 005eed 0041f7 -
+1x fff - f00*14 - 00f158 00e377 00d68f 00c7a1 00b9b2 00a9c0 0099cd 0088d8 0074e3 005eed 0041f7 -
+1x fff -*28
+# 300 2x
+div.page 0 0 300 130
+ div.a 15 15 270 30
+ div.b 15 50 270 30
+ div.c 15 85 270 30
+:
+1x fff
+1x fff -*27
+2x fff - f00*16 00d827 00a956 007985 004ab4 001be4 1414ff 4343ff 7272ff a1a1ff d1d1ff
+1x fff -*27
+3x fff - f00*16 00e671 00c7a1 00a5c2 007fdd 004bf3 0039ff 3470ff 6698ff 98bcff cbdfff
+1x fff -*28
+2x fff - f00*14 - 00f156 00e376 00d58e 00c7a0 00b8b1 00a9bf 09c 0088d7 0074e2 005eec 0041f6 -
+1x fff -*28

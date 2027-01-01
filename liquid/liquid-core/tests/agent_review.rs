@@ -389,6 +389,27 @@ fn a_line_names_the_value_its_own_change_set() {
 }
 
 #[test]
+fn a_line_names_an_option_as_it_was_when_the_agent_chose_it() {
+    let mut desk = Desk::new();
+    let field = field(&mut desk.w, &desk.table.clone(), "State", FieldKind::Select);
+    let option = option(&mut desk.w, &desk.table.clone(), &field, "Accepted");
+    desk.act(desk.set(0, &field, Cell::Select(option.clone())));
+    desk.person(Mutation::SetOption {
+        block: desk.table.clone(),
+        field,
+        option,
+        name: "Rejected".into(),
+        color: 1,
+    });
+    let threads = desk.w.changes_to_review(&desk.page).unwrap();
+    let title = &threads[0].lines[0].title;
+    assert!(
+        title.contains("Accepted") && !title.contains("Rejected"),
+        "{title}"
+    );
+}
+
+#[test]
 fn a_row_page_marks_the_fields_of_the_tables_it_shows() {
     let mut desk = Desk::new();
     let page = desk.w.row_page(&desk.table, &desk.rows[0]).unwrap();
