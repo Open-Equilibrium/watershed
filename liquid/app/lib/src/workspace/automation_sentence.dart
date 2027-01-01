@@ -217,7 +217,9 @@ extension _SentenceEditing on _AutomationEditorState {
   bool _noRow(BridgeStep step) =>
       _kind == BridgeTriggerKind.timeComes &&
       step.kind == BridgeStepKind.notify &&
-      _braced.hasMatch(step.message ?? '');
+      _braced
+          .allMatches(step.message ?? '')
+          .any((match) => _database?.fields.byId(match[1]) != null);
 
   String get _finishEdit => switch (_kind) {
     _ when _table == null => 'Choose a Table.',

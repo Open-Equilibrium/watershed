@@ -289,6 +289,10 @@ void main() {
       expect(textIn(tester, message).controller.text, 'Hello {Name}');
       expectOne(find.textContaining('no row'));
       expectNone(find.textContaining('{Field}'));
+      const literal = 'Send {"ok":false} to {Unknown}';
+      await tester.enterText(message, literal);
+      await pressDone(tester);
+      expect(saved(kit).steps.single.message, literal);
       await tester.enterText(message, 'Hello again');
       await pressDone(tester);
       expect(saved(kit).steps.single.message, 'Hello again');
