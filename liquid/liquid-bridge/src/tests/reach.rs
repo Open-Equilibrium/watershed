@@ -102,7 +102,7 @@ impl LiquidWorkspace {
         loop {
             let idle = {
                 let inner = locked(&self.inner);
-                !inner.runner && !inner.subscriptions.has_ready()
+                inner.runners == 0 && !inner.subscriptions.has_ready()
             };
             if idle {
                 return;

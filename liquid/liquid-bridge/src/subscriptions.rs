@@ -126,6 +126,7 @@ pub(crate) struct Subscriptions {
     open: HashMap<i64, (BridgeResource, Deliver)>,
     queries: HashMap<i64, AppQuery>,
     ready: VecDeque<i64>,
+    pub(crate) running: HashSet<BlockId>,
     held: Vec<BlockId>,
     closed: HashSet<i64>,
     ended: HashSet<i64>,
@@ -264,6 +265,7 @@ impl Subscriptions {
                 continue;
             }
             query.run = Run::Running { again: false };
+            self.running.insert(query.block.clone());
             return Some(Rerun {
                 subscription,
                 page: query.page.clone(),
@@ -283,7 +285,9 @@ impl Subscriptions {
     fn may_run(&self, subscription: i64) -> bool {
         self.queries
             .get(&subscription)
-            .is_none_or(|query| !self.held.contains(&query.block))
+            .is_none_or(|AppQuery { block, .. }| {
+                !self.held.contains(block) && !self.running.contains(block)
+            })
     }
 
     pub(crate) fn hold(&mut self, app: &BlockId) {

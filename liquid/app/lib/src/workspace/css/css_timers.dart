@@ -3,7 +3,7 @@ import 'dart:math' as math;
 
 import 'css_value.dart';
 
-final class CssTimers(final void Function(int id) fire) {
+final class CssTimers(final void Function(int id, bool interval) fire) {
   final _held = <int, _Timer>{};
   final _ended = <int>{};
   var _paused = false;
@@ -47,7 +47,7 @@ final class CssTimers(final void Function(int id) fire) {
       } else {
         _start(id, timer);
       }
-      fire(id);
+      fire(id, !timer.once);
     });
   }
 

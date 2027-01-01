@@ -189,7 +189,9 @@ class CssViewState()
     draws: _draws,
   );
   late final _find = CssFind(_asks);
-  late final _timers = CssTimers((id) => widget.opening.send(id, const {}));
+  late final _timers = CssTimers(
+    (id, interval) => widget.opening.send(id, const {}, interval: interval),
+  );
   late final _parts = SceneParts(scene, input);
   late final Ticker _ticker = createTicker((elapsed) {
     _guarded(() => _tick(elapsed));

@@ -449,6 +449,26 @@ void main() {
     expect(armed.calls, ['pr 7 disable-auto-merge merge=null stack=3:']);
   });
 
+  testWidgets('late activity cannot undo a newer approval', (tester) async {
+    final earlier = Completer<void>();
+    final git = await pump(
+      tester,
+      pullRequestDetailOf(author: 'ann', viewer: 'bo', can: abilitiesOf()),
+      before: (git) => git.gates['pullRequestActivity'] = earlier,
+    );
+    git.timeline = [eventOf('review', 'bo', '03', state: 'APPROVED')];
+    await tester.enterText(
+      find.byKey(const Key('pull request composer')),
+      'Thanks',
+    );
+    await tester.pump();
+    await tap(tester, find.text('Send'));
+    expectOne(find.text('You approved'));
+    earlier.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('You approved'));
+  });
+
   testWidgets('new commits are announced while reading, and until they are '
       'loaded a merge and a review still apply to the head shown', (
     tester,

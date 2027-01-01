@@ -16,23 +16,31 @@ import 'fake_backend.dart';
 import 'fake_private_text.dart';
 import 'focus_kit.dart';
 
-class _SlowFile(final Future<void>? Function() reading)
+class _Stat(@override final DateTime modified)
     extends Fake
-    implements File {
+    implements FileStat {
+  @override
+  int get size => 3;
+}
+
+class _SlowFile(final _SlowFiles files) extends Fake implements File {
+  @override
+  Future<FileStat> stat() async => _Stat(.utc(2027, 1, files.version));
+
   @override
   Future<Uint8List> readAsBytes() async {
-    await reading();
-    return .fromList([1, 2, 3]);
+    await files.reading?.future;
+    return .fromList([1, 2, 2 + files.version]);
   }
 }
 
 final class _SlowFiles() extends IOOverrides {
   Completer<void>? reading;
+  int version = 1;
 
   @override
-  File createFile(String path) => path == '/work/notes.txt'
-      ? _SlowFile(() => reading?.future)
-      : super.createFile(path);
+  File createFile(String path) =>
+      path == '/work/notes.txt' ? _SlowFile(this) : super.createFile(path);
 }
 
 void main() {
@@ -54,6 +62,17 @@ void main() {
   }
 
   void pickNotes() => pick(['notes.txt']);
+
+  _SlowFiles pickFromDisk() {
+    final files = _SlowFiles();
+    IOOverrides.global = files;
+    addTearDown(() => IOOverrides.global = null);
+    pickNotes();
+    MediaPlatform.pickFiles = () async => const [
+      .file('notes.txt', '/work/notes.txt', 3),
+    ];
+    return files;
+  }
 
   List<String> attached(ChatBench chat) => [
     for (final item in chat.state.composerDrafts.attachments.items) item.name,
@@ -161,14 +180,7 @@ void main() {
   testWidgets('files sent while they are being stashed stay with the message', (
     tester,
   ) async {
-    final files = _SlowFiles();
-    IOOverrides.global = files;
-    addTearDown(() => IOOverrides.global = null);
-    final pickFiles = MediaPlatform.pickFiles;
-    addTearDown(() => MediaPlatform.pickFiles = pickFiles);
-    MediaPlatform.pickFiles = () async => const [
-      .file('notes.txt', '/work/notes.txt', 3),
-    ];
+    final files = pickFromDisk();
     final chat = await showChat(tester);
     await chat.attachFiles();
     await tap(tester, chat.composer);
@@ -181,6 +193,21 @@ void main() {
     expect(chat.host.discarded, isEmpty);
     expect(chat.state.stash.value, isEmpty);
     await letArrive(tester, sending);
+  });
+
+  testWidgets('a file that changed since its upload is not stashed', (
+    tester,
+  ) async {
+    final files = pickFromDisk();
+    final chat = await showChat(tester);
+    await chat.attachFiles();
+    files.version = 2;
+    await stash(chat, 'Keep this');
+    expectOne(find.textContaining('“notes.txt” changed or is gone'));
+    expect(chat.draft.text, 'Keep this');
+    expect(attached(chat), ['notes.txt']);
+    expect(chat.host.discarded, isEmpty);
+    expect(chat.state.stash.value, isEmpty);
   });
 
   testWidgets('a prompt whose files failed to upload stays in the composer', (
