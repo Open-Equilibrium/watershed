@@ -220,11 +220,7 @@ impl<S: Store> Workspace<S> {
                     }
                 };
                 let tables = if first == Some(at) { &[][..] } else { &others };
-                let mut kind = find_most(&cells, region, tables);
-                if kind.kind == FieldKind::Number {
-                    kind.format.thousands = true;
-                }
-                Some(kind)
+                Some(find_most(&cells, region, tables))
             });
             found.push(kinds.collect());
         }

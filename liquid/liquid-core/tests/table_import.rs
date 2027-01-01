@@ -136,8 +136,13 @@ fn invoices() -> (Desk, BlockId) {
 
 #[test]
 fn imported_amounts_group_thousands_without_changing_the_decimal_comma() {
-    let mut desk = desk(&[("Sales.csv", "Name;Amount\nA;400,5\nB;4994263,96\n")]);
-    assert!(desk.check().sheets[0].columns[1].kind.format.thousands);
+    let mut desk = desk(&[(
+        "Sales.csv",
+        "Name;Amount;Year;Order;Count\nA;400,5;2026;100234;1,002,003\nB;4994263,96;2027;100235;9000\n",
+    )]);
+    let check = desk.check();
+    let groups = |at: usize| check.sheets[0].columns[at].kind.format.thousands;
+    assert_eq!([1, 2, 3, 4].map(groups), [true, false, false, true]);
     desk.import();
     let table = desk.table("Sales");
     assert_eq!(
