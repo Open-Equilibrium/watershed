@@ -102,6 +102,18 @@ fn app_error(result: Result<impl std::fmt::Debug, Error>) -> String {
 }
 
 #[test]
+fn a_week_change_invalidates_an_in_flight_action() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let lease = w
+        .lease_action(&page, &app, &owner_call(), "addHabit", json!({}), None)
+        .unwrap();
+    assert!(w.still_holds(&lease));
+    w.begin_weeks(w.week_begins() + 1);
+    assert!(!w.still_holds(&lease));
+}
+
+#[test]
 fn typed_actions_are_atomic_and_undoable() {
     let (mut w, _, p) = app_workspace();
     let (app, _) = create_app(&mut w, &p, HABITS);

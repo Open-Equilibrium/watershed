@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/branch_menu.dart';
+import 'package:liquid/src/agent/card_repositories.dart';
+import 'package:liquid/src/agent/card_scripts.dart';
 import 'package:liquid/src/agent/git_actions.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 
@@ -9,6 +11,51 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 void main() {
+  testWidgets('repository and script labels reveal hidden characters', (
+    tester,
+  ) async {
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: Column(
+          children: [
+            const RepositoriesSection(
+              divided: false,
+              repositories: [
+                Repository(
+                  name: 'api\u202e',
+                  branch: 'dev\u200b',
+                  repositoryPath: '/p',
+                  cwd: '/p',
+                  isRepository: true,
+                  changedFiles: 0,
+                  insertions: 0,
+                  deletions: 0,
+                ),
+              ],
+            ),
+            ProjectScriptsSection(
+              divided: false,
+              onRun: (_) {},
+              scripts: const [
+                ProjectScript(
+                  id: '1',
+                  name: 'test\u2066',
+                  icon: 'play',
+                  command: 'test',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+    expectOne(find.text('api<U+202E>'));
+    expectOne(find.text('dev<U+200B>'));
+    expectOne(find.text('test<U+2066>'));
+    expectOne(find.byTooltip('Run test<U+2066>'));
+  });
+
   testWidgets('a folder that is not a Git repository shows no branch, Git '
       'actions, changes or repositories in the details', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 1400));

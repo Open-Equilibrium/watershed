@@ -2,6 +2,8 @@ set -eu
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
+g++ -std=c++17 -Wall -Werror test/key_order.cc runner/key_order.cc -ldl -o "$home/key_order" $(pkg-config --cflags --libs gtk+-3.0)
+timeout 10s xvfb-run -a "$home/key_order"
 g++ -std=c++17 -Wall -Werror test/clipboard.cc runner/clipboard.cc runner/image_fit.cc \
   -o "$home/clipboard" $(pkg-config --cflags --libs gtk+-3.0)
 timeout 30s xvfb-run -a dbus-run-session "$home/clipboard"
@@ -20,8 +22,13 @@ if [ "${GITHUB_ACTIONS:-}" = true ] && [ -e /proc/sys/kernel/apparmor_restrict_u
   sed 's@profile liquid /opt/liquid/@profile liquid-test /opt/liquid-test/@' package/opt.liquid.liquid | sudo apparmor_parser -r
 fi
 mkdir "$home/desktop"
-env -u GST_REGISTRY_1_0 HOME="$home" XDG_CACHE_HOME="$home/cache" GST_REGISTRY="$home/registry" \
-  GST_DEBUG_FILE= GST_PLUGIN_PATH="$home/plugins" "$exe" - environment
+mkdir "$home/liquid-web-abcdef"
+dead=$(XDG_RUNTIME_DIR="$home" "$exe" - crash || :)
+test -d "$dead"
+env -u GST_REGISTRY_1_0 XDG_RUNTIME_DIR="$home" HOME="$home" XDG_CACHE_HOME="$home/cache" GST_REGISTRY="$home/registry" \
+  GST_DEBUG_FILE= GST_PLUGIN_PATH="$home/plugins" timeout 8 "$exe" - environment
+test ! -e "$dead"
+test -d "$home/liquid-web-abcdef"
 xvfb-run -a dbus-run-session -- sh test/desktop.sh "$home/desktop" "$exe"
 mkdir "$home/book" "$home/office"
 python3 test/files.py "$home"

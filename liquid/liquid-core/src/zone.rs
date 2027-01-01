@@ -77,12 +77,11 @@ pub(crate) fn now() -> String {
 }
 
 pub(crate) fn local_time(seconds: i64) -> String {
-    let at = Timestamp::from_second(seconds).expect("system clock in range");
-    Zone::here()
-        .0
-        .to_datetime(at)
-        .strftime("%Y-%m-%d %H:%M")
-        .to_string()
+    Moment {
+        at: seconds,
+        zone: Zone::here(),
+    }
+    .local_time()
 }
 
 const DAY: i64 = 86_400;
@@ -141,6 +140,15 @@ impl Moment {
     pub(crate) fn now(zone: Zone) -> Self {
         let at = clock::since_epoch().as_secs() as i64;
         Self { at, zone }
+    }
+
+    pub(crate) fn local_time(&self) -> String {
+        let at = Timestamp::from_second(self.at).expect("system clock in range");
+        self.zone
+            .0
+            .to_datetime(at)
+            .strftime("%Y-%m-%d %H:%M")
+            .to_string()
     }
 
     pub(crate) fn day(&self) -> i64 {

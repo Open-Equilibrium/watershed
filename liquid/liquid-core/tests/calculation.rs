@@ -569,6 +569,15 @@ fn a_calculation_follows_the_day_used_by_today() {
     let r = Report::new(&mut w, &page);
     r.set(&mut w, &r.first, line("Date", "TODAY()", Plain));
     assert_eq!(r.read(&mut w).uses, [Used::Today]);
+    r.add(&mut w, &r.first, line("Time", "NOW()", Plain))
+        .unwrap();
+    w.on_one_day(|w| {
+        let before = r.read(w);
+        liquid_core::passed::on_this_thread(86_400_000);
+        let after = r.read(w);
+        liquid_core::passed::on_this_thread(0);
+        assert_eq!(before.lines, after.lines);
+    });
 }
 
 fn grouped(
