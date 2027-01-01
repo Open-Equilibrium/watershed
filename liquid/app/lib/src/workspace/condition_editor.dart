@@ -631,8 +631,10 @@ class ConditionsState() extends State<Conditions> with Owns {
     };
     return [
       for (final (index, kept) in widget.conditions.indexed) ...[
-        (index, kept),
-        if (index == replaced) ...pending,
+        if (index == replaced && pending.isNotEmpty)
+          ...pending
+        else
+          (index, kept),
       ],
       if (replaced < 0) ...pending,
     ];
