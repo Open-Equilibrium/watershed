@@ -144,6 +144,21 @@ Finder composerIn(Finder tile) =>
     find.descendant(of: tile, matching: find.byKey(const Key('composer')));
 
 void main() {
+  testWidgets('the first press survives the conversation focus frame', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    kit.on('thread-1', title: 'Fix login', messages: 1);
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    final press = await tester.startGesture(
+      tester.getCenter(find.byKey(const Key('open conversation'))),
+    );
+    await tester.pumpAndSettle();
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(kit.workspace.open.value, isNull);
+  });
+
   testWidgets('a new thread in a Conversation Block takes one model', (
     tester,
   ) async {
