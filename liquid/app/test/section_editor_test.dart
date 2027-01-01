@@ -329,6 +329,25 @@ void main() {
   });
 
   group('toggles and indentation in a Section', () {
+    testWidgets('Enter leaves a nested list one level at a time', (
+      tester,
+    ) async {
+      final section = Section([
+        paragraph('Parent', style: .bullet),
+        paragraph('', style: .bullet, indent: 1),
+      ]);
+      final editor = await section.pump(tester);
+      editor.place(section.model.tail());
+      await tester.sendKeyEvent(.enter);
+      final item = section.model.paras.last;
+      expect((item.style, item.indent), (BridgeTextStyle.bullet, 0));
+      await tester.sendKeyEvent(.enter);
+      await type(tester, 'After');
+      expect(section.texts, ['Parent', 'After']);
+      expect(section.model.paras.last.style, BridgeTextStyle.paragraph);
+      expect(section.model.paras.last.indent, 0);
+    });
+
     testWidgets(
       'a tail click after a collapsed toggle with hidden text types into a visible top-level paragraph',
       (tester) async {

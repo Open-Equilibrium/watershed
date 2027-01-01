@@ -47,6 +47,22 @@ void main() {
     await tap(tester, find.byKey(const Key('new page')));
   }
 
+  testWidgets('a nested Page keeps its parent in a narrow header', (
+    tester,
+  ) async {
+    await show(tester);
+    kit.workspace.newPage(area(), parent: kit.page);
+    await tester.pumpAndSettle();
+    await typeInto(tester, title, 'Lisbon');
+    final header = find.byKey(const Key('page-header'));
+    expectOne(
+      inside(header, find.text('${kit.workspace.areaName(area())} › Trip')),
+    );
+    await tester.binding.setSurfaceSize(const Size(380, 800));
+    await tester.pumpAndSettle();
+    expectOne(inside(header, find.text('Trip')));
+  });
+
   testWidgets('a Source takes over the tab of a stored Page that is empty, and '
       'the Page stays in the Area', (tester) async {
     await show(tester);
