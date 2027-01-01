@@ -1,7 +1,7 @@
 use std::sync::{Arc, Mutex};
 
 use liquid_app_runtime::{AppError, AppErrorKind, Host, until};
-use liquid_core::{BlockId, QueryLease};
+use liquid_core::{AppLease, BlockId};
 use serde_json::Value;
 
 use crate::message::message;
@@ -117,13 +117,13 @@ fn execute(shared: &Arc<Mutex<Inner>>, rerun: &Rerun) -> Settled {
 
 struct Reads<'a> {
     shared: &'a Arc<Mutex<Inner>>,
-    lease: &'a mut QueryLease,
+    lease: &'a mut AppLease,
 }
 
 impl Host for Reads<'_> {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
         let mut inner =
             state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
-        inner.workspace.query_read(self.lease, request)
+        inner.workspace.answer_app(self.lease, request)
     }
 }

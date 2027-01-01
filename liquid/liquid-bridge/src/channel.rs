@@ -18,6 +18,7 @@ use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
+use crate::app_action::act;
 use crate::life::Life;
 use crate::linked::Link;
 use crate::state::{Door, Inner, State, locked};
@@ -524,6 +525,7 @@ fn done<W: Write>(
             return door.write_asset_for(&who, args, reader, caller.life());
         }
         "chart read" => return door.chart_for(&who, args),
+        "app run" => return door.run_for(&who, args),
         _ => {}
     }
     let begun = door.step(&who, |inner, actor| {
@@ -584,6 +586,27 @@ impl Door {
         inner.workspace.in_turn(None);
         inner.release_unfollowed();
         done
+    }
+
+    fn run_for(&self, who: &Who<'_>, args: &Value) -> Result<Value, Failure> {
+        let run = act(
+            &opened(self)?.inner,
+            true,
+            |inner| {
+                let actor = who(inner)?;
+                inner.workspace.lease_run(&actor, args)
+            },
+            |inner, run| {
+                inner.notify(&run.changed());
+                Ok(run.answer())
+            },
+        );
+        run.map_err(|mut failure: Failure| {
+            if failure.code == "limit" {
+                failure.command.get_or_insert_with(|| "app run".into());
+            }
+            failure
+        })
     }
 
     fn chart_for(&self, who: &Who<'_>, args: &Value) -> Result<Value, Failure> {

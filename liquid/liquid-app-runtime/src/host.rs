@@ -34,6 +34,8 @@ pub struct LoadReport {
 
 pub trait Host {
     fn request(&mut self, request: &Value) -> Result<Value, AppError>;
+
+    fn waits(&mut self) {}
 }
 
 #[derive(Debug, Default, Deserialize)]
@@ -141,9 +143,15 @@ impl Process {
         })
     }
 
-    pub(crate) fn exchange(&self, frame: Vec<u8>, deadline: Instant) -> Result<Vec<u8>, AppError> {
+    pub(crate) fn exchange(
+        &self,
+        frame: Vec<u8>,
+        deadline: Instant,
+        waits: &mut dyn FnMut(),
+    ) -> Result<Vec<u8>, AppError> {
         self.requests.send(frame).map_err(|_| stopped())?;
-        cut::receive(&self.responses, deadline, wall_clock_limit)?.unwrap_or_else(|| Err(stopped()))
+        cut::receive(&self.responses, deadline, wall_clock_limit, waits)?
+            .unwrap_or_else(|| Err(stopped()))
     }
 }
 
@@ -269,7 +277,11 @@ impl AppWorker {
         if self.views.is_empty() {
             self.stop();
         } else if self.process.is_some() {
-            let _ = self.exchange(&Request::CloseView { view }, own_time().deadline());
+            let _ = self.exchange(
+                &Request::CloseView { view },
+                own_time().deadline(),
+                &mut || {},
+            );
         }
     }
 
@@ -317,11 +329,12 @@ impl AppWorker {
             if !self.views.is_empty() {
                 return Err(stopped());
             }
+            host.waits();
             self.reload(&time)?;
         }
         let is_call = matches!(request, Request::Call { .. });
         let (mut refused, mut usage) = (None, Usage::default());
-        let mut reply = self.exchange(&request, time.deadline())?;
+        let mut reply = self.exchange(&request, time.deadline(), &mut || host.waits())?;
         loop {
             reply = match reply {
                 Response::Ask { request } => {
@@ -334,7 +347,7 @@ impl AppWorker {
                             Request::Refuse(error)
                         }
                     };
-                    self.exchange(&answer, time.deadline())?
+                    self.exchange(&answer, time.deadline(), &mut || host.waits())?
                 }
                 Response::Value { value } => return refused.map_or(Ok(value), Err),
                 Response::Error(error) if is_call => {
@@ -351,7 +364,7 @@ impl AppWorker {
         if !self.running() {
             self.start()?;
         }
-        match self.exchange(&Request::Load { entry, app }, time.deadline())? {
+        match self.exchange(&Request::Load { entry, app }, time.deadline(), &mut || {})? {
             Response::Loaded { declaration, notes } => {
                 self.ready = true;
                 Ok(LoadReport { declaration, notes })
@@ -388,9 +401,14 @@ impl AppWorker {
         Ok(())
     }
 
-    fn exchange(&mut self, request: &Request, deadline: Instant) -> Result<Response, AppError> {
+    fn exchange(
+        &mut self,
+        request: &Request,
+        deadline: Instant,
+        waits: &mut dyn FnMut(),
+    ) -> Result<Response, AppError> {
         let reply = self
-            .try_exchange(request, deadline)
+            .try_exchange(request, deadline, waits)
             .inspect_err(|_| self.stop())?;
         Ok(match reply {
             Response::Ended(error) => {
@@ -401,14 +419,19 @@ impl AppWorker {
         })
     }
 
-    fn try_exchange(&self, request: &Request, deadline: Instant) -> Result<Response, AppError> {
+    fn try_exchange(
+        &self,
+        request: &Request,
+        deadline: Instant,
+        waits: &mut dyn FnMut(),
+    ) -> Result<Response, AppError> {
         if Instant::now() >= deadline {
             return Err(wall_clock_limit());
         }
         let frame = frame(request, MAX_WORKER_REQUEST_BYTES)?;
         let process = self.process.as_ref();
         let process = process.ok_or_else(stopped)?;
-        let payload = process.exchange(frame, deadline)?;
+        let payload = process.exchange(frame, deadline, waits)?;
         serde_json::from_slice(&payload).map_err(|_| worker(UNEXPECTED))
     }
 

@@ -84,6 +84,10 @@ pub(crate) struct Hosted {
 }
 
 impl Hosted {
+    pub(crate) fn runs(&self, app: &AppBlock) -> bool {
+        self.worker.loads(&app.entry, &app.files.source())
+    }
+
     pub(crate) fn ready(
         cached: Option<Self>,
         runtime: impl FnOnce() -> Result<AppRuntime, Error>,
@@ -384,30 +388,21 @@ impl<S: Store> Workspace<S> {
     ) -> Result<AppSummary, Error> {
         let draft = self.app_draft(block)?;
         let versions = self.app_versions(block)?;
-        self.hosting(block, app, |_, hosted| {
-            Ok(AppSummary {
-                declaration: serde_json::to_value(&hosted.declaration).unwrap_or(Value::Null),
-                draft,
-                versions,
-                actions: hosted
-                    .declaration
-                    .actions
-                    .iter()
-                    .map(|action| AppAction {
-                        name: action.name.clone(),
-                        description: action.description.clone(),
-                    })
-                    .collect(),
-                connections: hosted
-                    .declaration
-                    .connections
-                    .iter()
-                    .map(|alias| AppConnection {
-                        alias: alias.clone(),
-                        table: app.connections.get(alias).cloned(),
-                    })
-                    .collect(),
-            })
+        let declaration = self.declared(block, app)?;
+        let actions = declaration.actions.iter().map(|action| AppAction {
+            name: action.name.clone(),
+            description: action.description.clone(),
+        });
+        let connections = declaration.connections.iter().map(|alias| AppConnection {
+            alias: alias.clone(),
+            table: app.connections.get(alias).cloned(),
+        });
+        Ok(AppSummary {
+            declaration: serde_json::to_value(&declaration).unwrap_or(Value::Null),
+            draft,
+            versions,
+            actions: actions.collect(),
+            connections: connections.collect(),
         })
     }
 
@@ -552,16 +547,11 @@ impl<S: Store> Workspace<S> {
         Ok(Written::new(Document::Workspace, Changed::Apps))
     }
 
-    pub(crate) fn hosting<T>(
-        &mut self,
-        block: &BlockId,
-        app: &AppBlock,
-        run: impl FnOnce(&mut Self, &mut Hosted) -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let mut hosted = Hosted::ready(self.app_hosts.remove(block), || self.app_runtime(), app)?;
-        let outcome = run(self, &mut hosted);
+    fn declared(&mut self, block: &BlockId, app: &AppBlock) -> Result<Declaration, Error> {
+        let hosted = Hosted::ready(self.app_hosts.remove(block), || self.app_runtime(), app)?;
+        let declaration = hosted.declaration.clone();
         self.app_hosts.insert(block.clone(), hosted);
-        outcome
+        Ok(declaration)
     }
 
     pub(crate) fn open_app(&self, entry: &str, files: &AppFiles) -> Result<Declaration, Error> {
@@ -700,9 +690,7 @@ impl<S: Store> Workspace<S> {
         let app = self.app(page, block)?;
         let template = self.app_template(block)?;
         self.stays_in_template(table, template.as_ref())?;
-        self.hosting(block, &app, |_, hosted| {
-            hosted.declaration.require_connection(alias)
-        })?;
+        self.declared(block, &app)?.require_connection(alias)?;
         self.end_checks(block);
         let doc = self.app_doc(block)?;
         let mut connections = read_connections(doc, &ROOT);

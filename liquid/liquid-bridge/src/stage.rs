@@ -31,7 +31,7 @@ pub(crate) fn stale() -> Error {
 }
 
 impl Replica {
-    fn disk(&mut self) -> Result<&mut Sqlite, Error> {
+    pub(crate) fn disk(&mut self) -> Result<&mut Sqlite, Error> {
         match self {
             Self::Disk(store) => Ok(store),
             #[cfg(test)]

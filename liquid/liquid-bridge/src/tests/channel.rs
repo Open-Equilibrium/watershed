@@ -13,6 +13,7 @@ use liquid_core::{
 use serde_json::{Value, json};
 
 use super::app::{app_on_new_page, held_app, test_app_runtime};
+use super::app_view::COUNTS;
 use super::opening::Memory;
 use super::space::{all_of, mutation, query};
 use super::t3::until;
@@ -427,6 +428,31 @@ fn liquid_answers_while_an_app_runs_for_an_agent_and_a_grant_decision_ends_it() 
         assert_eq!(ended.code, "stopped");
         assert!(began.elapsed() < Duration::from_secs(8));
     });
+}
+
+#[test]
+fn what_an_app_computed_for_an_agent_is_held_to_the_protection_at_its_end() {
+    let served = Served::new("protection");
+    let workspace = &served.workspace;
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let (_, _, app) = app_on_new_page(workspace, "Counts", &[("app.ts", COUNTS)]);
+    let table = workspace.find(query!(Tables)).tables.remove(0).id;
+    served.remember("maker", "scribe");
+    let role = Template::CanEdit.id().to_string();
+    let (host, thread, profile) = (DESK.into(), "maker".into(), "scribe".into());
+    let allowed = workspace.allow_agent_grant(host, thread, profile, role, None, None);
+    allowed.unwrap();
+    let args = json!({"app": app, "action": "addTask", "args": {"title": "600"}});
+    let answer = std::thread::scope(|scope| {
+        let running = scope.spawn(|| served.ask("maker", "app run", args));
+        std::thread::sleep(Duration::from_millis(250));
+        workspace.make(mutation!(ProtectTable, block = &table));
+        running.join().unwrap()
+    });
+    assert!(answer.is_err());
+    assert_eq!(workspace.find(query!(Rows, block = &table)).count, 0);
 }
 
 #[test]

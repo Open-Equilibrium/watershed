@@ -3,6 +3,7 @@ compile_error!("test-harness opens a Workspace with a given key and never ships"
 
 mod answers;
 pub mod api;
+mod app_action;
 mod app_asset;
 mod app_query;
 mod app_view;

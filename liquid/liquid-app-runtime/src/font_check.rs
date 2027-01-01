@@ -105,7 +105,7 @@ pub fn rebuild_font(
             "its check took longer than {FONT_CHECK_LIMIT_MS} ms; use a simpler font"
         ))
     };
-    match cut::receive(&answered, end, late)?.flatten() {
+    match cut::receive(&answered, end, late, &mut || {})?.flatten() {
         Some((Verdict::Rebuilt { dropped, measures }, bytes)) if !bytes.is_empty() => {
             Ok(RebuiltFont {
                 bytes,
