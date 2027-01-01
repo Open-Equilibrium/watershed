@@ -55,7 +55,15 @@ void main() {
     final result = await render();
     expect(result, contains('Groceries'));
     expect(result, contains('Bring the receipt'));
-    kit.retab((tab) => copiedTab(tab, layout: .board));
+    kit.retab(
+      (tab) => copiedTab(tab, layout: .list, cards: ([kit.id('paid')],)),
+    );
+    await tester.pumpAndSettle();
+    final list = await render();
+    expect(list, contains('Bring the receipt'));
+    expect(list!.split('</table>').first, isNot(contains('84.2')));
+    expect(list, contains('84.2'));
+    kit.retab((tab) => copiedTab(tab, layout: .board, cards: (null,)));
     await tester.pumpAndSettle();
     expect(find.text('Groceries'), findsNothing);
     final board = await render();

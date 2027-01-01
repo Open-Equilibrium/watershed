@@ -156,7 +156,7 @@ class PrintTable(
             days: locale,
           );
     final setup = (
-      tab: tab.layout == .table
+      tab: tab.layout == .table || tab.layout == .list
           ? copiedTab(tab, folded: const [], subFolded: const [])
           : tab,
       sorts: tab.sorts,

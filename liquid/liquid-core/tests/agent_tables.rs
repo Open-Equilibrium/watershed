@@ -127,6 +127,13 @@ fn an_agent_builds_a_ticket_system_from_general_parts() {
         (&board["sort"], &board["group"]),
         (&json!(["Due:desc"]), &json!("State"))
     );
+    desk.liq("view set", json!({"view": view, "layout": "list"}))
+        .unwrap();
+    let list = desk.liq("table read", json!({"table": "Tickets"})).unwrap();
+    assert_eq!(list["views"][1]["tabs"][0]["layout"], "list");
+    assert_eq!(list["fields"], read["fields"]);
+    desk.liq("view set", json!({"view": view, "layout": "board"}))
+        .unwrap();
     let tab = json!({"view": view, "name": "Due", "layout": "calendar", "date": "Due"});
     desk.liq("view tab", tab).unwrap();
     let set = json!({"view": view, "tab": "Board", "name": "Work", "group": "Labels",

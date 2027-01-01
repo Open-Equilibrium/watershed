@@ -513,7 +513,7 @@ class BridgeHiddenGroup {
           value == other.value;
 }
 
-enum BridgeLayout { table, board, calendar }
+enum BridgeLayout { table, board, calendar, list }
 
 class BridgeLinkedRow {
   final String id;

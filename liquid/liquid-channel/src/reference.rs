@@ -82,11 +82,11 @@ commands! {
     "option add" => " <table> <field> <name>", ["table", "field", "name"], [], [];
     "option set" => " <table> <field> <option> <name>", ["table", "field", "option", "name"], [], [];
     "option rm" => " <table> <field> <option>", ["table", "field", "option"], [], [];
-    "view new" => " <page> <table> [--name name] [--layout table|board|calendar] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]...",
+    "view new" => " <page> <table> [--name name] [--layout table|board|calendar|list] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]...",
         ["page", "table"], ["name", "layout", "group", "date", "where", "sort"], [];
-    "view tab" => " <view> <name> [--layout table|board|calendar] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]...",
+    "view tab" => " <view> <name> [--layout table|board|calendar|list] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]...",
         ["view", "name"], ["layout", "group", "date", "where", "sort"], [];
-    "view set" => " <view> [--tab name] [--name name] [--layout table|board|calendar] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]... [--clear group|date|where|sort]...",
+    "view set" => " <view> [--tab name] [--name name] [--layout table|board|calendar|list] [--group field] [--date field] [--where field=value]... [--sort field[:desc]]... [--clear group|date|where|sort]...",
         ["view"], ["tab", "name", "layout", "group", "date", "where", "sort", "clear"], [];
     "view rows" => " <view> [--tab name] [--where column=value] [--sort column[:desc]] [--limit n] [--cursor c]",
         ["view"], ["tab", "where", "sort", "limit", "cursor"], [];
@@ -176,7 +176,7 @@ chart read <page> <chart> returns what a Chart shows, as points with a label and
 table new makes a Table at the end of a Page. Its fields come as JSON on stdin: [{\"name\": \"Task\"}, {\"name\": \"State\", \"kind\": \"select\", \"options\": [\"Open\", \"Done\"]}, {\"name\": \"Customer\", \"kind\": \"link\", \"table\": \"Customers\"}, {\"name\": \"ID\", \"kind\": \"id\", \"prefix\": \"APP\"}]. The first field is the row's title and holds text; \"several\": true lets a select or link hold several values.
 field add adds one field: --kind text (the default), number, select, date, checkbox, link (with --to), formula (with --formula) or id (with --prefix). A formula names fields as {Price} * {Count} and those of linked rows as a list: SUM({Customer}.{Rate}).
 field set changes one thing at a time. A change that would lose or alter values now, and every field rm and option rm, waits for the person.
-A View shows a Table as a table, a board (needs --group) or a calendar (needs --date). view new adds one to the end of a Page, view tab adds a tab to a View, view set changes a tab; what you leave out stays. --where and --sort replace those the tab has. table read shows each tab's layout, group, date and sort.
+A View shows a Table as a table, a list, a board (needs --group) or a calendar (needs --date). view new adds one to the end of a Page, view tab adds a tab to a View, view set changes a tab; what you leave out stays. --where and --sort replace those the tab has. table read shows each tab's layout, group, date and sort.
 automation list gives the Automations you may see: id, on, needs_attention (something it used was removed) and setup. automation set takes a setup as JSON on stdin and proposes a new Automation; with --id it proposes a new whole setup for that one, so start from what automation list gave. Tables, fields, options, areas, Pages and rows go by id: tables, table read (fields and option_ids), areas, templates and table rows give them.
 {\"name\": \"Paid orders\", \"trigger\": {\"FieldChanged\": [\"<Orders>\", \"<State>\"]}, \"conditions\": [{\"field\": \"<State>\", \"matches\": {\"Is\": {\"Select\": \"<Paid>\"}}}], \"steps\": [{\"AddRow\": {\"table\": \"<Log>\", \"cells\": [[\"<Name>\", {\"Trigger\": \"<Customer>\"}], [\"<Sum>\", {\"Value\": {\"Number\": 5}}], [\"<Order>\", \"TriggerRow\"]]}}, {\"Notify\": {\"message\": \"{<Customer>} paid\"}, \"only_if\": [{\"field\": \"<Total>\", \"matches\": \"NotEmpty\"}]}]}
 Each <...> stands for an id; {id} in a text gives the value of that field in the row that started the run.

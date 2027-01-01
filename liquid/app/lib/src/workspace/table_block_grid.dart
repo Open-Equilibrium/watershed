@@ -220,6 +220,7 @@ extension _TableBlockGrid on _TableBlockState {
   }
 
   CellPlace? _fileCellAt(Offset global) {
+    if (_tab.layout != .table) return null;
     final place = _cellAt(global);
     if (place == null) return null;
     final shown = _rows.at(place.$1);
@@ -247,9 +248,11 @@ extension _TableBlockGrid on _TableBlockState {
 
   void _placed(RenderObject cell) => _silently(() => cell.showOnScreen());
 
-  void _reveal(int row, int field) => afterBuild(() {
+  void _reveal(int row, int field) =>
+      _revealLine(_rows.lines?.lineOf(row) ?? row, field);
+  void _revealLine(int line, int field) => afterBuild(() {
     if (_down.hasClients) {
-      final top = (_rows.lines?.lineOf(row) ?? row) * WsMetrics.rowTable;
+      final top = line * WsMetrics.rowTable;
       final view = _down.position.viewportDimension;
       if (top < _down.offset) {
         _silently(() => _down.jumpTo(top));
@@ -314,6 +317,77 @@ extension _TableBlockGrid on _TableBlockState {
           final String row => _groupRefusal(row, onto),
           _ => null,
         },
+      ),
+    );
+  }
+
+  Widget _groupHeader(GroupPlace head, BridgeField grouped, TableData data) {
+    final (numbers, days) = (data.numbers, data.dayFormat);
+    final sub = head.sub;
+    final group = sub?.group ?? head.group;
+    final onto = (group: head.group.value, sub: sub?.group.value);
+    final shut = sub == null
+        ? folds(_tab.folded, group.value)
+        : folds(_tab.subFolded, group.value);
+    return ListenableBuilder(
+      listenable: _sideways,
+      builder: (context, _) => Padding(
+        padding: .only(left: _along),
+        child: DragTarget<String>(
+          onWillAcceptWithDetails: (offered) =>
+              _groupRefusal(offered.data, onto) == null,
+          onAcceptWithDetails: (dropped) =>
+              unawaited(_groupDropped(dropped.data, onto)),
+          builder: (context, _, refused) => GroupHeader(
+            note: switch (refused.firstOrNull) {
+              final String row => _groupRefusal(row, onto),
+              _ => null,
+            },
+            label: GroupLabel(
+              field: sub == null ? grouped : _splitting!,
+              value: group.value,
+              days: days,
+              numbers: numbers,
+              unit: groupUnitOf(_tab),
+            ),
+            count: head.count,
+            nested: sub != null,
+            folded: shut,
+            onHide: sub == null
+                ? () => _setHidden(grouped, group.value, true)
+                : null,
+            onToggle: () => sub == null
+                ? _toggleFold(group.value)
+                : _toggleSubFold(group.value),
+            numbers: numbers,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _hiddenGroups(
+    List<BridgeGroup> hidden,
+    BridgeField grouped,
+    TableData data,
+    double width,
+  ) {
+    final (numbers, days) = (data.numbers, data.dayFormat);
+    final ws = context.ws;
+    return SizedBox(
+      key: const Key('hidden groups'),
+      width: width,
+      height: WsMetrics.rowTable,
+      child: ListView.separated(
+        scrollDirection: .horizontal,
+        padding: const .symmetric(horizontal: 10),
+        itemCount: hidden.length + 1,
+        separatorBuilder: (_, _) => const SizedBox(width: WsMetrics.space4),
+        itemBuilder: (context, index) => Center(
+          child: index == 0
+              ? Text('Hidden', style: compactStyle(ws.textFaint))
+              : _hiddenGroup(grouped, hidden[index - 1], numbers, days),
+        ),
       ),
     );
   }
@@ -591,7 +665,7 @@ extension _TableBlockGrid on _TableBlockState {
                   itemExtent: WsMetrics.rowTable,
                   itemBuilder: (context, shownLine) {
                     final at = lines?.at(shownLine);
-                    if (at?.subtotal case final index? when grouped != null) {
+                    if (at?.footer case final index? when grouped != null) {
                       final group = lines!.groups[index];
                       return ListenableBuilder(
                         listenable: _sideways,
@@ -612,50 +686,7 @@ extension _TableBlockGrid on _TableBlockState {
                       );
                     }
                     if (at?.head case final head? when grouped != null) {
-                      final sub = head.sub;
-                      final group = sub?.group ?? head.group;
-                      final onto = (
-                        group: head.group.value,
-                        sub: sub?.group.value,
-                      );
-                      final shut = sub == null
-                          ? folds(_tab.folded, group.value)
-                          : folds(_tab.subFolded, group.value);
-                      return ListenableBuilder(
-                        listenable: _sideways,
-                        builder: (context, _) => Padding(
-                          padding: .only(left: _along),
-                          child: DragTarget<String>(
-                            onWillAcceptWithDetails: (offered) =>
-                                _groupRefusal(offered.data, onto) == null,
-                            onAcceptWithDetails: (dropped) =>
-                                unawaited(_groupDropped(dropped.data, onto)),
-                            builder: (context, _, refused) => GroupHeader(
-                              note: switch (refused.firstOrNull) {
-                                final String row => _groupRefusal(row, onto),
-                                _ => null,
-                              },
-                              label: GroupLabel(
-                                field: sub == null ? grouped : _splitting!,
-                                value: group.value,
-                                days: days,
-                                numbers: numbers,
-                                unit: groupUnitOf(_tab),
-                              ),
-                              count: head.count,
-                              nested: sub != null,
-                              folded: shut,
-                              onHide: sub == null
-                                  ? () => _setHidden(grouped, group.value, true)
-                                  : null,
-                              onToggle: () => sub == null
-                                  ? _toggleFold(group.value)
-                                  : _toggleSubFold(group.value),
-                              numbers: numbers,
-                            ),
-                          ),
-                        ),
-                      );
+                      return _groupHeader(head, grouped, data);
                     }
                     final rowIndex = at?.row ?? shownLine;
                     final row = _rows.at(rowIndex);
@@ -938,28 +969,7 @@ extension _TableBlockGrid on _TableBlockState {
                 ),
                 child: Align(
                   alignment: .centerLeft,
-                  child: SizedBox(
-                    key: const Key('hidden groups'),
-                    width: width,
-                    height: WsMetrics.rowTable,
-                    child: ListView.separated(
-                      scrollDirection: .horizontal,
-                      padding: const .symmetric(horizontal: 10),
-                      itemCount: hidden.length + 1,
-                      separatorBuilder: (_, _) =>
-                          const SizedBox(width: WsMetrics.space4),
-                      itemBuilder: (context, index) => Center(
-                        child: index == 0
-                            ? Text('Hidden', style: compactStyle(ws.textFaint))
-                            : _hiddenGroup(
-                                grouped,
-                                hidden[index - 1],
-                                numbers,
-                                days,
-                              ),
-                      ),
-                    ),
-                  ),
+                  child: _hiddenGroups(hidden, grouped, data, width),
                 ),
               ),
             if (footer)

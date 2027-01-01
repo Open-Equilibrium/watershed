@@ -298,7 +298,10 @@ extension _TableBlockRange on _TableBlockState {
   KeyEventResult? _rangeKey(KeyEvent event) {
     if (_naming != null) return null;
     if (_pickKey(event) case final done?) return done;
-    if (!widget.fullPage && !_range.several && !_picks.active) {
+    if (_tab.layout != .list &&
+        !widget.fullPage &&
+        !_range.several &&
+        !_picks.active) {
       final row = _cells.selected?.$1;
       final by = switch (event.logicalKey) {
         .arrowUp when row == 0 || row == null && event is KeyRepeatEvent => -1,
@@ -314,6 +317,7 @@ extension _TableBlockRange on _TableBlockState {
         if (index != null && widget.views.adjacent(index, by)) return .handled;
       }
     }
+    if (_tab.layout == .list) return _listKey(event);
     if (_cells.selected == null) return null;
     final keys = HardwareKeyboard.instance;
     final alone = !keys.isOtherLeadPressed && !keys.isAltPressed;
@@ -524,6 +528,18 @@ extension _TableBlockRange on _TableBlockState {
         shownIdOf(shown) ?? rowTitle(shown, _dataNow.of(shown).database),
       null => 'row ${row + 1}',
     };
+    if ((_tab.layout, _cells.target) case (
+      BridgeLayout.list,
+      (final row, final field, final value),
+    )) {
+      final data = _dataNow;
+      return [
+        field.name,
+        if (field.kind == .checkbox)
+          (value?.checked ?? false) ? 'checked' : 'unchecked',
+        _listLabel(data, range.top, rowTitle(row, data.of(row).database)),
+      ].join(', ');
+    }
     return [
       if (!range.single)
         counted(range.height * range.width, 'cell')

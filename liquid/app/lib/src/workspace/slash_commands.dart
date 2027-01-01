@@ -75,6 +75,13 @@ const slashCommands = [
     layout: .calendar,
   ),
   SlashCommand(
+    'List',
+    LucideIcons.list,
+    block: .database,
+    description: 'A Table as a List',
+    layout: .list,
+  ),
+  SlashCommand(
     'App',
     LucideIcons.appWindow,
     block: .app,

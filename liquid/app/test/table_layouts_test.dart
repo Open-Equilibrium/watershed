@@ -40,6 +40,91 @@ void main() {
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
 
+  testWidgets('Only fresh Lists create the Checkbox', (tester) async {
+    await kit.show(tester, [
+      TablePart([], fields: [expenseFields.first]),
+    ]);
+    kit.retab((tab) => copiedTab(tab, layout: .list));
+    final original = kit.blockAt(0);
+    final created = kit.change(
+      mutation(.addDatabaseBlock, page: kit.page, text: 'Tasks', layout: .list),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.core.database(original).fields, hasLength(1));
+    expect(
+      kit.core.database(created.block!).fields.map((field) => field.kind),
+      [FieldKind.text, FieldKind.checkbox],
+    );
+  });
+
+  testWidgets('List toggles use the pending value even in a narrow View', (
+    tester,
+  ) async {
+    await layout(.list, tester, [namedRow(1)]);
+    await tester.binding.setSurfaceSize(const Size(380, 800));
+    await tester.pumpAndSettle();
+    final gate = kit.core.gate = Completer();
+    final tick = find.byKey(ValueKey('tick ${kit.id('r1')}'));
+    await tap(tester, tick);
+    await tap(tester, tick);
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(cellsSet().map((write) => write.cell!.checked), [true, false]);
+  });
+
+  testWidgets(
+    'List keeps a refused title and adds it to the chosen group on retry',
+    (tester) async {
+      await layout(.list, tester, rows);
+      kit.retab((tab) => copiedTab(tab, group: (kit.id('category'),)));
+      await tester.pumpAndSettle();
+      await tap(tester, keyed('list new').first);
+      final entry = keyed('new row title');
+      await tester.enterText(entry, 'Lunch');
+      expect(kit.applied(.addRow), isEmpty);
+      kit.core.refuseNext = 1;
+      await key(tester, .enter);
+      expect(tester.widget<TextField>(entry).controller!.text, 'Lunch');
+      await key(tester, .enter);
+      await tester.enterText(entry, 'Unfinished');
+      await key(tester, .escape);
+      expect(kit.applied(.addRow), hasLength(1));
+      final added = kit.core.rowsOf(kit.blockAt(0)).last;
+      expect(
+        added.cells.map((c) => c.value.text),
+        containsAll(['Lunch', kit.id('food')]),
+      );
+    },
+  );
+
+  testWidgets('List arrows reach the Tick, title editor and next entry', (
+    tester,
+  ) async {
+    await layout(.list, tester, [namedRow(1)]);
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .arrowDown);
+    await key(tester, .arrowLeft);
+    await key(tester, .space);
+    expect(cellsSet().single.cell!.checked, isTrue);
+    await key(tester, .arrowRight);
+    await key(tester, .f2);
+    await tester.enterText(
+      inside(keyed('cell editor'), find.byType(TextField)),
+      'First',
+    );
+    await key(tester, .enter);
+    expect(cellsSet().last.cell!.text, 'First');
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    await tester.enterText(keyed('new row title'), 'Second');
+    await key(tester, .escape);
+    await key(tester, .arrowUp);
+    await key(tester, .f2);
+    expectOne(keyed('cell editor'));
+    expect(kit.applied(.addRow), isEmpty);
+  });
+
   testWidgets('a Board day move keeps the time and zone', (tester) async {
     const time = 'T14:30[Europe/Vienna]';
     await layout(.board, tester, [

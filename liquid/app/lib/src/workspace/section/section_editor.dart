@@ -874,7 +874,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     }
   }
 
-  void paste(String text, {String? linkTitle}) {
+  void paste(String text, {String? linkTitle, List<BridgePasted>? parsed}) {
     if (pastedAddress(text) case final url?) {
       return _pasteLink(url, title: linkTitle);
     }
@@ -885,7 +885,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       return select(model.change(() => _insertRuns(model.delete(a, b), runs)));
     }
     final Para(:style, :callout) = model.paras[caret.para];
-    final items = SectionMarkdown.pasted(plain);
+    final items = parsed ?? SectionMarkdown.pasted(plain);
     select(
       model.change(() {
         var at = _insertPasted(model.delete(a, b), items);

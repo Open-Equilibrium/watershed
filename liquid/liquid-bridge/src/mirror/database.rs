@@ -21,7 +21,7 @@ use crate::given::{each, each_given, given, needed, units};
 
 same_kinds! {
     BridgeGroupUnit = GroupUnit { Day, Week, Month }
-    BridgeLayout = Layout { Table, Board, Calendar }
+    BridgeLayout = Layout { Table, Board, Calendar, List }
     BridgeMovingDate = MovingDate {
         Today, Tomorrow, ThisWeek, NextSevenDays, ThisMonth, PastSevenDays,
     }

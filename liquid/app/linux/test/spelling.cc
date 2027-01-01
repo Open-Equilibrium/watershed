@@ -32,6 +32,7 @@ int main() {
     auto fifth = spelling.check(std::string(four) + " Liquidprobe", "");
     assert(fifth.size() == 1 && fifth[0].language == "de_DE");
     spelling.refresh();
+    spelling.clear();
     auto hits = spelling.check("🙂 Straßenbahn don't can’t Haustürschlüssel B2B recieve!", "");
     assert(hits.size() == 1 && hits[0].start == 48 && hits[0].end == 55);
     assert(spelling.check("Straßenbahn", "en_US").size() == 1);
