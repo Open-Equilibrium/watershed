@@ -1,11 +1,13 @@
+use std::slice;
+
 use liquid_channel::{HITS_PER_ROUND, MAX_SEARCHED_HITS};
 use serde_json::{Value, json};
 
-use super::changes::{create_table, new_row};
-use super::{Flaky, add_text, apply, created, started};
+use super::changes::{create_page, create_table, moved_rows, new_row, table_block};
+use super::{Flaky, add_text, agrees, apply, created, started};
 use crate::{
-    Actor, AgentProfileId, Allows, BlockId, Cell, Document, Grant, Mutation, PageId, PageSearch,
-    RoleId, RoleSetup, Target, Workspace,
+    Actor, AgentProfileId, Allows, BlockId, Cell, Created, Document, Grant, Mutation, PageId,
+    PageSearch, RoleId, RoleSetup, Target, Workspace,
 };
 
 struct Shop {
@@ -175,4 +177,30 @@ fn hits_the_agent_may_not_read_never_cut_its_search_short() {
     let alone = shop.found(json!({"search": "nothing"}));
     let mut shop = shop.crowded(MAX_SEARCHED_HITS + 1, |shop| &shop.hidden);
     assert_eq!(shop.found(json!({"search": "nothing"})), alone);
+}
+
+#[test]
+fn a_revert_that_leaves_a_shared_row_page_to_one_table_indexes_its_text_there() {
+    let (mut w, area, _) = started::<Flaky>();
+    let owner = Actor::Person(w.owner().clone());
+    let [(from, _), (to, on)] = ["Open", "Done"].map(|name| {
+        let page = id_of!(Page, created(&mut w, create_page(&area, None, name)));
+        match created(&mut w, table_block(&page, name)) {
+            Created::Block { block, .. } => (block, page),
+            other => panic!("{other:?}"),
+        }
+    });
+    let row = id_of!(Row, created(&mut w, new_row(&from, Vec::new())));
+    let page = w.row_page(&from, &row).unwrap();
+    let moved = apply(&mut w, moved_rows(&from, vec![row], &to)).unwrap();
+    let undone = w.revert(&owner, slice::from_ref(&moved.action)).unwrap();
+    let shared = w.restore(&owner, &on, &moved.action).unwrap();
+    add_text(&mut w, &page, None, "The budget of last year.");
+    let text = w.history(None, 1).unwrap().remove(0).id;
+    add_text(&mut w, &page, None, "The budget of the year.");
+    assert_eq!(w.row_of(&page).unwrap().unwrap().0, from);
+    let turn = [undone.action, shared.action, text];
+    w.revert(&owner, &turn).unwrap();
+    assert_eq!(w.row_of(&page).unwrap().unwrap().0, to);
+    agrees(&mut w, "the revert");
 }

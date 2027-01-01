@@ -1603,6 +1603,7 @@ impl<S: Store> Workspace<S> {
         let mut joined: Vec<(PageId, BlockId)> = joined.collect();
         joined.retain(|(page, _)| self.page_lives(page).is_ok());
         index.extend(self.block_entries(joined)?);
+        index.extend(self.rows_left(&written.index)?);
         index.extend(written.index);
         let (mut changed, untouched): (Vec<_>, Vec<_>) =
             listed.into_iter().partition(|changed| match changed {

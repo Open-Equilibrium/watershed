@@ -660,7 +660,6 @@ impl<S: Store> Workspace<S> {
         let mut blocks: Vec<(PageId, BlockId)> = leaving.into_iter().collect();
         let mut tables: Vec<BlockId> = Vec::new();
         let mut whole: BTreeSet<BlockId> = BTreeSet::new();
-        let mut gone: Vec<BlockId> = Vec::new();
         let mut named: Vec<(BlockId, RowId)> = Vec::new();
         let mut cells: Vec<(BlockId, RowId, FieldId)> = Vec::new();
         let mut rows: Vec<(BlockId, RowId)> = Vec::new();
@@ -859,7 +858,6 @@ impl<S: Store> Workspace<S> {
             ) => {
                 whole.insert(block.clone());
             }
-            (Mutation::DeleteTable { block }, _) => gone.push(block.clone()),
             (Mutation::AddComment { page, .. }, Some(Created::Comment(comment)))
             | (
                 Mutation::EditComment { page, comment, .. }
@@ -884,22 +882,16 @@ impl<S: Store> Workspace<S> {
             dependents.extend(self.link_dependents(table)?);
         }
         whole.extend(dependents);
-        let mut renamed: BTreeMap<BlockId, Option<BTreeSet<RowId>>> =
-            gone.into_iter().map(|table| (table, None)).collect();
+        let mut renamed: BTreeMap<BlockId, BTreeSet<RowId>> = BTreeMap::new();
         for (table, row) in named {
-            let changed = renamed
-                .entry(table)
-                .or_insert_with(|| Some(BTreeSet::new()));
-            if let Some(changed) = changed {
-                changed.insert(row);
-            }
+            renamed.entry(table).or_default().insert(row);
         }
         for (table, changed) in &renamed {
             for linker in self.link_dependents(table)? {
                 if whole.contains(&linker) {
                     continue;
                 }
-                let linking = self.linking_rows(&linker, table, changed.as_ref())?;
+                let linking = self.linking_rows(&linker, table, Some(changed))?;
                 rows.extend(linking.into_iter().map(|row| (linker.clone(), row)));
             }
         }
@@ -916,6 +908,7 @@ impl<S: Store> Workspace<S> {
             let ids: Vec<RowId> = ids.into_iter().collect();
             writes.extend(self.row_writes(&table, Some(&ids))?);
         }
+        writes.extend(self.rows_left(&written.index)?);
         let mut pages: Vec<PageId> = Vec::new();
         for changed in &written.changed {
             match changed {
@@ -950,6 +943,24 @@ impl<S: Store> Workspace<S> {
             writes.push(table_entry(&table, name.as_deref()));
         }
         Ok(writes)
+    }
+
+    pub(crate) fn rows_left(&mut self, writes: &[IndexWrite]) -> Result<Vec<IndexWrite>, Error> {
+        let gone = |write: &&IndexWrite| write.found == Found::Table && write.entry.is_none();
+        let mut left: BTreeMap<BlockId, BTreeSet<RowId>> = BTreeMap::new();
+        for table in writes.iter().filter(gone) {
+            let table = BlockId::stored(&table.id);
+            for linker in self.link_dependents(&table)? {
+                let linking = self.linking_rows(&linker, &table, None)?;
+                left.entry(linker).or_default().extend(linking);
+            }
+        }
+        let mut anew = Vec::new();
+        for (table, rows) in left {
+            let rows: Vec<RowId> = rows.into_iter().collect();
+            anew.extend(self.row_writes(&table, Some(&rows))?);
+        }
+        Ok(anew)
     }
 
     pub(crate) fn first_field(&mut self, table: &BlockId) -> Result<Option<FieldId>, Error> {

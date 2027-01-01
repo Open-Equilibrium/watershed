@@ -2173,3 +2173,56 @@ fn an_app_a_version_sent_to_trash_gets_a_new_page_once_its_place_is_gone() {
         assert!(w.trash().unwrap().is_empty());
     }
 }
+
+#[test]
+fn a_search_loses_and_finds_a_linked_row_with_the_page_table_or_app_that_holds_it() {
+    let (mut w, area, _) = app_workspace();
+    let orders = table_in_area(&mut w, &area, "Orders");
+    for goes in ["page", "table", "app", "page of an app"] {
+        let trip = page(&mut w, &area, "Trip");
+        let mut made = latest(&mut w);
+        let (goals, leaves) = if goes.ends_with("app") {
+            let (_, view) = create_app(&mut w, &trip, HABITS);
+            let leaves = match goes {
+                "app" => remove_view(&trip, &view),
+                _ => Mutation::DeletePage { page: trip.clone() },
+            };
+            (table_id(&mut w, "Habits"), leaves)
+        } else {
+            let goals = table(&mut w, &trip, "Goals").0;
+            let leaves = match goes {
+                "table" => table_deletion(&goals),
+                _ => Mutation::DeletePage { page: trip.clone() },
+            };
+            (goals, leaves)
+        };
+        if matches!(goes, "table" | "app") {
+            made = latest(&mut w);
+        }
+        let goal = titled(&mut w, &goals, "Fjord");
+        let link = field(&mut w, &orders, goes, FieldKind::Link);
+        set_field_link(&mut w, &orders, &link, &goals);
+        let order = row(&mut w, &orders);
+        set_cell(&mut w, &orders, &order, &link, Cell::Links(vec![goal]));
+        let finds = |w: &mut Workspace| w.search("Fjord", Found::Row, 9).unwrap().len();
+        assert_eq!(finds(&mut w), 2, "{goes}");
+        let left = apply(&mut w, leaves).unwrap().action;
+        assert_eq!(finds(&mut w), 0, "{goes} deleted");
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(finds(&mut w), 2, "{goes} undone");
+        w.redo(&owner()).unwrap().unwrap();
+        assert_eq!(finds(&mut w), 0, "{goes} redone");
+        let entry = w.trash().unwrap().remove(0);
+        assert_eq!(entry.original, left);
+        w.restore_trash(&owner(), &entry.action).unwrap();
+        assert_eq!(finds(&mut w), 2, "{goes} restored");
+        w.revert(&owner(), &[made]).unwrap();
+        assert_eq!(finds(&mut w), 0, "{goes} never made");
+        w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(finds(&mut w), 2, "{goes} made again");
+        apply(&mut w, Mutation::DeletePage { page: trip.clone() }).unwrap();
+        let entry = w.trash().unwrap().remove(0);
+        w.purge_trash(&owner(), &entry.action).unwrap();
+        assert_eq!(finds(&mut w), 0, "{goes} deleted for good");
+    }
+}

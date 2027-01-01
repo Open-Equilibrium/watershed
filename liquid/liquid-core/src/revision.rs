@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map};
 
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
@@ -109,12 +109,22 @@ pub(crate) type Parts = HashMap<Document, Part>;
 pub(crate) struct Listed {
     ids: HashSet<(crate::Found, String)>,
     pages: HashMap<PageId, Option<BlockId>>,
+    shared: Vec<PageId>,
 }
 
 impl Listed {
     fn page(&mut self, page: PageId, table: Option<&BlockId>) {
         self.ids.insert((crate::Found::Page, page.to_string()));
-        self.pages.insert(page, table.cloned());
+        self.place(page, table);
+    }
+
+    fn place(&mut self, page: PageId, table: Option<&BlockId>) {
+        match self.pages.entry(page) {
+            hash_map::Entry::Occupied(known) => self.shared.push(known.key().clone()),
+            hash_map::Entry::Vacant(free) => {
+                free.insert(table.cloned());
+            }
+        }
     }
 
     fn without<'a>(&'a self, other: &'a Self) -> impl Iterator<Item = &'a PageId> {
@@ -134,7 +144,7 @@ impl Listed {
         if row.written {
             self.page(row.page_in(table), Some(table));
         } else {
-            self.pages.insert(row.page_in(table), Some(table.clone()));
+            self.place(row.page_in(table), Some(table));
         }
     }
 }
@@ -1702,6 +1712,10 @@ impl<S: Store> Workspace<S> {
                     }
                 }
             }
+        }
+        for page in std::mem::take(&mut held.shared) {
+            let table = self.row_of(&page)?.map(|(table, _)| table);
+            held.pages.insert(page, table);
         }
         Ok(held)
     }
