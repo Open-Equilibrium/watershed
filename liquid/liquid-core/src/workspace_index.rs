@@ -324,6 +324,9 @@ impl<S: Store> Workspace<S> {
         pages.sort_unstable();
         let mut found = Vec::new();
         for page in pages {
+            if !self.page_lives(&page)? {
+                continue;
+            }
             let shown = Document::Page(page.clone());
             let views = match self.visiting(shown, |w| w.views(&page, 0, usize::MAX)) {
                 Err(Error::NotFound) => continue,

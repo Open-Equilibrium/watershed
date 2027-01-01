@@ -97,6 +97,11 @@ impl Store for Replica {
     fn staged(&self) -> bool {
         matches!(self, Self::Preparing(_))
     }
+    fn stored_pages(&mut self) -> Result<Vec<PageId>, Error> {
+        self.lists();
+        read!(self, store => store.stored_pages())
+    }
+
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         if let Self::Preparing(work) = self {
             work.read.insert(document.clone());

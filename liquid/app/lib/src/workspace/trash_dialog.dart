@@ -284,12 +284,14 @@ class _TrashDialogState() extends State<TrashDialog> {
             '${entry == null ? "${targets.length} item${targets.length == 1 ? "" : "s"}" : "The ${entry.item.kindName}"}${below.isEmpty ? "" : " with $below"} will be permanently deleted from this Workspace.',
             if (entry == null && unreadable > 0)
               'This includes $unreadable unreadable item${unreadable == 1 ? "" : "s"}.',
-            if (targets.any(
+            if (unreadable > 0)
+              'Some row pages, apps and files may stay stored on this device, '
+                  'because Liquid cannot check whether something else still uses them.'
+            else if (targets.any(
               (e) => [e.item, ...e.below].any((i) => i.kind != .source),
             ))
               filesOverwrittenLater,
             ...warnings,
-            if (unreadable > 0) 'Files referenced only by unreadable data may remain on this device.',
             if (reviews > 0)
               '$reviews ${reviews == 1 ? "item was" : "items were"} deleted by an agent and still need review.',
             if (targets.any(

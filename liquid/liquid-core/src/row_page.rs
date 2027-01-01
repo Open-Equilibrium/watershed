@@ -676,11 +676,7 @@ impl<S: Store> Workspace<S> {
         if !self.docs.contains_key(&document) && !self.is_stored(&document)? {
             return Ok(());
         }
-        match self.doc(&document) {
-            Ok(_) => self.leave_page(page, written),
-            Err(Error::NotFound) => Ok(()),
-            Err(error) => Err(error),
-        }
+        self.leave_page(page, written)
     }
 
     pub(crate) fn fill_row_page(
@@ -765,11 +761,6 @@ impl<S: Store> Workspace<S> {
             Err(Error::NotFound) => Ok(EverRows::default()),
             Err(error) => Err(error),
         }
-    }
-
-    pub(crate) fn all_row_pages(&mut self, table: &BlockId) -> Result<Vec<PageId>, Error> {
-        let rows = self.ever_rows(table)?.written;
-        self.pages_belonging(table, rows)
     }
 
     pub(crate) fn documents_of_gone_rows(

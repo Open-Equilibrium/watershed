@@ -202,6 +202,7 @@ pub trait Store {
     fn staged(&self) -> bool {
         false
     }
+    fn stored_pages(&mut self) -> Result<Vec<PageId>, Error>;
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error>;
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error>;
     fn begin_trial(&mut self) -> Result<(), Error>;
@@ -444,6 +445,17 @@ fn targeting(actions: &[Action], ids: &[ActionId]) -> Vec<Action> {
 }
 
 impl Store for MemoryStore {
+    fn stored_pages(&mut self) -> Result<Vec<PageId>, Error> {
+        Ok(self
+            .chunks
+            .keys()
+            .filter_map(|doc| match doc {
+                Document::Page(page) => Some(page.clone()),
+                _ => None,
+            })
+            .collect())
+    }
+
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         Ok(self.chunks.get(document).cloned().unwrap_or_default())
     }
