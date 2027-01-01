@@ -738,7 +738,9 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                     TablePlaceholder(
                       'No rows match these filters.',
                       action: GhostButton(
-                        label: 'Clear filters',
+                        label: _linkedTab == null
+                            ? 'Clear filters for everyone'
+                            : 'Clear filters',
                         onPressed: () => unawaited(
                           _edit((tab) => copiedTab(tab, filters: const [])),
                         ),

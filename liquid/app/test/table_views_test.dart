@@ -298,7 +298,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    await tapText(tester, 'Clear filters');
+    await tapText(tester, 'Clear filters for everyone');
     expect(names(tester), ['Groceries', 'Electricity', 'Rent']);
   });
 
