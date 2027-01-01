@@ -562,7 +562,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     _searchText.dispose();
     _searchFocus.dispose();
     _fieldMenus.renameTyped();
-    _endNaming();
+    _endNaming(closing: true);
     _newName.dispose();
     _newNameFocus.dispose();
     _fieldMenus.dispose();

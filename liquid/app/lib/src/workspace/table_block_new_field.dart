@@ -32,7 +32,7 @@ extension _TableBlockNewField on _TableBlockState {
     }
   }
 
-  void _endNaming({bool drop = false}) {
+  void _endNaming({bool drop = false, bool closing = false}) {
     final field = _naming;
     if (field == null) return;
     _naming = null;
@@ -42,7 +42,7 @@ extension _TableBlockNewField on _TableBlockState {
         _writeField(_table.change(.renameField, field: field, text: name)),
       );
     }
-    if (mounted) _update(() {});
+    if (!closing && mounted) _update(() {});
   }
 
   void _newNameFocused() {
