@@ -6,7 +6,6 @@ import '../controls.dart';
 import '../menu.dart';
 import '../owns.dart';
 import '../rust/api/database.dart';
-import 'pending_values.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../told.dart';
@@ -17,12 +16,17 @@ Widget unsavedMarked(
   String table,
   String row,
   BridgeField field,
-  Widget child,
-) => switch (state.pendingValues.refusal(table, row, field.id)) {
+  Widget child, {
+  Object? group,
+}) => switch (state.pendingValues.refusal(table, row, field.id)) {
   final why? => UnsavedValue(
     state: state,
-    why: why,
-    retry: why.canRetry(field),
+    group: group,
+    message: why.message,
+    typed: why.canRetry(field) ? null : why.typed,
+    retry: why.canRetry(field)
+        ? () => unawaited(state.pendingValues.tryAgain(why))
+        : null,
     onDiscard: () =>
         state.pendingValues.discard((table: table, row: row), field.id),
     child: child,
@@ -30,12 +34,32 @@ Widget unsavedMarked(
   null => child,
 };
 
+Widget unsavedDraft(WorkspaceState state, String table) => ListenableBuilder(
+  listenable: state.pendingValues,
+  builder: (context, _) {
+    final pending = state.pendingValues;
+    for (final draft in pending.drafts) {
+      if (draft.place != table || draft.refusal == null) continue;
+      return UnsavedValue(
+        state: state,
+        message: draft.refusal!,
+        retry: draft.retry,
+        onDiscard: () => pending.discardDraft(draft),
+        child: SelectableText(draft.text, style: compactStyle(context.ws.text)),
+      );
+    }
+    return const SizedBox.shrink();
+  },
+);
+
 class const UnsavedValue({
   super.key,
   required final WorkspaceState state,
-  required final CellRefusal why,
+  required final String message,
+  final String? typed,
+  final Object? group,
   required final VoidCallback onDiscard,
-  required final bool retry,
+  required final VoidCallback? retry,
   required final Widget child,
 }) extends StatefulWidget {
   @override
@@ -83,6 +107,7 @@ class _UnsavedValueState() extends State<UnsavedValue> with Owns {
     );
     if (_teller.value != this) return marked;
     return AnchoredMenu(
+      within: widget.group,
       height: 200,
       width: 320,
       menu: (_) => FloatingPanel(
@@ -102,14 +127,13 @@ class _UnsavedValueState() extends State<UnsavedValue> with Owns {
                   crossAxisAlignment: .start,
                   children: [
                     Told(
-                      'Not saved: ${widget.why.message}',
+                      'Not saved: ${widget.message}',
                       child: Text(
-                        'Not saved: ${widget.why.message}',
+                        'Not saved: ${widget.message}',
                         style: compactStyle(ws.danger),
                       ),
                     ),
-                    if (widget.why.typed case final text?
-                        when !widget.retry && text.isNotEmpty)
+                    if (widget.typed case final text? when text.isNotEmpty)
                       SelectableText(text),
                   ],
                 ),
@@ -118,13 +142,8 @@ class _UnsavedValueState() extends State<UnsavedValue> with Owns {
             Wrap(
               spacing: WsMetrics.space2,
               children: [
-                if (widget.retry)
-                  SecondaryButton(
-                    label: 'Try again',
-                    onPressed: () => unawaited(
-                      widget.state.pendingValues.tryAgain(widget.why),
-                    ),
-                  ),
+                if (widget.retry case final retry?)
+                  SecondaryButton(label: 'Try again', onPressed: retry),
                 GhostButton(
                   label: 'Discard change',
                   onPressed: widget.onDiscard,

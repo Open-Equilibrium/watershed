@@ -203,8 +203,8 @@ extension _TableBlockData on _TableBlockState {
         _revision++;
       });
       _fieldMenus.read();
-      if (database?.fields.byId(_naming) == null) {
-        _naming = null;
+      if (_naming != null && database?.fields.byId(_naming) == null) {
+        _endNaming();
       }
       if (joined == null) {
         unawaited(_readLinks(database));

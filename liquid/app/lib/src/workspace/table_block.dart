@@ -739,6 +739,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                       0,
                       (_) => _setupLine(database, sorts, days),
                     ),
+                  unsavedDraft(_state, _block),
                   if (_rows.incomplete || (_joined?.incomplete ?? false))
                     const ClosedTablesNote(),
                   if (database == null && _read1)

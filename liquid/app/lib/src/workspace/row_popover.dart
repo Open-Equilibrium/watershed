@@ -17,6 +17,7 @@ import 'joined_data.dart';
 import 'lookup.dart';
 import 'move_rows.dart';
 import 'new_row_entry.dart';
+import 'pending_values.dart';
 import 'row_delete.dart';
 import 'row_fields.dart';
 import 'table_data.dart';
@@ -28,9 +29,11 @@ import '../owns.dart';
 class NewCard(
   final String place,
   final BridgeCell? title,
-  final Future<String> row,
+  final Future<String> Function() create,
 ) {
+  late final row = create();
   final key = GlobalKey();
+  bool initial = true;
   bool interrupted = false;
   bool used = false;
 }
@@ -55,6 +58,8 @@ class const RowPopover({
 class _RowPopoverState() extends State<RowPopover> with Owns {
   late final _focus = own(FocusNode(debugLabel: 'Row popover'));
   String? _excerpt;
+  final _titleKey = GlobalKey();
+  BridgeCell? _before;
 
   @override
   void initState() {
@@ -156,41 +161,49 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
             state.pendingValues.refusal(data.block, row.id, field.id) != null
         ? state.pendingValues.unread(data.block, row, field.id)?.from
         : value;
+    final initial = adding?.initial ?? false;
+    adding?.initial = false;
     final editor = BlurEdit(
-      key: ValueKey(field.id),
-      autofocus: adding != null,
+      key: _titleKey,
+      autofocus: initial,
       finishing: state.finishing,
       value: value?.text ?? '',
       save: (text) async {
-        try {
-          final id = row?.id ?? await adding!.row;
+        final from = _before ?? before ?? emptyValue;
+        _before = null;
+        Future<void> write(String id) async {
           if (field.found) {
-            await data.typeFound(
-              id,
-              field.id,
-              text,
-              from: before ?? emptyValue,
-            );
+            await data.typeFound(id, field.id, text, from: from);
           } else {
             await data.setCell(
               id,
               field.id,
               text.isEmpty ? emptyValue : textValue(.text, text),
-              from: before ?? emptyValue,
+              from: from,
               typed: text,
             );
           }
-          return true;
-        } on Object {
-          return false;
         }
+
+        if (row == null) {
+          state.pendingValues.send(
+            UnsentText(data.block, text, from, target: adding!.row),
+            adding.create,
+            write,
+          );
+        } else {
+          await write(row.id);
+        }
+        return true;
       },
       builder: (text, focus) => Focus(
         canRequestFocus: false,
         onKeyEvent: (_, event) {
+          if (!text.value.composing.isCollapsed) return .skipRemainingHandlers;
           if (event is! KeyDownEvent ||
-              !text.value.composing.isCollapsed ||
-              event.logicalKey != .enter && event.logicalKey != .numpadEnter) {
+              event.logicalKey != .enter && event.logicalKey != .numpadEnter ||
+              !SingleActivator(event.logicalKey)
+                  .accepts(event, HardwareKeyboard.instance)) {
             return .ignored;
           }
           _focus.requestFocus();
@@ -201,7 +214,10 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
           focusNode: focus,
           style: style,
           decoration: const .collapsed(hintText: 'Untitled'),
-          onChanged: (_) => adding?.used = true,
+          onChanged: (_) {
+            adding?.used = true;
+            _before ??= before ?? emptyValue;
+          },
           onSubmitted: (_) => _focus.requestFocus(),
         ),
       ),
@@ -211,7 +227,7 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
       state,
       data.block,
       row.id,
-      field.id,
+      field,
       reviewedCell(
         context,
         data.block,
@@ -222,6 +238,7 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
         value: value,
         fills: true,
       ),
+      group: widget.group,
     );
   }
 

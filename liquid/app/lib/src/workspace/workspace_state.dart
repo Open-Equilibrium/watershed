@@ -1693,11 +1693,16 @@ class WorkspaceState(
     return answer;
   }
 
-  late final pendingValues = PendingValues(() => _closing, (at, field) async {
-    final answer = await read(query(.rows, block: at.table, row: at.row));
-    final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
-    return row == null ? null : cellOf(row, field) ?? emptyValue;
-  }, turn);
+  late final pendingValues = PendingValues(
+    () => _closing,
+    (at, field) async {
+      final answer = await read(query(.rows, block: at.table, row: at.row));
+      final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
+      return row == null ? null : cellOf(row, field) ?? emptyValue;
+    },
+    turn,
+    track,
+  );
 
   final setups = <String, SetupQueue>{};
 

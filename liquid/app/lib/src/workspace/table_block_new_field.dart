@@ -13,10 +13,7 @@ extension _TableBlockNewField on _TableBlockState {
     _newName.clear();
     final table = _table;
     _nameInput = _state.pendingPlacementsDropped.value;
-    final adding = _addingField = _state.direct(
-      (workspace) => workspace.addFoundField(table: table.block),
-      (_) => null,
-    );
+    final adding = _addingField = _createField(table);
     _update(() => _toLastField = true);
     _newNameFocus.requestFocus();
     try {
@@ -24,28 +21,29 @@ extension _TableBlockNewField on _TableBlockState {
       if (!mounted || adding != _addingField) return;
       if (_database?.fields.byId(field) == null) await _readToEnd();
       if (!mounted || adding != _addingField) return;
-      _update(() {
-        _addingField = null;
-        if (_nameInput == _state.pendingPlacementsDropped.value ||
-            _newName.text.isNotEmpty) {
-          _naming = _database?.fields.byId(field)?.id;
-        }
-      });
+      if (_nameInput != _state.pendingPlacementsDropped.value &&
+          _newName.text.isEmpty) {
+        _endNaming(drop: true);
+      } else {
+        _update(() => _naming = _database?.fields.byId(field)?.id);
+      }
     } on Object catch (error) {
-      if (mounted && adding == _addingField) _endNaming(drop: true);
+      if (mounted && adding == _addingField) _endNaming();
       table.views.state.report('Liquid did not add a field: $error');
     }
   }
 
-  double get _addFieldWidth =>
-      _addWidth + (_addingField == null ? 0 : FieldKind.text.rules.width);
+  bool get _waitingForField => _addingField != null && _naming == null;
 
-  Widget _addFieldHeader() => _addingField == null
-      ? AddField(onTap: () => unawaited(_addField()))
-      : Padding(
+  double get _addFieldWidth =>
+      _addWidth + (_waitingForField ? FieldKind.text.rules.width : 0);
+
+  Widget _addFieldHeader() => _waitingForField
+      ? Padding(
           padding: const .only(right: _addWidth),
           child: _nameEditor(),
-        );
+        )
+      : AddField(onTap: () => unawaited(_addField()));
 
   Widget _nameEditor() => Align(
     key: _nameKey,
@@ -63,21 +61,12 @@ extension _TableBlockNewField on _TableBlockState {
   );
 
   void _endNaming({bool drop = false, bool closing = false}) {
-    final (field, adding) = (_naming, _addingField);
-    if (field == null && adding == null) return;
+    final adding = _addingField;
+    if (adding == null) return;
     _naming = null;
     _addingField = null;
     final name = _newName.text.trim();
-    if (!drop && name.isNotEmpty) {
-      final table = _table;
-      Future<void> rename() async {
-        final id = field ?? (await adding!).field;
-        await table.write(table.change(.renameField, field: id, text: name));
-        if (mounted) unawaited(_read());
-      }
-
-      _state.track(rename()).ignore();
-    }
+    if (!drop && name.isNotEmpty) _nameField(_table, adding, name);
     if (!closing && mounted) _update(() {});
   }
 
@@ -88,11 +77,8 @@ extension _TableBlockNewField on _TableBlockState {
   KeyEventResult _newNameKey(FocusNode _, KeyEvent event) {
     final field = _naming;
     _nameInput = _state.pendingPlacementsDropped.value;
-    if (event is KeyUpEvent ||
-        field == null && _addingField == null ||
-        !_newName.value.composing.isCollapsed) {
-      return .ignored;
-    }
+    if (event is KeyUpEvent || _addingField == null) return .ignored;
+    if (!_newName.value.composing.isCollapsed) return .skipRemainingHandlers;
     switch (event.logicalKey) {
       case .enter || .numpadEnter || .arrowDown || .tab:
         _endNaming();
@@ -302,4 +288,41 @@ extension _TableBlockNewField on _TableBlockState {
       },
     );
   }
+}
+
+Future<BridgeNewField> _createField(TableWriter table) =>
+    table.views.state.direct(
+      (workspace) => workspace.addFoundField(table: table.block),
+      (_) => null,
+    );
+
+void _nameField(TableWriter table, Future<BridgeNewField> adding, String name) {
+  final draft = UnsentText(table.block, name, null);
+  Future<String> target(Future<BridgeNewField> created) async {
+    final field = await created;
+    draft.from = field.name;
+    return field.field;
+  }
+
+  draft.target = target(adding);
+  final state = table.views.state;
+  state.pendingValues.send(draft, () => target(_createField(table)), (
+    id,
+  ) async {
+    if (draft.from == name) return;
+    final change = table.change(
+      .renameField,
+      field: id,
+      text: name,
+      named: [id, draft.from as String],
+    );
+    if ((await table.ask(change)).action.isNotEmpty) return;
+    final database = (await state.read(query(.database, block: table.block)))
+        .database;
+    final current = database?.fields.byId(id)?.name;
+    if (current == null) throw 'The field is gone.';
+    if (current == name) return;
+    draft.from = current;
+    throw 'The field is now “$current”.';
+  });
 }

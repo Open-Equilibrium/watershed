@@ -129,13 +129,15 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
             widget.data.database.fields.byId(field)?.kind != .id)
           field: offered.first,
     };
+    final data = widget.data;
+    final filters = widget.tab.filters;
     final adding = NewCard(
       place,
-      cells[widget.data.database.fields.title?.id],
-      widget.data.addRow(
-        widget.data.change(.addRow, last: true),
+      cells[data.database.fields.title?.id],
+      () => data.addRow(
+        data.change(.addRow, last: true),
         cells: cells,
-        filters: widget.tab.filters,
+        filters: filters,
       ),
     );
     setState(() {

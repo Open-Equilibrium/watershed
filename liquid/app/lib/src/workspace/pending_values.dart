@@ -36,10 +36,11 @@ class CellRefusal(
 class UnsentText(
   final Object place,
   final String text,
-  final Object? from, {
-  final Future<String?>? target,
+  var Object? from, {
+  var Future<String?>? target,
 }) {
   String? refusal;
+  VoidCallback? retry;
 }
 
 class PendingValue(
@@ -62,6 +63,7 @@ class PendingValues(
   final bool Function() _keeps,
   final Future<BridgeCell?> Function(RowPlace, String) _read,
   final Future<void> Function(Future<void> Function() work) _turn,
+  final void Function(Future<void>) _track,
 ) extends ChangeNotifier {
   final _rows = <RowPlace, Map<String, PendingValue>>{};
   final _uploads = <(RowPlace, String), List<PendingUpload>>{};
@@ -88,6 +90,39 @@ class PendingValues(
       _rows[(table: table, row: row)]?[field]?._refused;
 
   final drafts = <UnsentText>{};
+
+  void send(
+    UnsentText draft,
+    Future<String> Function() create,
+    Future<void> Function(String id) write,
+  ) {
+    drafts.add(draft);
+    Future<void> save() async {
+      String? id;
+      try {
+        id = await (draft.target ??= create());
+        await write(id!);
+        drafts.remove(draft);
+      } on Object catch (error) {
+        if (id == null) draft.target = null;
+        draft.refusal = '$error';
+        if (hasListeners) notifyListeners();
+      }
+    }
+
+    draft.retry = () {
+      if (draft.refusal == null || !drafts.contains(draft)) return;
+      draft.refusal = null;
+      notifyListeners();
+      _track(save());
+    };
+    _track(save());
+  }
+
+  void discardDraft(UnsentText draft) {
+    drafts.remove(draft);
+    notifyListeners();
+  }
 
   Object? get refused =>
       drafts.map((draft) => draft.refusal).nonNulls.firstOrNull ??

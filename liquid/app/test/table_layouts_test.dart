@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -466,6 +467,109 @@ void main() {
     expectOne(inside(shown, find.bySemanticsLabel(RegExp('Add a row on'))));
     await tap(tester, find.byKey(const Key('previous month')));
     expectNone(shown);
+  });
+
+  Future<void> newCard(WidgetTester tester) async {
+    await layout(.board, tester, rows);
+    await tap(tester, textIn(column('Food'), 'New'));
+  }
+
+  testWidgets('Escape during Board composition stays with the input method', (
+    tester,
+  ) async {
+    await newCard(tester);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'ni',
+        selection: .collapsed(offset: 2),
+        composing: TextRange(start: 0, end: 2),
+      ),
+    );
+    await key(tester, .escape);
+    expectOne(keyed('row popover'));
+    expect(cellsSet().any((c) => c.cell?.text == 'ni'), isFalse);
+  });
+
+  for (final submit in [false, true]) {
+    testWidgets('a refused Board addition keeps its title, Enter=$submit', (
+      tester,
+    ) async {
+      await layout(.board, tester, rows);
+      final added = kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.addRow};
+      kit.core.refuseKinds = {.addRow};
+      await tap(tester, textIn(column('Food'), 'New'));
+      tester.testTextInput.enterText('Dinner');
+      if (submit) await key(tester, .enter);
+      await letArrive(tester, added);
+      expectOne(find.text('Dinner'));
+      expect(await kit.workspace.mayClose(() {}), isFalse);
+      kit.core.refuseKinds.clear();
+      await tap(tester, find.text('Try again'));
+      expectOne(textIn(column('Food'), 'Dinner'));
+      expect(await kit.workspace.mayClose(() {}), isTrue);
+    });
+  }
+
+  testWidgets('a concurrent title change survives local submit', (
+    tester,
+  ) async {
+    await newCard(tester);
+    tester.testTextInput.enterText('Dinner');
+    final block = view().block;
+    final id = kit.core.rowsOf(block).last.id;
+    kit.change(
+      mutation(
+        .setCell,
+        block: block,
+        row: id,
+        field: kit.id('name'),
+        cell: cell(.text, text: 'Other'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(
+      kit.core.rowsOf(block).last.cells.map((c) => c.value.text),
+      contains('Other'),
+    );
+    expectOne(textIn(keyed('row popover'), 'Dinner'));
+    expectOne(inside(keyed('unsaved value'), find.textContaining('Other')));
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await tap(tester, find.text('Discard change'));
+    expectOne(keyed('row popover'));
+    final title = inside(keyed('row popover'), find.byType(TextField)).first;
+    expect(tester.widget<TextField>(title).controller!.text, 'Other');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
+  testWidgets('the row shortcut works in the title', (tester) async {
+    await newCard(tester);
+    await chord(
+      tester,
+      defaultTargetPlatform == .linux ? .controlLeft : .metaLeft,
+      .enter,
+    );
+    expectNone(keyed('row popover'));
+  }, variant: const TargetPlatformVariant({.linux, .macOS}));
+
+  testWidgets('a refused title save leaves focus in Amount', (tester) async {
+    await newCard(tester);
+    final held = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.setCell};
+    kit.core.refuseKinds = {.setCell};
+    tester.testTextInput.enterText('Dinner');
+    final fields = inside(keyed('row popover'), find.byType(TextField));
+    await tap(tester, fields.at(1));
+    expect(
+      tester.widget<TextField>(fields.at(1)).focusNode!.hasPrimaryFocus,
+      isTrue,
+    );
+    await letArrive(tester, held);
+    tester.testTextInput.enterText('12');
+    await tester.pump();
+    expect(tester.widget<TextField>(fields.first).controller!.text, 'Dinner');
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, '12');
   });
 
   testWidgets('a Board title accepts typing before the row arrives', (
