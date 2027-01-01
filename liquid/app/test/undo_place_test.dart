@@ -79,32 +79,33 @@ void main() {
     },
   );
 
-  testWidgets('Undo takes the offered action once, even in another Workspace', (
+  testWidgets('Workspace restore yields to an edit or a change of place', (
     tester,
   ) async {
     final session = SessionState(null);
     await kit.show(tester, [TablePart(expenses)], session: session);
-    var restored = 0;
-    for (final keyboard in [true, false]) {
+    final here = kit.workspace.open.value!;
+    area = here.area;
+    table = kit.blockAt(0);
+    final other = await page('Other');
+    for (final edit in [true, false]) {
       session.notify(
         .info,
         'Moved the Workspace to Trash',
-        undo: () => restored++,
+        restoreWorkspace: true,
+        undo: () => fail('Restored'),
       );
       await tester.pumpAndSettle();
-      if (keyboard) {
-        expectText('Undo Ctrl+Z');
-        await chord(tester, .controlLeft, .keyZ);
+      expectText('Undo Ctrl+Z');
+      if (edit) {
+        await pay(45);
       } else {
-        await tap(tester, keyed('page-title'));
-        expectNone(find.text('Undo Ctrl+Z'));
-        await chord(tester, .controlLeft, .keyZ);
-        expect(restored, 1);
-        await tap(tester, keyed('status undo'));
+        kit.workspace.open.value = OpenPage(area, other);
       }
-      expect(restored, keyboard ? 1 : 2);
-      expectNone(keyed('status undo'));
-      expect(session.notices.value, isEmpty);
+      await tester.pumpAndSettle();
+      expectNone(find.text('Undo Ctrl+Z'));
+      expectOne(keyed('status undo'));
+      await chord(tester, .controlLeft, .keyZ);
     }
   }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 

@@ -49,8 +49,7 @@ class _StatusBarState() extends State<StatusBar> with Owns {
 
   bool _offersKey(Notice? notice) =>
       notice?.undo != null &&
-      notice!.until == null &&
-      notice.undo != widget.state.threadUndo.undoLatest &&
+      identical(notice, widget.state.workspaceRestore.value) &&
       widget.working?.value == null &&
       (ModalRoute.of(context)?.isCurrent ?? true) &&
       _canUndo;
@@ -90,6 +89,7 @@ class _StatusBarState() extends State<StatusBar> with Owns {
     _known = widget.state.notices.value;
     listen(widget.state.thread.request, _asked);
     listen(widget.state.notice, _noticed);
+    _noticed();
     listen(widget.state.notices, _tell);
   }
 
@@ -142,6 +142,7 @@ class _StatusBarState() extends State<StatusBar> with Owns {
           state.thread.status,
           state.thread.totals,
           state.notice,
+          state.workspaceRestore,
           state.notices,
           ?widget.conversations,
           ?widget.cells,
