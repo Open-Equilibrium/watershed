@@ -888,6 +888,41 @@ fn unit_values(text: &str, name: &str) -> impl Iterator<Item = String> {
     })
 }
 
+pub fn status_error(home: &Path, error: String) -> String {
+    if cfg!(target_os = "linux")
+        && Manager::current()
+            .and_then(|manager| manager.recorded_home())
+            .is_ok_and(|recorded| recorded.as_deref() == Some(home))
+    {
+        let mut command = std::process::Command::new("systemctl");
+        command.args([
+            "--user",
+            "show",
+            "--property=ActiveState,Result,NRestarts",
+            UNIT,
+        ]);
+        if let Ok(reply) = crate::install::ask(command, "systemctl", Duration::from_secs(2))
+            && reply.success
+            && reply
+                .stdout
+                .lines()
+                .any(|line| line == "ActiveState=failed")
+            && reply.stdout.lines().any(|line| {
+                line == "Result=start-limit-hit"
+                    || line
+                        .strip_prefix("NRestarts=")
+                        .and_then(|n| n.parse::<u32>().ok())
+                        .is_some_and(|n| n > 0)
+            })
+        {
+            return format!(
+                "Meta-Harness stopped after repeated starts failed. Check `journalctl --user -u {UNIT}` for the cause. {error}"
+            );
+        }
+    }
+    error
+}
+
 fn unit_of(plan: &Plan) -> String {
     let program = plan.program.to_string_lossy();
     let prefix = if program.contains(['\\', '"', '\'']) {
@@ -900,7 +935,8 @@ fn unit_of(plan: &Plan) -> String {
     format!(
         "[Unit]\n\
          Description=Meta-Harness\n\
-         StartLimitIntervalSec=0\n\
+         StartLimitIntervalSec=600\n\
+         StartLimitBurst=6\n\
          \n\
          [Service]\n\
          Type=exec\n\

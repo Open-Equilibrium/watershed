@@ -216,7 +216,11 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
             }
         }
         ["status"] => {
-            let status = host().await?.status().await?;
+            let status = host()
+                .await
+                .map_err(|error| login::status_error(&home, error))?
+                .status()
+                .await?;
             println!("{}", status_text(&status));
             Ok(())
         }

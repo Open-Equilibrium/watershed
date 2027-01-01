@@ -18,6 +18,7 @@ struct Event {
 
 using Tell = std::function<void(const Event&, Answer)>;
 
+bool wait_for_web_probe(GSubprocess* probe, guint milliseconds);
 bool allow_selection(WebKitWebView* view);
 
 struct Web {
