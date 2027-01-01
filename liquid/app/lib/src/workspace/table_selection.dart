@@ -283,7 +283,8 @@ class CellSelection({
     final edited = typed.isNotEmpty;
     final (row, field) = selected!;
     reveal(row, field);
-    if (target case (_, final column, final cell) when column.kind == .date) {
+    _edited = target;
+    if (_edited case (_, final column, final cell) when column.kind == .date) {
       final shown = dataOf(_selectedRow!)?.shownDay(cell) ?? '';
       _openedDay = shown;
       if (typed.isEmpty) typed = shown;
@@ -326,6 +327,7 @@ class CellSelection({
   void closePick({bool stay = true}) {
     if (!picking) return;
     picking = false;
+    _edited = null;
     error = null;
     _changed();
     if (stay) cellsFocus.requestFocus();
@@ -416,7 +418,8 @@ class CellSelection({
     final draft = date ? pickText : edit;
     if (!draft.edited) return;
     pending.keep(
-      UnsentText(table(), draft.text, _edited?.$3)..refusal = reason,
+      UnsentText(_edited?.$1.table ?? table(), draft.text, _edited?.$3)
+        ..refusal = reason,
     );
     report(reason);
   }
