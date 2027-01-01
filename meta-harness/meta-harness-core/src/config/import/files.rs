@@ -203,13 +203,9 @@ impl Folder {
 
 pub(super) fn excluded(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
-    let private = "auth credential token cookie password secret keychain session history backup login memory memories project cache hook private passwd id_rsa id_ed id_dsa id_ecdsa keystore wallet dotenv";
+    let private = "auth keychain session history backup login memory memories project cache hook private id_rsa id_ed id_dsa id_ecdsa keystore wallet dotenv";
     let parts = "env key keys pem p12 pfx kdbx log logs bak t3 netrc ssh gpg jks crt der har ppk";
-    name.starts_with('.')
-        || name.ends_with('.')
-        || !name
-            .bytes()
-            .all(|c| c.is_ascii_alphanumeric() || b"-_.".contains(&c))
+    !super::super::skill_path_part(name)
         || super::doubtful(name)
         || private
             .split_ascii_whitespace()

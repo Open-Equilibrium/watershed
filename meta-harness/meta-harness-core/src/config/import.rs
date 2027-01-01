@@ -20,7 +20,6 @@ fn encoded(text: &str) -> bool {
                 || word.len() >= 12 && word.ends_with('=')
                 || word.len() >= 24
                     && (word.bytes().any(|c| c.is_ascii_digit())
-                        || word.ends_with('=')
                         || word.bytes().any(|c| c.is_ascii_uppercase()))
         })
 }
@@ -35,9 +34,6 @@ fn doubtful(text: &str) -> bool {
             .split_ascii_whitespace()
             .chain(["basic ", "api key", "private key", "access key"])
             .any(|word| lower.contains(word))
-        || lower
-            .split_whitespace()
-            .any(|word| word.contains("://") && word.contains(['@', '?', '#', '%']))
 }
 
 #[derive(Default, PartialEq)]
@@ -160,7 +156,7 @@ impl Scan {
         Ok(scan)
     }
 
-    fn offers(&self, base: &Current, out: &mut String) -> Vec<Change> {
+    fn offers<'a>(&'a self, base: &Current, out: &mut String) -> Vec<&'a Change> {
         let mut counts = BTreeMap::new();
         let id = |change: &Change| {
             let block = change.block();
@@ -174,15 +170,13 @@ impl Scan {
             let block = change.block();
             let name = &block.name;
             let old = &base.blocks;
-            let names = match block.kind {
-                BlockKind::Instruction => old.instructions.keys().collect::<Vec<_>>(),
-                BlockKind::Skill => old.skills.keys().collect(),
-                BlockKind::McpServer => old.mcp_servers.keys().collect(),
-            };
+            let clashes = |n: &String| n != name && n.eq_ignore_ascii_case(name);
             let conflict = counts[&id(change)] > 1
-                || names
-                    .iter()
-                    .any(|&n| n != name && n.eq_ignore_ascii_case(name));
+                || match block.kind {
+                    BlockKind::Instruction => old.instructions.keys().any(clashes),
+                    BlockKind::Skill => old.skills.keys().any(clashes),
+                    BlockKind::McpServer => old.mcp_servers.keys().any(clashes),
+                };
             let loses_files = match change {
                 Change::Skill {
                     files: Some(files), ..
@@ -199,7 +193,7 @@ impl Scan {
                 );
             } else if !change.stands_in(old) {
                 let status = if old.holds(&block) { "changed" } else { "new" };
-                offers.push(change.clone());
+                offers.push(change);
                 let _ = writeln!(
                     out,
                     "{}. {status} {source} -> {:?} {name}",
@@ -246,7 +240,7 @@ pub fn review_import(
             .ok()
             .and_then(|i| i.checked_sub(1))
             .ok_or("Invalid selection.")?;
-        let change = offers.get(index).ok_or("Invalid selection.")?;
+        let &change = offers.get(index).ok_or("Invalid selection.")?;
         if indexes.insert(index) {
             apply(&mut wanted, change.clone());
             changes.push(change.clone());

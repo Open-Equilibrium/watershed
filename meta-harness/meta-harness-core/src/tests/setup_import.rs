@@ -144,6 +144,7 @@ fn setup_import_withholds_whole_doubtful_items_without_echoing_input() {
     let (shown, result) = review(&f, &["both", "1", "propose"]);
     assert!(result.is_none() && shown.contains("line 2") && shown.contains("argument 1"));
     for input in [
+        r#"[{"x":{"command":"UNSEEN"}}]"#,
         r#"{"mcpServers":{"x":{"command":"good","command":"UNSEEN"}}}"#,
         r#"{"mcpServers":{},"mcpServers":{"x":{"command":"UNSEEN"}}}"#,
         r#"{"mcpServers":{"x":{"command":"good","env":{"X":"a","X":"UNSEEN"}}}}"#,

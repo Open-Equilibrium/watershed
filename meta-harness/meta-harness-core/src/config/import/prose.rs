@@ -35,10 +35,8 @@ fn literal(value: &str) -> bool {
 }
 
 fn environment_lookup(value: &str) -> bool {
-    let value = value
-        .trim_end()
-        .strip_suffix(';')
-        .unwrap_or(value.trim_end());
+    let value = value.trim_end();
+    let value = value.strip_suffix(';').unwrap_or(value);
     let name = value.strip_prefix("process.env.").or_else(|| {
         let quoted = value
             .strip_prefix("os.getenv(")

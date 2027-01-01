@@ -303,6 +303,15 @@ pub(crate) fn check_text(what: &str, text: &str, max: usize) -> Result<(), Strin
     }
 }
 
+fn skill_path_part(part: &str) -> bool {
+    !part.is_empty()
+        && !part.starts_with('.')
+        && !part.ends_with('.')
+        && part
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
+}
+
 fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
     if !files.contains_key("SKILL.md") {
         return Err("A skill needs a SKILL.md.".to_owned());
@@ -317,15 +326,7 @@ fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
     }
     let folded: BTreeMap<_, _> = files.keys().map(|p| (p.to_ascii_lowercase(), p)).collect();
     for (path, text) in files {
-        let fine = path.len() <= 255
-            && path.split('/').all(|part| {
-                !part.is_empty()
-                    && !part.starts_with('.')
-                    && !part.ends_with('.')
-                    && part
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"-_.".contains(&b))
-            });
+        let fine = path.len() <= 255 && path.split('/').all(skill_path_part);
         if !fine {
             return Err(format!(
                 "The skill path {path:?} must be relative, without empty, hidden or .. parts or a dot at the end of a name."

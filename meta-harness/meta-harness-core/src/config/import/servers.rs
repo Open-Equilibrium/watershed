@@ -1,7 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use serde::de::{self, IgnoredAny, MapAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use serde::Deserialize;
 use serde_json::value::RawValue;
 
 use super::super::{proposal::unique, tools};
@@ -19,26 +18,10 @@ struct Entries<T>(
     BTreeMap<String, T>,
 );
 
-struct Claude;
-impl<'de> Visitor<'de> for Claude {
-    type Value = BTreeMap<String, Box<RawValue>>;
-    fn expecting(&self, out: &mut std::fmt::Formatter) -> std::fmt::Result {
-        out.write_str("Claude configuration")
-    }
-    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
-        let mut servers = None;
-        while let Some(key) = map.next_key::<String>()? {
-            if key == "mcpServers" {
-                if servers.is_some() {
-                    return Err(de::Error::duplicate_field("mcpServers"));
-                }
-                servers = Some(map.next_value::<Entries<Box<RawValue>>>()?.0);
-            } else {
-                map.next_value::<IgnoredAny>()?;
-            }
-        }
-        Ok(servers.unwrap_or_default())
-    }
+#[derive(Deserialize)]
+struct Claude<'a> {
+    #[serde(default, borrow, rename = "mcpServers", deserialize_with = "unique")]
+    servers: BTreeMap<String, &'a RawValue>,
 }
 
 #[derive(Default)]
@@ -54,7 +37,7 @@ struct Fields {
 impl Fields {
     fn claude(raw: &RawValue) -> Result<Self, &'static str> {
         let mut fields = Self::default();
-        for (key, value) in serde_json::from_str::<Entries<Box<RawValue>>>(raw.get())
+        for (key, value) in serde_json::from_str::<Entries<&RawValue>>(raw.get())
             .map_err(|_| BAD)?
             .0
         {
@@ -228,14 +211,15 @@ impl Scan {
             self.record(location, result);
         };
         if source.ends_with(".json") {
-            let mut de = serde_json::Deserializer::from_str(text);
-            let servers = de.deserialize_map(Claude).map_err(|_| BAD)?;
-            de.end().map_err(|_| BAD)?;
+            if !text.trim_start().starts_with('{') {
+                return Err(BAD);
+            }
+            let Claude { servers } = serde_json::from_str(text).map_err(|_| BAD)?;
             if servers.len() > MAX_ENTRIES {
                 return Err("too many servers");
             }
             for (i, (name, raw)) in servers.into_iter().enumerate() {
-                add(i, &name, Fields::claude(&raw));
+                add(i, &name, Fields::claude(raw));
             }
         } else {
             let doc = toml_edit::Document::parse(text).map_err(|_| BAD)?;
