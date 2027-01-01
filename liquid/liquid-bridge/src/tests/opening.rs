@@ -655,7 +655,7 @@ fn trash_moves_only_closed_workspaces_and_never_replaces_a_folder() {
     drop(restored);
     let extra = bin.join("replica.notes");
     std::fs::write(&extra, "keep").unwrap();
-    assert!(LiquidWorkspace::empty_trashed(&bin, &keys).is_err());
+    assert!(LiquidWorkspace::empty_trashed(&bin, &keys, false).is_err());
     assert_eq!(std::fs::read_to_string(&extra).unwrap(), "keep");
     std::fs::remove_file(extra).unwrap();
     let wrong = Scripted {
@@ -670,23 +670,23 @@ fn trash_moves_only_closed_workspaces_and_never_replaces_a_folder() {
         },
     ] {
         assert!(LiquidWorkspace::trash_key_unavailable(&bin, &unavailable));
-        assert!(LiquidWorkspace::empty_trashed(&bin, &unavailable).is_err());
+        assert!(LiquidWorkspace::empty_trashed(&bin, &unavailable, false).is_err());
         assert!(!bin.join(crate::keys::DELETING_FILE).exists());
     }
     assert!(!LiquidWorkspace::trash_key_unavailable(&bin, &keys));
     assert!(!LiquidWorkspace::trash_key_unavailable(&bin, &wrong));
-    assert!(LiquidWorkspace::empty_trashed(&bin, &wrong).is_err());
+    assert!(LiquidWorkspace::empty_trashed(&bin, &wrong, false).is_err());
     assert!(bin.join(crate::keys::DATABASE_FILE).exists());
     let locked = Scripted {
         inner: Some(&keys),
         refuse_write: true,
         ..Scripted::default()
     };
-    assert!(LiquidWorkspace::empty_trashed(&bin, &locked).is_err());
+    assert!(LiquidWorkspace::empty_trashed(&bin, &locked, false).is_err());
     assert!(!bin.join(crate::keys::DATABASE_FILE).exists());
     assert!(keys.only().is_some());
     assert!(LiquidWorkspace::restore_folder(&bin, &dir).is_err());
-    LiquidWorkspace::empty_trashed(&bin, &keys).unwrap();
+    LiquidWorkspace::empty_trashed(&bin, &keys, true).unwrap();
     assert!(!bin.exists());
     assert!(keys.only().is_none());
 }
@@ -710,13 +710,14 @@ fn trash_can_restore_after_the_mark_and_remove_the_last_empty_folder() {
         bin.join(crate::keys::DELETING_FILE),
     )
     .unwrap();
+    assert!(LiquidWorkspace::empty_trashed(&bin, &keys, true).is_err());
     LiquidWorkspace::restore_folder(&bin, &dir).unwrap();
     let workspace = LiquidWorkspace::open_with(&dir, &keys).unwrap();
     workspace.move_open(&dir, &bin).unwrap();
     drop(workspace);
-    LiquidWorkspace::empty_trashed(&bin, &keys).unwrap();
+    LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap();
     std::fs::create_dir(&bin).unwrap();
-    LiquidWorkspace::empty_trashed(&bin, &keys).unwrap();
+    LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap();
     assert!(!bin.exists());
 }
 
@@ -734,7 +735,7 @@ fn trash_removes_set_aside_logs_but_keeps_the_key_for_a_copy() {
     std::fs::create_dir(&aside).unwrap();
     std::fs::write(aside.join("replica.db-wal"), "old").unwrap();
     std::fs::write(bin.join(".DS_Store"), "metadata").unwrap();
-    LiquidWorkspace::empty_trashed(&bin, &keys).unwrap();
+    LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap();
     assert!(!bin.exists());
     assert!(LiquidWorkspace::open_with(&copy, &keys).is_ok());
 }
@@ -747,7 +748,7 @@ fn trash_names_and_preserves_foreign_files_even_inside_a_sidecar_folder() {
     std::fs::create_dir(&aside).unwrap();
     for file in [bin.join("sidebar.json.notes"), aside.join("notes")] {
         std::fs::write(&file, "keep").unwrap();
-        let problem = LiquidWorkspace::empty_trashed(&bin, &keys).unwrap_err();
+        let problem = LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap_err();
         assert!(problem.contains("notes"));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");
         assert!(bin.join(crate::keys::DATABASE_FILE).exists());
@@ -775,6 +776,14 @@ fn a_workspace_moved_to_trash_during_an_upload_can_be_deleted_for_good() {
         });
     assert!(moved && sent.is_err());
     drop(workspace);
-    LiquidWorkspace::empty_trashed(&bin, &keys).unwrap();
+    LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap();
     assert!(!bin.exists());
+}
+
+#[test]
+fn trash_offers_the_folder_for_a_malformed_key_name() {
+    let keys = Memory::default();
+    let (_home, _, bin) = binned("trash-invalid-name", &keys);
+    std::fs::write(bin.join(KEY_NAME_FILE), "not a key name").unwrap();
+    assert!(LiquidWorkspace::trash_key_unavailable(&bin, &keys));
 }

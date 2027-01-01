@@ -22136,11 +22136,13 @@ fn wire__crate__api__replica__LiquidWorkspace_delete_trashed_workspace_impl(
             let mut deserializer =
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_dir = <String>::sse_decode(&mut deserializer);
+            let api_resume = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
-                    let output_ok =
-                        crate::api::replica::LiquidWorkspace::delete_trashed_workspace(api_dir)?;
+                    let output_ok = crate::api::replica::LiquidWorkspace::delete_trashed_workspace(
+                        api_dir, api_resume,
+                    )?;
                     std::result::Result::Ok(output_ok)
                 })())
             }
