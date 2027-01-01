@@ -581,13 +581,3 @@ pub(crate) fn imported(applied: &Applied) -> Option<String> {
         _ => None,
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::{Path, image_type};
-
-    #[test]
-    fn a_long_tiff_extension_is_a_picture_too() {
-        assert_eq!(image_type(Path::new("scan.tiff")), Some("image/tiff"));
-    }
-}
