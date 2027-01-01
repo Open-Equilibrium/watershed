@@ -1,8 +1,11 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
+import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -75,6 +78,35 @@ void main() {
       expect((await after(tester, kit.workspace.redo))!.page, kit.page);
     },
   );
+
+  testWidgets('Undo takes the offered action once, even in another Workspace', (
+    tester,
+  ) async {
+    final session = SessionState(null);
+    await kit.show(tester, [TablePart(expenses)], session: session);
+    var restored = 0;
+    for (final keyboard in [true, false]) {
+      session.notify(
+        .info,
+        'Moved the Workspace to Trash',
+        undo: () => restored++,
+      );
+      await tester.pumpAndSettle();
+      if (keyboard) {
+        expectText('Undo Ctrl+Z');
+        await chord(tester, .controlLeft, .keyZ);
+      } else {
+        await tap(tester, keyed('page-title'));
+        expectNone(find.text('Undo Ctrl+Z'));
+        await chord(tester, .controlLeft, .keyZ);
+        expect(restored, 1);
+        await tap(tester, keyed('status undo'));
+      }
+      expect(restored, keyboard ? 1 : 2);
+      expectNone(keyed('status undo'));
+      expect(session.notices.value, isEmpty);
+    }
+  }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
 
   testWidgets('a notice about several changes goes once all are undone', (
     tester,

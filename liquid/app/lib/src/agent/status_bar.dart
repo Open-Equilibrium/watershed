@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../owns.dart';
 import '../after_build.dart';
@@ -15,6 +16,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../told.dart';
 import 'thread_card.dart';
+import 'thread_undo_keys.dart';
 
 const noticeFade = Duration(seconds: 6);
 
@@ -36,6 +38,39 @@ class _StatusBarState() extends State<StatusBar> with Owns {
   late final _listFocus = own(FocusNode(debugLabel: 'notifications'));
   Timer? _fade;
 
+  bool _canUndo = false;
+
+  void _focusChanged() {
+    final canUndo =
+        FocusScope.of(context, createDependency: false).hasFocus &&
+        !ThreadUndoKeys.typing;
+    if (_canUndo != canUndo) setState(() => _canUndo = canUndo);
+  }
+
+  bool _offersKey(Notice? notice) =>
+      notice?.undo != null &&
+      notice!.until == null &&
+      notice.undo != widget.state.threadUndo.undoLatest &&
+      widget.working?.value == null &&
+      (ModalRoute.of(context)?.isCurrent ?? true) &&
+      _canUndo;
+
+  void _undo(Notice notice) {
+    if (notice.until == null) widget.state.withdraw(notice);
+    notice.undo!();
+  }
+
+  KeyEventResult _key(KeyEvent event) {
+    final notice = widget.state.notice.value;
+    if (event is! KeyDownEvent ||
+        !withLead(.keyZ).accepts(event, HardwareKeyboard.instance) ||
+        !_offersKey(notice)) {
+      return .ignored;
+    }
+    _undo(notice!);
+    return .handled;
+  }
+
   void _toggle() {
     if (_list.isShowing) return _list.hide();
     _list.show();
@@ -49,6 +84,9 @@ class _StatusBarState() extends State<StatusBar> with Owns {
   @override
   void initState() {
     super.initState();
+    listen(FocusManager.instance, _focusChanged);
+    afterBuild(_focusChanged);
+    FocusManager.instance.addEarlyKeyEventHandler(_key);
     _known = widget.state.notices.value;
     listen(widget.state.thread.request, _asked);
     listen(widget.state.notice, _noticed);
@@ -57,6 +95,7 @@ class _StatusBarState() extends State<StatusBar> with Owns {
 
   @override
   void dispose() {
+    FocusManager.instance.removeEarlyKeyEventHandler(_key);
     _fade?.cancel();
     super.dispose();
   }
@@ -193,10 +232,8 @@ class _StatusBarState() extends State<StatusBar> with Owns {
                       ('status cancel', 'Cancel', working?.cancel),
                       (
                         'status undo',
-                        notice?.until == null
-                            ? 'Undo ${shownKeys('⌘Z')}'
-                            : 'Undo',
-                        notice?.undo,
+                        _offersKey(notice) ? 'Undo ${shownKeys('⌘Z')}' : 'Undo',
+                        notice?.undo == null ? null : () => _undo(notice!),
                       ),
                       (
                         'status open',
