@@ -22396,6 +22396,8 @@ fn wire__crate__api__replica__LiquidWorkspace_export_cells_impl(
             >>::sse_decode(&mut deserializer);
             let api_range = <crate::api::cells::BridgeCellRange>::sse_decode(&mut deserializer);
             let api_names = <Vec<String>>::sse_decode(&mut deserializer);
+            let api_preview = <bool>::sse_decode(&mut deserializer);
+            let api_sheet = <Option<String>>::sse_decode(&mut deserializer);
             deserializer.end();
             move |context| {
                 transform_result_sse::<_, String>((move || {
@@ -22417,6 +22419,8 @@ fn wire__crate__api__replica__LiquidWorkspace_export_cells_impl(
                         &*api_that_guard,
                         api_range,
                         api_names,
+                        api_preview,
+                        api_sheet,
                     )?;
                     std::result::Result::Ok(output_ok)
                 })())

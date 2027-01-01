@@ -46,6 +46,8 @@ class const CssField({
   Widget _select() {
     return MenuButton<String>(
       width: 200,
+      fromChecked: true,
+      returnTo: () => input.focusOf(box),
       enabled: input.focusable(box),
       entries: (choose) => [
         for (final option in optionsOf(box))

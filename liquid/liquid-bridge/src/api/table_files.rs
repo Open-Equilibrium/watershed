@@ -185,9 +185,23 @@ impl LiquidWorkspace {
         &self,
         range: BridgeCellRange,
         names: Vec<String>,
+        preview: bool,
+        sheet: Option<String>,
     ) -> Result<BridgeTableExport, String> {
         let range = range.to_core()?;
-        self.ask(|workspace| workspace.export_cells(&Permission::Owner, &range, &names))
-            .map(Mirror::mirror)
+        let format = match sheet {
+            _ if preview => liquid_core::ExportFormat::Preview,
+            Some(name) => liquid_core::ExportFormat::Excel(name),
+            None => liquid_core::ExportFormat::Csv,
+        };
+        let read = (self.state()?.workspace)
+            .export_part(&Permission::Owner, &range)
+            .map_err(crate::message::message)?;
+        let (export, workbook) = read.write(&range, &names, format)?;
+        let mut result: BridgeTableExport = export.mirror();
+        if let Some(bytes) = workbook {
+            result.bytes = bytes;
+        }
+        Ok(result)
     }
 }

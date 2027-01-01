@@ -190,6 +190,12 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
         if (!_titleFocus.hasFocus) _title.write();
       });
     }
+    listen(_views.enterBlock, () {
+      final view = _views.enterBlock.value;
+      if (view != null && _views.keyFor(view).currentContext == null) {
+        unawaited(_scrollTo(view, () => _views.enterBlock.value == view));
+      }
+    });
     _views.ready.addListener(_readied);
     listen(_views.caret, _seek);
     _views.addListener(() => _reveal(load: false));
@@ -251,17 +257,17 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     if (caret == null) return;
     _views.outline.seeking(caret.heading);
     final serial = _views.caretSerial;
-    bool live() => serial == _views.caretSerial;
+    bool live() => mounted && serial == _views.caretSerial;
     var settled = 0;
     for (var tries = 0; tries < 100 && settled < 3; tries++) {
       final shown = await _scrollTo(caret.view, live);
       if (shown == null || !shown.mounted || !live()) break;
       if (!_inView(shown, caret.view)) _showCaret(shown, caret.view);
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || !live()) return;
+      if (!live()) break;
       settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
     }
-    if (mounted && live()) {
+    if (mounted && serial == _views.caretSerial) {
       _views.outline.land(
         settled == 3 && _scroll.hasClients ? _scroll.offset : null,
       );
@@ -610,6 +616,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     required bool flow,
   }) {
     final dropped = MediaDropZone(
+      key: PageViews.takesCaret(view) ? null : _views.keyFor(view.id),
       views: _views,
       view: view,
       index: index,

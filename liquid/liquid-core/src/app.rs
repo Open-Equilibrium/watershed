@@ -20,6 +20,14 @@ use crate::{
     Limit, MAX_FIELDS, Mutation, Origin, PageId, Permission, View, ViewId,
 };
 
+pub(crate) fn row_link(href: &str) -> Option<(&str, crate::RowId)> {
+    if href.len() > crate::address_kind::LONGEST_ADDRESS {
+        return None;
+    }
+    let (alias, id) = href.strip_prefix("row:")?.rsplit_once('/')?;
+    Some((alias, crate::RowId::parse(id)?))
+}
+
 pub(crate) const ENTRY: &str = "entry";
 pub(crate) const CONNECTIONS: &str = "connections";
 pub(crate) const OWNING_APP: &str = "app";
@@ -360,6 +368,42 @@ impl<S: Store> Workspace<S> {
             files: read_files(doc, &ROOT)?,
             connections: read_connections(doc, &ROOT),
         })
+    }
+
+    pub fn app_row(
+        &mut self,
+        viewer: &Permission,
+        page: &PageId,
+        block: &BlockId,
+        href: &str,
+    ) -> Result<Option<crate::RowPlace>, Error> {
+        let Some((alias, row)) = row_link(href) else {
+            return Ok(None);
+        };
+        if !self.app_readable(viewer, block)? {
+            return Ok(None);
+        }
+        let app = self.app(page, block)?;
+        let Some(table) = app.connections.get(alias) else {
+            return Ok(None);
+        };
+        if !self
+            .permission_allows(viewer, &crate::role::Scope::Table(table.clone()))?
+            .read
+            || self
+                .declared(block, &app)?
+                .require_connection(alias)
+                .is_err()
+        {
+            return Ok(None);
+        }
+        match self.row_page(table, &row) {
+            Ok(page) => Ok(self.row_place(&page)?.filter(|place| {
+                place.table == *table && place.row == row && place.moved_to.is_none()
+            })),
+            Err(Error::NotFound) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     pub fn app_summary(&mut self, page: &PageId, block: &BlockId) -> Result<AppSummary, Error> {

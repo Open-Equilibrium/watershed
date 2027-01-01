@@ -24,28 +24,32 @@ Future<void> exportTable(
   Future<ExportedView> Function()? view,
 }) async {
   final workspace = state.workspace;
-  Future<BridgeTableExport> export(BridgeNamedRange cells) =>
-      workspace.exportCells(range: cells.range, names: cells.names);
+  BridgeNamedRange? viewCells, wholeCells;
+  Future<BridgeTableExport> preview(BridgeNamedRange cells) => workspace
+      .exportCells(range: cells.range, names: cells.names, preview: true);
   String? viewName;
   Future<_Exports> load() async {
     await state.settled;
     final shown = await view?.call();
     viewName = shown?.name;
+    viewCells = shown?.cells;
+    wholeCells = table == null
+        ? null
+        : await workspace.wholeTable(table: table);
     return (
-      view: shown == null ? null : await export(shown.cells),
-      whole: table == null
-          ? null
-          : await export(await workspace.wholeTable(table: table)),
+      view: viewCells == null ? null : await preview(viewCells!),
+      whole: wholeCells == null ? null : await preview(wholeCells!),
     );
   }
 
   void failed(Object error) =>
       state.report('Liquid did not export “$name”: $error');
-  final chosen = await showDialog<({String file, BridgeTableExport export})>(
+  late final loading = load();
+  final chosen = await showDialog<({String file, bool whole, bool excel})>(
     context: context,
     builder: (_) => LoadedDialog(
       title: 'Export “$name”',
-      load: load(),
+      load: loading,
       onError: failed,
       builder: (_, exports) => TableExportDialog(
         name: name,
@@ -57,8 +61,18 @@ Future<void> exportTable(
   );
   if (chosen == null) return;
   try {
-    final kept = await bytesToDownloads(chosen.file, chosen.export.bytes);
-    final rows = counted(chosen.export.rows, 'row');
+    await state.settled;
+    final cells = chosen.whole
+        ? await workspace.wholeTable(table: table!)
+        : (await view!()).cells;
+    final export = await workspace.exportCells(
+      range: cells.range,
+      names: cells.names,
+      preview: false,
+      sheet: chosen.excel ? (chosen.whole ? name : viewName ?? name) : null,
+    );
+    final kept = await bytesToDownloads(chosen.file, export.bytes);
+    final rows = counted(export.rows, 'row');
     state.inform(
       'Exported $rows to “${kept.split(Platform.pathSeparator).last}”',
       open: () => unawaited(_reveal(state, kept)),
@@ -87,6 +101,7 @@ class const TableExportDialog({
 }
 
 class _TableExportDialogState() extends State<TableExportDialog> {
+  bool _excel = true;
   late bool _whole = widget.view == null;
 
   BridgeTableExport get _export => (_whole ? widget.whole : widget.view)!;
@@ -95,7 +110,17 @@ class _TableExportDialogState() extends State<TableExportDialog> {
     final name = _whole || widget.viewName == null
         ? widget.name
         : '${widget.name}, ${widget.viewName}';
-    return '${name.replaceAll(RegExp(r'[/\\]'), '-')}.csv';
+    var stem = name
+        .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '-')
+        .replaceAll(RegExp(r'^[.\s]+|[.\s]+$'), '');
+    if (stem.isEmpty) stem = 'Table';
+    if (RegExp(
+      r'^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)\s*(\.|$)',
+      caseSensitive: false,
+    ).hasMatch(stem)) {
+      stem = '_$stem';
+    }
+    return '$stem.${_excel ? 'xlsx' : 'csv'}';
   }
 
   void _choose(bool? whole) => setState(() => _whole = whole ?? _whole);
@@ -154,7 +179,8 @@ class _TableExportDialogState() extends State<TableExportDialog> {
           key: const Key('export table'),
           label: 'Export',
           onPressed: () =>
-              Navigator.of(context).pop((file: _file, export: _export)),
+              Navigator.of(context)
+                  .pop((file: _file, whole: _whole, excel: _excel)),
         ),
       ],
       children: [
@@ -184,7 +210,19 @@ class _TableExportDialogState() extends State<TableExportDialog> {
             ],
           ),
         ),
-        Text('As a .csv file in Downloads.', style: muted),
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Segments<bool>(
+              options: const [(true, 'Excel (.xlsx)'), (false, 'CSV (.csv)')],
+              selected: _excel,
+              onSelect: (value) => setState(() => _excel = value),
+            ),
+            Text('Saved in Downloads.', style: muted),
+          ],
+        ),
         if (_export.otherZones > 0)
           Text(
             "${counted(_export.otherZones, 'time')} ${_export.otherZones == 1 ? 'is' : 'are'} in another time zone. The zone is left out.",

@@ -433,7 +433,7 @@ class _ConversationBlockState()
               decoration: roundedBox(ws.card, border: ws.border),
               foregroundDecoration: _tile.hasPrimaryFocus
                   ? roundedBox(null, border: ws.accent, width: 2)
-                  : null,
+                  : const BoxDecoration(),
               clipBehavior: .antiAlias,
               child: Column(
                 crossAxisAlignment: .stretch,

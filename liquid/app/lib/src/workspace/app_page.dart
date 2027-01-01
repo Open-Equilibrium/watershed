@@ -61,6 +61,7 @@ class _AppPageState() extends State<AppPage> with Owns {
         page: widget.page,
         block: widget.block,
         refused: widget.state.report,
+        openRow: (href) => unawaited(widget.state.openAppRow(_entry, href)),
       )..open(),
     );
     own(
