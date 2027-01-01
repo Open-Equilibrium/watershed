@@ -14,6 +14,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../told.dart';
 import 'joined_data.dart';
+import 'table_data.dart';
 import 'lookup.dart';
 
 const noTableOffered =
@@ -67,7 +68,7 @@ class const NewRowButton({
 
 class const NewRowEntry({
   super.key,
-  required final JoinedData data,
+  required final TableData data,
   required final Map<String, Map<String, BridgeCell>> offered,
   required final List<BridgeFilter> filters,
   required final VoidCallback onClose,
@@ -112,7 +113,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   Future<void> _adding = Future.value();
   late final VoidCallback _finished;
 
-  JoinedData get _data => widget.data;
+  TableData get _data => widget.data;
   List<String> get _tables => widget.offered.keys.toList();
   String get _remembered => 'new/${_data.view}';
 
@@ -246,7 +247,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
 
   Future<void> _send(
     _Entry entry,
-    JoinedData data,
+    TableData data,
     String table,
     Map<String, BridgeCell> cells,
     List<BridgeFilter> filters,
@@ -254,9 +255,11 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
     var added = true;
     try {
       await data.addTo(table, cells, filters, last: true);
-      data.views.state.workspace
-          .remember(key: _remembered, value: table)
-          .ignore();
+      if (data is JoinedData) {
+        data.views.state.workspace
+            .remember(key: _remembered, value: table)
+            .ignore();
+      }
       if (mounted) widget.onAdded?.call();
     } on Object {
       added = false;
@@ -471,12 +474,13 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
             alignment: .centerLeft,
             child: _field(),
           ),
-          Container(
-            width: second,
-            padding: const .symmetric(horizontal: WsMetrics.space2),
-            alignment: .centerLeft,
-            child: _chip(),
-          ),
+          if (second > 0)
+            Container(
+              width: second,
+              padding: const .symmetric(horizontal: WsMetrics.space2),
+              alignment: .centerLeft,
+              child: _chip(),
+            ),
           Expanded(
             child:
                 _refusal() ??

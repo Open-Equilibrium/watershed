@@ -64,6 +64,10 @@ pub struct BridgeUnopened {
     pub untouched: bool,
 }
 
+pub fn workspace_trash_key_unavailable(dir: String) -> bool {
+    LiquidWorkspace::trash_key_unavailable(Path::new(&dir), &REPLICA_KEYS)
+}
+
 impl LiquidWorkspace {
     pub fn open(dir: String, week_begins: i64) -> Result<LiquidWorkspace, BridgeUnopened> {
         let dir = Path::new(&dir);

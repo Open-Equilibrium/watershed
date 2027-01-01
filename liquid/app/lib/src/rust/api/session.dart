@@ -13,6 +13,7 @@ import 'attachments.dart';
 import 'browser.dart';
 import 'capabilities.dart';
 import 'command_output.dart';
+import 'config_proposals.dart';
 import 'details.dart';
 import 'diff_lines.dart';
 import 'events.dart';
@@ -221,12 +222,19 @@ abstract class AgentHost implements RustOpaqueInterface {
     required bool allowed,
   });
 
+  Future<BridgeCheck> checkProposedFile({
+    required String file,
+    required String shown,
+  });
+
   Future<HostProject> cloneHostProject({
     required String remoteUrl,
     required String path,
   });
 
   Future<BridgeConfigChanges> configurationChanges({required AgentHost from});
+
+  Future<List<BridgeConfigProposal>> configurationProposals();
 
   static Future<AgentHost> connect({String? home}) =>
       RustLib.instance.api.crateApiSessionAgentHostConnect(home: home);
@@ -235,6 +243,13 @@ abstract class AgentHost implements RustOpaqueInterface {
       .instance
       .api
       .crateApiSessionAgentHostConnectRemote(address: address);
+
+  Future<void> decideConfiguration({
+    required int number,
+    required int revision,
+    required String digest,
+    required bool allow,
+  });
 
   Future<void> deleteScheduledTask({
     required String id,

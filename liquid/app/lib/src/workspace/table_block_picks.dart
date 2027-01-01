@@ -11,7 +11,7 @@ class const _PageClip(final Rect page) extends CustomClipper<Rect> {
 }
 
 extension _TableBlockPicks on _TableBlockState {
-  bool get _showsTable => _tab.layout == .table;
+  bool get _showsTable => _tab.layout == .table || _tab.layout == .list;
 
   bool get _mayPick => !_overTables && _showsTable;
 
@@ -62,7 +62,9 @@ extension _TableBlockPicks on _TableBlockState {
 
   void _showMargin() {
     final show =
-        _mayPick && (_picks.active || _headerHovered || _marginHovered);
+        _tab.layout == .table &&
+        _mayPick &&
+        (_picks.active || _headerHovered || _marginHovered);
     if (show != _margin.isShowing) show ? _margin.show() : _margin.hide();
   }
 

@@ -38,6 +38,7 @@ stored_words::stored_words! {
         Table = "table",
         Board = "board",
         Calendar = "calendar",
+        List = "list",
     }
 }
 
@@ -91,6 +92,7 @@ impl TabSetup {
             Layout::Table => "Table",
             Layout::Board => "Board",
             Layout::Calendar => "Calendar",
+            Layout::List => "List",
         };
         Self {
             name: name.to_string(),

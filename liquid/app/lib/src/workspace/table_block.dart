@@ -66,6 +66,7 @@ import 'row_picks_bar.dart';
 import 'page_rect.dart';
 import 'row_delete.dart';
 import 'row_page_mark.dart';
+import 'comments.dart' show CommentCount;
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'table_export_dialog.dart';
@@ -98,6 +99,7 @@ part 'table_block_tabs.dart';
 part 'table_block_query.dart';
 part 'table_block_layouts.dart';
 part 'table_block_grid.dart';
+part 'list_layout.dart';
 part 'table_block_edits.dart';
 part 'table_block_joined.dart';
 part 'table_block_fill.dart';
@@ -142,6 +144,10 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
         (table) => table.id == _block || widget.view.tables.contains(table.id),
       );
   bool _entering = false;
+  RowGroup? _listEntry;
+  final _entryKey = GlobalKey();
+  String? _listHover;
+  ({int line, GroupPlace? place})? _newSelected;
 
   List<BridgeField> get _fields =>
       _joined?.shownFields ?? _database?.fields ?? const [];
@@ -335,14 +341,30 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
 
   void _follow(void Function(VoidCallback change) redraw) {
     if (!mounted) return;
+    final previous = _cells.selected;
     _cells
       ..relocate(_indexOf)
       ..read(_indexOf);
+    if (_tab.layout == .list &&
+        previous != null &&
+        _cells.selected == null &&
+        _cells.cellsFocus.hasPrimaryFocus &&
+        (_rows.count ?? 0) > 0 &&
+        _fields.isNotEmpty) {
+      _cells.select(math.min(previous.$1, _rows.count! - 1), _titleIndex);
+    }
     _range.relocate(_indexOf);
     _findPendingRow();
     _rowHandles.read();
     if (_rows.reads != _rowReads) {
       _rowReads = _rows.reads;
+      if (_newSelected case final selected?) {
+        final place = selected.place;
+        final line = place == null
+            ? (_rows.lines == null ? _rows.count : null)
+            : _rows.lines?.footerOf(place);
+        _newSelected = line == null ? null : (line: line, place: place);
+      }
       if (_range.several) unawaited(_summary());
       if (_showsTable) unawaited(_picks.recheck());
     }
@@ -371,6 +393,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     } else {
       if (!_cells.editing && !_cells.picking) {
         _picks.clear();
+        _newSelected = null;
         if (_cells.selected != null) _cells.clear();
       }
       _cells.cellsFocus.requestFocus();
@@ -401,7 +424,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
         if (stays()) _cells.enter(at, 0);
         return;
       }
-      _cells.select(at, 0);
+      _cells.select(at, _tab.layout == .list ? _titleIndex : 0);
       _cells.cellsFocus.requestFocus();
     } else if (_broughtRow != row) {
       _broughtRow = row;
@@ -436,11 +459,12 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
 
   void _lookUpRow() {
     final row =
-        widget.row ??
-        (_tab.layout == .table ? _state.returnsTo(_page, _block) : null);
+        widget.row ?? (_showsTable ? _state.returnsTo(_page, _block) : null);
     if (row == null) return;
     if (widget.row != null) {
-      final tab = _tabs.where((tab) => tab.layout == .table).firstOrNull;
+      final tab = _tabs
+          .where((tab) => tab.layout == .table || tab.layout == .list)
+          .firstOrNull;
       if (tab == null) {
         afterBuild(() => _state.inform('This View has no Table tab.'));
         return;
@@ -759,78 +783,83 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                         child: FocusRing(
                           shown: _cells.entered,
                           shape: roundedShape,
-                          child: ClipRRect(
-                            borderRadius: .circular(WsMetrics.radius),
-                            child: Container(
-                              foregroundDecoration: roundedBox(
-                                null,
-                                border: ws.border,
-                              ),
-                              child: OneStop(
-                                child: Column(
-                                  crossAxisAlignment: .stretch,
-                                  children: [
-                                    if (fields.isEmpty)
-                                      Container(
-                                        height: _headerHeight,
-                                        color: ws.subtle,
-                                        alignment: .centerRight,
-                                        child: SizedBox(
-                                          width: _addWidth,
-                                          child: AddField(
-                                            onTap: () => unawaited(_addField()),
-                                          ),
-                                        ),
-                                      )
-                                    else
-                                      LayoutBuilder(
-                                        builder: (context, constraints) =>
-                                            _grid(
-                                              data!,
-                                              fields,
-                                              constraints.maxWidth,
-                                              footer:
-                                                  held > 0 ||
-                                                  filters.isNotEmpty,
-                                              counted: _rowCount(
-                                                numberFormat,
-                                                held,
-                                                filters,
+                          child: _tab.layout == .list
+                              ? OneStop(child: _listLayout(data!))
+                              : ClipRRect(
+                                  borderRadius: .circular(WsMetrics.radius),
+                                  child: Container(
+                                    foregroundDecoration: roundedBox(
+                                      null,
+                                      border: ws.border,
+                                    ),
+                                    child: OneStop(
+                                      child: Column(
+                                        crossAxisAlignment: .stretch,
+                                        children: [
+                                          if (fields.isEmpty)
+                                            Container(
+                                              height: _headerHeight,
+                                              color: ws.subtle,
+                                              alignment: .centerRight,
+                                              child: SizedBox(
+                                                width: _addWidth,
+                                                child: AddField(
+                                                  onTap: () =>
+                                                      unawaited(_addField()),
+                                                ),
+                                              ),
+                                            )
+                                          else
+                                            LayoutBuilder(
+                                              builder: (context, constraints) =>
+                                                  _grid(
+                                                    data!,
+                                                    fields,
+                                                    constraints.maxWidth,
+                                                    footer:
+                                                        held > 0 ||
+                                                        filters.isNotEmpty,
+                                                    counted: _rowCount(
+                                                      numberFormat,
+                                                      held,
+                                                      filters,
+                                                    ),
+                                                  ),
+                                            ),
+                                          if (fields.isEmpty)
+                                            _NewRow(
+                                              onTap: () => unawaited(_addRow()),
+                                            ),
+                                          if (fields.isEmpty &&
+                                              (held > 0 || filters.isNotEmpty))
+                                            Container(
+                                              height: _footerHeight,
+                                              color: ws.subtle,
+                                              padding: const .symmetric(
+                                                horizontal: 10,
+                                              ),
+                                              alignment: .centerLeft,
+                                              child: Text(
+                                                _rowCount(
+                                                  numberFormat,
+                                                  held,
+                                                  filters,
+                                                ),
+                                                style: compactStyle(
+                                                  ws.textFaint,
+                                                ),
                                               ),
                                             ),
+                                          for (final table
+                                              in _overTables
+                                                  ? widget.view.tables
+                                                  : [_block])
+                                            ReviewRemoved(table: table),
+                                        ],
                                       ),
-                                    if (fields.isEmpty)
-                                      _NewRow(
-                                        onTap: () => unawaited(_addRow()),
-                                      ),
-                                    if (fields.isEmpty &&
-                                        (held > 0 || filters.isNotEmpty))
-                                      Container(
-                                        height: _footerHeight,
-                                        color: ws.subtle,
-                                        padding: const .symmetric(
-                                          horizontal: 10,
-                                        ),
-                                        alignment: .centerLeft,
-                                        child: Text(
-                                          _rowCount(
-                                            numberFormat,
-                                            held,
-                                            filters,
-                                          ),
-                                          style: compactStyle(ws.textFaint),
-                                        ),
-                                      ),
-                                    for (final table
-                                        in _overTables
-                                            ? widget.view.tables
-                                            : [_block])
-                                      ReviewRemoved(table: table),
-                                  ],
+                                    ),
+                                  ),
                                 ),
-                              ),
-                            ),
-                          ),
                         ),
                       ),
                     ),

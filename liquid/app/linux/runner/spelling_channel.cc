@@ -1,5 +1,6 @@
 #include <flutter_linux/flutter_linux.h>
 #include <glib/gstdio.h>
+#include <malloc.h>
 
 #include <memory>
 
@@ -81,9 +82,15 @@ void answer(Request& request, std::unique_ptr<Spelling>& spelling) {
 gpointer run(gpointer data) {
   auto queue = static_cast<GAsyncQueue*>(data);
   std::unique_ptr<Spelling> spelling;
-  for (;;) {
-    auto item = g_async_queue_pop(queue);
+  for (bool used = false;;) {
+    auto item = used ? g_async_queue_timeout_pop(queue, 60 * G_USEC_PER_SEC) : g_async_queue_pop(queue);
     if (item == queue) break;
+    used = item;
+    if (!used) {
+      if (spelling) spelling->clear();
+      malloc_trim(0);
+      continue;
+    }
     answer(*static_cast<Request*>(item), spelling);
     g_idle_add([](gpointer data) -> gboolean {
       std::unique_ptr<Request> request(static_cast<Request*>(data));
