@@ -40,9 +40,8 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     final JoinedData joined => joined,
     _ => null,
   };
-  String? _added;
   NewCard? _adding;
-  final _popover = Object();
+  var _popover = GlobalKey();
   final _cards = <String, FocusNode>{};
   late List<BridgeField> cardFields = _cardFields;
 
@@ -106,11 +105,10 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       final card = cardOf(row);
       afterBuild(() => card == null ? null : focusCard(card));
     }
-    final added = _added;
-    if (added == null || !shows(added)) return;
-    _added = null;
-    final adding = _adding!;
-    if (adding.interrupted && !adding.used) {
+    final adding = _adding;
+    final added = adding?.created;
+    if (openRow != null || added == null || !shows(added)) return;
+    if (adding!.interrupted && !adding.used) {
       _adding = null;
     } else {
       openRow = cardOf(added);
@@ -122,49 +120,36 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       for (final filter in widget.tab.filters)
         if (filter.matches != .contains) filter,
     ]);
-    final cells = {
+    final adding = NewCard(place, widget.data, widget.tab.filters);
+    adding.cells.addAll({
       for (final MapEntry(:key, :value) in values.entries) key: ?value,
       for (final MapEntry(key: field, value: offered) in filled.entries)
         if (!values.containsKey(field)) field: offered.first,
-    };
-    final data = widget.data;
-    final filters = widget.tab.filters;
-    final adding = NewCard(
-      place,
-      cells,
-      () => data.addTo(data.block, cells, filters, last: true),
-    );
-    setState(() {
-      _clear();
-      _adding = adding;
     });
+    adding.id = adding.create();
+    showRow(null, adding: adding);
     try {
-      final row = await adding.row.id;
+      final row = await adding.id;
       if (mounted && _adding == adding) {
         setState(() {
-          _added = row;
+          adding.created = row;
           showAdded();
         });
       }
     } on Object {
-      if (mounted && _adding == adding) setState(_clear);
+      if (mounted && _adding == adding) showRow(null);
     }
   }
 
-  void _clear() {
-    _adding = null;
-    _added = null;
-    openRow = null;
-  }
-
-  void showRow(String row) => setState(() {
-    _clear();
+  void showRow(String? row, {NewCard? adding}) => setState(() {
+    _adding = adding;
+    _popover = GlobalKey();
     openRow = row;
   });
 
   void _closeRow() {
     final card = openRow;
-    setState(_clear);
+    showRow(null);
     afterBuild(() {
       if (mounted && card != null) focusCard(card);
     });
@@ -247,20 +232,18 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       : child;
 
   Widget withPopover(BridgeRow? open, Widget child, {Key? key}) {
+    final data = open == null ? widget.data : widget.data.of(open);
     return AnchoredMenu(
       key: key ?? (open == null ? null : ValueKey('open ${rowKey(open)}')),
       beside: RowPopover.width,
       group: _popover,
       height: RowPopover.heightFor(
-        (open == null ? widget.data : widget.data.of(open))
-            .database
-            .fields
-            .length,
+        data.database.fields.length,
         named: joined != null,
       ),
-      onClose: () => setState(_clear),
+      onClose: () => showRow(null),
       menu: (_) => RowPopover(
-        key: _adding?.key,
+        key: _popover,
         adding: _adding,
         data: widget.data,
         row: open,

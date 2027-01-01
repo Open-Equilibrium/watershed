@@ -28,14 +28,18 @@ import '../owns.dart';
 
 class NewCard(
   final String place,
-  final Map<String, BridgeCell> cells,
-  final Future<String> Function() create,
-) {
-  late final row = PendingRow()
-    ..cells.addAll(cells)
-    ..id = create();
-  final key = GlobalKey();
-  bool initial = true;
+  final TableData data,
+  final List<BridgeFilter> filters,
+) extends PendingRow {
+  Future<String> create() => data.addTo(data.block, cells, filters, last: true);
+  String? created;
+  final titles = <String, UnsentText>{};
+
+  Future<String?> retry(Future<String?> failed) {
+    if (failed == id) id = create();
+    return id;
+  }
+
   bool interrupted = false;
   bool used = false;
 }
@@ -61,6 +65,7 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
   late final _focus = own(FocusNode(debugLabel: 'Row popover'));
   String? _excerpt;
   final _titleKey = GlobalKey();
+  String? get _id => widget.row?.id ?? widget.adding?.created;
   BridgeCell? _before;
 
   @override
@@ -68,8 +73,7 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
     super.initState();
     final pending = _data.views.state.pendingValues;
     listen(pending, () {
-      if (widget.row case final row?
-          when pending.touched.contains((table: _data.block, row: row.id))) {
+      if (pending.touched.contains((table: _data.block, row: _id))) {
         setState(() {});
       }
     });
@@ -157,85 +161,84 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
       return OneLine(rowTitle(row!, data.database), style);
     }
     final state = data.views.state;
-    final value = row == null
-        ? adding!.row.cells[field.id]
-        : data.shown(row, field.id);
-    final before =
-        row != null &&
-            state.pendingValues.refusal(data.block, row.id, field.id) != null
-        ? state.pendingValues.unread(data.block, row, field.id)?.from
-        : value;
-    final initial = adding?.initial ?? false;
-    adding?.initial = false;
-    final editor = BlurEdit(
+    final id = _id;
+    final pending = state.pendingValues;
+    final held = row == null
+        ? pending.value(data.block, id, field.id)
+        : pending.unread(data.block, row, field.id);
+    final value = held != null
+        ? held.cell
+        : row == null
+        ? adding!.cells[field.id]
+        : cellOf(row, field.id);
+    final before = held == null ? value : held.original;
+    final editor = KeyedSubtree(
       key: _titleKey,
-      autofocus: initial,
-      finishing: state.finishing,
-      value: value?.text ?? '',
-      save: (text) async {
-        final from = _before ?? before ?? emptyValue;
-        _before = null;
-        Future<void> write(String id) async {
-          if (field.found) {
-            await data.typeFound(id, field.id, text, from: from);
+      child: BlurEdit(
+        key: ValueKey((data.block, field.id)),
+        autofocus: adding?.data.database.fields.title?.id == field.id,
+        finishing: state.finishing,
+        value: value?.text ?? '',
+        save: (text) async {
+          final from = _before ?? before ?? emptyValue;
+          _before = null;
+          Future<void> write(String id, String text) =>
+              data.saveTyped(id, field, text, from);
+          if (id != null) {
+            await write(id, text);
+          } else if (adding!.titles[field.id] case final draft?) {
+            draft.text = text;
           } else {
-            await data.setCell(
-              id,
-              field.id,
-              text.isEmpty ? emptyValue : textValue(.text, text),
-              from: from,
-              typed: text,
-            );
+            final draft = UnsentText(data.block, text, null, target: adding);
+            adding.titles[field.id] = draft;
+            pending.send(draft, adding.id, adding.retry, (id) async {
+              if (draft.text != (from.text ?? '')) await write(id!, draft.text);
+            });
           }
-        }
-
-        if (row == null) {
-          state.pendingValues.send(
-            UnsentText(data.block, text, from, target: adding!.row),
-            adding.create,
-            write,
-          );
-        } else {
-          await write(row.id);
-        }
-        return true;
-      },
-      builder: (text, focus) => Focus(
-        canRequestFocus: false,
-        onKeyEvent: (_, event) {
-          if (!text.value.composing.isCollapsed) return .skipRemainingHandlers;
-          if (event is! KeyDownEvent ||
-              event.logicalKey != .enter && event.logicalKey != .numpadEnter ||
-              !SingleActivator(event.logicalKey)
-                  .accepts(event, HardwareKeyboard.instance)) {
-            return .ignored;
-          }
-          _focus.requestFocus();
-          return .handled;
+          return true;
         },
-        child: TextField(
-          controller: text,
-          focusNode: focus,
-          style: style,
-          decoration: const .collapsed(hintText: 'Untitled'),
-          onChanged: (_) {
-            adding?.used = true;
-            _before ??= before ?? emptyValue;
+        builder: (text, focus) => Focus(
+          canRequestFocus: false,
+          onKeyEvent: (_, event) {
+            if (!text.value.composing.isCollapsed) {
+              return .skipRemainingHandlers;
+            }
+            if (!const Keys(.enter).activator.accepts(event, .instance) &&
+                !const Keys(.numpadEnter).activator.accepts(event, .instance)) {
+              return .ignored;
+            }
+            _focus.requestFocus();
+            return .handled;
           },
-          onSubmitted: (_) => _focus.requestFocus(),
+          child: TextField(
+            controller: text,
+            focusNode: focus,
+            style: style,
+            decoration: const .collapsed(hintText: 'Untitled'),
+            onChanged: (_) {
+              adding?.used = true;
+              final draft = id == null ? adding?.titles[field.id] : null;
+              _before ??= draft == null
+                  ? before ?? emptyValue
+                  : draft.text.isEmpty
+                  ? emptyValue
+                  : textValue(.text, draft.text);
+            },
+            onSubmitted: (_) => _focus.requestFocus(),
+          ),
         ),
       ),
     );
-    if (row == null) return editor;
+    if (id == null) return editor;
     return unsavedMarked(
       state,
       data.block,
-      row.id,
+      id,
       field,
       reviewedCell(
         context,
         data.block,
-        row.id,
+        id,
         field.id,
         editor,
         kind: field.kind,

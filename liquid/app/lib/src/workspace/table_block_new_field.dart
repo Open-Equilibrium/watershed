@@ -297,33 +297,29 @@ Future<BridgeNewField> _createField(TableWriter table) =>
     );
 
 void _nameField(TableWriter table, Future<BridgeNewField> adding, String name) {
-  final draft = UnsentText(table.block, name, null);
-  Future<String> target(Future<BridgeNewField> created) async {
-    final field = await created;
-    draft.from = field.name;
-    return field.field;
-  }
-
-  draft.field = target(adding);
   String? conflict;
   final state = table.views.state;
-  state.pendingValues.send(draft, () => target(_createField(table)), (
-    id,
-  ) async {
-    if (draft.from == name) return;
-    final change = table.change(
-      .renameField,
-      field: id,
-      text: name,
-      named: [id, conflict ?? draft.from as String],
-    );
-    if ((await table.ask(change)).action.isNotEmpty) return;
-    final database = (await state.read(query(.database, block: table.block)))
-        .database;
-    final current = database?.fields.byId(id)?.name;
-    if (current == null) throw 'The field is gone.';
-    if (current == name) return;
-    conflict = current;
-    throw 'The field is now “$current”.';
-  });
+  state.pendingValues.send(
+    UnsentText(table.block, name, null),
+    adding,
+    (_) => _createField(table),
+    (field) async {
+      if (field.name == name) return;
+      final id = field.field;
+      final change = table.change(
+        .renameField,
+        field: id,
+        text: name,
+        named: [id, conflict ?? field.name],
+      );
+      if ((await table.ask(change)).action.isNotEmpty) return;
+      final database = (await state.read(query(.database, block: table.block)))
+          .database;
+      final current = database?.fields.byId(id)?.name;
+      if (current == null) throw 'The field is gone.';
+      if (current == name) return;
+      conflict = current;
+      throw 'The field is now “$current”.';
+    },
+  );
 }

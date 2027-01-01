@@ -9,6 +9,7 @@ import '../rust/api/database.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../told.dart';
+import 'lookup.dart';
 import 'workspace_state.dart';
 
 Widget unsavedMarked(
@@ -34,19 +35,44 @@ Widget unsavedMarked(
   null => child,
 };
 
-Widget unsavedDraft(WorkspaceState state, String table) => ListenableBuilder(
+Widget unsavedDraft(
+  WorkspaceState state,
+  String table,
+  List<BridgeField>? fields,
+) => ListenableBuilder(
   listenable: state.pendingValues,
   builder: (context, _) {
     final pending = state.pendingValues;
+    Widget warning(
+      String text,
+      String why,
+      VoidCallback discard, [
+      VoidCallback? retry,
+    ]) => UnsavedValue(
+      state: state,
+      message: why,
+      retry: retry,
+      onDiscard: discard,
+      child: SelectableText(text, style: compactStyle(context.ws.text)),
+    );
     for (final draft in pending.drafts) {
-      if (draft.place != table || draft.refusal == null) continue;
-      return UnsavedValue(
-        state: state,
-        message: draft.refusal!,
-        retry: draft.retry,
-        onDiscard: () => pending.discardDraft(draft),
-        child: SelectableText(draft.text, style: compactStyle(context.ws.text)),
-      );
+      if (draft.place == table && draft.refusal != null) {
+        return warning(
+          draft.text,
+          draft.refusal!,
+          () => pending.discardDraft(draft),
+          draft.retry,
+        );
+      }
+    }
+    for (final (at, id, why) in pending.refused) {
+      if (at.table == table && fields != null && fields.byId(id) == null) {
+        return warning(
+          why.typed ?? '',
+          'The field is gone.',
+          () => pending.discard(at, id),
+        );
+      }
     }
     return const SizedBox.shrink();
   },

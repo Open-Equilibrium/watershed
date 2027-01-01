@@ -740,7 +740,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                       0,
                       (_) => _setupLine(database, sorts, days),
                     ),
-                  unsavedDraft(_state, _block),
+                  unsavedDraft(_state, _block, database?.fields),
                   if (_showsTable &&
                       filters.isNotEmpty &&
                       _rows.count != null &&
