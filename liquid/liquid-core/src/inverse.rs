@@ -377,6 +377,20 @@ pub(crate) fn take_back(
             taken.automations.insert(crate::AutomationId::stored(id));
         }
     }
+    if let Document::Table(table) = document
+        && !plan.filled.is_empty()
+        && let Some(known) = database::read(doc, table)?
+    {
+        for place @ (row, field) in &plan.filled {
+            let visible = known
+                .field(&crate::FieldId::stored(field))
+                .ok()
+                .and_then(|field| database::any_cell(doc, table, &RowId::stored(row), field));
+            if visible.is_none() {
+                left.cells.remove(place);
+            }
+        }
+    }
     let shown = left.cells.iter().filter(|(_, shown)| **shown);
     let cells: BTreeSet<_> = shown
         .map(|((row, field), _)| (row, values::field_of(field)))

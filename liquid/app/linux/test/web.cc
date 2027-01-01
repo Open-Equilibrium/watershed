@@ -1,6 +1,8 @@
 #include "../runner/web.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <cstdlib>
 #include <regex>
 #include <sstream>
 #include <vector>
@@ -132,7 +134,16 @@ static void key(WebKitWebView* page, guint value, guint state = 0) {
 
 int main(int argc, char** argv) {
   Web::prepare();
+  if (!strcmp(argv[2], "crash")) {
+    g_print("%s", g_get_user_cache_dir());
+    std::fflush(stdout);
+    std::_Exit(1);
+  }
   if (!strcmp(argv[2], "environment")) {
+    g_autoptr(GSubprocess) slow =
+        g_subprocess_new(G_SUBPROCESS_FLAGS_NONE, nullptr, "/bin/sleep", "30", nullptr);
+    g_assert(slow && !wait_for_web_probe(slow, 50));
+    g_assert(g_subprocess_wait(slow, nullptr, nullptr) && g_subprocess_get_if_signaled(slow));
     g_auto(GStrv) env = g_app_launch_context_get_environment(Web::launcher().applications);
     g_autofree char* cache = g_build_filename(g_get_home_dir(), "cache", nullptr);
     g_assert_cmpstr(g_environ_getenv(env, "XDG_CACHE_HOME"), ==, cache);

@@ -313,6 +313,41 @@ void main() {
     expect(asked.last, contains(pay));
   });
 
+  testWidgets('review rename refused then complete the step', (tester) async {
+    final kit = CoreKit();
+    await showBudget(tester, kit);
+    addAutomation(kit, 'Flag expenses');
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag expenses'));
+    await choose(tester, 'add action', 'set a field');
+    await choose(tester, 'set field 1', 'Category');
+    kit.core.refuseKinds = {.setAutomation};
+    await rename(tester, 'Review expenses');
+    expect(saved(kit).name, 'Flag expenses');
+    kit.core.refuseKinds = {};
+    await choose(tester, 'set value 1', 'empty');
+    expect(saved(kit).steps, hasLength(2));
+    expect(saved(kit).name, 'Review expenses');
+  });
+
+  testWidgets('review rename refused on quit then retry quit', (tester) async {
+    final kit = CoreKit();
+    await showBudget(tester, kit);
+    addAutomation(kit, 'Flag expenses');
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag expenses'));
+    await choose(tester, 'add action', 'set a field');
+    kit.core.refuseKinds = {.setAutomation};
+    await tester.enterText(keyed('automation name'), 'Review expenses');
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await tester.pumpAndSettle();
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await tester.pumpAndSettle();
+    kit.core.refuseKinds = {};
+    final may = await kit.workspace.mayClose(() {});
+    expect((may, saved(kit).name), (true, 'Review expenses'));
+  });
+
   testWidgets('quit finishes the active rule condition', (tester) async {
     final kit = CoreKit();
     await showBudget(tester, kit);
@@ -324,6 +359,29 @@ void main() {
     expect(await kit.workspace.mayClose(() {}), isTrue);
     expect(saved(kit).conditions.single.value?.number, 95);
   });
+
+  for (final on in [true, false]) {
+    testWidgets(
+      'quit saves only the rename with an unfinished step (on: $on)',
+      (tester) async {
+        final kit = CoreKit();
+        await showBudget(tester, kit);
+        final id = addAutomation(kit, 'Flag expenses');
+        if (!on) {
+          kit.change(mutation(.setAutomationOn, automation: id, on: false));
+        }
+        final before = _described(saved(kit), kit);
+        await openAutomations(tester);
+        await tap(tester, find.text('Flag expenses'));
+        await choose(tester, 'add action', 'set a field');
+        await tester.enterText(keyed('automation name'), 'Review expenses');
+        expect(await kit.workspace.mayClose(() {}), isTrue);
+        expect(saved(kit).name, 'Review expenses');
+        expect(automation(kit).on_, on);
+        expect(_described(saved(kit), kit), before);
+      },
+    );
+  }
 
   testWidgets('a live rule keeps its last steps until a value is chosen', (
     tester,

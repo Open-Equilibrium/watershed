@@ -87,6 +87,21 @@ void main() {
     expect(sections().single.single, 'Our Plan');
   });
 
+  testWidgets(
+    'the first quit reports both held text and a field that does not fit',
+    (tester) async {
+      await showAt(tester, 'Plan', 4);
+      kit.core.refuseKinds = {.editSection};
+      await typeIn(tester, 's');
+      kit.workspace.finishing.addFitting(() => false);
+      String? warning;
+      kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+          warning = text;
+      expect(await kit.workspace.mayClose(() {}), isFalse);
+      expect(warning, allOf(contains('text'), contains('does not fit')));
+    },
+  );
+
   testWidgets('pending edits retry after closing the Page', (tester) async {
     await showAt(tester, 'Plan', 4);
     kit.core.refuseKinds = {.editSection};

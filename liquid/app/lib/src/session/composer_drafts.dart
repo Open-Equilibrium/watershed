@@ -86,7 +86,7 @@ class _KeptDrafts() {
   final keys = <DraftKey, PastedKeys>{};
   final keyHosts = <String, String?>{};
   final live = <ComposerDrafts>{};
-  final unconfirmed = <DraftKey, ({int content, String id})>{};
+  final unconfirmed = <DraftKey, ({List<Object> content, String id})>{};
   VoidCallback? changed;
 
   void tell() => changed?.call();
@@ -114,7 +114,7 @@ class ComposerDrafts({
       _kept.reviews;
   Map<DraftKey, AssistantCitation> get _replies => _kept.replies;
   Set<DraftKey> get _dropped => _kept.dropped;
-  Map<DraftKey, ({int content, String id})> get unconfirmed =>
+  Map<DraftKey, ({List<Object> content, String id})> get unconfirmed =>
       _kept.unconfirmed;
   DraftKey _key;
   DraftPreview? _arrived;
@@ -152,9 +152,10 @@ class ComposerDrafts({
       ..._stored.keys,
       ..._storedFiles.keys,
     })
-      if (_unsentAt(key) case final unsent
-          when unsent.text.trim().isNotEmpty || unsent.files.isNotEmpty)
-        key: unsent,
+      if (!_dropped.contains(key))
+        if (_unsentAt(key) case final unsent
+            when unsent.text.trim().isNotEmpty || unsent.files.isNotEmpty)
+          key: unsent,
   };
 
   ({String text, List<String> files}) _unsentAt(DraftKey key) {
@@ -375,6 +376,7 @@ class ComposerDrafts({
 
   void moveTo(DraftKey next) {
     if (next == _key) return;
+    _dropped.remove(next);
     final arrived = _preview(next);
     _leave();
     _key = next;
@@ -411,6 +413,11 @@ class ComposerDrafts({
   void drop(DraftKey key) {
     _kept.tell();
     _dropped.add(key);
+    unconfirmed.remove(key);
+    if (_liveAt(key) case final live?) {
+      live._files.clear();
+      live._write(.empty);
+    }
     _kept.edits.remove(key);
     _kept.answers.remove(key);
     _stored.remove(key);
@@ -540,6 +547,7 @@ class ComposerDrafts({
   }
 
   void merge(DraftKey target, String draft) {
+    if (_dropped.contains(target)) return;
     if (_kept.edits[target] case final edit?) {
       edit.aside = _merged(edit.aside, draft);
       return;

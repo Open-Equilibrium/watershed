@@ -9,6 +9,8 @@ class HostPins() extends ValueNotifier<Set<String?>> {
 
   bool get kept => _hosts != null;
 
+  Iterable<String?> get savedAddresses => _hosts?.addresses ?? const [];
+
   void follow(AgentHostsController hosts) {
     void read() {
       if (!setEquals(hosts.value.pinned, value)) value = hosts.value.pinned;
