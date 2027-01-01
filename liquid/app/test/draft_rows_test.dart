@@ -31,6 +31,52 @@ void main() {
     return bench;
   }
 
+  testWidgets('review removing an alias after restart while original offline', (
+    tester,
+  ) async {
+    final store = FakePrivateText();
+    final texts = PrivateText(() async => store);
+    final chat = await showChat(
+      tester,
+      open: null,
+      privateText: texts,
+      prepare: (host) => host.environment = 'local',
+    );
+    await texts.load();
+    await chat.state.addHost('original', FakeAgentHost());
+    await chat.state.openThread(
+      'thread-1',
+      address: 'original',
+      root: acmeRoot,
+    );
+    await tester.pumpAndSettle();
+    await chat.type('Only here');
+    chat.state.newSession(start: (address: 'original', root: acmeRoot));
+    await tester.pumpAndSettle();
+    await chat.type('other draft');
+    await chat.state.finish();
+    final after = PrivateText(() async => store);
+    final next = await showChat(
+      tester,
+      open: null,
+      privateText: after,
+      prepare: (host) => host.environment = 'local',
+    );
+    next.state.failHost('original', 'offline');
+    await after.load();
+    await next.state.addHost('another', FakeAgentHost());
+    await next.state.removeHost('another');
+    await tester.pumpAndSettle();
+    await next.state.addHost('original', FakeAgentHost());
+    await next.state.openThread(
+      'thread-1',
+      address: 'original',
+      root: acmeRoot,
+    );
+    await tester.pumpAndSettle();
+    expect(next.draft.text, 'Only here');
+  });
+
   testWidgets('unsent drafts are listed above the threads and open again', (
     tester,
   ) async {
@@ -79,16 +125,45 @@ void main() {
     await before.type('Plan the release');
     await before.attachFiles();
     await before.open('one');
-    await before.type('Then test it');
+    before.session.sendError = 'The host closed before it answered.';
+    await before.submit('Then test it');
+    await before.state.finish();
 
     final after = await start();
     await after.open('one');
     expect(after.draft.text, 'Then test it');
+    await after.type('Changed');
+    await after.type('Then test it');
+    await after.submit();
+    expect(after.session.sendIds.single, before.session.sendIds.single);
     await tap(tester, _row('Plan the release'));
     expect(after.draft.text, 'Plan the release');
     expectOne(find.text('notes.txt'));
     expect(after.state.composerDrafts.attachments.lost, isTrue);
     expect(after.submitButton.disabledReason, isNotNull);
+  });
+
+  testWidgets('removing a host clears its saved thread text', (tester) async {
+    final store = FakePrivateText();
+    final texts = PrivateText(() async => store);
+    final chat = await showChat(tester, privateText: texts);
+    await texts.load();
+    await chat.type('Only here');
+    String saved() =>
+        String.fromCharCodes(store.files['composer-drafts'] ?? []);
+    expect(saved(), contains('Only here'));
+    await chat.state.addHost('another', FakeAgentHost());
+    chat.state.failHost(null, 'offline');
+    await chat.state.removeHost('another');
+    await tester.pumpAndSettle();
+    expect(saved(), contains('Only here'));
+    await chat.state.removeHost(null);
+    await tester.pumpAndSettle();
+    expect(saved(), isNot(contains('Only here')));
+    await chat.state.addHost(null, FakeAgentHost());
+    await chat.open('thread-1');
+    await chat.type('After adding it back');
+    expect(saved(), contains('After adding it back'));
   });
 
   testWidgets('a stashed prompt leaves the open draft without a row', (
