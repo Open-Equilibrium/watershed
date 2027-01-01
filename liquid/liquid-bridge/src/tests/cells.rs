@@ -274,6 +274,39 @@ fn an_edit_while_rows_are_being_removed_survives_without_a_partial_deletion() {
 }
 
 #[test]
+fn typing_elsewhere_does_not_start_a_large_revert_of_a_table_again() {
+    let space = Space::new("revert-once");
+    let block: liquid_core::BlockId = given(&space.table("Orders"), "table").unwrap();
+    let rows = (0..200).map(|_| Vec::new()).collect();
+    let add = liquid_core::Mutation::AddRows {
+        block: block.clone(),
+        rows,
+    };
+    space.done(add).unwrap();
+    let add = liquid_core::Mutation::AddField {
+        block,
+        place: liquid_core::Place::Last,
+        name: "Later".into(),
+        kind: liquid_core::FieldKind::Text,
+    };
+    let added = space.done(add).unwrap().action;
+    let mut attempts = 0;
+    let large = Some(Default::default());
+    let done = space.large_with(large, |workspace, owner| {
+        let done = workspace.revert(owner, std::slice::from_ref(&added))?;
+        attempts += 1;
+        std::thread::scope(|scope| {
+            let typed = typed(&space.page, &space.block, 10, " typed");
+            scope.spawn(|| space.make(typed));
+        });
+        Ok((Some(done), ()))
+    });
+    done.unwrap();
+    assert_eq!(attempts, 1);
+    assert_eq!(space.text(&space.block).concat(), "Five days typed");
+}
+
+#[test]
 fn a_large_undo_redo_or_revert_keeps_its_change_while_a_person_goes_on() {
     for kind in [RevertKind::Undo, RevertKind::Redo, RevertKind::Revert] {
         let space = Space::new("chosen-once");

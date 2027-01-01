@@ -22,7 +22,7 @@ pub(crate) const CLOSED: &str = "This is the earlier Page of a row that was move
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
-    root_map::seed(&format!("row-page/{table}/{row}"))
+    root_map::seed_of(&["row-page/", table.as_str(), "/", row.as_str()])
 }
 
 pub(crate) fn id_of(table: &BlockId, row: &RowId) -> PageId {
@@ -110,8 +110,12 @@ impl Indexed {
     }
 
     pub(crate) fn page_in(&self, table: &BlockId) -> PageId {
-        let kept = self.kept.as_ref().and_then(|kept| kept.page.clone());
+        let kept = self.kept_page().cloned();
         kept.unwrap_or_else(|| id_of(table, &self.id))
+    }
+
+    fn kept_page(&self) -> Option<&PageId> {
+        self.kept.as_ref()?.page.as_ref()
     }
 }
 
@@ -320,7 +324,7 @@ impl<S: Store> Workspace<S> {
                 return self.standing(page, at);
             }
         }
-        let found = self.row_named(page)?;
+        let found = self.row_named(page, false)?;
         if let Some((table, row)) = &found {
             self.know(page, table, row)?;
         }
@@ -328,6 +332,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn row_of(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
+        self.row_keeping(page, false)
+    }
+
+    pub(crate) fn row_keeping(
+        &mut self,
+        page: &PageId,
+        moved: bool,
+    ) -> Result<Option<(BlockId, RowId)>, Error> {
         if let Some(home) = self.row_pages.get(page).cloned() {
             return self.home(page, &home);
         }
@@ -336,7 +348,7 @@ impl<S: Store> Workspace<S> {
         }
         let found = match self.doc(&Document::Page(page.clone())) {
             Ok(doc) => holder(doc, page),
-            Err(Error::NotFound) => self.row_named(page)?,
+            Err(Error::NotFound) => self.row_named(page, moved)?,
             Err(error) => return Err(error),
         };
         let Some((table, row)) = found else {
@@ -357,14 +369,21 @@ impl<S: Store> Workspace<S> {
         self.home(page, &home)
     }
 
-    pub(crate) fn row_named(&mut self, page: &PageId) -> Result<Option<(BlockId, RowId)>, Error> {
+    pub(crate) fn row_named(
+        &mut self,
+        page: &PageId,
+        moved: bool,
+    ) -> Result<Option<(BlockId, RowId)>, Error> {
         let mut unread = None;
         let mut closed = None;
         for table in self.every_table()? {
             let found = self.visiting(Document::Table(table.id.clone()), |w| {
                 let (doc, index) = w.table_index(&table.id)?;
                 let mut rows = index.rows.iter();
-                let named = rows.find(|row| row.page_in(&table.id) == *page);
+                let named = rows.find(|row| match row.kept_page() {
+                    Some(kept) => kept == page,
+                    None => !moved && id_of(&table.id, &row.id) == *page,
+                });
                 Ok(match named {
                     Some(row) => (Some(row.id.clone()), None),
                     None => (None, row_move::closed_as(doc, &table.id, page)),
