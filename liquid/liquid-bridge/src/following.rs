@@ -12,6 +12,8 @@ use crate::given::given;
 use crate::state::Inner;
 use crate::subscriptions::{AppQuery, Rerun, Settled, ViewOutcome};
 
+const MOST_RUNNERS: usize = 4;
+
 impl LiquidWorkspace {
     pub(crate) fn watch(
         &self,
@@ -180,26 +182,28 @@ impl Inner {
     }
 
     pub(crate) fn claim_runner(&mut self) -> bool {
-        if self.runner || !self.subscriptions.has_ready() {
+        let starting = self.runners > self.subscriptions.running.len();
+        if starting || self.runners == MOST_RUNNERS || !self.subscriptions.has_ready() {
             return false;
         }
-        self.runner = true;
+        self.runners += 1;
         true
     }
 
     pub(crate) fn next_rerun(&mut self) -> Option<Rerun> {
         let next = self.subscriptions.next_ready();
         if next.is_none() {
-            self.runner = false;
+            self.stop_runner();
         }
         next
     }
 
     pub(crate) fn stop_runner(&mut self) {
-        self.runner = false;
+        self.runners -= 1;
     }
 
     pub(crate) fn complete_rerun(&mut self, subscription: i64, block: &BlockId, run: Settled) {
+        self.subscriptions.running.remove(block);
         self.subscriptions.complete(subscription, run);
         self.release_app(block);
         self.release_unfollowed();
