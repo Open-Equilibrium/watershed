@@ -277,6 +277,11 @@ void main() {
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
 
+  testWidgets('a month marks today independently of selection', (tester) async {
+    await pumpApp(tester, MonthDays(locale: 'en_US', day: null, onDay: (_) {}));
+    expectOne(find.bySemanticsLabel(RegExp('Today')));
+  });
+
   testWidgets('a wide Calendar is one Tab stop whose arrows reach the days', (
     tester,
   ) async {
