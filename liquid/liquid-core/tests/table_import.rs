@@ -135,6 +135,18 @@ fn invoices() -> (Desk, BlockId) {
 }
 
 #[test]
+fn imported_amounts_group_thousands_without_changing_the_decimal_comma() {
+    let mut desk = desk(&[("Sales.csv", "Name;Amount\nA;400,5\nB;4994263,96\n")]);
+    assert!(desk.check().sheets[0].columns[1].kind.format.thousands);
+    desk.import();
+    let table = desk.table("Sales");
+    assert_eq!(
+        desk.column_of(&table, "Amount"),
+        [Some(Cell::Number(400.5)), Some(Cell::Number(4_994_263.96))]
+    );
+}
+
+#[test]
 fn a_check_says_what_a_file_holds_and_writes_nothing() {
     let mut desk = desk(&[("Invoices.csv", INVOICES)]);
     let before = desk.w.history(None, 100).unwrap().len();

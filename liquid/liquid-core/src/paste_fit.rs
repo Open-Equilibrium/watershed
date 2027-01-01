@@ -136,6 +136,7 @@ pub(crate) enum Linked {
     Several(String),
 }
 
+#[derive(Clone, Copy)]
 pub(crate) struct Orders {
     pub(crate) number: Order,
     pub(crate) day: Order,

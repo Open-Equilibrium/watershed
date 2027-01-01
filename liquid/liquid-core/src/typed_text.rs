@@ -133,19 +133,26 @@ impl Tick {
     }
 }
 
-impl Region {
-    pub(crate) fn number_orders(&self) -> [Order; 2] {
+impl Order {
+    fn numbers(self) -> [Self; 2] {
         let (decimal, group) = match self.decimal {
             ',' => ('.', ','),
             _ => (',', '.'),
         };
-        let own = self.order();
-        let other = Order {
-            decimal,
-            group,
-            ..own
-        };
-        [own, other]
+        [
+            self,
+            Self {
+                decimal,
+                group,
+                ..self
+            },
+        ]
+    }
+}
+
+impl Region {
+    pub(crate) fn number_orders(&self) -> [Order; 2] {
+        self.order().numbers()
     }
 
     pub(crate) fn day_orders(&self) -> [Order; 2] {
@@ -552,11 +559,8 @@ pub fn typed_number(text: &str, signs: &[&str], symbols: [char; 2], percent: boo
         group,
         day_first: false,
     };
-    let whole = match rest.starts_with(decimal) {
-        true => format!("0{rest}"),
-        false => rest.to_owned(),
-    };
-    let Some((whole, decimals, _)) = spelled(&whole, order) else {
+    let mut orders = order.numbers().into_iter();
+    let Some((whole, decimals, _)) = orders.find_map(|order| spelled(rest, order)) else {
         return ReadNumber::Unclear;
     };
     let counted = format!("{whole}{}", decimals.unwrap_or_default());
@@ -582,6 +586,7 @@ fn number_of(whole: &str, decimals: Option<&str>, power: i32) -> Option<f64> {
 
 fn spelled(text: &str, order: Order) -> Option<(String, Option<&str>, bool)> {
     let (whole, decimals) = match text.split_once(order.decimal) {
+        Some(("", decimals)) => ("0", Some(decimals)),
         Some((whole, decimals)) => (whole, Some(decimals)),
         None => (text, None),
     };

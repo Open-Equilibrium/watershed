@@ -426,9 +426,17 @@ impl<S: Store> Workspace<S> {
                     let names = self.linked_names(&link)?;
                     plan.links.insert(link, names);
                 }
-                let orders = &orders[at % width];
+                let mut orders = orders[at % width];
+                if plan.columns[column].field.kind == FieldKind::Number {
+                    let [own, other] = region.number_orders();
+                    orders.number = if region.number(given, own).is_some() {
+                        own
+                    } else {
+                        other
+                    };
+                }
                 let place = (&mut plan.columns[column], &plan.links);
-                let fit = self.fit(place, given, orders, region)?;
+                let fit = self.fit(place, given, &orders, region)?;
                 if let (Fit::Not(PasteMisfit::NoFile), Some(target)) = (&fit, &plan.targets[row]) {
                     let field = &plan.columns[column].field;
                     let held = shown[target.table].rows[&target.row].cell(&field.id);
