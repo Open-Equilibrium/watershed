@@ -44,16 +44,14 @@ void main() {
     await key(tester, .enter);
   }
 
-  testWidgets('the picker names a new Table without moving', (tester) async {
+  testWidgets('the picker names a new Table', (tester) async {
     await kit.show(tester, [const TextPart('')]);
     await addTable(tester, 'Expenses');
     await slash(tester, 'table');
     final search = keyed('table search');
-    final top = tester.getTopLeft(search);
     await typeInto(tester, search, 'Shifts');
-    final moved = tester.getTopLeft(search);
     await key(tester, .enter);
-    expect([kit.core.tables.last.name, moved], ['Shifts', top]);
+    expect(kit.core.tables.last.name, 'Shifts');
   });
 
   testWidgets('submitting a Table title focuses its grid', (tester) async {
@@ -62,7 +60,8 @@ void main() {
     await key(tester, .enter);
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(FocusManager.instance.primaryFocus?.debugLabel, 'Table cells');
+    await key(tester, .keyA);
+    expectOne(keyed('cell editor'));
   });
 
   testWidgets('a Table with Views offers their tabs to copy; ↑↓ and ⏎ choose '

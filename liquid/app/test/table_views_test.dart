@@ -173,20 +173,18 @@ void main() {
         } else {
           await key(tester, .escape);
         }
-        expect(
-          inside(button, find.byType(Focus)).evaluate(),
-          contains(FocusManager.instance.primaryFocus?.context),
-        );
+        await key(tester, .enter);
+        expectOne(keyed(add ? 'table query menu' : 'conditions'));
       },
     );
   }
   testWidgets('adding a Board preserves keyboard focus', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tabTo(tester, keyed('add tab'));
-    final from = FocusManager.instance.primaryFocus;
     await key(tester, .enter);
     await tap(tester, menuText('Board'));
-    expect(FocusManager.instance.primaryFocus, from);
+    await key(tester, .enter);
+    expectOne(keyed('table query menu'));
   });
   for (final button in ['Delete View', 'Delete View…']) {
     testWidgets('a View whose Table was deleted says so and goes with '

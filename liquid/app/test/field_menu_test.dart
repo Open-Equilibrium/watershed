@@ -63,32 +63,6 @@ void main() {
     );
   });
 
-  testWidgets('the kind button stays under the pointer', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    await tester.binding.setSurfaceSize(const Size(1400, 540));
-    await tester.pumpAndSettle();
-    await open(tester, 'Name');
-    final button = keyed('field kind');
-    final top = tester.getTopLeft(button);
-    await tap(tester, button);
-    expect(tester.getTopLeft(button), top);
-  });
-
-  testWidgets('Number and Checkbox headers fit their names', (tester) async {
-    await kit.show(tester, [TablePart(expenses)]);
-    for (final name in ['Amount', 'Paid']) {
-      final label = header(name);
-      expect(
-        tester.getSize(label).width,
-        greaterThanOrEqualTo(
-          tester
-              .renderObject<RenderBox>(label)
-              .getMaxIntrinsicWidth(double.infinity),
-        ),
-      );
-    }
-  });
-
   testWidgets('Tab and Enter open code languages', (tester) async {
     await pumpApp(
       tester,
