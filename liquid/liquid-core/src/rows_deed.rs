@@ -90,6 +90,15 @@ pub struct RowsDone {
 }
 
 impl RowsDeed {
+    pub fn size(&self) -> usize {
+        match self {
+            Self::Edit(edit) => edit.rows.iter().map(|(rows, _)| rows.len()).sum(),
+            Self::Press { rows, .. } | Self::Remove { rows, .. } | Self::Move { rows, .. } => {
+                rows.len()
+            }
+        }
+    }
+
     fn table(&self) -> &BlockId {
         match self {
             Self::Edit(RowsEdit { table, .. })
@@ -162,7 +171,7 @@ impl<S: Store> Workspace<S> {
         agents: &AgentsAnswer,
     ) -> Result<RowsDone, Error> {
         self.permit(actor)?;
-        let named = deed.rows().iter().map(|rows| rows.len()).sum();
+        let named = deed.size();
         within(named)?;
         let unit = shown.query.unit;
         let shown: HashSet<RowId> = self

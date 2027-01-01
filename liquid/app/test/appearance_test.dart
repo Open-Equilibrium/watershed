@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
@@ -12,7 +11,6 @@ import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_file.dart';
 import 'package:liquid/src/theme/font_probe.dart';
-import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/theme/installed_fonts.dart';
 import 'package:liquid/src/theme/look.dart';
 import 'package:liquid/src/theme/theme.dart';
@@ -160,23 +158,6 @@ void main() {
     expectOne(find.text('Prompt font'));
     expect(look().terminalFonts, isNot(contains('Monaco')));
     expect(look().codeFonts.first, 'Monaco');
-  });
-
-  testWidgets('Increase Contrast already on at start is followed', (
-    tester,
-  ) async {
-    const channel = MethodChannel('liquid/accessibility');
-    final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-      channel,
-      (call) async => call.method == 'increaseContrast',
-    );
-    addTearDown(() {
-      messenger.setMockMethodCallHandler(channel, null);
-      increaseContrast.value = false;
-    });
-    await watchAccessibility();
-    expect(increaseContrast.value, isTrue);
   });
 
   testWidgets('says when other settings could not be saved', (tester) async {

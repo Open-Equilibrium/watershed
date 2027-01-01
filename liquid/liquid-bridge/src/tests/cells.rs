@@ -1,11 +1,13 @@
 use super::space::{Space, query, region};
 use super::typing::each_ends_typing;
+use super::workspace::typed;
 use crate::api::cells::{
     BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgeClipboard, BridgePasteAnswer,
     BridgePasteAnswerKind, BridgePasteMisfit, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable,
     BridgeTypedCell, cells_for_table,
 };
-use liquid_core::{AddressKind, FieldKind};
+use crate::given::given;
+use liquid_core::{AddressKind, FieldKind, RevertKind};
 
 fn copied(text: &str) -> BridgeClipboard {
     BridgeClipboard {
@@ -229,4 +231,88 @@ fn a_call_about_cells_ends_typing_first() {
     let cells = cells_for_table(copied("A\tB\n1\t2\n")).unwrap();
     let made = space.paste_table(page, after, "After".into(), cells, region());
     assert!(made.unwrap().applied.view.is_some());
+}
+
+#[test]
+fn an_edit_while_rows_are_being_removed_survives_without_a_partial_deletion() {
+    let space = Space::new("deleting-rows");
+    let table = space.table("Orders");
+    let rows = [space.row(&table), space.row(&table)];
+    let selected = range(&table, &[], &[&rows[0], &rows[1]]).to_core().unwrap();
+    let shown = || space.find(query!(Rows, block = &table)).rows.len();
+    let canceled = space.large_with(Some(Default::default()), |w, owner| {
+        let removed = w.remove_rows(owner.clone(), liquid_core::Origin::Ui, &selected, &[])?;
+        space.stop_change();
+        Ok((Some(removed), ()))
+    });
+    assert!(canceled.is_err());
+    assert_eq!(shown(), 2);
+    let (sent, received) = std::sync::mpsc::channel();
+    let mut attempts = 0;
+    std::thread::scope(|scope| {
+        let change = space.large_with(Some(Default::default()), |w, owner| {
+            let removed = w.remove_rows(owner.clone(), liquid_core::Origin::Ui, &selected, &[])?;
+            attempts += 1;
+            if attempts == 1 {
+                scope.spawn(|| {
+                    assert_eq!(shown(), 2);
+                    space.row(&table);
+                    sent.send(()).unwrap();
+                });
+                received
+                    .recv_timeout(std::time::Duration::from_secs(5))
+                    .unwrap();
+            }
+            Ok((Some(removed), ()))
+        });
+        change.unwrap();
+    });
+    assert_eq!(attempts, 2);
+    assert_eq!(shown(), 1);
+    space.undo().unwrap();
+    assert_eq!(shown(), 3);
+}
+
+#[test]
+fn a_large_undo_redo_or_revert_keeps_its_change_while_a_person_goes_on() {
+    for kind in [RevertKind::Undo, RevertKind::Redo, RevertKind::Revert] {
+        let space = Space::new("chosen-once");
+        let table = space.table("Orders");
+        let rows = (0..200).map(|_| Vec::new()).collect();
+        let block = given(&table, "table").unwrap();
+        let added = space.done(liquid_core::Mutation::AddRows { block, rows });
+        let added = added.unwrap().action;
+        if kind == RevertKind::Redo {
+            space.undo().unwrap();
+        }
+        let ids = if kind == RevertKind::Revert {
+            vec![added]
+        } else {
+            vec![]
+        };
+        let mut attempts = 0;
+        std::thread::scope(|scope| {
+            let done = space.history_step(kind, &ids, |_, _| {
+                attempts += 1;
+                if attempts == 1 {
+                    let (sent, received) = std::sync::mpsc::channel();
+                    let space = &space;
+                    let table = &table;
+                    scope.spawn(move || {
+                        space.row(table);
+                        space.make(typed(&space.page, &space.block, 10, " typed"));
+                        sent.send(()).unwrap();
+                    });
+                    received
+                        .recv_timeout(std::time::Duration::from_secs(5))
+                        .unwrap();
+                }
+            });
+            done.unwrap();
+        });
+        assert_eq!(attempts, 2);
+        assert_eq!(space.text(&space.block).concat(), "Five days typed");
+        let left = space.find(query!(Rows, block = &table)).count;
+        assert_eq!(left, if kind == RevertKind::Redo { 201 } else { 1 });
+    }
 }

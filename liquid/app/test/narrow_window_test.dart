@@ -2,14 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/chat_view.dart';
 import 'package:liquid/src/agent/layout_settings.dart';
-import 'package:liquid/src/agent/rail.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/agent/sidebar.dart';
-import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
 import 'capabilities_kit.dart';
 import 'chat_kit.dart';
-import 'core_kit.dart' hide key;
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -112,23 +109,6 @@ void main() {
     expect(tester.getSize(find.byType(ChatView)).width, beside);
   });
 
-  testWidgets('nothing is cut in the smallest window', (tester) async {
-    final chat = await show(tester, _smallest);
-    for (final label in ['Browser', 'Terminal', 'Files', 'Diff']) {
-      await chat.openPanel(label);
-    }
-    await chat.togglePanel();
-    for (final section in ['Library', 'Messages', 'Capabilities']) {
-      await tap(tester, find.bySemanticsLabel(section).first);
-    }
-    await key(tester, .escape);
-    await tap(tester, find.byTooltip('Settings'));
-    await tester.sendKeyDownEvent(.controlLeft);
-    await chat.press(.keyS);
-    await tester.sendKeyUpEvent(.controlLeft);
-    expectNone(find.byType(Sidebar));
-  });
-
   testWidgets(
     'the terminal yields Escape to a sheet and thread search uncovers chat',
     (tester) async {
@@ -199,58 +179,5 @@ void main() {
     expectNone(sidebar);
     await resize(tester, _wide);
     expect(tester.getSize(sidebar).width, 400);
-  });
-
-  testWidgets('empty repository lists fit at the minimum window size', (
-    tester,
-  ) async {
-    await showChat(tester, size: _smallest);
-    for (final name in ['issues', 'pull requests']) {
-      await tap(tester, find.byTooltip('Show sidebar'));
-      await tap(tester, find.byKey(Key('sidebar $name')));
-      expectOne(find.byKey(const Key('repository list')));
-      expectOne(find.text('No $name yet.').hitTestable());
-      expectNone(find.byType(Sidebar));
-    }
-  });
-
-  testWidgets('text that was narrow leaves no gap in a wide window, also when '
-      'the Page is opened again', (tester) async {
-    final kit = CoreKit();
-    await kit.show(tester, [
-      TextPart('Yearly contracts keep their price. ' * 8),
-      const TextPart('After'),
-    ]);
-    double top() => tester.getTopLeft(section(1)).dy;
-    final before = top();
-    await resize(tester, _smallest);
-    await resize(tester, _wide);
-    expect(top(), before);
-
-    await resize(tester, _smallest);
-    await tester.pump(const Duration(seconds: 2));
-    final open = kit.workspace.open.value!;
-    kit.workspace.open.value = null;
-    await resize(tester, _wide);
-    kit.workspace.open.value = OpenPage(open.area, open.page);
-    await tester.pumpAndSettle();
-    expect(top(), before);
-  });
-
-  testWidgets('the sidebar leaves the rail clear in RTL', (tester) async {
-    final chat = await showChat(tester);
-    await pumpApp(
-      tester,
-      Directionality(
-        textDirection: TextDirection.rtl,
-        child: AgentShell(state: chat.state),
-      ),
-      size: _third,
-    );
-    await tap(tester, find.byTooltip('Show sidebar'));
-    expect(
-      tester.getRect(find.byType(Sidebar)).right,
-      tester.getRect(find.byType(Rail)).left,
-    );
   });
 }

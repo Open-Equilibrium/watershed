@@ -74,6 +74,7 @@ void main() {
     List<IssueSummary>? assigned,
     List<IssueSummary> all = const [],
     bool tracker = true,
+    Completer<void>? reading,
   }) => showChat(
     tester,
     open: null,
@@ -94,6 +95,7 @@ void main() {
             ]
         ..gitBackend.current = gitStatusOf(repository: repository)
         ..gitBackend.refList.add(refOf('develop'));
+      if (reading != null) host.gitBackend.gates['watch'] = reading;
       if (assigned == null) return;
       host.gitBackend.issueListings.addAll({
         'assigned': tracked(assigned, configured: tracker),
@@ -211,6 +213,36 @@ void main() {
       'start Fix login claude-opus-5-5 base=null worktree=null fullAccess',
     );
   });
+
+  for (final readable in [true, false]) {
+    testWidgets('a worktree without a base keeps the draft until the checkout '
+        'is ${readable ? 'chosen' : 'all there is'}', (tester) async {
+      final reading = Completer<void>();
+      final chat = await show(tester, reading: reading);
+      final thread = chat.state.thread;
+      thread.base.value = null;
+      await chat.enter('Fix login');
+      expect(chat.draft.text, 'Fix login');
+      if (readable) {
+        reading.complete();
+        await tester.pumpAndSettle();
+        await chat.enter('Fix login');
+        expect(chat.draft.text, 'Fix login');
+        expectOne(find.byTooltip('Choose a base branch for the new worktree'));
+        expect(project.startThreads, isEmpty);
+        thread.newWorktree.value = false;
+      } else {
+        expect(project.startThreads, isEmpty);
+        reading.completeError(StateError('unreadable'));
+      }
+      await tester.pumpAndSettle();
+      await chat.submit();
+      expect(
+        project.calls.single,
+        'start Fix login claude-opus-5-5 base=null worktree=null fullAccess',
+      );
+    });
+  }
 
   group('From issue', () {
     Future<void> pickCsvExport(WidgetTester tester) async {

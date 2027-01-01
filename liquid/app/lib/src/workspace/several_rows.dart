@@ -28,9 +28,13 @@ Future<BridgeRowsDone?> _together(
     confirmed: 0,
   );
   while (true) {
-    final done = await state.direct(
-      (workspace) => change(workspace, agents),
-      (done) => done?.applied,
+    final done = await state.inTurn(
+      'Changing rows…',
+      (write) => write(
+        (workspace) => change(workspace, agents),
+        (done) => done?.applied,
+      ),
+      cancel: state.workspace.stopChange,
     );
     final asked = done?.asked;
     if (asked == null) return done;

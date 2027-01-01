@@ -486,6 +486,39 @@ fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed(
 }
 
 #[test]
+fn live_queries_take_turns_across_apps_without_overlapping_on_one_app() {
+    let live = Live::new("app-query-turns");
+    let other = live
+        .space
+        .new_app(&live.space.page, "Other", &[("app.ts", LIVE)]);
+    let mut inner = locked(&live.space.inner);
+    for (id, app) in [(1, &live.app), (2, &live.app), (3, &other)] {
+        let query = AppQuery::new(
+            live.space.page_id(),
+            given(app, "block").unwrap(),
+            "rows".into(),
+            Value::Null,
+            inner.owner_call(),
+            Box::new(|_| true),
+        );
+        inner.follow_query(id, query).unwrap();
+    }
+    assert!(inner.claim_runner());
+    let first = inner.next_rerun().unwrap();
+    assert_eq!(first.subscription, 1);
+    assert!(inner.claim_runner());
+    let second = inner.next_rerun().unwrap();
+    assert_eq!(second.subscription, 3);
+    assert!(!inner.claim_runner());
+    inner.complete_rerun(1, &first.block, (None, Ok("1".into())));
+    assert_eq!(inner.next_rerun().unwrap().subscription, 2);
+    inner.complete_rerun(2, &first.block, (None, Ok("2".into())));
+    inner.complete_rerun(3, &second.block, (None, Ok("3".into())));
+    assert!(inner.next_rerun().is_none());
+    assert!(inner.next_rerun().is_none());
+}
+
+#[test]
 fn a_panicking_query_frees_the_runner() {
     let live = Live::new("app-query-panic");
     let shared = live.space.inner.clone();
@@ -507,7 +540,7 @@ fn a_panicking_query_frees_the_runner() {
         app_query::drain_with(shared.clone(), |_, _| panic!("a query that panics"));
     }));
     assert!(panicked.is_err());
-    assert!(!locked(&shared).runner);
+    assert_eq!(locked(&shared).runners, 0);
 }
 
 #[test]

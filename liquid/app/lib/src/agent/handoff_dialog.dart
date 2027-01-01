@@ -166,7 +166,7 @@ class const _Machines({required final HandoffModel model})
                 identical(option, selected) ||
                 (selected != null &&
                     selected.environmentId == option.environmentId),
-            disabled: HandoffModel.disabled(option),
+            disabled: model.starting || HandoffModel.disabled(option),
             onTap: () => model.select(option),
           ),
         if (selected != null && model.needsProject)
@@ -245,7 +245,7 @@ class const _Projects({
         for (final choice in choices)
           InkButton(
             selected: model.project?.id == choice.id,
-            onTap: () => model.pickProject(choice),
+            onTap: model.starting ? null : () => model.pickProject(choice),
             child: Padding(
               padding: const .symmetric(vertical: WsMetrics.space1),
               child: Text(
@@ -320,6 +320,7 @@ class _ConfigCheckState() extends State<_ConfigCheck> {
             (true, 'Bring ${model.sourceName}’s'),
           ],
           selected: model.bringConfiguration,
+          disabledReason: (_) => model.starting ? model.blocked : null,
           onSelect: (bring) => model.bringConfiguration = bring,
           dense: true,
         ),

@@ -95,6 +95,17 @@ void main() {
     });
   });
 
+  testWidgets('files left out of a paste are told', (tester) async {
+    await kit.show(tester, [const TextPart('Open:')]);
+    clipboard = pastedFrom({'skipped': 2});
+    final told = <String>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+        told.add(text);
+    await paste(tester, 0, 5);
+    expect(told.single, contains('2 files'));
+    expect(kit.core.textsOf(kit.page), ['Open:']);
+  });
+
   testWidgets('a click during the clipboard read still pastes the code Block', (
     tester,
   ) async {

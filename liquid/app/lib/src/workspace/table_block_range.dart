@@ -192,6 +192,7 @@ extension _TableBlockRange on _TableBlockState {
     try {
       final done = await _answered('Paste', () async {
         final read = await readClipboard();
+        if (read.skippedNotice case final told?) _state.report(told);
         final file = into?.$2.kind == .file;
         if (file && (read.files.isNotEmpty || read.image != null)) {
           files = read;
@@ -263,7 +264,7 @@ extension _TableBlockRange on _TableBlockState {
           (workspace) => sent(workspace, answers),
           (done) => done.report?.applied,
         );
-      });
+      }, cancel: _state.workspace.stopChange);
       final asked = done?.asked;
       if (asked == null) return done;
       if (!mounted) return null;

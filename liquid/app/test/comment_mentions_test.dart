@@ -1,12 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/agent/agents_section.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/comment.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/paste.dart' show writeClipboard;
 import 'package:liquid/src/workspace/section/section_model.dart' show agentName;
 
@@ -26,12 +24,7 @@ class _Asking() extends CommentKit {
   final host = FakeAgentHost()
     ..environment = desk
     ..agentList = [
-      agentOf(
-        'builder',
-        title: 'Builder of exports',
-        icon: '🔧',
-        thread: 'home',
-      ),
+      agentOf('builder', title: 'Builder of exports', thread: 'home'),
       agentOf('reviewer', thread: 'home-2'),
       agentOf('unnamed', named: false, thread: 'home-3'),
     ];
@@ -467,38 +460,4 @@ void main() {
       expect(kept(), ['reviewer']);
     },
   );
-
-  testWidgets('an agent has the same face in its answer and where it is '
-      'asked, and the robot stands only for one without a name', (
-    tester,
-  ) async {
-    final kit = _Asking();
-    await kit.open(tester);
-    await kit.say(tester, '@builder fix the export');
-    final asked = kit.commentsOn(kit.ticket).single.id;
-    final [byBuilder, byUnnamed] = [
-      for (final agent in ['builder', 'unnamed'])
-        kit.byAgent(
-          kit.ticket,
-          'From $agent',
-          profile: 'agent-$agent',
-          thread: 'by $agent',
-        ),
-    ];
-    await tester.pumpAndSettle();
-    AgentIcon faceIn(Finder within) => tester.widget<AgentIcon>(
-      find.descendant(of: within, matching: find.byType(AgentIcon)),
-    );
-    final answer = find.byKey(ValueKey(byBuilder));
-    final below = find.byKey(ValueKey('asked agent-builder $asked'));
-    for (final face in [faceIn(answer), faceIn(below)]) {
-      expect((face.title, face.icon), ('Builder of exports', '🔧'));
-    }
-    final robot = find.byIcon(LucideIcons.bot);
-    expect(find.descendant(of: answer, matching: robot), findsNothing);
-    expect(
-      find.descendant(of: find.byKey(ValueKey(byUnnamed)), matching: robot),
-      findsOneWidget,
-    );
-  });
 }

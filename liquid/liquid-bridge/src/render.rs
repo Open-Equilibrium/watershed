@@ -1,4 +1,5 @@
 use std::io::{self, BufRead, BufReader, Read, Write};
+use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -37,6 +38,14 @@ fn failed(error: impl std::fmt::Display) -> Failure {
     Failure::new("failed", error.to_string())
 }
 
+fn still_there(program: PathBuf) -> Result<PathBuf, Failure> {
+    if program.exists() {
+        return Ok(program);
+    }
+    let updated = "Liquid was updated. Restart Liquid, then try again.";
+    Err(failed(updated))
+}
+
 fn own_program() -> Result<Command, Failure> {
     let unsupported = |platform| {
         let why = format!("app render is not available on {platform}.");
@@ -50,7 +59,8 @@ fn own_program() -> Result<Command, Failure> {
         "android" => return Err(unsupported("Android")),
         other => return Err(unsupported(other)),
     };
-    let mut program = Command::new(std::env::current_exe().map_err(failed)?);
+    let program = still_there(std::env::current_exe().map_err(failed)?)?;
+    let mut program = Command::new(program);
     program.arg(RENDER_FLAG).env_clear();
     for name in KEPT_VARIABLES.iter().chain(extra) {
         if let Some(value) = std::env::var_os(name) {
@@ -304,7 +314,7 @@ mod tests {
     use liquid_channel::MAX_RENDER_FILE_BYTES;
     use serde_json::{Value, json};
 
-    use super::{given, in_time, options, received};
+    use super::{given, in_time, options, received, still_there};
     use crate::life::Life;
 
     #[test]
@@ -337,6 +347,16 @@ mod tests {
         ] {
             assert_eq!(ask(step, files).unwrap_err().code, code, "{step}");
         }
+    }
+
+    #[test]
+    fn a_program_that_was_replaced_asks_for_a_restart() {
+        let own = std::env::current_exe().unwrap();
+        assert_eq!(still_there(own.clone()).unwrap(), own);
+        let mut replaced = own.into_os_string();
+        replaced.push(" (deleted)");
+        let refused = still_there(replaced.into()).unwrap_err();
+        assert!(refused.error.contains("Restart"), "{refused:?}");
     }
 
     #[test]

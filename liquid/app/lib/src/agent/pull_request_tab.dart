@@ -109,6 +109,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
   late Future<_ReadFiles?> _guideFiles = _orNull(_whole);
   var _threads = const <BridgeReviewThread>[];
   var _threadReads = 0;
+  var _activityReads = 0;
   late Future<core.PullRequestActivity> _reading;
   core.PullRequestActivity? _activity;
   late final _texts = widget.state.pullRequestTexts.putIfAbsent(
@@ -215,8 +216,11 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
   }
 
   Future<core.PullRequestActivity> _readActivity() async {
+    final read = ++_activityReads;
     final activity = await widget.git.pullRequestActivity(widget.pr.number);
-    if (mounted) setState(() => _activity = activity);
+    if (mounted && read == _activityReads) {
+      setState(() => _activity = activity);
+    }
     return activity;
   }
 

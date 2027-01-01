@@ -4,6 +4,7 @@ import 'package:liquid/src/agent/composer.dart';
 import 'package:liquid/src/agent/handoff_dialog.dart';
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/session/backend.dart' show HostBackend;
 import 'package:liquid/src/session/handoff_model.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/unfinished_moves.dart';
@@ -55,7 +56,51 @@ HandoffOption option(
   projectChoices: choices,
 );
 
+class _Changes() extends FakeConfigurationChanges {
+  @override
+  List<BridgeConfigChange> get changes => const [
+    BridgeConfigChange(kind: .skill, name: 'review', direction: .add),
+  ];
+}
+
+class _Target() extends FakeAgentHost {
+  @override
+  Future<FakeConfigurationChanges> configurationChanges(
+    HostBackend from,
+  ) async => _Changes();
+}
+
 void main() {
+  test('starting a move freezes the confirmed destination', () async {
+    const project = HandoffProject(id: 'a', title: 'A', workspaceRoot: '/a');
+    final source = FakeAgentHost()
+      ..handoffOptionList = [
+        option('one', 'One', needsProject: true, choices: [project]),
+        option('two', 'Two'),
+      ];
+    final target = _Target();
+    final model = HandoffModel(
+      source: source,
+      root: acmeRoot,
+      threadId: 'thread-1',
+      sourceName: 'Mac',
+      targetHost: (_) async => target,
+    );
+    await model.load();
+    model.pickProject(project);
+    model.bringConfiguration = true;
+    final moving = model.start();
+    model.pickProject(null);
+    model.bringConfiguration = false;
+    await model.select(model.options.last);
+    await moving;
+    expect(model.selected, model.options.first);
+    expect(model.project, project);
+    expect(model.bringConfiguration, isTrue);
+    expect(target.calls, contains('bring configuration'));
+    expect(source.calls, contains('handoff start thread-1 one a'));
+  });
+
   testWidgets(
     'the dialog shows T3 reasons and waits for the project before moving',
     (tester) async {

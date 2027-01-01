@@ -495,6 +495,25 @@ extension ThreadActions on ThreadSession {
     );
   }
 
+  bool get _startsAgent =>
+      newAgent ||
+      _state.agents.composing.value && identical(this, _state.thread);
+
+  String? get worktreeRefusal {
+    final git = this.git.value;
+    if (!draft ||
+        _startsAgent ||
+        startRoot.value == null ||
+        !newWorktree.value ||
+        base.value != null) {
+      return null;
+    }
+    if (git.gitThread) return 'Choose a base branch for the new worktree';
+    return git.status.value == null && git.problem.value == null
+        ? 'Reading the branches of the project…'
+        : null;
+  }
+
   Future<bool> send(
     String text, {
     bool steer = false,
@@ -605,8 +624,7 @@ extension ThreadActions on ThreadSession {
         return true;
       }
       if (starting.value || preparing.value) return false;
-      if (newAgent ||
-          _state.agents.composing.value && identical(this, _state.thread)) {
+      if (_startsAgent) {
         if (_state._agentRefuses(attachments, reviewComments, threads)) {
           return false;
         }
@@ -625,6 +643,10 @@ extension ThreadActions on ThreadSession {
           reviewComments: reviewComments,
           threads: threads,
         );
+      }
+      if (worktreeRefusal case final refusal?) {
+        _state.notify(.warning, refusal);
+        return false;
       }
       final project = startRoot.value != null;
       final fromBase = project && newWorktree.value ? base.value : null;

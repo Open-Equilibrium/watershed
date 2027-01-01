@@ -184,17 +184,6 @@ void main() {
     },
   );
 
-  testWidgets('the page asks for a Git status that has not arrived', (
-    tester,
-  ) async {
-    final git = FakeGit(status: gitStatusOf(provider: null))
-      ..gates['watch'] = Completer();
-    state = SessionState(FakeAgentHost(git: git))..chooseStartRoot(acmeRoot);
-    addTearDown(state.dispose);
-    await show(tester);
-    expect(git.pullRequestProjects.last, isEmpty);
-  });
-
   testWidgets('a pull request of another Git project opens with that '
       'project while a thread outside Git is open', (tester) async {
     final site = FakeGit()

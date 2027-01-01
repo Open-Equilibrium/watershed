@@ -735,7 +735,7 @@ fn a_tried_decline_is_not_told_as_finished_when_the_store_cannot_be_read_again()
     let home = Home::new("askunread");
     let store = liquid_storage::Sqlite::open(&home.0.join("liquid.db"), &[7; 32]).unwrap();
     let fails = Arc::new(Mutex::new(Fails::Nothing));
-    let store = Replica::Failing(store, fails.clone());
+    let store = Replica::Failing(Box::new(store), fails.clone());
     let core = liquid_core::Workspace::create(liquid_core::PersonId::new("owner"), store);
     let workspace = LiquidWorkspace::around(Inner::new(core.unwrap(), None), false);
     allow(&workspace, "desk", "t");

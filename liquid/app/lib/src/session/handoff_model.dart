@@ -38,6 +38,7 @@ class HandoffModel({
 
   bool get bringConfiguration => _bringConfiguration;
   set bringConfiguration(bool value) {
+    if (_starting) return;
     _bringConfiguration = value;
     notifyListeners();
   }
@@ -86,7 +87,7 @@ class HandoffModel({
   }
 
   Future<void> select(HandoffOption option) async {
-    if (disabled(option) || identical(option, _selected)) return;
+    if (_starting || disabled(option) || identical(option, _selected)) return;
     _selected = option;
     _project = _suggestedProject();
     _configuration = null;
@@ -106,6 +107,7 @@ class HandoffModel({
   }
 
   void pickProject(HandoffProject? project) {
+    if (_starting) return;
     _project = project;
     notifyListeners();
   }
@@ -126,11 +128,14 @@ class HandoffModel({
   Future<void> start() async {
     final option = _selected;
     if (option == null || blocked != null) return;
+    final project = projectId;
+    final shown = _bringConfiguration && differences.isNotEmpty
+        ? _configuration
+        : null;
     _starting = true;
     notifyListeners();
     try {
-      final shown = _configuration;
-      if (_bringConfiguration && shown != null && differences.isNotEmpty) {
+      if (shown != null) {
         final target = await targetHost(option.environmentId);
         await target.bringConfiguration(source, shown);
       }
@@ -138,7 +143,7 @@ class HandoffModel({
         root,
         threadId,
         environment: option.environmentId,
-        project: projectId,
+        project: project,
         request: request?.id,
       );
     } finally {

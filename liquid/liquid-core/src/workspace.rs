@@ -45,6 +45,7 @@ const BYTES_PER_OPERATION: usize = 26;
 
 pub struct Workspace<S: Store> {
     pub(crate) store: S,
+    pub(crate) base: Option<(u64, Moment)>,
     pub(crate) device: ActorId,
     owner: PersonId,
     pub(crate) docs: HashMap<Document, Loaded>,
@@ -284,6 +285,7 @@ impl<S: Store> Workspace<S> {
     fn with(store: S, owner: PersonId) -> Result<Self, Error> {
         Ok(Self {
             store,
+            base: None,
             device: ActorId::from(&random_bytes()?[..]),
             owner,
             docs: HashMap::new(),
@@ -370,6 +372,96 @@ impl<S: Store> Workspace<S> {
         source: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
     ) {
         self.app_runtime = Some(Box::new(source));
+    }
+
+    pub fn remember_refusals(&mut self, work: &mut Self) {
+        self.told.extend(work.told.drain());
+    }
+
+    pub fn storage(&mut self) -> &mut S {
+        &mut self.store
+    }
+
+    pub fn beside(&self, store: S) -> Result<Self, Error> {
+        self.not_held()?;
+        if !store.staged() {
+            return Err(Error::NotAllowed);
+        }
+        let mut work = Self::with(store, self.owner.clone())?;
+        work.base = Some((self.changes, self.moment()));
+        work.device = self.device.clone();
+        work.computer = self.computer.clone();
+        work.replica = self.replica.clone();
+        work.week_begins = self.week_begins;
+        work.reader = self.reader.clone();
+        work.page_bytes = self.page_bytes;
+        work.past_limit = self.past_limit;
+        work.row_pages = self.row_pages.clone();
+        work.told = self.told.clone();
+        work.damaged = self.damaged.clone();
+        work.changes = self.changes;
+        work.next_date = self.next_date.clone();
+        #[cfg(any(test, feature = "test-clock"))]
+        {
+            work.stands_in = self.stands_in.clone();
+        }
+        Ok(work)
+    }
+
+    pub fn typing_document(&self) -> Option<Document> {
+        self.typing.as_ref().map(|t| Document::Page(t.page.clone()))
+    }
+
+    pub fn still_current(&self, work: &Self) -> bool {
+        let now = self.moment();
+        self.held.is_none()
+            && self.device == work.device
+            && self.computer == work.computer
+            && self.week_begins == work.week_begins
+            && work
+                .base
+                .as_ref()
+                .is_some_and(|(_, at)| now.zone == at.zone && now.day() == at.day())
+    }
+
+    pub fn publish(
+        &mut self,
+        work: &mut Self,
+        save: impl FnOnce(&mut S, &mut S) -> Result<HashSet<Document>, Error>,
+    ) -> Result<(), Error> {
+        if !self.still_current(work) {
+            return Err(Error::Refused("The Workspace changed. Try again.".into()));
+        }
+        let (base, _) = work.base.take().ok_or(Error::NotAllowed)?;
+        let documents = save(&mut self.store, &mut work.store)?;
+        if self.changes == base {
+            self.next_date = work.next_date.take();
+        } else {
+            self.next_date = None;
+        }
+        if documents.is_empty() && base == work.changes {
+            return Ok(());
+        }
+        for document in documents {
+            let previous = self.docs.remove(&document);
+            if let Some(mut loaded) = work.docs.remove(&document) {
+                self.uses += 1;
+                loaded.used = self.uses;
+                self.docs.insert(document.clone(), loaded);
+            }
+            if let Some(previous) = previous {
+                work.docs.insert(document, previous);
+            }
+        }
+        self.changes += work.changes - base;
+        self.replica = work.replica.take();
+        self.row_pages.clear();
+        self.files_waiting.append(&mut work.files_waiting);
+        self.told.extend(work.told.drain());
+        self.joined.clear();
+        self.commented = None;
+        self.reviewed = Reviewed::default();
+        Ok(())
     }
 
     pub fn into_store(self) -> S {

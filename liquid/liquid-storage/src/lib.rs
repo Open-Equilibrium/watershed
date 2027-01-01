@@ -2,6 +2,7 @@ use std::cmp::Reverse;
 use std::collections::HashSet;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 
 use liquid_core::{
     Action, ActionId, AttachmentId, Commit, Document, Error, Found, IndexMatch, IndexWrite,
@@ -58,7 +59,22 @@ const SCHEMA: &str = "
     );
 ";
 
+type Touched = HashSet<Document>;
+
+pub struct Watch(Arc<Mutex<Touched>>);
+
+impl Watch {
+    pub fn overlaps(&self, read: &Touched, listed: bool) -> bool {
+        let written = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        written.contains(&Document::Workspace)
+            || (listed && !written.is_empty())
+            || !written.is_disjoint(read)
+    }
+}
+
 pub struct Sqlite {
+    watching: Weak<Mutex<Touched>>,
+    pending: Touched,
     connection: Connection,
     excerpts: Option<Box<Connection>>,
     uploading: HashSet<String>,
@@ -126,6 +142,60 @@ fn collect<T, C: FromIterator<T>>(
 }
 
 impl Sqlite {
+    pub fn commit_group(&mut self, group: &[Commit<'_>]) -> Result<(), Error> {
+        let mut changes = (self.watching.strong_count() > 0).then(Touched::new);
+        let tx = self.writing()?.savepoint().map_err(failed)?;
+        let mut erased = false;
+        for commit in group {
+            let seq = records::add(&tx, commit.action)?;
+            write_chunks(&tx, &commit.writes, &mut changes)?;
+            let redacted = records::redact(&tx, &commit.redact)?;
+            for (seq, action) in redacted.into_iter().zip(&commit.redact) {
+                execute(&tx, "DELETE FROM action_targets WHERE seq = ?1", [seq])?;
+                index_targets(&tx, seq, action)?;
+            }
+            write_index(&tx, &commit.index)?;
+            index_targets(&tx, seq, commit.action)?;
+            review(&tx, seq, commit.action, &commit.redact)?;
+            erased |= !commit.redact.is_empty()
+                || commit
+                    .writes
+                    .iter()
+                    .any(|write| matches!(write, Write::Remove { .. } | Write::Forget { .. }));
+        }
+        if erased {
+            execute(&tx, "INSERT INTO search(search) VALUES('optimize')", [])?;
+        }
+        tx.commit().map_err(failed)?;
+        if let Some(changes) = changes {
+            self.note(changes);
+        }
+        if erased {
+            let _ = self.clear_log();
+        }
+        Ok(())
+    }
+
+    pub fn watch(&mut self) -> Watch {
+        self.note([Document::Workspace]);
+        let written = Arc::default();
+        self.watching = Arc::downgrade(&written);
+        Watch(written)
+    }
+
+    fn note(&mut self, changed: impl IntoIterator<Item = Document>) {
+        if let Some(written) = self.watching.upgrade() {
+            if self.trial {
+                self.pending.extend(changed);
+            } else {
+                written
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .extend(changed);
+            }
+        }
+    }
+
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self, Error> {
         let beside = |suffix: &str| {
             let mut name = path.as_os_str().to_owned();
@@ -186,6 +256,8 @@ impl Sqlite {
             room,
             logged: had_a_log,
             trial: false,
+            watching: Weak::new(),
+            pending: Touched::new(),
         })
     }
 
@@ -283,7 +355,11 @@ fn forget(db: &Connection, attachment: &AttachmentId) -> Result<(), Error> {
     Ok(())
 }
 
-fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
+fn write_chunks(
+    db: &Connection,
+    writes: &[Write],
+    changes: &mut Option<Touched>,
+) -> Result<(), Error> {
     let delete = "DELETE FROM chunks WHERE document = ?1";
     let remove = |document: &Document| execute(db, delete, [document.key()]);
     let count = |kind: KeptKind| {
@@ -293,6 +369,25 @@ fn write_chunks(db: &Connection, writes: &[Write]) -> Result<(), Error> {
     };
     check_kept(writes, count, |kind, id| Ok(kept(db, kind, id)?.is_some()))?;
     for write in writes {
+        if let Some(changes) = changes {
+            match write {
+                Write::Keep {
+                    kind: KeptKind::Typing,
+                    ..
+                } => {}
+                Write::Append { document, .. }
+                | Write::Replace { document, .. }
+                | Write::Remove { document } => {
+                    changes.insert(document.clone());
+                    if matches!(document, Document::Area(_)) {
+                        changes.insert(Document::Workspace);
+                    }
+                }
+                _ => {
+                    changes.insert(Document::Workspace);
+                }
+            }
+        }
         let (document, bytes) = match write {
             Write::Append { document, chunk } => (document, chunk),
             Write::Replace { document, snapshot } => {
@@ -532,30 +627,7 @@ impl Store for Sqlite {
     }
 
     fn commit(&mut self, commit: &Commit<'_>) -> Result<(), Error> {
-        let tx = self.writing()?.savepoint().map_err(failed)?;
-        let seq = records::add(&tx, commit.action)?;
-        write_chunks(&tx, &commit.writes)?;
-        let redacted = records::redact(&tx, &commit.redact)?;
-        for (seq, action) in redacted.into_iter().zip(&commit.redact) {
-            execute(&tx, "DELETE FROM action_targets WHERE seq = ?1", [seq])?;
-            index_targets(&tx, seq, action)?;
-        }
-        write_index(&tx, &commit.index)?;
-        index_targets(&tx, seq, commit.action)?;
-        review(&tx, seq, commit.action, &commit.redact)?;
-        let erased = !commit.redact.is_empty()
-            || commit
-                .writes
-                .iter()
-                .any(|write| matches!(write, Write::Remove { .. } | Write::Forget { .. }));
-        if erased {
-            execute(&tx, "INSERT INTO search(search) VALUES('optimize')", [])?;
-        }
-        tx.commit().map_err(failed)?;
-        if erased {
-            let _ = self.clear_log();
-        }
-        Ok(())
+        self.commit_group(std::slice::from_ref(commit))
     }
 
     fn begin_trial(&mut self) -> Result<(), Error> {
@@ -581,7 +653,12 @@ impl Store for Sqlite {
             false => db.execute_batch("ROLLBACK").map_err(failed),
         };
         let _ = db.execute_batch(SPILLS);
-        taken.and(ended)
+        let changed = std::mem::take(&mut self.pending);
+        taken.and(ended)?;
+        if keeps {
+            self.note(changed);
+        }
+        Ok(())
     }
 
     fn clear_log(&mut self) -> Result<(), Error> {
@@ -655,10 +732,15 @@ impl Store for Sqlite {
     }
 
     fn write_indexed(&mut self, writes: &[Write], index: &[IndexWrite]) -> Result<(), Error> {
+        let mut changes = (self.watching.strong_count() > 0).then(Touched::new);
         let transaction = self.writing()?.savepoint().map_err(failed)?;
-        write_chunks(&transaction, writes)?;
+        write_chunks(&transaction, writes, &mut changes)?;
         write_index(&transaction, index)?;
-        transaction.commit().map_err(failed)
+        transaction.commit().map_err(failed)?;
+        if let Some(changes) = changes {
+            self.note(changes);
+        }
+        Ok(())
     }
 
     fn history(&mut self, before: Option<&ActionId>, limit: usize) -> Result<Vec<Action>, Error> {
@@ -799,11 +881,14 @@ impl Store for Sqlite {
         )?;
         transaction.commit().map_err(failed)?;
         self.end_upload(upload);
+        self.note([Document::Workspace]);
         Ok(())
     }
 
     fn forget(&mut self, attachment: &AttachmentId) -> Result<(), Error> {
-        forget(self.writing()?, attachment)
+        forget(self.writing()?, attachment)?;
+        self.note([Document::Workspace]);
+        Ok(())
     }
 
     fn discard_upload(&mut self, upload: &str) -> Result<(), Error> {
@@ -872,7 +957,9 @@ impl Store for Sqlite {
     fn locate(&mut self, source: &SourceId, path: &str) -> Result<(), Error> {
         let sql = "INSERT INTO source_paths (source, path) VALUES (?1, ?2)
                    ON CONFLICT (source) DO UPDATE SET path = excluded.path";
-        execute(self.writing()?, sql, [source.as_str(), path]).map(drop)
+        execute(self.writing()?, sql, [source.as_str(), path])?;
+        self.note([Document::Workspace]);
+        Ok(())
     }
 
     fn read_through(&mut self, source: &SourceId) -> Result<Option<String>, Error> {
@@ -894,8 +981,9 @@ impl Store for Sqlite {
                 "DELETE FROM source_hosts WHERE source = ?1",
                 [source.as_str()],
             ),
-        }
-        .map(drop)
+        }?;
+        self.note([Document::Workspace]);
+        Ok(())
     }
 
     fn index(&mut self, writes: &[IndexWrite], version: Option<u32>) -> Result<(), Error> {
@@ -909,7 +997,9 @@ impl Store for Sqlite {
                 [version],
             )?;
         }
-        tx.commit().map_err(failed)
+        tx.commit().map_err(failed)?;
+        self.note([Document::Workspace]);
+        Ok(())
     }
 
     fn index_version(&mut self) -> Result<u32, Error> {

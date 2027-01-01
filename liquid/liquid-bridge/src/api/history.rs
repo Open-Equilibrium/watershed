@@ -1,11 +1,14 @@
 use flutter_rust_bridge::frb;
 
-use liquid_core::{ActionId, Actor, Applied, Error, PageId, Purge, Restored, Workspace};
+use liquid_core::{
+    ActionId, Actor, Applied, Error, PageId, Purge, Restored, RevertKind, Workspace,
+};
 
 use super::database::BridgeSaid;
 use super::moving::BridgeMovedSince;
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeResource;
+use crate::beside::if_large;
 use crate::given::{each_given, given};
 use crate::message::message;
 use crate::mirror::Mirror;
@@ -312,7 +315,7 @@ impl LiquidWorkspace {
             went: Vec::new(),
             moved: None,
         };
-        let done = self.change(|workspace, owner| workspace.revert(owner, &actions));
+        let done = self.history_step(RevertKind::Revert, &actions, |_, _| {});
         match done {
             Ok(applied) => {
                 answer.left = Some(applied.left.mirror());
@@ -377,25 +380,43 @@ impl LiquidWorkspace {
             .map(Mirror::mirror)
     }
 
+    pub(crate) fn history_step(
+        &self,
+        kind: RevertKind,
+        ids: &[ActionId],
+        mut show: impl FnMut(&mut Workspace<Replica>, &Applied),
+    ) -> Result<Applied, Error> {
+        let mut inner = self.writable()?;
+        let owner = inner.owner();
+        let chosen = inner.workspace.choose_revision(&owner, kind, ids)?;
+        let large = if_large(chosen.writes);
+        self.beside(inner, large, |workspace, owner| {
+            let done = workspace.revise(owner, &chosen)?.ok_or(Error::NoChange)?;
+            show(workspace, &done);
+            Ok(done)
+        })
+    }
+
     pub fn undo(&self) -> Result<Option<BridgeRevised>, String> {
-        self.revised(|workspace, owner| workspace.undo(owner))
+        self.revised(RevertKind::Undo)
     }
 
     pub fn redo(&self) -> Result<Option<BridgeRevised>, String> {
-        self.revised(|workspace, owner| workspace.redo(owner))
+        self.revised(RevertKind::Redo)
     }
 
-    fn revised(
-        &self,
-        revise: impl FnOnce(&mut Workspace<Replica>, &Actor) -> Result<Option<Applied>, Error>,
-    ) -> Result<Option<BridgeRevised>, String> {
-        let Some(applied) = self.change_maybe(revise)? else {
-            return Ok(None);
+    fn revised(&self, kind: RevertKind) -> Result<Option<BridgeRevised>, String> {
+        let mut places = Vec::new();
+        let applied = match self.history_step(kind, &[], |w, a| {
+            places = w.revised_places(&a.action).unwrap_or_default();
+        }) {
+            Ok(done) => done,
+            Err(Error::NoChange) => return Ok(None),
+            Err(error) => return Err(message(error)),
         };
-        let places = self.ask(|workspace| workspace.revised_places(&applied.action));
         Ok(Some(BridgeRevised {
             left: applied.left.mirror(),
-            places: places.unwrap_or_default().mirror(),
+            places: places.mirror(),
         }))
     }
 

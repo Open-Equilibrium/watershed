@@ -34,6 +34,9 @@ pub(crate) fn drain_with(
         let Some(rerun) = next else {
             return;
         };
+        if locked(&shared).claim_runner() {
+            start(&shared);
+        }
         let mut taken = Taken {
             shared: &shared,
             rerun: Some((rerun.subscription, rerun.block.clone())),

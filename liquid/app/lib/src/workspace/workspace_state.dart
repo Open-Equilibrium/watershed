@@ -361,17 +361,6 @@ abstract final class SourcePlatform() {
 
   static Future<String?> Function() pickFolder = getDirectoryPath;
 
-  static Stream<void> Function(String path) watch = (path) {
-    try {
-      return switch (FileSystemEntity.typeSync(path)) {
-        .directory => Directory(path).watch(recursive: true),
-        _ => watchFolder(File(path).parent.path).where((at) => at == path),
-      };
-    } on FileSystemException {
-      return const Stream.empty();
-    }
-  };
-
   static Stream<String> Function(String folder) watchFolder = (folder) {
     final watched = Directory(folder);
     if (!watched.existsSync()) return const Stream.empty();
@@ -514,9 +503,13 @@ class WorkspaceState(
   ) async {
     final BridgeReverted reverted;
     try {
-      reverted = await direct(
-        (workspace) => workspace.revert(actions: actions),
-        (_) => null,
+      reverted = await inTurn(
+        'Reverting…',
+        (write) => write(
+          (workspace) => workspace.revert(actions: actions),
+          (_) => null,
+        ),
+        cancel: workspace.stopChange,
       );
     } on Object catch (error) {
       report('Liquid did not revert this: $error');
@@ -690,7 +683,8 @@ class WorkspaceState(
   ) async {
     if (identical(_revising, _applied)) return;
     final doing = what == 'undo' ? 'Undoing…' : 'Redoing…';
-    Future<void> run() => inTurn(doing, (_) => _revised(revise));
+    Future<void> run() =>
+        inTurn(doing, (_) => _revised(revise), cancel: workspace.stopChange);
     _retryText();
     final done = input == null ? run() : textStep(run);
     final place = _revising = _applied;
@@ -1138,6 +1132,8 @@ class WorkspaceState(
   final _staleTitles = <String, String>{};
   final _followed = <StreamSubscription<BridgeChange>>[];
   Future<void> _applied = Future.value();
+  Future<void>? _changing;
+  Future<void> _typingAlongside = Future.value();
   bool _disposed = false;
   bool get closed => _disposed;
 
@@ -1156,11 +1152,6 @@ class WorkspaceState(
   final goneSources = ValueNotifier(const <String>{});
 
   late final sourceFiles = SourceFiles(this);
-
-  Stream<void> watchSource(String source) async* {
-    final path = await workspace.sourcePath(sourceId: source);
-    if (path != null) yield* SourcePlatform.watch(path);
-  }
 
   Future<void> pickSource(
     String area, {
@@ -1392,7 +1383,7 @@ class WorkspaceState(
     try {
       await workspace.locateSource(sourceId: source, path: path);
       if (_disposed) return;
-      unawaited(sourceFiles.find(source));
+      sourceFiles.find(source);
       _located.add(source);
     } on Object catch (error) {
       return report('Liquid did not use this file: $error');
@@ -1682,19 +1673,26 @@ class WorkspaceState(
       );
     }
     Future<BridgeApplied> write() => _applyIn(change);
-    return (inTurn ? write() : _enter(write, retryText: retryText)).then(
-      (applied) {
-        _show(null);
-        ran(applied.ran);
-        return applied;
-      },
-      onError: (Object error) {
-        if (!retryText && stored && (shouldReport?.call(error) ?? true)) {
-          refused(error);
-        }
-        throw error;
-      },
-    );
+    return (inTurn
+            ? write()
+            : _enter(
+                write,
+                retryText: retryText,
+                typing: change.kind == .editSection,
+              ))
+        .then(
+          (applied) {
+            _show(null);
+            ran(applied.ran);
+            return applied;
+          },
+          onError: (Object error) {
+            if (!retryText && stored && (shouldReport?.call(error) ?? true)) {
+              refused(error);
+            }
+            throw error;
+          },
+        );
   }
 
   void refused(Object error) => _closing
@@ -1718,15 +1716,45 @@ class WorkspaceState(
 
   Future<T> turn<T>(Future<T> Function() work) => track(_enter(work));
 
-  Future<T> _enter<T>(Future<T> Function() work, {bool retryText = false}) {
+  Future<T> _enter<T>(
+    Future<T> Function() work, {
+    bool retryText = false,
+    bool typing = false,
+    bool beside = false,
+  }) {
     if (_ended) return .error('this Workspace is closed');
-    final done = _applied.then((_) => work());
-    _applied = done.then<void>(
+    final alongside = typing && identical(_applied, _changing);
+    late final Future<void> saved;
+    final done = (alongside ? _typingAlongside : _applied).then((_) async {
+      if (!beside) return work();
+      _changing = saved;
+      final slow = Completer<void>();
+      void tell() {
+        if (!slow.isCompleted) slow.complete();
+      }
+
+      _typingAlongside = slow.future;
+      working.addListener(tell);
+      try {
+        return await work();
+      } finally {
+        working.removeListener(tell);
+        tell();
+        _changing = null;
+      }
+    });
+    saved = done.then<void>(
       (_) {},
       onError: (Object error) {
         if (!retryText) _unsaved ??= '$error';
       },
     );
+    if (alongside) {
+      _typingAlongside = saved;
+      _applied = _changing = Future.wait([_applied, saved]).then((_) {});
+    } else {
+      _applied = saved;
+    }
     return done;
   }
 
@@ -1744,8 +1772,11 @@ class WorkspaceState(
     Future<T> Function(WriteInTurn write) work, {
     String Function()? told,
     VoidCallback? cancel,
-  }) => turn(
-    () => _slowly(text, () => work(_written), told: told, cancel: cancel),
+  }) => track(
+    _enter(
+      () => _slowly(text, () => work(_written), told: told, cancel: cancel),
+      beside: cancel != null,
+    ),
   );
 
   Future<OpenPage?> start({bool show = true}) async {

@@ -20,6 +20,18 @@ const attachmentOnlyPrompt =
     '[User attached one or more files without additional text. '
     'Respond using the conversation context and the attached files.]';
 
+class const _OriginalChanged(final String name) implements Exception {
+  @override
+  String toString() => 'The file “$name” changed or is gone. Attach it again.';
+}
+
+typedef _Written = ({int size, DateTime at});
+
+Future<_Written> _writtenOf(String path) async {
+  final stat = await File(path).stat();
+  return (size: stat.size, at: stat.modified);
+}
+
 enum ComposerAttachmentState() {
   uploading,
   ready,
@@ -80,7 +92,7 @@ class ComposerAttachments({
   final List<ComposerAttachment> _items = [];
   List<ComposerAttachment> _reserved = const [];
   final Map<int, Uint8List> _bytes = {};
-  final _paths = <int, String>{};
+  final _paths = <int, (String, _Written)>{};
   final _sending = <String, String?>{};
   var _keys = 0;
   var _adding = 0;
@@ -162,9 +174,11 @@ class ComposerAttachments({
         continue;
       }
       var name = source.name;
+      final path = source.path;
+      final written = path == null ? null : await _writtenOf(path);
       Uint8List bytes;
       try {
-        bytes = source.bytes ?? await File(source.path!).readAsBytes();
+        bytes = source.bytes ?? await File(path!).readAsBytes();
       } on FileSystemException {
         refused.add(_unreadable(name));
         continue;
@@ -185,8 +199,8 @@ class ComposerAttachments({
         }
       }
       final item = _itemOf(name, bytes, environment);
-      if (item.kind == .file && source.path != null) {
-        _paths[item.key] = source.path!;
+      if (item.kind == .file && path != null) {
+        _paths[item.key] = (path, written!);
       }
       _take(item, bytes);
     }
@@ -350,8 +364,17 @@ class ComposerAttachments({
     notifyListeners();
   }
 
-  Future<Uint8List> contentOf(int key) async =>
-      _bytes[key] ?? await File(_paths[key]!).readAsBytes();
+  Future<Uint8List> contentOf(int key) async {
+    if (_bytes[key] case final bytes?) return bytes;
+    final (path, written) = _paths[key]!;
+    try {
+      if (await _writtenOf(path) == written) {
+        final bytes = await File(path).readAsBytes();
+        if (await _writtenOf(path) == written) return bytes;
+      }
+    } on FileSystemException catch (_) {}
+    throw _OriginalChanged(_find(key)!.name);
+  }
 
   Uint8List? imageOf(ComposerAttachment item) =>
       item.image ? _bytes[item.key] : null;

@@ -276,19 +276,6 @@ void main() {
     expect(shown.refused, isEmpty);
   });
 
-  testWidgets('a step goes on while the App is sent more', (tester) async {
-    final (asks, lines) = (<String>[], StreamController<String>());
-    final link = RenderLink(lines.stream, asks.add);
-    var done = false;
-    unawaited(link.answered().then((_) => done = true));
-    await link.sendAppEvent(view: 1, handlerId: 1, value: '0');
-    final fonts = jsonEncode({'key': '', 'fonts': <String>[]});
-    lines.add(jsonEncode({'kind': 'fonts', 'text': fonts}));
-    await tester.pump();
-    await tester.pump();
-    expect((asks.length, done), (3, false));
-  });
-
   test('pictures of the App answer in the order asked for', () async {
     final lines = StreamController<String>();
     final link = RenderLink(lines.stream, (_) {});

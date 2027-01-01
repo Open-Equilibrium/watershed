@@ -71,6 +71,13 @@ int main(int argc, char** argv) {
   auto files = from(board, {{"application/vnd.portal.filetransfer", "unknown"},
                             {"x-special/gnome-copied-files", list}});
   assert(files.files == std::vector<std::string>{"/tmp/a b"});
+  auto unnamed = from(board, {{"x-special/gnome-copied-files", "copy\nfile:///tmp/%FF"},
+                              {"text/uri-list", "file:///tmp/%FF"},
+                              {"UTF8_STRING", "file:///tmp/%FF"}});
+  assert(!unnamed.error && unnamed.skipped == 1);
+  assert(unnamed.files.empty() && unnamed.values.empty());
+  auto mixed = from(board, {{"text/uri-list", "file:///tmp/%FF\r\nfile:///tmp/a"}});
+  assert(mixed.skipped == 1 && mixed.files == std::vector<std::string>{"/tmp/a"});
   auto link = from(board, {{"text/x-moz-url", std::string("h\0t\0t\0p\0:\0/\0/\0a\0\n\0A\0", 20)}});
   assert(link.values["text"] == "http://a" && link.values["urlName"] == "A");
   std::string huge(10 * 1024 * 1024 + 1, 'a');

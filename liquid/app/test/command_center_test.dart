@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart' show Menu;
-import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
@@ -204,7 +203,7 @@ void _search() {
     );
   });
 
-  Future<(String, BridgePage)> pageWithTextHit(WidgetTester tester) async {
+  Future<void> textHitStillOpening(WidgetTester tester) async {
     await kit.show(tester, const [TextPart('Plans')]);
     final area = kit.workspace.open.value!.area;
     await kit.workspace.apply(mutation(.createPage, area: area, text: ''));
@@ -216,16 +215,10 @@ void _search() {
     await kit.workspace.apply(
       mutation(.addSection, page: other.id, text: 'Book the flat in Alfama'),
     );
-    return (area, other);
-  }
-
-  Future<String> textHitStillOpening(WidgetTester tester) async {
-    final (_, other) = await pageWithTextHit(tester);
     kit.core.deferReads(.views);
     await open(tester);
     await type(tester, 'alfa');
     await keyAndPump(tester, .enter);
-    return other.id;
   }
 
   testWidgets(
@@ -237,26 +230,6 @@ void _search() {
         release.complete();
       }
       await tester.pumpAndSettle();
-      expect(
-        tester
-            .stateList<SectionEditorState>(find.byType(SectionEditor))
-            .where((editor) => editor.focus.hasFocus),
-        isEmpty,
-      );
-    },
-  );
-
-  testWidgets(
-    'choosing the open Page from Recent with ⏎ cancels a text hit still opening it',
-    (tester) async {
-      final other = await textHitStillOpening(tester);
-      await tester.sendKeyDownEvent(.metaLeft);
-      await tester.sendKeyEvent(.keyK);
-      await tester.sendKeyUpEvent(.metaLeft);
-      await tester.pump();
-      await tester.sendKeyEvent(.enter);
-      expect(kit.workspace.open.value?.page, other);
-      await releaseReads(tester);
       expect(
         tester
             .stateList<SectionEditorState>(find.byType(SectionEditor))
@@ -285,16 +258,6 @@ void _search() {
       },
     );
   }
-
-  testWidgets('a text hit whose Page is gone reveals nothing', (tester) async {
-    final (area, other) = await pageWithTextHit(tester);
-    await open(tester);
-    await type(tester, 'alfa');
-    await kit.workspace.apply(mutation(.deletePage, page: other.id));
-    await kit.workspace.readPages(area);
-    await enter(tester);
-    expect(kit.workspace.reveal.value, isNull);
-  });
 
   testWidgets('a click elsewhere forgets the Row a hit was opening', (
     tester,

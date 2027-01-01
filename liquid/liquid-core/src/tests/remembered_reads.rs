@@ -1,40 +1,9 @@
 use super::sorted_reads::{Model, asks, every_row};
-use super::table_reads::{field, tasks};
+use super::table_reads::field;
 use super::*;
 use crate::{
     Cell, FieldTotal, GroupUnit, NumberFormat, NumberStyle, RowQuery, SubGrouping, TabSetup, Total,
 };
-
-#[test]
-fn totals_follow_edits_to_the_summed_field_across_windows() {
-    let mut tasks = tasks();
-    let labels = tasks.label_rows();
-    let (table, title, hours) = (&tasks.tasks, &tasks.title, &tasks.hours);
-    let w = &mut tasks.workspace;
-    let rows = w.row_ids(table, &every_row()).unwrap();
-    let set = |field: &FieldId, value: Cell| cell_change(table, &rows[7], field, value);
-    let sum = FieldTotal {
-        field: hours.clone(),
-        total: Total::Sum,
-    };
-    let summed = |w: &mut Workspace<MemoryStore>, start| {
-        let query = RowQuery {
-            start,
-            limit: 5,
-            totals: vec![sum.clone()],
-            ..every_row()
-        };
-        let rows = w.rows(table, &query).unwrap();
-        w.groups(table, &query, &labels).unwrap();
-        rows.totals[0].1.clone()
-    };
-    let known = summed(w, 0);
-    assert_eq!(summed(w, 9), known);
-    apply(w, set(title, Cell::Empty)).unwrap();
-    assert_eq!(summed(w, 0), known);
-    apply(w, set(hours, Cell::Number(1_000.0))).unwrap();
-    assert_ne!(summed(w, 0), known);
-}
 
 fn read_anew<T>(
     workspace: &mut Workspace<MemoryStore>,

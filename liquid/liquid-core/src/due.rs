@@ -94,13 +94,17 @@ impl Trigger {
 
 impl<S: Store> Workspace<S> {
     pub fn run_due(&mut self) -> Result<Vec<Ran>, Error> {
-        self.due_at(self.moment().at)
+        self.few_due(usize::MAX).map(|(runs, _)| runs)
+    }
+    pub fn few_due(&mut self, limit: usize) -> Result<(Vec<Ran>, bool), Error> {
+        self.due_at(self.moment().at, limit)
     }
     #[cfg(feature = "test-clock")]
     pub fn due_after(&mut self, minutes: i64) -> Result<Vec<Ran>, Error> {
-        self.due_at(self.moment().at + 60 * minutes)
+        self.due_at(self.moment().at + 60 * minutes, usize::MAX)
+            .map(|(runs, _)| runs)
     }
-    fn due_at(&mut self, now: i64) -> Result<Vec<Ran>, Error> {
+    fn due_at(&mut self, now: i64, limit: usize) -> Result<(Vec<Ran>, bool), Error> {
         let mut ran = Vec::new();
         let stamp = self.changes;
         let zone = self.zone().0;
@@ -159,7 +163,13 @@ impl<S: Store> Workspace<S> {
                     if waiting && !backwards {
                         continue;
                     }
-                    let (doc, index) = self.table_index(table)?;
+                    let (doc, index) = match self.table_index(table) {
+                        Ok(held) => held,
+                        Err(error) => {
+                            ran.push(crate::automation::failed(&automation, error));
+                            continue;
+                        }
+                    };
                     heads = doc.base_heads();
                     for row in &index.rows {
                         let Some(Cell::Date(value)) = row.cells.get(field.as_str()) else {
@@ -239,6 +249,9 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => continue,
             }
+            if !due.is_empty() && due.len().saturating_add(ran.len()) >= limit {
+                return Ok((ran, true));
+            }
             let mark = |clock: &Clock| Write::Keep {
                 kind: KeptKind::Clock,
                 id: key.clone(),
@@ -306,6 +319,6 @@ impl<S: Store> Workspace<S> {
         if !waiting && ran.is_empty() && stamp == self.changes {
             self.next_date = Some((stamp, place.to_owned(), next));
         }
-        Ok(ran)
+        Ok((ran, false))
     }
 }

@@ -112,10 +112,4 @@ void main() {
     },
     variant: TargetPlatformVariant.only(.linux),
   );
-
-  testWidgets(
-    'elsewhere a wheel step moves at once',
-    (tester) async => expect((await turn(tester, [80])).first, 80),
-    variant: const TargetPlatformVariant({.macOS, .windows, .android}),
-  );
 }

@@ -48,8 +48,6 @@ class _SourcePageState() extends State<SourcePage> with Owns {
   List<(String, String, String)> _users = const [];
   String? _path;
   DateTime? _readAt;
-  StreamSubscription<void>? _watch;
-  Timer? _settle;
   int _reads = 0;
   int _generation = 0;
   bool _opened = false;
@@ -68,27 +66,19 @@ class _SourcePageState() extends State<SourcePage> with Owns {
     _rewatch();
     own(
       _state.located.listen((source) {
-        if (source == _source) _rewatch();
+        if (source == _source) unawaited(_read());
       }),
     );
   }
 
   void _rewatch() {
-    unawaited(_watch?.cancel());
+    _state.sourceFiles.show(this, _source, [_inside], _read);
     unawaited(_read());
-    _watch = _state.watchSource(_source).listen((_) {
-      _settle?.cancel();
-      _settle = Timer(
-        const Duration(milliseconds: 200),
-        () => unawaited(_read()),
-      );
-    });
   }
 
   @override
   void dispose() {
-    unawaited(_watch?.cancel());
-    _settle?.cancel();
+    _state.sourceFiles.hide(this);
     super.dispose();
   }
 
@@ -96,7 +86,12 @@ class _SourcePageState() extends State<SourcePage> with Owns {
 
   void _renamed() {
     final entry = _entry;
-    if (entry != null && entry.kind != _kind) unawaited(_read());
+    if (entry == null) {
+      _state.sourceFiles.hide(this);
+      _kind = null;
+    } else if (entry.kind != _kind) {
+      _rewatch();
+    }
     if (mounted) setState(() {});
   }
 

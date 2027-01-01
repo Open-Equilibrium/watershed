@@ -4,16 +4,18 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_app_runtime::{Asset, Confinement, FontFacts};
-use liquid_core::{AppRuntime, BlockId, Mutation, PageId};
+use liquid_core::{AppRuntime, BlockId, Mutation, PageId, RevertKind};
 use serde_json::{Value, json};
 
 use super::access::every_kind;
 use super::app::{app_on_new_page, test_app_runtime};
 use super::reach::Progress;
-use super::workspace::{Folder, mutation, open};
+use super::space::{Space, query};
+use super::workspace::{Folder, mutation, open, typed};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
+use crate::given::given;
 use crate::subscriptions::ViewOutcome;
 
 pub(super) const TODO_APP: &str = r#"import { app, query, action, table, text } from "liquid:app";
@@ -273,6 +275,43 @@ fn shows_text(tree: &Value, text: &str) -> bool {
 
 fn field_value(tree: &Value) -> Option<&str> {
     find_node(tree, "input")?["props"]["value"].as_str()
+}
+
+#[test]
+fn a_busy_app_hears_one_tick_of_an_interval_at_a_time_and_none_after_it_closed() {
+    let ui = r#"import { useAction, useInterval, useState } from "liquid:app";
+let ticks = 0;
+export default function Clock() {
+  const [shown, show] = useState(0);
+  const addTask = useAction("addTask");
+  useInterval(() => { ticks++; if (shown === 2) addTask({ title: "late" }); }, 50);
+  return <button onClick={() => show(ticks)}>{"Ticks " + shown}</button>;
+}"#;
+    let (_folder, workspace, page, app) = app_with_ui("interval-ticks", ui);
+    let workspace = Arc::new(workspace);
+    let early = |tree: &Value| shows_text(tree, "Ticks 0") || shows_text(tree, "Ticks 1");
+    let seen = watch_and(
+        &workspace,
+        1,
+        (&page, &app),
+        Box::new(move |workspace, view, tree| {
+            let timer = tree["css"]["timers"][0][0].as_i64().unwrap();
+            for _ in 0..3 {
+                send(workspace, view, tree, timer, json!({"interval": true}));
+            }
+            if early(tree) {
+                press(workspace, view, tree);
+            } else {
+                workspace.close_app_view(view);
+            }
+        }),
+    );
+    let before = workspace.newest_action();
+    let last = wait_for(&workspace, 1, &seen, |tree| !early(tree));
+    assert!(shows_text(&last, "Ticks 2"), "{last}");
+    let driver = locked(&workspace.inner).threads.pop().unwrap();
+    driver.join().unwrap();
+    assert_eq!(workspace.newest_action(), before);
 }
 
 #[test]
@@ -1006,4 +1045,54 @@ fn connecting_a_table_keeps_the_open_input() {
     });
     assert!(shows_text(&saved, "Walk"));
     space.close_app_view(1);
+}
+
+#[test]
+fn an_app_a_version_sent_to_trash_returns_alone_through_a_large_change() {
+    let space = Space::new("app-large");
+    space
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let then = space.make(typed(&space.page, &space.block, 10, "!")).action;
+    let app = space.new_app(&space.page, "Todos", &[("app.ts", TODO_APP)]);
+    let titles = json!(vec!["Water"; 80]).to_string();
+    space.run_app_action(&space.page, &app, "addTasks", json!({ "titles": titles }));
+    space.make(typed(&space.page, &space.block, 11, " Boat"));
+    let restore = |told| {
+        let restored = space.restore(space.page.clone(), then.clone(), false, told);
+        restored.unwrap().asks
+    };
+    if let Some(asks) = restore(None) {
+        assert_eq!(restore(Some(asks.mark)), None);
+    }
+    space.make(typed(&space.page, &space.block, 11, " Later"));
+    let shown = || {
+        let tables = space.with_core(|core| core.tables().unwrap()).unwrap();
+        let tables = tables.into_iter().map(|table| table.id.to_string());
+        let rows = tables.map(|table| space.find(query!(Rows, block = &table)).count);
+        let rows: i64 = rows.sum();
+        let trash = space.trash().unwrap().len();
+        (space.text(&space.block).concat(), rows, trash)
+    };
+    let state = |rows, trash| ("Five days! Later".to_owned(), rows, trash);
+    assert_eq!(shown(), state(0, 1));
+    let entry = space.trash().unwrap().remove(0);
+    let [deleted, restored] =
+        [entry.action, entry.original].map(|id| given(&id, "action").unwrap());
+    let back = space.large_with(Some(Default::default()), |w, owner| {
+        Ok((Some(w.restore_trash(owner, &deleted)?), ()))
+    });
+    back.unwrap();
+    assert_eq!(shown(), state(80, 0));
+    for (kind, rows, trash) in [(RevertKind::Undo, 0, 1), (RevertKind::Redo, 80, 0)] {
+        space.history_step(kind, &[], |_, _| {}).unwrap();
+        assert_eq!(shown(), state(rows, trash));
+    }
+    let revert = space.history_step(RevertKind::Revert, &[restored], |_, _| {});
+    revert.unwrap();
+    let (text, rows, trash) = shown();
+    assert!(text.contains(" Boat") && text.contains(" Later"));
+    assert_eq!((rows, trash), (80, 0));
+    let apps = space.with_core(|core| core.apps().unwrap().len());
+    assert_eq!(apps, Ok(1));
 }

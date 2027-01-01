@@ -31,6 +31,8 @@ void clipboard_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
         fl_value_set_string_take(
             result, key.c_str(),
             key == "image" ? bytes(value) : fl_value_new_string(value.c_str()));
+      if (paste.skipped)
+        fl_value_set_string_take(result, "skipped", fl_value_new_int(paste.skipped));
       if (!paste.files.empty()) {
         auto files = fl_value_new_list();
         for (auto& path : paste.files)

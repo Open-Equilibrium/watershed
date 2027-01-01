@@ -3054,12 +3054,15 @@ class FakeGit({BridgeGitStatus? status}) with CallHooks implements GitBackend {
   }
 
   @override
-  Future<PullRequestActivity> pullRequestActivity(int number) async =>
-      PullRequestActivity(
-        events: timeline,
-        reactions: bodyReactions,
-        truncated: activityTruncated,
-      );
+  Future<PullRequestActivity> pullRequestActivity(int number) async {
+    final activity = PullRequestActivity(
+      events: timeline,
+      reactions: bodyReactions,
+      truncated: activityTruncated,
+    );
+    await hook('pullRequestActivity');
+    return activity;
+  }
 
   @override
   Future<PullRequestArtifacts> pullRequestArtifacts(ArtifactPage at) async {

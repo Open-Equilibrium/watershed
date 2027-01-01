@@ -6,6 +6,7 @@ use super::joined::BridgeConversion;
 use super::replica::LiquidWorkspace;
 use super::workspace::{BridgeApplied, BridgeDependent, BridgeQuery};
 use crate::answers::Asked;
+use crate::beside::if_large;
 use crate::given::{given, units};
 use crate::message::message;
 use crate::mirror::{Mirror, told};
@@ -352,13 +353,15 @@ impl LiquidWorkspace {
         named: Vec<String>,
     ) -> Result<BridgeApplied, String> {
         let picked = range.to_core()?;
-        self.change_maybe(|workspace, owner| {
+        self.large_with(if_large(picked.rows.len()), |workspace, owner| {
             range.check(workspace, None)?;
-            workspace
-                .remove_rows(owner.clone(), Origin::Ui, &picked, &named)
-                .map(Some)
+            let removed = workspace.remove_rows(owner.clone(), Origin::Ui, &picked, &named);
+            let removed = match removed {
+                Err(Error::NoChange) => None,
+                removed => Some(removed?),
+            };
+            Ok((removed.clone(), told(removed)))
         })
-        .map(told)
     }
 
     pub fn paste_cells(
@@ -375,7 +378,15 @@ impl LiquidWorkspace {
             region: region.mirror(),
             answers: answers.map(|answers| answers.to_core()).transpose()?,
         };
-        self.change_with(|workspace, owner| {
+        let pasted = paste
+            .clipboard
+            .text
+            .as_deref()
+            .map_or(0, |text| text.lines().count());
+        let size = pasted
+            .max(paste.target.height)
+            .max(paste.target.range.rows.len());
+        self.large_with(if_large(size), |workspace, owner| {
             target.range.check(workspace, None)?;
             let pasted = workspace.paste_cells_as(owner.clone(), Origin::Ui, &paste, plain)?;
             Ok((applied(&pasted), pasted.mirror()))
@@ -390,16 +401,19 @@ impl LiquidWorkspace {
     ) -> Result<BridgePastedCells, String> {
         let (picked, region) = (fill.to_core()?, region.mirror());
         let answers = answers.map(|answers| answers.to_core()).transpose()?;
-        self.change_with(|workspace, owner| {
-            fill.from.check(workspace, Some(&fill))?;
-            let (actor, answers) = (owner.clone(), answers.as_ref());
-            let filled = workspace.fill_cells(actor, Origin::Ui, &picked, &region, answers)?;
-            let written = BridgePastedCells {
-                continues: filled.continues,
-                ..filled.written.clone().mirror()
-            };
-            Ok((applied(&filled.written), written))
-        })
+        self.large_with(
+            if_large(picked.onto.len().saturating_add(picked.added)),
+            |workspace, owner| {
+                fill.from.check(workspace, Some(&fill))?;
+                let (actor, answers) = (owner.clone(), answers.as_ref());
+                let filled = workspace.fill_cells(actor, Origin::Ui, &picked, &region, answers)?;
+                let written = BridgePastedCells {
+                    continues: filled.continues,
+                    ..filled.written.clone().mirror()
+                };
+                Ok((applied(&filled.written), written))
+            },
+        )
     }
 
     pub fn fill_shown(

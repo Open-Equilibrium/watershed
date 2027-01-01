@@ -1,5 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
+use automerge::iter::DocItem;
 use automerge::legacy::{Key, ObjectId, OpId, OpType};
 use automerge::transaction::Transactable;
 use automerge::{
@@ -54,6 +55,7 @@ pub(crate) fn object(id: &ObjectId) -> ObjId {
 }
 
 pub(crate) const LOOKED_UP: usize = 64;
+const WALKED: usize = 256;
 
 #[derive(Default)]
 pub(crate) struct Holders {
@@ -78,7 +80,7 @@ impl Holders {
             return known.clone();
         }
         self.looked_up += 1;
-        if self.looked_up == LOOKED_UP {
+        if self.looked_up == WALKED {
             self.walk(doc);
             return self.holder(doc, object);
         }
@@ -89,16 +91,11 @@ impl Holders {
     }
 
     fn walk(&mut self, doc: &AutoCommit) {
-        let mut open = vec![ROOT];
-        while let Some(map) = open.pop() {
-            for item in doc.map_range(&map, ..) {
-                let ValueRef::Object(kind) = item.value else {
-                    continue;
-                };
-                if kind == ObjType::Map {
-                    open.push(item.id());
-                }
-                let place = (map.clone(), Prop::Map(item.key.to_string()));
+        for entry in doc.iter() {
+            if let DocItem::Map(item) = entry.item
+                && let ValueRef::Object(_) = item.value
+            {
+                let place = ((*entry.obj).clone(), Prop::Map(item.key.to_string()));
                 self.known.insert(item.id(), Some(place));
             }
         }

@@ -28,21 +28,30 @@ final class AppOpening(final AppView app) {
   int ran = 0;
   int drew = 0;
   var shown = false;
+  final _ticking = <int>{};
 
   bool get current => identical(this, app.opening);
 
   Map<String, Object?> get done => {'ran': ran, 'drew': drew};
 
-  void send(int handler, Map<String, Object?> value) {
+  void send(int handler, Map<String, Object?> value, {bool interval = false}) {
     if (app._closed || !current) return;
+    if (interval && !_ticking.add(handler)) return;
     unawaited(
       app._workspace
           .sendAppEvent(
             view: app.view,
             handlerId: handler,
-            value: jsonEncode({...value, 'opened': number}),
+            value: jsonEncode({
+              ...value,
+              'opened': number,
+              if (interval) 'interval': true,
+            }),
           )
-          .catchError((Object error) => app.fail('$error')),
+          .catchError((Object error) {
+            if (current) app.fail('$error');
+          })
+          .whenComplete(() => interval && _ticking.remove(handler)),
     );
   }
 }

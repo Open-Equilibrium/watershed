@@ -72,12 +72,14 @@ pub(crate) struct Charted {
 pub(crate) const LINKS: [Changed; 2] = [Changed::Workspace, Changed::Automations];
 
 pub(crate) struct Inner {
+    pub(crate) changing: Weak<liquid_core::ImportProgress>,
     pub(crate) workspace: Workspace<Replica>,
     pub(crate) subscriptions: Subscriptions,
-    pub(crate) runner: bool,
+    pub(crate) runners: usize,
     pub(crate) views: HashMap<BlockId, ViewThread>,
     pub(crate) threads: Vec<JoinHandle<()>>,
     pub(crate) view_owner: HashMap<i64, BlockId>,
+    pub(crate) ticks: HashMap<(i64, Option<u64>, u64), Weak<()>>,
     pub(crate) answering: HashMap<String, Arc<Answering>>,
     pub(crate) charted: HashMap<BlockId, Charted>,
     pub(crate) tidy: Option<Waker>,
@@ -91,11 +93,13 @@ impl Inner {
     pub(crate) fn new(workspace: Workspace<Replica>, lock: Option<SessionLock>) -> Self {
         Self {
             workspace,
+            changing: Weak::new(),
             subscriptions: Subscriptions::default(),
-            runner: false,
+            runners: 0,
             views: HashMap::new(),
             threads: Vec::new(),
             view_owner: HashMap::new(),
+            ticks: HashMap::new(),
             answering: HashMap::new(),
             charted: HashMap::new(),
             tidy: None,

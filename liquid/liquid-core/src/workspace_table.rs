@@ -838,11 +838,13 @@ impl<S: Store> Workspace<S> {
         let mut pages = Vec::new();
         for row in rows {
             let page = self.row_page(block, row)?;
-            pages.push(page.clone());
-            let (doc, index) = self.table_index(block)?;
-            database::remove_row(doc, index, block, row)?;
-            self.leave_row_page(&page, &mut written)?;
-            written.index.extend(self.uncommented(&page)?);
+            pages.push(page);
+        }
+        let (doc, index) = self.table_index(block)?;
+        database::remove_rows(doc, index, block, rows)?;
+        for page in &pages {
+            self.leave_row_page(page, &mut written)?;
+            written.index.extend(self.uncommented(page)?);
         }
         self.delete_under(&area, &pages, &mut written)?;
         if self.table_name(block)?.is_none() {

@@ -206,6 +206,7 @@ impl WaitingRun {
             open: self.open.clone(),
             filled: self.filled.clone(),
             waited: Some(Box::new(self.clone())),
+            groups: None,
         }
     }
 

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/explorer.dart' show Explorer;
 import 'package:liquid/src/workspace/history_line.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
@@ -241,7 +242,18 @@ void main() {
       ..amount('r2', '90');
     await tester.pumpAndSettle();
 
-    final count = find.byKey(Key('review count ${kit.page}'));
+    final area = kit.core.areas.first.id;
+    final untouched = kit.change(
+      mutation(.createPage, area: area, text: 'Receipts'),
+    );
+    final made = kit.agent('page new', {'title': 'Vendors'}) as Map;
+    await tester.pumpAndSettle();
+
+    Finder badge(String page) => find.byKey(Key('review count $page'));
+    expectOne(inside(badge(made['page'] as String), find.text('1')));
+    expectOne(inside(find.byType(Explorer), find.text('Receipts')));
+    expectNone(badge(untouched.page!));
+    final count = badge(kit.page);
     expectOne(inside(count, find.text('2')));
     expect(
       tester.getSemantics(count).label,
