@@ -24,6 +24,7 @@ int _noChanges(String _) => 0;
 
 Future<int?> _noThreads(String _) async => null;
 
+const pendingProposals = 'configuration-proposals';
 const changedOnHosts = 'changed-on-hosts';
 
 class const CapabilitySeams({
@@ -128,7 +129,8 @@ class CapabilitiesState(
 
   bool _shows(String? id) =>
       id != null &&
-      (id == changedOnHosts && seams.question != null ||
+      (id == pendingProposals ||
+          id == changedOnHosts && seams.question != null ||
           find(id) != null ||
           tree.value?.setOf(id) != null ||
           tree.value?.cliOf(id) != null);

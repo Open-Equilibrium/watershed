@@ -114,3 +114,52 @@ fn liquids_skills_on_a_linked_host_name_the_liq_of_that_host() {
     stop(service);
     stop(remote.service);
 }
+
+#[test]
+fn review_tracks_the_host_version_and_installs_only_the_raw_files() {
+    let home = Home::new("skill-review");
+    let (service, host) = start(&home.0);
+    let skill = |text: &str| Change::Skill {
+        name: "proofread".to_owned(),
+        files: Some([("SKILL.md".to_owned(), text.to_owned())].into()),
+    };
+    let raw = "<!-- raw\u{200b} -->\r\n";
+    let proposal = meta_harness_core::Submission {
+        changes: vec![skill(raw)],
+        sources: [(
+            "proofread".to_owned(),
+            meta_harness_core::SkillSource {
+                repository: "https://example.org/studio/guide".to_owned(),
+                commit: "a".repeat(40),
+                license: None,
+            },
+        )]
+        .into(),
+    };
+    let id = run(host.host.submit_config("review", &proposal)).unwrap();
+    let review = || host.configuration_proposals().unwrap().remove(0);
+    let first = review();
+    assert!(first.skills[0].before.is_none());
+    assert_eq!(
+        first.skills[0].commit.as_deref(),
+        Some("a".repeat(40).as_str())
+    );
+    let other = run(host.host.propose("other", &[skill("later")])).unwrap();
+    run(host.host.approve(other)).unwrap();
+    assert!(
+        host.decide_configuration(id, first.revision, first.digest, true)
+            .is_err()
+    );
+    let fresh = review();
+    assert_eq!(
+        fresh.skills[0].before.as_ref().unwrap()["SKILL.md"],
+        "later"
+    );
+    host.decide_configuration(id, fresh.revision, fresh.digest, true)
+        .unwrap();
+    assert_eq!(
+        run(host.host.config()).unwrap().blocks.skills["proofread"]["SKILL.md"],
+        raw
+    );
+    stop(service);
+}

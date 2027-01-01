@@ -19,7 +19,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use meta_harness_core::{
-    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, remote, t3_version,
+    Secret, Service, ServiceConfig, Submission, ValueKind, api, default_home, remote, t3_version,
 };
 use meta_harness_launcher::LAUNCH;
 
@@ -32,7 +32,7 @@ usage: meta <command>
   status                    show whether Meta-Harness runs, its T3 Code release and revision
   config show               print the current configuration revision as JSON
   config propose FILE [SUMMARY]
-                            propose the changes in FILE, a JSON array of changes (format:
+                            propose the changes in FILE, a JSON array or {changes, sources} (format:
                             https://github.com/Open-Equilibrium/watershed/blob/main/docs/concept/V-Spec_MetaHarness.html#config)
   config revert REVISION    propose going back to an earlier revision
   config pending            list the proposals that wait for a decision
@@ -312,16 +312,27 @@ fn number(text: &str) -> Result<u64, String> {
         .map_err(|_| format!("{text:?} is not a number."))
 }
 
+fn submission(text: &str) -> Result<Submission, serde_json::Error> {
+    if text.trim_start().starts_with('[') {
+        Ok(Submission {
+            changes: serde_json::from_str(text)?,
+            sources: Default::default(),
+        })
+    } else {
+        serde_json::from_str(text)
+    }
+}
+
 async fn config(host: &remote::Host, args: &[&str]) -> Result<(), String> {
     match args {
         ["show"] => print(&host.config().await?),
         ["propose", file, summary @ ..] => {
             let text =
                 std::fs::read_to_string(file).map_err(|e| format!("Could not read {file}: {e}"))?;
-            let changes: Vec<Change> = serde_json::from_str(&text)
-                .map_err(|e| format!("{file} holds no list of changes: {e}"))?;
+            let changes =
+                submission(&text).map_err(|e| format!("{file} holds an invalid proposal: {e}"))?;
             let summary = summary.join(" ");
-            print(&host.propose(&summary, &changes).await?)
+            print(&host.submit_config(&summary, &changes).await?)
         }
         ["revert", revision] => print(&host.propose_revert(number(revision)?).await?),
         ["pending"] => print(&host.pending().await?),

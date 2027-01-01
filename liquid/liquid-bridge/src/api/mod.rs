@@ -10,6 +10,7 @@ pub mod cells;
 pub mod chart;
 pub mod command_output;
 pub mod comment;
+pub mod config_proposals;
 pub mod database;
 pub mod details;
 pub mod diff_lines;

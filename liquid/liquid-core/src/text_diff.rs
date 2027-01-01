@@ -49,7 +49,7 @@ pub fn differing_lines(before: &str, after: &str) -> Vec<DiffLine> {
     changed_lines(&ended(before), &ended(after), 1)
 }
 
-pub(crate) fn changed_lines(before: &str, after: &str, context: usize) -> Vec<DiffLine> {
+pub fn changed_lines(before: &str, after: &str, context: usize) -> Vec<DiffLine> {
     let before: Vec<&str> = before.split_inclusive('\n').collect();
     let after: Vec<&str> = after.split_inclusive('\n').collect();
     hunks(&ops(&before, &after), context)

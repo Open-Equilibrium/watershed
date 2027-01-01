@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use crate::config::{
     Action, ApplyReport, BlockState, Blocks, Catalog, Choices, Current, Follows, HostSets,
-    LogEntry, MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Sets, ValueKind, Versions,
-    apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
+    LogEntry, MAX_ENTRIES, MAX_SUMMARY, Managed, Proposal, Proposed, Sets, Submission, ValueKind,
+    Versions, apply, check_blocks, check_change, check_size, check_text, desired, diff_blocks,
     instance_homes, json, sets, shared, tools, values, versions,
 };
 use crate::database::{Database, failed};
@@ -295,10 +295,38 @@ impl Store {
     }
 
     pub fn propose(&self, client: &str, summary: &str, proposed: Proposed) -> Result<u64, String> {
+        self.file_proposal(client, summary, |revision| match proposed {
+            Proposed::Changes(changes) => Submission {
+                changes,
+                sources: Default::default(),
+            }
+            .checked(revision),
+            Proposed::Restore(_) => Ok(proposed),
+            Proposed::Sourced { .. } => Err("The host supplies the base revision.".to_owned()),
+        })
+    }
+
+    pub fn submit(
+        &self,
+        client: &str,
+        summary: &str,
+        submission: Submission,
+    ) -> Result<u64, String> {
+        self.file_proposal(client, summary, |revision| submission.checked(revision))
+    }
+
+    fn file_proposal(
+        &self,
+        client: &str,
+        summary: &str,
+        build: impl FnOnce(u64) -> Result<Proposed, String>,
+    ) -> Result<u64, String> {
         let mut db = self.db();
-        let base = current(&db)?;
+        let tx = db.transaction().map_err(failed)?;
+        let base = current(&tx)?;
+        let proposed = build(base.revision)?;
         let next = match &proposed {
-            Proposed::Changes(changes) => {
+            Proposed::Changes(changes) | Proposed::Sourced { changes, .. } => {
                 if changes.len() > MAX_ENTRIES {
                     return Err(format!("A proposal holds at most {MAX_ENTRIES} changes."));
                 }
@@ -310,16 +338,18 @@ impl Store {
                     .for_each(|change| apply(&mut blocks, change));
                 blocks
             }
-            Proposed::Restore(revision) => blocks_of(&db, *revision)?
+            Proposed::Restore(revision) => blocks_of(&tx, *revision)?
                 .ok_or_else(|| format!("There is no revision {revision}."))?,
         };
+        if matches!(proposed, Proposed::Sourced { .. }) {
+            crate::config::check_capacity(&next)?;
+        }
         if next == base.blocks {
             return Err(format!(
                 "The proposal would not change revision {}.",
                 base.revision
             ));
         }
-        let tx = db.transaction().map_err(failed)?;
         let number = file(&tx, client, summary, &proposed)?;
         tx.commit().map_err(failed)?;
         Ok(number)
@@ -484,12 +514,37 @@ impl Store {
         number: u64,
         write: impl Fn(&Blocks) -> Result<(), String>,
     ) -> Result<Current, String> {
+        self.approve_reviewed(client, number, None, write)
+    }
+
+    pub fn approve_reviewed(
+        &self,
+        client: &str,
+        number: u64,
+        reviewed: Option<(u64, &str)>,
+        write: impl Fn(&Blocks) -> Result<(), String>,
+    ) -> Result<Current, String> {
         let mut db = self.db();
         let tx = db.transaction().map_err(failed)?;
         let proposed: Proposed = parse(&undecided(&tx, number)?)?;
         let base = current(&tx)?;
+        let current = match reviewed {
+            Some((revision, digest)) => revision == base.revision && digest == proposed.digest(),
+            None => match &proposed {
+                Proposed::Sourced { base_revision, .. } => *base_revision == base.revision,
+                Proposed::Changes(changes) => !changes
+                    .iter()
+                    .any(|c| matches!(c, crate::Change::Skill { .. })),
+                Proposed::Restore(_) => true,
+            },
+        };
+        if !current {
+            return Err(
+                "The proposal or revision changed. Review it again before approving.".to_owned(),
+            );
+        }
         let blocks = match proposed {
-            Proposed::Changes(changes) => {
+            Proposed::Changes(changes) | Proposed::Sourced { changes, .. } => {
                 let mut blocks = base.blocks.clone();
                 for change in changes {
                     apply(&mut blocks, change);

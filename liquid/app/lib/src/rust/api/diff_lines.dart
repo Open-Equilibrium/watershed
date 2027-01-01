@@ -20,6 +20,12 @@ BridgeDiffLines differingLines({
   after: after,
 );
 
+BridgeDiffLines completeDiff({required String before, required String after}) =>
+    RustLib.instance.api.crateApiDiffLinesCompleteDiff(
+      before: before,
+      after: after,
+    );
+
 class BridgeDiffLines {
   final String text;
   final Uint32List ends;
