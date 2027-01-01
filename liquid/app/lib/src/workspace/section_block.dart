@@ -56,6 +56,11 @@ class const SectionBlock({
   State<SectionBlock> createState() => SectionBlockState();
 }
 
+class _PasteRun(var TextEditingValue at) {
+  Future<void>? last;
+  BridgeApplied? tail;
+}
+
 class SectionBlockState()
     extends State<SectionBlock>
     with Owns, AutomaticKeepAliveClientMixin<SectionBlock>
@@ -747,16 +752,34 @@ class SectionBlockState()
     ).key(event);
   }
 
-  Future<void> _paste() async {
+  _PasteRun? _pastes;
+
+  Future<void> _paste() {
+    final at = model.field.value;
+    final run = _pastes?.at == at ? _pastes! : (_pastes = _PasteRun(at));
+    final read = Future.sync(readClipboard)..ignore();
+    final previous = run.last;
+    late final Future<void> done;
+    done = run.last = _applyPaste(run, previous, read).whenComplete(() {
+      if (_pastes == run && run.last == done) _pastes = null;
+    });
+    return done;
+  }
+
+  Future<void> _applyPaste(
+    _PasteRun run,
+    Future<void>? previous,
+    Future<Pasted> read,
+  ) async {
     final views = _views;
     final editor = this.editor;
     if (editor == null) return;
-    final at = model.field.value;
     bool current() =>
-        mounted && this.editor == editor && model.field.value == at;
+        mounted && this.editor == editor && model.field.value == run.at;
+    if (previous != null) await previous;
     final Pasted pasted;
     try {
-      pasted = await readClipboard();
+      pasted = await read;
       await SectionMarkdown.check(pasted);
     } on Object catch (error) {
       views.state.report('Liquid could not read the clipboard: $error');
@@ -826,6 +849,9 @@ class SectionBlockState()
       encoded = false;
       items = SectionMarkdown.read(plain, false);
     }
+    if (run.tail != null) {
+      return _pasteBlocks(editor, markdown, items, encoded, run);
+    }
     if (items case [final only] when only.kind != .paragraph) {
       return _turnInto(
         _emptyAt(editor.caret.para),
@@ -835,7 +861,7 @@ class SectionBlockState()
       );
     }
     if (items.length > 1 && items.any((item) => item.kind != .paragraph)) {
-      return _pasteBlocks(editor, markdown, items, encoded);
+      return _pasteBlocks(editor, markdown, items, encoded, run);
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
@@ -850,6 +876,7 @@ class SectionBlockState()
                   final title => title,
                 }),
     );
+    run.at = model.field.value;
   }
 
   static bool _sameWebText(List<BridgePasted> items, String plain) {
@@ -885,12 +912,13 @@ class SectionBlockState()
     return true;
   }
 
-  void _pasteBlocks(
+  Future<void> _pasteBlocks(
     SectionEditorState editor,
     String text,
     List<BridgePasted> items,
     bool encoded,
-  ) {
+    _PasteRun run,
+  ) async {
     final (a, b) = editor.ordered;
     final at = model.flat(a);
     final delete = model.flat(b) - at;
@@ -906,25 +934,40 @@ class SectionBlockState()
         last++;
       }
     }
+    final tail = run.tail;
     _then((block, view, version) async {
+      if (tail != null) {
+        final read = await _state.read(
+          query(.section, page: _page, block: tail.block),
+        );
+        if (read.revision != tail.revision) {
+          _state.report('Liquid kept text that changed while you edited it.');
+          return;
+        }
+        version = read.drawnFrom.single.seq + 1;
+        view = tail.view!;
+        block = tail.block!;
+      }
       final applied = await _views.write(
         mutation(
           .pasteMarkdown,
           page: _page,
           view: view,
           version: version,
-          at: at,
-          delete: delete,
+          at: tail == null ? at : tail.at! + 1,
+          delete: tail == null ? delete : 0,
           text: text,
           on: encoded,
         ),
         [block],
       );
+      run.tail = kind == .section ? applied : null;
       _views.seekTo(
         Caret(applied.view!, applied.at!, kind: kind),
         window: last,
       );
     });
+    await settled();
   }
 
   void _formulaAt(Pos at, Rect rect) =>

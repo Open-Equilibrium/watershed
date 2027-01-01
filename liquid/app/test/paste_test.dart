@@ -29,6 +29,37 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  for (final blocks in [false, true]) {
+    testWidgets('quick pastes keep their order (Blocks $blocks)', (
+      tester,
+    ) async {
+      await kit.show(tester, const [TextPart('')]);
+      await tapAndPump(tester, section(0));
+      await place(tester, 0, (para: 0, offset: 0));
+      final first = Completer<Pasted>();
+      var reads = 0;
+      Pasted item(String name) => Pasted(
+        text: blocks ? '$name\n```sh\necho $name\n```\nend$name' : name,
+      );
+      readClipboard = () =>
+          ++reads == 1 ? first.future : Future.value(item('B'));
+      if (blocks) {
+        kit.core.gate = Completer();
+        first.complete(item('A'));
+      }
+      await chord(tester, .metaLeft, .keyV);
+      await chord(tester, .metaLeft, .keyV);
+      if (blocks) {
+        kit.core.gate!.complete();
+      } else {
+        first.complete(item('A'));
+      }
+      await tester.pumpAndSettle();
+      expect(kit.core.textsOf(kit.page).join(), blocks ? 'AendABendB' : 'AB');
+      if (blocks) expect(kinds().where((kind) => kind == .code), hasLength(2));
+    });
+  }
+
   for (final (text, html) in [
     ('Approved ✅', '<b>Approved</b> <img alt="✅" src="emoji.png">'),
     ('Budget – €50', '<b>Budget</b> &ndash; &euro;50'),
