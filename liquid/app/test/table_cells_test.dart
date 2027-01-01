@@ -75,6 +75,31 @@ void main() {
     });
   }
 
+  testWidgets('an older close warning cannot discard a later refusal', (
+    tester,
+  ) async {
+    await startNew(tester);
+    await pressKeys(tester, [.arrowRight, .enter]);
+    await tester.enterText(editor(), 'twelve');
+    await key(tester, .enter);
+    var left = false;
+    expect(await kit.workspace.mayClose(() => left = true), isFalse);
+    await tester.pumpAndSettle();
+    expectOne(keyed('status open'));
+    await key(tester, .keyT);
+    await tester.enterText(editor(), 'thirteen');
+    await key(tester, .enter);
+    expectOne(keyed('status open'));
+    await tap(tester, keyed('status open'));
+    expect(left, isFalse);
+    expectOne(keyed('status open'));
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await key(tester, .f2);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'thirteen');
+    await key(tester, .escape);
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
   testWidgets('a failed first add and its amount can be recovered together', (
     tester,
   ) async {
