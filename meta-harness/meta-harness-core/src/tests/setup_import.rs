@@ -2,6 +2,8 @@ use super::{config::Fixture, put};
 use crate::{Submission, review_import};
 use std::fs;
 
+const CODEX: &str = concat!(".codex", "/config.toml");
+
 fn review(f: &Fixture, answers: &[&str]) -> (String, Option<Submission>) {
     let mut shown = String::new();
     let mut answers = answers.iter();
@@ -33,7 +35,7 @@ fn setup_import_reviews_one_proposal_and_repeats_against_the_approved_revision()
         r#"{"projects":{"mcpServers":{"bad":{"command":"UNSEEN"}}},"mcpServers":{"build":{"type":"stdio","command":"builder","env":{"API_KEY":"UNSEEN"}},"web":{"type":"http","url":"https://example.org/mcp","headers":{"Authorization":"UNSEEN"}}}}"#,
     );
     write(
-        ".codex/config.toml",
+        CODEX,
         r#"
 model="UNSEEN"
 [mcp_servers.local]
@@ -134,7 +136,7 @@ fn setup_import_withholds_whole_doubtful_items_without_echoing_input() {
     write(".claude/skills/help/SKILL.md", "Read more");
     write(".claude/skills/help/docs/note.md", "Intro\napi_key=UNSEEN");
     write(
-        ".codex/config.toml",
+        CODEX,
         "[mcp_servers.x]\nurl='https://example.org'\nbearer_token_env_var='UNSEEN'",
     );
     write(
@@ -151,7 +153,7 @@ fn setup_import_withholds_whole_doubtful_items_without_echoing_input() {
         "{UNSEEN",
     ] {
         write(".claude.json", input);
-        write(".codex/config.toml", "[]\nUNSEEN");
+        write(CODEX, "[]\nUNSEEN");
         let (shown, result) = review(&f, &["both", "1", "propose"]);
         assert!(result.is_none() && shown.matches("malformed").count() == 2);
     }
@@ -181,10 +183,7 @@ fn setup_import_rechecks_even_dropped_values_and_refuses_collisions() {
         },
     );
     assert!(result.unwrap_err().contains("changed"));
-    put(
-        f.dir().join(".codex/config.toml"),
-        "[mcp_servers.app]\ncommand='other'",
-    );
+    put(f.dir().join(CODEX), "[mcp_servers.app]\ncommand='other'");
     assert!(review(&f, &["both", "1", "propose"]).1.is_none());
 }
 
@@ -252,10 +251,7 @@ fn setup_import_reads_only_complete_skill_roots_and_selected_homes() {
     let (shown, result) = review(&f, &["codex", "1", "propose"]);
     assert!(shown.contains("Fallback") && shown.contains("missing SKILL.md"));
     assert_eq!(result.unwrap().changes.len(), 1);
-    put(
-        f.dir().join(".codex/config.toml"),
-        "x".repeat(2 * 1024 * 1024 + 1),
-    );
+    put(f.dir().join(CODEX), "x".repeat(4 * 1024 * 1024 + 1));
     let (shown, result) = review(&f, &["codex", ""]);
     assert!(shown.contains("limit") && result.is_none());
 }
@@ -292,7 +288,7 @@ fn setup_import_rechecks_value_loss_at_submission_and_approval() {
     );
     f.store.approve("cli", id, |_| Ok(())).unwrap();
     put(
-        f.dir().join(".codex/config.toml"),
+        f.dir().join(CODEX),
         "[mcp_servers.docs]\ncommand='after'\nenv_vars=['ROOT']",
     );
     let import = |answer| review(&f, &["codex", "1", answer]).1.unwrap();
@@ -348,4 +344,18 @@ fn setup_import_explains_how_to_locate_omitted_servers() {
     );
     let (shown, _) = review(&f, &["claude", ""]);
     assert!(shown.contains("server 2 in name order"));
+}
+
+#[test]
+fn setup_import_reads_a_long_claude_state_with_a_package_at_latest() {
+    let f = Fixture::new();
+    let history = "x".repeat(3 * 1024 * 1024);
+    put(
+        f.dir().join(".claude.json"),
+        format!(
+            r#"{{"projects":"{history}","mcpServers":{{"browser":{{"command":"npx","args":["@example/mcp@latest"]}}}}}}"#
+        ),
+    );
+    let (shown, submission) = review(&f, &["claude", "1", "propose"]);
+    assert!(submission.is_some() && !shown.contains("xxxx"));
 }

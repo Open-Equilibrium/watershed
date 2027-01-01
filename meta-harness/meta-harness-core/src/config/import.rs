@@ -111,7 +111,7 @@ impl Scan {
 
     fn config(&mut self, dir: &Folder, name: &str, source: &str) {
         let result = dir
-            .read(name, self, MAX_TOTAL / 4)
+            .read(name, self, MAX_TOTAL / 2)
             .and_then(|text| match text {
                 Some(text) => self.servers(source, &text),
                 None => Ok(()),
