@@ -89,6 +89,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   String? _field;
   BridgeAutomationSetup? _draft;
   BridgeAutomationSetup? _base;
+  BridgeAutomationSetup? _renaming;
   bool _choosingTrigger = false;
   bool get _editing => _draft != null || _choosingTrigger;
   BridgeTrigger? _stored;
@@ -230,7 +231,9 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     if (automation == null) return Future.value();
     final pending = _pending;
     final now = pending.value;
-    if (_base != null && !sameContent(_base, now)) {
+    if (_base != null &&
+        !identical(_renaming, now) &&
+        !sameContent(_base, now)) {
       _base = _draft = null;
       _state.report(
         'This Automation changed elsewhere. Reopen it to edit it again.',
@@ -251,7 +254,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
       }
       if (!rename) return Future.value();
       toSave = change(now);
-      _base = toSave;
+      _renaming = toSave;
     } else {
       _base = _draft = null;
       toSave = next;
@@ -269,10 +272,14 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
             shouldReport: unreported,
           ),
     );
-    final stored = saved.then((_) => true, onError: (Object _) => false);
+    final stored = saved.then((_) {
+      if (_draft != null && rename) _base = toSave;
+      return true;
+    }, onError: (Object _) => false);
     _saves.add(stored);
     unawaited(
       stored.whenComplete(() {
+        if (identical(_renaming, toSave)) _renaming = null;
         _saves.remove(stored);
         _update(_showTrigger);
       }),
@@ -404,7 +411,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                 child: NameField(
                   field: const Key('automation name'),
                   owner: _state,
-                  stored: setup.name,
+                  stored: automation.setup.name,
                   live: false,
                   rename: (name) =>
                       _write((now) => _with(now, name: name), rename: true),

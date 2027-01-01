@@ -210,6 +210,111 @@ void main() {
   final unsaved = find.byKey(const Key('unsaved value'));
   Finder offered(String action) => inside(unsaved, find.text(action));
 
+  void elsewhere(String text) => kit.change(
+    mutation(
+      .setCell,
+      block: table(),
+      row: kit.id('r1'),
+      field: kit.id('name'),
+      cell: cell(.text, text: text),
+    ),
+  );
+
+  testWidgets('review long conflict keeps recovery buttons reachable', (
+    tester,
+  ) async {
+    await show(tester);
+    hold();
+    await tester.enterText(cardText, 'mine');
+    await submitField(tester);
+    elsewhere('a line of text ' * 155);
+    await release(tester);
+    expect(
+      [
+        for (final label in ['Try again', 'Discard change'])
+          offered(label).hitTestable().evaluate().length,
+      ],
+      [1, 1],
+    );
+  });
+
+  for (final (multi, typed) in [(true, ''), (false, ''), (false, '42')]) {
+    testWidgets(
+      'review retyped field protects the stored value ($multi, "$typed")',
+      (tester) async {
+        await show(tester);
+        final cost = inside(card, find.byType(TextField)).last;
+        await tester.enterText(cost, '7');
+        await submitField(tester);
+        expect(stored('cost'), 7);
+        hold();
+        await tester.enterText(cost, typed);
+        await submitField(tester);
+        final id = kit.id('cost');
+        void set(BridgeCell value) => kit.change(
+          mutation(
+            .setCell,
+            block: table(),
+            row: kit.id('r1'),
+            field: id,
+            cell: value,
+          ),
+        );
+        set(emptyValue);
+        kit.change(
+          mutation(
+            .setFieldKind,
+            block: table(),
+            field: id,
+            fieldKind: multi ? .select : .checkbox,
+          ),
+        );
+        if (multi) {
+          kit.change(
+            mutation(.setFieldSeveral, block: table(), field: id, on: true),
+          );
+          final options = [
+            for (final label in ['Approved', 'Reviewed'])
+              kit
+                  .change(
+                    mutation(
+                      .addOption,
+                      block: table(),
+                      field: id,
+                      text: label,
+                      color: 1,
+                    ),
+                  )
+                  .option!,
+          ];
+          set(optionsValue(options));
+        } else {
+          set(checkedValue(true));
+        }
+        await release(tester);
+        expectNone(offered('Try again'));
+        if (typed.isNotEmpty) {
+          expectOne(
+            inside(
+              unsaved,
+              find.byWidgetPredicate(
+                (w) => w is SelectableText && w.data == typed,
+              ),
+            ),
+          );
+        }
+        await tap(tester, offered('Discard change'));
+        final current = cellOf(
+          kit.core
+              .rowsOf(table())
+              .firstWhere((held) => held.id == kit.id('r1')),
+          id,
+        )!;
+        expect(multi ? current.options.length == 2 : current.checked, isTrue);
+      },
+    );
+  }
+
   testWidgets('a file added elsewhere stays when another one follows', (
     tester,
   ) async {
@@ -325,18 +430,6 @@ void main() {
     hold();
     await tester.enterText(cardText, 'mine');
     await submitField(tester);
-    void elsewhere(String text) {
-      kit.change(
-        mutation(
-          .setCell,
-          block: table(),
-          row: kit.id('r1'),
-          field: kit.id('name'),
-          cell: cell(.text, text: text),
-        ),
-      );
-    }
-
     elsewhere('theirs');
     await release(tester);
     expect(stored('name'), 'theirs');

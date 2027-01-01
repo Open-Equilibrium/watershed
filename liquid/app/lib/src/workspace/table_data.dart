@@ -85,6 +85,12 @@ class const TableWriter(final PageViews views, final String block) {
     cell,
     write,
     whole: whole,
+    kind: from == null
+        ? null
+        : switch (this) {
+            TableData(:final database) => database.fields.byId(field)?.kind,
+            _ => FieldKind.text,
+          },
     from: from,
     typed: typed,
   );

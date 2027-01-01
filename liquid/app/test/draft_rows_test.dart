@@ -31,6 +31,52 @@ void main() {
     return bench;
   }
 
+  testWidgets('review removing an alias after restart while original offline', (
+    tester,
+  ) async {
+    final store = FakePrivateText();
+    final texts = PrivateText(() async => store);
+    final chat = await showChat(
+      tester,
+      open: null,
+      privateText: texts,
+      prepare: (host) => host.environment = 'local',
+    );
+    await texts.load();
+    await chat.state.addHost('original', FakeAgentHost());
+    await chat.state.openThread(
+      'thread-1',
+      address: 'original',
+      root: acmeRoot,
+    );
+    await tester.pumpAndSettle();
+    await chat.type('Only here');
+    chat.state.newSession(start: (address: 'original', root: acmeRoot));
+    await tester.pumpAndSettle();
+    await chat.type('other draft');
+    await chat.state.finish();
+    final after = PrivateText(() async => store);
+    final next = await showChat(
+      tester,
+      open: null,
+      privateText: after,
+      prepare: (host) => host.environment = 'local',
+    );
+    next.state.failHost('original', 'offline');
+    await after.load();
+    await next.state.addHost('another', FakeAgentHost());
+    await next.state.removeHost('another');
+    await tester.pumpAndSettle();
+    await next.state.addHost('original', FakeAgentHost());
+    await next.state.openThread(
+      'thread-1',
+      address: 'original',
+      root: acmeRoot,
+    );
+    await tester.pumpAndSettle();
+    expect(next.draft.text, 'Only here');
+  });
+
   testWidgets('unsent drafts are listed above the threads and open again', (
     tester,
   ) async {
