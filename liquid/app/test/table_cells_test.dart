@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/table_tabs.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -529,22 +530,18 @@ void main() {
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'name'));
-    final system = tester.testTextInput;
-    system.updateEditingValue(
-      const TextEditingValue(
-        text: '´',
-        selection: .collapsed(offset: 1),
-        composing: TextRange(start: 0, end: 1),
-      ),
-    );
+    await key(tester, .enter);
+    final system = MacInput(tester)..hear();
+    expect(system.text, 'Groceries');
+    await key(tester, .escape);
+    system.hear();
+    await system.compose('´');
     await tester.sendKeyEvent(.keyE);
     expectNone(editor());
-    system.updateEditingValue(
-      const TextEditingValue(text: 'é', selection: .collapsed(offset: 1)),
-    );
+    await system.type('é');
     await key(tester, .keyT);
     expect(tester.widget<TextField>(editor()).controller!.text, 'ét');
-  }, variant: TargetPlatformVariant.only(.linux));
+  }, variant: const TargetPlatformVariant({.linux, .macOS}));
 
   testWidgets('an edit of a removed row is still sent', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
