@@ -72,14 +72,18 @@ Suggestion suggestReference(
   bool local = false,
 }) => Suggestion(name, detail, reference: Reference(token, name), local: local);
 
-(String, String?) resolveNames(String formula, Iterable<Suggestion> known) =>
-    typedFormula(
-      formula: formula,
-      names: [
-        for (final suggestion in known)
-          if (suggestion.local) (suggestion.name, suggestion.reference!.token),
-      ],
-    );
+(String, String?) resolveNames(
+  String formula,
+  Iterable<Suggestion> known, {
+  bool check = false,
+}) => typedFormula(
+  check: check,
+  formula: formula,
+  names: [
+    for (final suggestion in known)
+      if (suggestion.local) (suggestion.name, suggestion.reference!.token),
+  ],
+);
 
 Iterable<Suggestion> fieldNames(
   Iterable<BridgeField> fields, [
