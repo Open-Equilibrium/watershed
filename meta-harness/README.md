@@ -23,7 +23,7 @@ Stop a foreground service before installing a login service for the same data fo
 
 On Linux the installer can finish before the service is ready. Check with `meta status`. Read the service log with `journalctl --user -u meta-harness.service` (requires persistent logging). Run `meta service install` to switch an older unit to the journal. This leaves its old `service.log` in the data folder. On macOS and Windows the service still writes there.
 
-If the connection to T3 is lost for good, the login service and foreground `meta serve` disconnect clients and start T3 again after five seconds. Each further try waits longer, up to 80 seconds. After five tries without ten minutes of steady work in between, Meta-Harness exits with an error, and systemd or launchd starts it afresh. While T3 is away, `meta status` fails. Check interrupted work after reconnecting. T3 can start a continuation.
+If the connection to T3 is lost for good, the login service and foreground `meta serve` disconnect clients and start T3 again after five seconds. Each further try waits longer, up to 80 seconds. After five tries without ten minutes of steady work in between, Meta-Harness exits with an error, and systemd or launchd starts it afresh. On Linux, systemd allows six starts in ten minutes, including manual starts. If it stops retrying, check `journalctl --user -u meta-harness.service`, fix the cause, then run `systemctl --user reset-failed meta-harness.service` and `systemctl --user start meta-harness.service`. While T3 is away, `meta status` fails. Check interrupted work after reconnecting. T3 can start a continuation.
 
 ## Update
 
