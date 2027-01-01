@@ -42,7 +42,7 @@ class UnsentText(
   final String? field,
 }) {
   String? refusal;
-  Object get _attempt => retry ?? this;
+  Object get _attempt => (retry ?? this, text);
   VoidCallback? retry;
 }
 
@@ -178,6 +178,13 @@ class PendingValues(
     }
 
     _track(save());
+  }
+
+  void keep(UnsentText draft) {
+    drafts.add(draft);
+    scheduleMicrotask(() {
+      if (hasListeners) notifyListeners();
+    });
   }
 
   void discardDraft(UnsentText draft) {

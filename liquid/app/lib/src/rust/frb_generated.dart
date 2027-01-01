@@ -2648,6 +2648,7 @@ abstract class RustLibApi extends BaseApi {
     required LiquidWorkspace that,
     required String page,
     String? after,
+    String? replace,
     required String name,
     required BridgeTableCells cells,
     required BridgeRegion region,
@@ -21410,6 +21411,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required LiquidWorkspace that,
     required String page,
     String? after,
+    String? replace,
     required String name,
     required BridgeTableCells cells,
     required BridgeRegion region,
@@ -21424,6 +21426,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_String(page, serializer);
           sse_encode_opt_String(after, serializer);
+          sse_encode_opt_String(replace, serializer);
           sse_encode_String(name, serializer);
           sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerBridgeTableCells(
             cells,
@@ -21442,7 +21445,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           decodeErrorData: sse_decode_String,
         ),
         constMeta: kCrateApiReplicaLiquidWorkspacePasteTableConstMeta,
-        argValues: [that, page, after, name, cells, region],
+        argValues: [that, page, after, replace, name, cells, region],
         apiImpl: this,
       ),
     );
@@ -21451,7 +21454,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiReplicaLiquidWorkspacePasteTableConstMeta =>
       const TaskConstMeta(
         debugName: "LiquidWorkspace_paste_table",
-        argNames: ["that", "page", "after", "name", "cells", "region"],
+        argNames: [
+          "that",
+          "page",
+          "after",
+          "replace",
+          "name",
+          "cells",
+          "region",
+        ],
       );
 
   @override
@@ -31896,8 +31907,8 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeMutation dco_decode_bridge_mutation(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 65)
-      throw Exception('unexpected arr length: expect 65 but see ${arr.length}');
+    if (arr.length != 66)
+      throw Exception('unexpected arr length: expect 66 but see ${arr.length}');
     return BridgeMutation(
       named: dco_decode_opt_list_String(arr[0]),
       kind: dco_decode_bridge_mutation_kind(arr[1]),
@@ -31908,64 +31919,65 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       view: dco_decode_opt_String(arr[6]),
       id: dco_decode_opt_String(arr[7]),
       after: dco_decode_opt_String(arr[8]),
-      last: dco_decode_bool(arr[9]),
-      text: dco_decode_opt_String(arr[10]),
-      at: dco_decode_CastedPrimitive_i_64(arr[11]),
-      delete: dco_decode_CastedPrimitive_i_64(arr[12]),
-      edits: dco_decode_list_bridge_section_edit(arr[13]),
-      field: dco_decode_opt_String(arr[14]),
-      row: dco_decode_opt_String(arr[15]),
-      fieldKind: dco_decode_opt_box_autoadd_field_kind(arr[16]),
-      format: dco_decode_opt_box_autoadd_bridge_number_format(arr[17]),
-      address: dco_decode_opt_box_autoadd_address_kind(arr[18]),
-      link: dco_decode_opt_String(arr[19]),
-      color: dco_decode_CastedPrimitive_i_64(arr[20]),
-      option: dco_decode_opt_String(arr[21]),
-      cell: dco_decode_opt_box_autoadd_bridge_cell(arr[22]),
-      from: dco_decode_opt_box_autoadd_bridge_cell(arr[23]),
-      tab: dco_decode_opt_String(arr[24]),
-      tile: dco_decode_opt_box_autoadd_tile(arr[25]),
-      lastView: dco_decode_opt_String(arr[26]),
-      layout: dco_decode_bridge_layout(arr[27]),
-      tabs: dco_decode_list_bridge_tab(arr[28]),
-      mediaType: dco_decode_opt_String(arr[29]),
-      attachment: dco_decode_opt_String(arr[30]),
-      drawingStyle: dco_decode_opt_box_autoadd_drawing_style(arr[31]),
-      drawing: dco_decode_opt_box_autoadd_bridge_drawing_edit(arr[32]),
-      line: dco_decode_opt_String(arr[33]),
-      lineSetup: dco_decode_opt_box_autoadd_line_setup(arr[34]),
-      chart: dco_decode_opt_box_autoadd_bridge_chart_setup(arr[35]),
-      conversation: dco_decode_opt_box_autoadd_conversation_thread(arr[36]),
-      embed: dco_decode_opt_box_autoadd_embed(arr[37]),
-      height: dco_decode_opt_CastedPrimitive_i_64(arr[38]),
-      automation: dco_decode_opt_String(arr[39]),
+      replace: dco_decode_opt_String(arr[9]),
+      last: dco_decode_bool(arr[10]),
+      text: dco_decode_opt_String(arr[11]),
+      at: dco_decode_CastedPrimitive_i_64(arr[12]),
+      delete: dco_decode_CastedPrimitive_i_64(arr[13]),
+      edits: dco_decode_list_bridge_section_edit(arr[14]),
+      field: dco_decode_opt_String(arr[15]),
+      row: dco_decode_opt_String(arr[16]),
+      fieldKind: dco_decode_opt_box_autoadd_field_kind(arr[17]),
+      format: dco_decode_opt_box_autoadd_bridge_number_format(arr[18]),
+      address: dco_decode_opt_box_autoadd_address_kind(arr[19]),
+      link: dco_decode_opt_String(arr[20]),
+      color: dco_decode_CastedPrimitive_i_64(arr[21]),
+      option: dco_decode_opt_String(arr[22]),
+      cell: dco_decode_opt_box_autoadd_bridge_cell(arr[23]),
+      from: dco_decode_opt_box_autoadd_bridge_cell(arr[24]),
+      tab: dco_decode_opt_String(arr[25]),
+      tile: dco_decode_opt_box_autoadd_tile(arr[26]),
+      lastView: dco_decode_opt_String(arr[27]),
+      layout: dco_decode_bridge_layout(arr[28]),
+      tabs: dco_decode_list_bridge_tab(arr[29]),
+      mediaType: dco_decode_opt_String(arr[30]),
+      attachment: dco_decode_opt_String(arr[31]),
+      drawingStyle: dco_decode_opt_box_autoadd_drawing_style(arr[32]),
+      drawing: dco_decode_opt_box_autoadd_bridge_drawing_edit(arr[33]),
+      line: dco_decode_opt_String(arr[34]),
+      lineSetup: dco_decode_opt_box_autoadd_line_setup(arr[35]),
+      chart: dco_decode_opt_box_autoadd_bridge_chart_setup(arr[36]),
+      conversation: dco_decode_opt_box_autoadd_conversation_thread(arr[37]),
+      embed: dco_decode_opt_box_autoadd_embed(arr[38]),
+      height: dco_decode_opt_CastedPrimitive_i_64(arr[39]),
+      automation: dco_decode_opt_String(arr[40]),
       automationSetup: dco_decode_opt_box_autoadd_bridge_automation_setup(
-        arr[40],
+        arr[41],
       ),
-      on_: dco_decode_bool(arr[41]),
-      path: dco_decode_opt_String(arr[42]),
-      version: dco_decode_CastedPrimitive_i_64(arr[43]),
-      confirm: dco_decode_bool(arr[44]),
-      role: dco_decode_opt_String(arr[45]),
-      roleSetup: dco_decode_opt_box_autoadd_bridge_role_setup(arr[46]),
-      roles: dco_decode_list_String(arr[47]),
-      template: dco_decode_opt_String(arr[48]),
-      source: dco_decode_opt_String(arr[49]),
-      table: dco_decode_opt_String(arr[50]),
-      agent: dco_decode_opt_String(arr[51]),
-      tables: dco_decode_list_String(arr[52]),
-      column: dco_decode_opt_String(arr[53]),
-      value: dco_decode_opt_String(arr[54]),
-      values: dco_decode_list_String(arr[55]),
-      afterTable: dco_decode_opt_String(arr[56]),
-      cells: dco_decode_list_bridge_field_cell(arr[57]),
-      prefix: dco_decode_opt_String(arr[58]),
-      sub: dco_decode_opt_box_autoadd_bridge_regroup(arr[59]),
-      comment: dco_decode_opt_String(arr[60]),
-      rows: dco_decode_list_String(arr[61]),
-      moves: dco_decode_list_bridge_field_move(arr[62]),
-      views: dco_decode_list_String(arr[63]),
-      turn: dco_decode_opt_box_autoadd_block_turn(arr[64]),
+      on_: dco_decode_bool(arr[42]),
+      path: dco_decode_opt_String(arr[43]),
+      version: dco_decode_CastedPrimitive_i_64(arr[44]),
+      confirm: dco_decode_bool(arr[45]),
+      role: dco_decode_opt_String(arr[46]),
+      roleSetup: dco_decode_opt_box_autoadd_bridge_role_setup(arr[47]),
+      roles: dco_decode_list_String(arr[48]),
+      template: dco_decode_opt_String(arr[49]),
+      source: dco_decode_opt_String(arr[50]),
+      table: dco_decode_opt_String(arr[51]),
+      agent: dco_decode_opt_String(arr[52]),
+      tables: dco_decode_list_String(arr[53]),
+      column: dco_decode_opt_String(arr[54]),
+      value: dco_decode_opt_String(arr[55]),
+      values: dco_decode_list_String(arr[56]),
+      afterTable: dco_decode_opt_String(arr[57]),
+      cells: dco_decode_list_bridge_field_cell(arr[58]),
+      prefix: dco_decode_opt_String(arr[59]),
+      sub: dco_decode_opt_box_autoadd_bridge_regroup(arr[60]),
+      comment: dco_decode_opt_String(arr[61]),
+      rows: dco_decode_list_String(arr[62]),
+      moves: dco_decode_list_bridge_field_move(arr[63]),
+      views: dco_decode_list_String(arr[64]),
+      turn: dco_decode_opt_box_autoadd_block_turn(arr[65]),
     );
   }
 
@@ -48563,6 +48575,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_view = sse_decode_opt_String(deserializer);
     var var_id = sse_decode_opt_String(deserializer);
     var var_after = sse_decode_opt_String(deserializer);
+    var var_replace = sse_decode_opt_String(deserializer);
     var var_last = sse_decode_bool(deserializer);
     var var_text = sse_decode_opt_String(deserializer);
     var var_at = sse_decode_CastedPrimitive_i_64(deserializer);
@@ -48640,6 +48653,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       view: var_view,
       id: var_id,
       after: var_after,
+      replace: var_replace,
       last: var_last,
       text: var_text,
       at: var_at,
@@ -68892,6 +68906,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_opt_String(self.view, serializer);
     sse_encode_opt_String(self.id, serializer);
     sse_encode_opt_String(self.after, serializer);
+    sse_encode_opt_String(self.replace, serializer);
     sse_encode_bool(self.last, serializer);
     sse_encode_opt_String(self.text, serializer);
     sse_encode_CastedPrimitive_i_64(self.at, serializer);
@@ -84152,6 +84167,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
   Future<BridgeMadeTable> pasteTable({
     required String page,
     String? after,
+    String? replace,
     required String name,
     required BridgeTableCells cells,
     required BridgeRegion region,
@@ -84159,6 +84175,7 @@ class LiquidWorkspaceImpl extends RustOpaque implements LiquidWorkspace {
     that: this,
     page: page,
     after: after,
+    replace: replace,
     name: name,
     cells: cells,
     region: region,

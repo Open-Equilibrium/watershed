@@ -229,9 +229,7 @@ void main() {
     expect(saved(kit).conditions, isEmpty);
   });
 
-  testWidgets('a recovered scheduler delivers before the rule is disabled', (
-    tester,
-  ) async {
+  Future<(CoreKit, String, List<String>)> scheduled(WidgetTester tester) async {
     final kit = CoreKit();
     final table = await showBudget(tester, kit);
     final at = DateTime.now().add(const Duration(minutes: 2));
@@ -250,6 +248,34 @@ void main() {
     final notices = <String>[];
     kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
         notices.add(text);
+    return (kit, id, notices);
+  }
+
+  testWidgets('draining a Workspace delivers the last scheduled notice', (
+    tester,
+  ) async {
+    final (kit, id, notices) = await scheduled(tester);
+    kit.core.switchTo(id, on: true);
+    await tester.pumpAndSettle();
+    kit.core.pass(const Duration(minutes: 3));
+    final gate = kit.core.holds['run_due'] = Completer<void>();
+    kit.workspace.checkDue();
+    var drained = false;
+    unawaited(kit.workspace.drain().then((_) => drained = true));
+    await tester.pumpAndSettle();
+    expect(drained, isFalse);
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(drained, isTrue);
+    expect(notices, contains('Due'));
+    kit.core.switchTo(id, on: false);
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('a recovered scheduler delivers before the rule is disabled', (
+    tester,
+  ) async {
+    final (kit, id, notices) = await scheduled(tester);
     kit.core.failures['run_due'] = 'temporary read failure';
     kit.core.switchTo(id, on: true);
     await tester.pumpAndSettle();

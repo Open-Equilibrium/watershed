@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -41,7 +42,9 @@ class FirstLetters({
       !HardwareKeyboard.instance.isAltPressed;
 
   void _listen() {
-    if (!plainInsertions) return;
+    if (!plainInsertions && defaultTargetPlatform != TargetPlatform.macOS) {
+      return;
+    }
     if (focus.hasPrimaryFocus && _connection?.attached == true) return;
     if (_connection case final open?) {
       _connection = null;
@@ -50,10 +53,13 @@ class FirstLetters({
       open.close();
     }
     if (!focus.hasPrimaryFocus) return;
-    _connection = TextInput.attach(
-      this,
-      TextInputConfiguration(viewId: View.of(focus.context!).viewId),
-    )..show();
+    _connection =
+        TextInput.attach(
+            this,
+            TextInputConfiguration(viewId: View.of(focus.context!).viewId),
+          )
+          ..setEditingState(_value)
+          ..show();
   }
 
   @override

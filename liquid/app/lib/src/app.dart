@@ -25,19 +25,26 @@ import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
 import 'owns.dart';
 
-class const OpeningLiquid(final Appearance chosen, {super.key})
-    extends StatelessWidget {
+class const OpeningLiquid(
+  final Appearance chosen, {
+  super.key,
+  final String? problem,
+}) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
     debugShowCheckedModeBanner: false,
     theme: liquidTheme(.light, chosen.look),
     darkTheme: liquidTheme(.dark, chosen.look),
     themeMode: chosen.theme.mode,
-    home: const Scaffold(
+    home: Scaffold(
       body: Center(
-        child: IntrinsicWidth(
-          child: LoadingRow(delay: Duration(milliseconds: 500)),
-        ),
+        child: problem != null
+            ? SingleChildScrollView(
+                child: WarningNotice(problem!, danger: true),
+              )
+            : const IntrinsicWidth(
+                child: LoadingRow(delay: Duration(milliseconds: 500)),
+              ),
       ),
     ),
   );

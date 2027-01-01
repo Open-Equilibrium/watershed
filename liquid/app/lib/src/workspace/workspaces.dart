@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import '../agent/tabs/open_tabs.dart' show TabVisits;
 import '../comment_draft.dart';
 import '../reveal_file.dart';
 import '../rust/api/replica.dart';
@@ -202,6 +203,13 @@ class Workspaces._(
     await _openAt(await _deletedElsewhere(_entries[index]) ? _at : index);
   });
 
+  void _removeEntry(int at) {
+    final dir = _entries[at].dir;
+    _entries = [..._entries]..removeAt(at);
+    _visits.remove(dir);
+    _expanded.remove(dir);
+  }
+
   Future<bool> _deletedElsewhere(WorkspaceEntry entry) async {
     await _saving;
     final kept = await _file?.kept();
@@ -209,7 +217,7 @@ class Workspaces._(
     final list = _listIn(kept);
     if (list.any((e) => e.dir == entry.dir)) return false;
     final at = _entries.indexOf(entry);
-    _entries = [..._entries]..removeAt(at);
+    _removeEntry(at);
     _at = max(0, min(at < _at ? _at - 1 : _at, _entries.length - 1));
     _trashed.insertAll(
       0,
@@ -251,6 +259,10 @@ class Workspaces._(
     _work = next.then<void>((_) {}, onError: (Object _) {});
     return next;
   }
+
+  final _visits = <String, TabVisits>{};
+  TabVisits? get visits =>
+      selected == null ? null : _visits[selected!.dir] ??= {};
 
   final _expanded = <String, Map<String, Set<String>>>{};
 
@@ -325,7 +337,7 @@ class Workspaces._(
         rethrow;
       }
     }
-    _entries.removeAt(_at);
+    _removeEntry(_at);
     _trashed.insert(0, (dir: gone, name: entry.name, icon: entry.icon));
     await _openNear();
   });
@@ -392,10 +404,7 @@ class Workspaces._(
     }
     await _close();
     await _forgetDrafts(dir);
-    _entries = [
-      for (final entry in _entries)
-        if (entry.dir != dir) entry,
-    ];
+    _removeEntry(_at);
     if (_entries.isEmpty) {
       _entries = [(dir: 'Workspace-${newId()}', name: '', icon: '')];
     }

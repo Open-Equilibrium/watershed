@@ -156,6 +156,38 @@ void main() {
     expect('let'.allMatches(toned(.keyword)), hasLength(150));
   });
 
+  Future<String?> copyCode(WidgetTester tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    Actions.invoke(
+      tester.element(find.byType(GrowingCode)),
+      CopySelectionTextIntent.copy,
+    );
+    await tester.pump();
+    return copied;
+  }
+
+  testWidgets('triple click selects line 64 alone', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 3600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await show(tester, '```javascript\n$lines');
+    final code = tester.getRect(find.byType(GrowingCode));
+    final at = code.topLeft + Offset(16, code.height / 150 * 63.5);
+    for (var n = 0; n < 3; n++) {
+      await tester.tapAt(at, kind: .mouse);
+      await tester.pump(const Duration(milliseconds: 80));
+    }
+    expect(await copyCode(tester), 'let a64 = 1;\n');
+  });
+
   testWidgets('a selection across a long code block keeps its text while new '
       'text moves it', (tester) async {
     await tester.binding.setSurfaceSize(const Size(800, 2400));
@@ -174,21 +206,9 @@ void main() {
       await show(tester, '${reply.value.text}\nlet a$line = 1;');
     }
     expect(tester.getTopLeft(find.byType(GrowingCode)).dy, lessThan(code.top));
-    String? copied;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      SystemChannels.platform,
-      (call) async {
-        if (call.method == 'Clipboard.setData') {
-          copied = (call.arguments as Map)['text'] as String;
-        }
-        return null;
-      },
+    expect(
+      await copyCode(tester),
+      '${lines.split('\n').sublist(59, 69).join('\n')}\n',
     );
-    Actions.invoke(
-      tester.element(find.byType(GrowingCode)),
-      CopySelectionTextIntent.copy,
-    );
-    await tester.pump();
-    expect(copied, '${lines.split('\n').sublist(59, 69).join('\n')}\n');
   });
 }

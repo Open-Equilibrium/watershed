@@ -351,7 +351,7 @@ fn every_way_liquid_copies_the_values_of_a_row_keeps_its_mark() {
             d.w.paste_table(
                 owner(),
                 Origin::Ui,
-                (&page, None),
+                (&page, None, None),
                 "Pasted",
                 cells,
                 &region(),

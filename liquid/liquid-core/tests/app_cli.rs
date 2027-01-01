@@ -240,7 +240,7 @@ fn draft_reads_connected_rows_in_a_fork_and_warns_of_data_loss() {
     assert!(
         growth.contains("450 rows: opened")
             && growth.contains("2000 rows:")
-            && growth.contains("3000 nodes"),
+            && !growth.contains("2000 rows: opened"),
         "{growth}"
     );
     assert_eq!(s.w.rows(&workouts, &all()).unwrap().count, 2);

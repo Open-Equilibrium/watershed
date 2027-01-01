@@ -15,7 +15,7 @@ fn pastes_cells(w: &mut Workspace, page: &PageId) -> Result<Applied, Error> {
         ..Clipboard::default()
     };
     let cells = liquid_core::cells_for_table(&copied).unwrap();
-    let place = (page, None);
+    let place = (page, None, None);
     let made = w.paste_table(owner(), Origin::Ui, place, "Bought", cells, &region());
     made.map(|made| made.applied)
 }

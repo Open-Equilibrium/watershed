@@ -66,6 +66,7 @@ pub(super) fn mutation(kind: BridgeMutationKind) -> BridgeMutation {
         block: None,
         view: None,
         after: None,
+        replace: None,
         last: false,
         text: None,
         at: 0,
