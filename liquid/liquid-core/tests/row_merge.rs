@@ -696,7 +696,7 @@ fn a_filter_on_a_removed_field_is_left_alone() {
 
 #[test]
 fn reverting_chained_merges_in_either_order_restores_values_and_links_once() {
-    for earlier_first in [true, false] {
+    for (earlier_first, redone) in [(true, false), (false, false), (true, true), (false, true)] {
         let mut s = shop();
         let last = row(&mut s.w, &s.customers);
         let before = s.shown();
@@ -704,8 +704,21 @@ fn reverting_chained_merges_in_either_order_restores_values_and_links_once() {
         let first = entries(&mut s.w).remove(0).actions;
         s.other = s.kept;
         s.kept = last;
-        s.merge(&[]).unwrap();
-        let second = entries(&mut s.w).remove(0).actions;
+        let second = if redone {
+            let middle = s.shown();
+            s.reaches(vec![grant(Target::Workspace, SUGGEST)]);
+            let id = s.ask();
+            let second = s.w.approve(&owner(), &Permission::Owner, &id).unwrap();
+            let merged = s.shown();
+            s.w.undo(&owner()).unwrap().unwrap();
+            assert_eq!(s.shown(), middle);
+            s.w.redo(&owner()).unwrap().unwrap();
+            assert_eq!(s.shown(), merged);
+            vec![second.action]
+        } else {
+            s.merge(&[]).unwrap();
+            entries(&mut s.w).remove(0).actions
+        };
         let mut steps = [first, second];
         if !earlier_first {
             steps.reverse();
@@ -755,4 +768,24 @@ fn restoring_a_filter_on_a_missing_row_never_widens_the_view() {
     assert_eq!(count(&mut s), 2);
     s.w.restore(&owner(), &sales, &old).unwrap();
     assert_eq!(count(&mut s), 0);
+}
+
+#[test]
+fn reverting_a_redirect_removes_the_inherited_link_from_a_later_merged_row() {
+    let mut s = shop();
+    let (a, b) = (s.other.clone(), s.kept.clone());
+    let [c, d] = [(); 2].map(|_| row(&mut s.w, &s.customers));
+    let link = s.replaces();
+    s.set(&a, &link, links([&c]));
+    let before = s.shown();
+    let steps = [(a, b.clone()), (c, d.clone()), (b, d)].map(|(from, to)| {
+        s.other = from;
+        s.kept = to;
+        s.merge(&[]).unwrap();
+        entries(&mut s.w).remove(0).actions
+    });
+    for step in steps {
+        s.w.revert(&owner(), &step).unwrap();
+    }
+    assert_eq!(s.shown(), before);
 }

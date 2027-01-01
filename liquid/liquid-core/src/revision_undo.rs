@@ -155,25 +155,20 @@ impl Past {
             let changes = changes.filter(|(kept, _)| kept == document);
             changes.map(|(_, hash)| *hash).collect::<Vec<_>>()
         };
-        fn merge(action: &Action) -> Option<(&BlockId, &crate::RowMerge)> {
-            match &action.operation {
-                Operation::Mutation(mutation) => mutation.merging(),
-                _ => None,
-            }
-        }
-        let kept: HashSet<_> = chosen
-            .iter()
-            .filter_map(merge)
-            .map(|(table, m)| (table, &m.keep))
-            .collect();
+        let mut merged = Vec::new();
         for action in actions {
             let changes = on(action);
-            if let Some((table, m)) = merge(action)
-                && kept.contains(&(table, &m.other))
-            {
-                undone.merged.extend(&changes);
-            }
             let [was, is] = [&before, &after].map(|of| of.contains(&action.id));
+            if let Operation::Mutation(mutation) = &action.operation
+                && let Some((table, merge)) = mutation.merging()
+            {
+                if was != is {
+                    undone.merge_edits.extend(&changes);
+                }
+                if !was && matches!(document, Document::Table(id) if id == table) {
+                    merged.push((&action.id, &merge.other));
+                }
+            }
             if is {
                 undone.after.extend(&changes);
             }
@@ -184,6 +179,18 @@ impl Past {
             }
             if was || is {
                 undone.reach.extend(&changes);
+            }
+        }
+        if !undone.merge_edits.is_empty() && !merged.is_empty() {
+            let undos = Undos::of(actions);
+            let by_id: HashMap<_, _> = actions.iter().map(|a| (&a.id, a)).collect();
+            for (id, row) in merged {
+                let latest = by_id[undos.newest(id)];
+                undone
+                    .merged
+                    .entry(row.to_string())
+                    .or_default()
+                    .extend(on(latest));
             }
         }
         if !self.ended || self.until < self.actions.len() {

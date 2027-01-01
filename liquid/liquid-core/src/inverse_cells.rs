@@ -16,7 +16,8 @@ use crate::{Error, FieldKind, OptionId, Outside, RowId, model, patch};
 #[derive(Default)]
 pub(crate) struct Undone {
     pub(crate) after: HashSet<ChangeHash>,
-    pub(crate) merged: HashSet<ChangeHash>,
+    pub(crate) merge_edits: HashSet<ChangeHash>,
+    pub(crate) merged: HashMap<String, HashSet<ChangeHash>>,
     pub(crate) turned: HashSet<ChangeHash>,
     pub(crate) reverts: HashSet<ChangeHash>,
     pub(crate) reach: HashSet<ChangeHash>,
@@ -280,11 +281,19 @@ impl Changes<'_> {
         let ended = |heads: Heads| held(doc, &spot.row, model::DELETED, heads) == Some(HIDDEN);
         let deletion = doc.get(&spot.row, model::DELETED).ok().flatten();
         let deletion = deletion.and_then(|(_, id)| doc.hash_for_opid(&id));
+        let merged = |by| {
+            self.undone
+                .merged
+                .get(&spot.id)
+                .is_some_and(|changes| changes.contains(&by))
+                && spot
+                    .events
+                    .keys()
+                    .any(|at| self.undone.merge_edits.contains(&self.all[*at].hash()))
+        };
         let is_gone = ended(None)
             && chosen.iter().take(1).all(|by| !ended(Some(by.deps())))
-            && !deletion.is_some_and(|by| {
-                self.undone.after.contains(&by) || self.undone.merged.contains(&by)
-            });
+            && !deletion.is_some_and(|by| self.undone.after.contains(&by) || merged(by));
         if first.is_some()
             && !is_gone
             && after.iter().all(fits)
