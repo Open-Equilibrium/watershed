@@ -338,3 +338,14 @@ fn setup_import_accepts_script_lookups_without_defaults() {
         assert!(review(&f, &["codex", "1", "propose"]).1.is_none());
     }
 }
+
+#[test]
+fn setup_import_explains_how_to_locate_omitted_servers() {
+    let f = Fixture::new();
+    put(
+        f.dir().join(".claude.json"),
+        r#"{"mcpServers":{"zebra":{"type":"custom"},"alpha":{"command":"run"}}}"#,
+    );
+    let (shown, _) = review(&f, &["claude", ""]);
+    assert!(shown.contains("server 2 in name order"));
+}

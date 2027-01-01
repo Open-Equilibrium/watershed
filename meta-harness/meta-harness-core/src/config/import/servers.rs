@@ -194,8 +194,10 @@ impl Fields {
 
 impl Scan {
     pub(super) fn servers(&mut self, source: &str, text: &str) -> Result<(), &'static str> {
+        let claude = source.ends_with(".json");
+        let order = if claude { " in name order" } else { "" };
         let mut add = |index: usize, name: &str, fields: Result<Fields, &str>| {
-            let location = format!("{source}, server {}", index + 1);
+            let location = format!("{source}, server {}{order}", index + 1);
             let result = fields
                 .map_err(str::to_owned)
                 .and_then(Fields::server)
@@ -210,7 +212,7 @@ impl Scan {
                 });
             self.record(location, result);
         };
-        if source.ends_with(".json") {
+        if claude {
             if !text.trim_start().starts_with('{') {
                 return Err(BAD);
             }
