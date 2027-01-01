@@ -5,23 +5,14 @@ import 'dart:typed_data';
 
 import 'package:file_selector/file_selector.dart';
 
+import '../../file_types.dart';
 import '../app_address.dart' show pressLife;
 import '../app_view.dart';
 import 'css_box.dart';
 import 'css_events.dart';
-import 'css_file_types.dart';
 import 'css_kinds.dart';
 import 'css_limits.dart';
 import 'css_value.dart';
-
-typedef FileDialog = Future<List<XFile>> Function(
-  List<XTypeGroup> types, {
-  required bool many,
-});
-
-FileDialog fileDialog = (types, {required many}) async => many
-    ? openFiles(acceptedTypeGroups: types)
-    : [?await openFile(acceptedTypeGroups: types)];
 
 final class GivenFile(super.path, final Uint8List bytes) extends XFile {
   final given = DateTime.now();
@@ -85,8 +76,7 @@ final class CssFiles({
   Json _shown(_Held file) {
     final id = ++_next;
     _held[id] = file;
-    final path = file.file.path;
-    final name = path.substring(path.lastIndexOf('/') + 1);
+    final XFile(:path, :name) = file.file;
     return {
       'id': id,
       'source': _sources.putIfAbsent(path, () => _sources.length),
@@ -105,7 +95,7 @@ final class CssFiles({
     }
     final files = <_Held>[];
     for (final file in chosen) {
-      final name = file.path.substring(file.path.lastIndexOf('/') + 1);
+      final name = file.name;
       final held = await _stat(file);
       if (held == null) return _refused('“$name” is not a file to read.');
       if (held.size > maxFileBytes) {

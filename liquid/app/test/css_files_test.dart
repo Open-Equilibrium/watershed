@@ -6,8 +6,9 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/browser/browser_files.dart';
+import 'package:liquid/src/file_types.dart';
 import 'package:liquid/src/workspace/app_address.dart';
-import 'package:liquid/src/workspace/css/css_file_types.dart';
 import 'package:liquid/src/workspace/css/css_files.dart';
 import 'package:liquid/src/workspace/css/css_limits.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
@@ -130,9 +131,11 @@ void main() {
     await field.ask();
     final (many, types) = field.dialog.asked.single;
     expect(many, isFalse);
-    expect(types!.extensions, ['csv']);
+    expect(types!.extensions, ['csv', 'CSV']);
     expect(types.uniformTypeIdentifiers, ['public.image']);
-    expect(types.mimeTypes, ['application/json']);
+    expect(types.mimeTypes, ['image/*', 'application/json']);
+    await BrowserFiles.pick(multiple: false, accept: 'image/*');
+    expect(field.dialog.asked.removeLast().$2?.mimeTypes, ['image/*']);
     await field.press(1);
     await field.ask(many: true);
     expect(field.dialog.asked.last, (true, null));
@@ -284,7 +287,9 @@ void main() {
 
   testWidgets('a file too large never reaches the App, an unknown accept takes '
       'every file and a made-up read stops the App', (tester) async {
-    expect(takes(typesOf('*, */, .a/b'), 'a.exe'), isTrue);
+    for (final accept in ['*, */, .a/b', 'image/*, */*', '.zip, .tar.gz']) {
+      expect(takes(typesOf(accept), 'a.exe'), isTrue);
+    }
     final field = _Field(tester);
     await field.show();
     final large = '${field.folder.path}/large.bin';
