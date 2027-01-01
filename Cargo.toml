@@ -85,6 +85,7 @@ rustix = { version = "=1.1.7", default-features = false, features = ["fs", "proc
 windows-sys = { version = "=0.101.0", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_Storage_FileSystem", "Win32_System_JobObjects", "Win32_System_Threading"] }
 write-fonts = { version = "=0.56.0", default-features = false, features = ["tables"] }
 wuff = { version = "=0.2.10", default-features = false, features = ["brotli"] }
+toml_edit = { version = "=0.25.22", default-features = false, features = ["parse"] }
 tokio = { version = "=1.55.0", features = ["rt-multi-thread", "sync", "time"] }
 # Meta-Harness's client for T3 Code's WebSocket protocol (ADR-0292).
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["connect", "handshake"] }

@@ -57,8 +57,9 @@ pub use composer::Outgoing;
 pub use config::{
     Action, ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, CapabilitySet, Change,
     ChangeDirection, Choices, Current, Diagnostic, Difference, Follows, HostSets, LogEntry,
-    McpServer, Proposal, Proposed, Sent, SentBlock, ServerVersion, SetChoice, Sets, SyntaxCheck,
-    ToolChanges, UnusedHome, ValueKeys, ValueKind, Versions, diff_blocks, fixed_version,
+    McpServer, Proposal, Proposed, Sent, SentBlock, ServerVersion, SetChoice, Sets, SkillSource,
+    Submission, SyntaxCheck, ToolChanges, UnusedHome, ValueKeys, ValueKind, Versions, diff_blocks,
+    fixed_version, review_import,
 };
 pub use context::ContextWindow;
 pub use diff::{DiffFile, DiffFiles, DiffSection, DiffSource, FileChange, FilePatch, TurnDiff};

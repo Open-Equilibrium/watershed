@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use crate::config::{
     ApplyReport, Blocks, Change, Choices, Current, Follows, HostSets, LogEntry, McpServer,
-    Proposal, Sets, SyntaxCheck, ValueKind, Versions,
+    Proposal, Sets, Submission, SyntaxCheck, ValueKind, Versions,
 };
 use crate::event::Secret;
 use crate::requests::Begins::{self, *};
@@ -11,6 +11,8 @@ requests! {
     ConfigCall of Host {
         [Nothing] Current => config -> Current;
         [Nothing] Propose { summary: String, changes: Vec<Change> } => propose -> u64;
+        [Nothing] Submit { summary: String, submission: Box<Submission> } => submit_config -> u64;
+        [Nothing] ApproveReviewed { number: u64, revision: u64, digest: String } => approve_reviewed -> Current;
         [Nothing] Revert(revision: u64) => propose_revert -> u64;
         [Nothing] Pending => pending -> Vec<Proposal>;
         [Nothing] Approve(number: u64) => approve -> Current;

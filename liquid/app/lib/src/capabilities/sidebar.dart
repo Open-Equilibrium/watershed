@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../agent/side_row.dart';
+import '../controls.dart' show GhostButton;
 import '../menu.dart';
 import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -24,6 +25,7 @@ const _blocked = 'Take over a host’s configuration first';
 class const CapabilitiesSidebar({
   super.key,
   required final CapabilitiesState caps,
+  final bool proposals = false,
   final List<HostAgent> agents = const [],
 }) extends StatefulWidget {
   @override
@@ -228,6 +230,13 @@ class _CapabilitiesSidebarState() extends State<CapabilitiesSidebar> with Owns {
                         clipBehavior: .none,
                         children: [
                           _top(),
+                          if (widget.proposals)
+                            GhostButton(
+                              label: 'Pending proposals',
+                              icon: LucideIcons.filePen,
+                              on: _caps.selected.value == pendingProposals,
+                              onPressed: () => _caps.select(pendingProposals),
+                            ),
                           _heading(
                             'Capability sets',
                             'New capability set…',

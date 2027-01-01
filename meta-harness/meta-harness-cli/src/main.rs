@@ -3,6 +3,7 @@ mod args;
 mod device_call;
 mod guard;
 mod hosts;
+mod import;
 mod install;
 mod launched;
 mod login;
@@ -19,7 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use meta_harness_core::{
-    Change, Secret, Service, ServiceConfig, ValueKind, api, default_home, remote, t3_version,
+    Secret, Service, ServiceConfig, Submission, ValueKind, api, default_home, remote, t3_version,
 };
 use meta_harness_launcher::LAUNCH;
 
@@ -30,9 +31,10 @@ usage: meta <command>
   --version                 show the version of this program
   serve                     run Meta-Harness in the foreground, without the login service
   status                    show whether Meta-Harness runs, its T3 Code release and revision
+  config import             review personal Claude Code or Codex files locally and propose changes
   config show               print the current configuration revision as JSON
   config propose FILE [SUMMARY]
-                            propose the changes in FILE, a JSON array of changes (format:
+                            propose the changes in FILE, a JSON array or {changes, sources} (format:
                             https://github.com/Open-Equilibrium/watershed/blob/main/docs/concept/V-Spec_MetaHarness.html#config)
   config revert REVISION    propose going back to an earlier revision
   config pending            list the proposals that wait for a decision
@@ -180,7 +182,7 @@ async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
         if open_to_agents {
             connect(&home).await
         } else {
-            guard::person(&home).await
+            guard::person(&home, matches!(args, ["config", "import"])).await
         }
     };
     let mut out = std::io::stdout();
@@ -312,16 +314,29 @@ fn number(text: &str) -> Result<u64, String> {
         .map_err(|_| format!("{text:?} is not a number."))
 }
 
+fn submission(text: &str) -> Result<Submission, serde_json::Error> {
+    if text.trim_start().starts_with('[') {
+        Ok(Submission {
+            reviewed_import: None,
+            changes: serde_json::from_str(text)?,
+            sources: Default::default(),
+        })
+    } else {
+        serde_json::from_str(text)
+    }
+}
+
 async fn config(host: &remote::Host, args: &[&str]) -> Result<(), String> {
     match args {
+        ["import"] => import::run(host).await,
         ["show"] => print(&host.config().await?),
         ["propose", file, summary @ ..] => {
             let text =
                 std::fs::read_to_string(file).map_err(|e| format!("Could not read {file}: {e}"))?;
-            let changes: Vec<Change> = serde_json::from_str(&text)
-                .map_err(|e| format!("{file} holds no list of changes: {e}"))?;
+            let changes =
+                submission(&text).map_err(|e| format!("{file} holds an invalid proposal: {e}"))?;
             let summary = summary.join(" ");
-            print(&host.propose(&summary, &changes).await?)
+            print(&host.submit_config(&summary, &changes).await?)
         }
         ["revert", revision] => print(&host.propose_revert(number(revision)?).await?),
         ["pending"] => print(&host.pending().await?),

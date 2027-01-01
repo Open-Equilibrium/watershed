@@ -466,3 +466,29 @@ async fn a_script_starts_reads_answers_steers_and_stops_threads() {
     );
     service.stop().await;
 }
+
+#[test]
+fn proposals_keep_arrays_and_reject_duplicate_files() {
+    let skill = r#"{"skill":{"name":"guide","files":{"SKILL.md":"read"}}}"#;
+    assert!(
+        crate::submission(&format!("[{skill}]"))
+            .unwrap()
+            .sources
+            .is_empty()
+    );
+    let sourced = format!(
+        r#"{{"changes":[{skill}],"sources":{{"guide":{{"repository":"https://example.org/a","commit":"{}"}}}}}}"#,
+        "a".repeat(40)
+    );
+    assert!(
+        crate::submission(&sourced).unwrap().sources["guide"]
+            .license
+            .is_none()
+    );
+    assert!(
+        crate::submission(&sourced.replace("\"read\"", "\"read\",\"SKILL.md\":\"other\""))
+            .unwrap_err()
+            .to_string()
+            .contains("SKILL.md")
+    );
+}

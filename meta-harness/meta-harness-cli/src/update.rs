@@ -233,11 +233,11 @@ pub(crate) async fn update(home: &Path, args: &[&str]) -> Result<(), String> {
         }
         _ => return Err(format!("unknown update command\n{USAGE}")),
     };
-    follow(&guard::person(home).await?, to, None).await
+    follow(&guard::person(home, false).await?, to, None).await
 }
 
 async fn back(home: &Path) -> Result<(), String> {
-    let host = match guard::person(home).await {
+    let host = match guard::person(home, false).await {
         Ok(host) => Some(host),
         Err(error) if remote::connection_lost(&error) => None,
         Err(error) => return Err(error),

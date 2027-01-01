@@ -168,7 +168,7 @@ pub(crate) fn may_be_off(skills: &BTreeMap<String, BTreeMap<String, String>>) ->
     names.map(str::to_owned).collect()
 }
 
-fn refusal(name: &str, server: &McpServer) -> Option<String> {
+pub(super) fn refusal(name: &str, server: &McpServer) -> Option<String> {
     let fine = name.len() <= T3_NAME
         && name.starts_with(|c: char| c.is_ascii_lowercase())
         && name
