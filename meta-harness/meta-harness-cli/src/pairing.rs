@@ -2,17 +2,27 @@ use std::io::{BufRead, IsTerminal, Write};
 
 use tokio::sync::oneshot;
 
-const PROMPT: &str = "Pairing code: ";
 const LONGEST_LINE: usize = 4096;
 
 pub async fn interruptible<T>(work: impl Future<Output = Result<T, String>>) -> Result<T, String> {
+    read_until_interrupted(
+        work,
+        "Interrupted. Run meta host list to see whether the host was linked.",
+    )
+    .await
+}
+
+async fn read_until_interrupted<T>(
+    work: impl Future<Output = Result<T, String>>,
+    message: &str,
+) -> Result<T, String> {
     let interrupted =
         interruption().map_err(|e| format!("Could not listen for an interruption: {e}"))?;
     tokio::select! {
         done = work => done,
         () = interrupted => {
             eprintln!();
-            Err("Interrupted. Run meta host list to see whether the host was linked.".to_owned())
+            Err(message.to_owned())
         }
     }
 }
@@ -43,20 +53,35 @@ fn interruption() -> std::io::Result<impl Future<Output = ()>> {
 }
 
 pub async fn code() -> Result<String, String> {
-    let hidden = if std::io::stdin().is_terminal() {
+    read("Pairing code: ", |_| code_from(std::io::stdin().lock())).await
+}
+
+pub async fn value() -> Result<String, String> {
+    let input = read("MCP value: ", |terminal| {
+        crate::value_from(std::io::stdin().lock(), terminal)
+    });
+    read_until_interrupted(input, "Interrupted. The value was not changed.").await
+}
+
+async fn read(
+    prompt: &str,
+    from: impl FnOnce(bool) -> Result<String, String> + Send + 'static,
+) -> Result<String, String> {
+    let terminal = std::io::stdin().is_terminal();
+    let hidden = if terminal {
         let hidden = Hidden::new(std::io::stdin())
-            .map_err(|e| format!("Could not hide the pairing code on this terminal: {e}"))?;
-        eprint!("{PROMPT}");
+            .map_err(|e| format!("Could not hide input on this terminal: {e}"))?;
+        eprint!("{prompt}");
         let _ = std::io::stderr().flush();
         Some(hidden)
     } else {
         None
     };
     let (sender, typed) = oneshot::channel();
-    std::thread::spawn(move || sender.send(code_from(std::io::stdin().lock())));
+    std::thread::spawn(move || sender.send(from(terminal)));
     let code = typed
         .await
-        .unwrap_or_else(|_| Err("Could not read the pairing code.".to_owned()));
+        .unwrap_or_else(|_| Err("Could not read standard input.".to_owned()));
     if hidden.is_some() {
         drop(hidden);
         eprintln!();

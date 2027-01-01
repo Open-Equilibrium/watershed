@@ -28,6 +28,7 @@ windows-sys = { workspace = true, features = ["Win32_System_Console"] }
 getrandom.workspace = true
 meta-harness-core = { workspace = true, features = ["test-harness"] }
 rusqlite.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
 
 [target.'cfg(unix)'.dev-dependencies]
 rustix = { workspace = true, features = ["pty"] }

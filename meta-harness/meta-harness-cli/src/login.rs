@@ -158,6 +158,7 @@ pub struct Manager {
     start: Vec<Step>,
     stop: Vec<Step>,
     stop_without_file: Option<Vec<Step>>,
+    active: Option<Step>,
     restore: Vec<Step>,
     restart: Vec<Step>,
 }
@@ -173,6 +174,7 @@ impl Manager {
         Self {
             next: None,
             render: plist_of,
+            active: Some(step("launchctl", &["print", &target], true)),
             task: None,
             home_of: plist_home,
             start: vec![
@@ -194,6 +196,11 @@ impl Manager {
             file: config.join("systemd/user").join(UNIT),
             next: None,
             render: unit_of,
+            active: Some(step(
+                "systemctl",
+                &["--user", "is-active", "--quiet", UNIT],
+                true,
+            )),
             task: None,
             home_of: unit_home,
             start: vec![
@@ -233,6 +240,7 @@ impl Manager {
         };
         Self {
             render: task_of,
+            active: None,
             task: Some(Box::new(query)),
             home_of: task_home,
             start: std::iter::once(end()).chain(create(&next)).collect(),
@@ -369,6 +377,22 @@ impl Manager {
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<(), String> {
         let existing = task_at(&plan.program, self.task_launcher()?)?;
+        if meta_harness_launcher::home_in_use(&plan.home)? {
+            let same = self
+                .recorded_home()?
+                .is_some_and(|home| real_place(&home) == real_place(&plan.home));
+            let replacing = same
+                && self
+                    .active
+                    .as_ref()
+                    .map_or(existing, |check| run(check).is_ok());
+            if !replacing {
+                return Err(format!(
+                    "Another Meta-Harness service is using {}. Stop it before installing the login service.",
+                    plan.home.display()
+                ));
+            }
+        }
         let first = usize::from(self.task.is_some() && !existing);
         let start = &self.start[first..];
         let mut data = std::fs::DirBuilder::new();
@@ -510,6 +534,7 @@ impl Manager {
             None => self.launcher()?,
             Some(live) => self.checked_task(live.clone().or(self.saved_arguments()?).as_deref())?,
         };
+        let no_file = program.is_none();
         match program {
             Some(program) => drop(task_at(&launcher()?, Some(program))?),
             None if live.is_some() => return Ok(Vec::new()),
@@ -532,7 +557,13 @@ impl Manager {
                 if registered.is_some() {
                     return Err(format!("The login task is still registered ({failure})."));
                 }
-            } else if !not_loaded(&failure) {
+            } else if !(not_loaded(&failure)
+                || (no_file
+                    && step.program == "systemctl"
+                    && (failure.contains("Failed to connect to bus")
+                        || failure.contains("Failed to connect to user scope bus")
+                        || failure.contains("(os error 2)"))))
+            {
                 let retry = if step.program == "systemctl" {
                     "Run uninstall again from the same account's login session once `systemctl --user` works."
                 } else {
@@ -869,8 +900,7 @@ fn unit_of(plan: &Plan) -> String {
     format!(
         "[Unit]\n\
          Description=Meta-Harness\n\
-         StartLimitIntervalSec=300\n\
-         StartLimitBurst=5\n\
+         StartLimitIntervalSec=0\n\
          \n\
          [Service]\n\
          Type=exec\n\
@@ -878,6 +908,7 @@ fn unit_of(plan: &Plan) -> String {
          ExecStart={prefix}{} {LAUNCH}\n\
          {}\
          KillMode=mixed\n\
+         OOMPolicy=continue\n\
          Restart=always\n\
          RestartSec=5\n\
          StandardOutput=journal\n\

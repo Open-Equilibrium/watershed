@@ -749,7 +749,8 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
         }
     };
     let host = tokio::time::timeout(Duration::from_secs(60), ready).await;
-    let told = host.unwrap().status().await.unwrap().liq;
+    let host = host.unwrap();
+    let told = host.status().await.unwrap().liq;
     assert_eq!(told.map(PathBuf::from), Some(prefix.join("bin/liq")));
     for args in [
         &["schedule", "list"][..],
@@ -760,6 +761,21 @@ async fn an_agent_cannot_use_the_commands_that_act_for_a_person() {
         let (code, told) = meta(args, None);
         assert_eq!(code, Some(0), "{args:?}: {told}");
     }
+    std::fs::write(&typed, "").unwrap();
+    assert_eq!(meta(&set_env, None).0, Some(1));
+    let set = async || {
+        host.config()
+            .await
+            .unwrap()
+            .values
+            .get("github")
+            .is_some_and(|keys| keys.env.contains("GITHUB_TOKEN"))
+    };
+    assert!(set().await);
+    let mut clear = set_env.to_vec();
+    clear.push("--clear");
+    assert_eq!(meta(&clear, None).0, Some(0));
+    assert!(!set().await);
 }
 
 #[tokio::test(flavor = "multi_thread")]

@@ -557,6 +557,9 @@ fn run_step(step: &login::Step) -> Result<(), String> {
 
 pub(crate) fn run_within(step: &login::Step, limit: Duration) -> Result<(), String> {
     let mut command = std::process::Command::new(step.program);
+    if step.program == "systemctl" {
+        command.env("LC_ALL", "C");
+    }
     command.args(&step.args);
     let what = format!("{} {} failed", step.program, step.args.join(" "));
     Ok(ask(command, &what, limit)?.said().map(drop)?)
@@ -950,7 +953,23 @@ mod tests {
         let manager = login::Manager::systemd(&root.join("config"));
         let old = root.join("old");
         let new = root.join("new");
+        let lock = old.join("service.lock");
+        put(&lock, "");
+        let owner = std::fs::File::options().write(true).open(lock).unwrap();
+        owner.try_lock().unwrap();
+        assert!(install_service_at(&program, None, old.clone(), &manager, |_| Ok(())).is_err());
+        assert!(!manager.file.exists());
+        owner.unlock().unwrap();
         install_service_at(&program, None, old.clone(), &manager, |_| Ok(())).unwrap();
+        owner.try_lock().unwrap();
+        assert!(
+            install_service_at(&program, None, old.clone(), &manager, |_| Err(
+                "inactive".into()
+            ))
+            .is_err()
+        );
+        install_service_at(&program, None, old.clone(), &manager, |_| Ok(())).unwrap();
+        drop(owner);
         let before = read(&manager.file);
         let refused = |reason: &str| {
             let error = install_service_at(&program, None, new.clone(), &manager, |_| {
