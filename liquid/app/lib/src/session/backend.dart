@@ -9,6 +9,7 @@ import '../rust/api/linked_thread.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/browser.dart';
 import '../rust/api/capabilities.dart';
+import '../rust/api/config_proposals.dart';
 import '../rust/api/command_output.dart';
 import '../rust/api/details.dart';
 import '../rust/api/events.dart';
@@ -195,6 +196,20 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String workspace,
     BridgeCapabilities desired,
   ) => _host.capabilitiesCompare(workspace: workspace, desired: desired);
+
+  Future<List<BridgeConfigProposal>> configurationProposals() =>
+      _host.configurationProposals();
+
+  Future<void> decideConfiguration(BridgeConfigProposal proposal, bool allow) =>
+      _host.decideConfiguration(
+        number: proposal.number,
+        revision: proposal.revision,
+        digest: proposal.digest,
+        allow: allow,
+      );
+
+  Future<BridgeCheck> checkProposedFile(String file, String shown) =>
+      _host.checkProposedFile(file: file, shown: shown);
 
   @override
   Future<BridgeCapabilities> capabilitiesCurrent() =>

@@ -88,3 +88,9 @@ pub(crate) fn status_of(patch: &str) -> FileChange {
         _ => FileChange::Modified,
     }
 }
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn complete_diff(before: String, after: String) -> BridgeDiffLines {
+    let context = before.len().max(after.len());
+    BridgeDiffLines::of(&liquid_core::changed_lines(&before, &after, context))
+}

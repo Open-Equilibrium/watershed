@@ -510,3 +510,123 @@ fn a_store_of_another_form_or_a_damaged_one_is_refused_unchanged_with_its_folder
         assert!(std::fs::read(&path).unwrap() == before, "{form}");
     }
 }
+
+#[test]
+fn skill_approval_requires_the_reviewed_revision() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let pending = propose(store, vec![skill("review")]);
+    let other = propose(store, vec![instruction("guide", "later")]);
+    store.approve("cli", other, |_| Ok(())).unwrap();
+    let digest = store.pending().unwrap().remove(0).proposed.digest();
+    assert!(store.approve("cli", pending, |_| Ok(())).is_err());
+    assert!(
+        store
+            .approve_reviewed("liquid", pending, Some((0, &digest)), |_| Ok(()))
+            .is_err()
+    );
+    store
+        .approve_reviewed("liquid", pending, Some((1, &digest)), |_| Ok(()))
+        .unwrap();
+    assert!(
+        store
+            .current()
+            .unwrap()
+            .blocks
+            .skills
+            .contains_key("review")
+    );
+}
+
+#[test]
+fn refused_skill_files_are_named() {
+    let fixture = Fixture::new();
+    for body in ["binary\0".to_owned(), "x".repeat(262145)] {
+        let change = skill_files("review", &[("SKILL.md", "go"), ("bad.py", &body)]);
+        let error = fixture
+            .store
+            .propose("cli", "change", Proposed::Changes(vec![change]))
+            .unwrap_err();
+        assert!(error.contains("bad.py"), "{error}");
+    }
+}
+
+#[test]
+fn only_the_proposal_shown_can_be_approved() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let number = propose(store, vec![skill("guide")]);
+    let shown = store.pending().unwrap().remove(0).proposed;
+    let other = propose(store, vec![skill("other")]);
+    assert!(
+        store
+            .approve_reviewed("liquid", other, Some((0, &shown.digest())), |_| Ok(()))
+            .is_err()
+    );
+    assert!(store.current().unwrap().blocks.skills.is_empty());
+    store
+        .approve_reviewed("liquid", number, Some((0, &shown.digest())), |_| Ok(()))
+        .unwrap();
+    assert!(store.current().unwrap().blocks.skills.contains_key("guide"));
+}
+
+#[test]
+fn the_host_records_only_well_formed_claims_outside_the_skill() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let submit = |repository: &str, commit: &str, license: &str| {
+        let source = crate::SkillSource {
+            repository: repository.to_owned(),
+            commit: commit.to_owned(),
+            license: Some(license.to_owned()),
+        };
+        store.submit(
+            "cli",
+            "guide",
+            crate::Submission {
+                changes: vec![skill("guide")],
+                sources: [("guide".to_owned(), source)].into(),
+            },
+        )
+    };
+    let url = "https://example.org/studio/guide";
+    let commit = "a".repeat(40);
+    assert!(submit("https://someone@example.org/guide", &commit, "MIT").is_err());
+    assert!(submit(url, "abc", "MIT").is_err());
+    assert!(submit(url, &commit, "MIT\u{202e}").is_err());
+    let number = submit(url, &commit, "MIT").unwrap();
+    let Proposed::Sourced {
+        base_revision,
+        sources,
+        ..
+    } = store.pending().unwrap().remove(0).proposed
+    else {
+        panic!()
+    };
+    assert_eq!(
+        (base_revision, sources["guide"].repository.as_str()),
+        (0, url)
+    );
+    let installed = store.approve("cli", number, |_| Ok(())).unwrap();
+    assert_eq!(installed.blocks.skills["guide"].len(), 1);
+}
+
+#[test]
+fn an_oversize_skill_revision_never_enters_the_review_queue() {
+    let fixture = Fixture::new();
+    let mut files = std::collections::BTreeMap::from([("SKILL.md".to_owned(), "go".to_owned())]);
+    for i in 0..32 {
+        files.insert(format!("{i}.txt"), "x".repeat(256 * 1024));
+    }
+    let change = Change::Skill {
+        name: "large".to_owned(),
+        files: Some(files),
+    };
+    assert!(
+        fixture
+            .store
+            .propose("cli", "guide", Proposed::Changes(vec![change]))
+            .is_err()
+    );
+    assert!(fixture.store.pending().unwrap().is_empty());
+}

@@ -1569,6 +1569,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     agentProblem: widget.agentProblem,
     capabilities: switch (widget.capabilities) {
       final caps? => CapabilitiesSidebar(
+        proposals: widget.state != null,
         caps: caps,
         agents: widget.state?.agents.list.value ?? const [],
       ),
@@ -1700,6 +1701,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
               if (widget.state case final state?) LostToolsNotice(state),
               Expanded(
                 child: CapabilitiesContent(
+                  session: widget.state,
                   caps: caps,
                   agents: widget.state?.agents.list.value ?? const [],
                 ),

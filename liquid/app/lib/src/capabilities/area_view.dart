@@ -2,7 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../agent/config_ask.dart';
 import '../controls.dart';
+import '../session/session_state.dart';
+import '../session/backend.dart';
+import '../text.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/capabilities_area.dart';
 import '../session/agents_state.dart' show HostAgent;
@@ -26,6 +30,7 @@ const _propertyName = 88.0;
 class const CapabilitiesContent({
   super.key,
   required final CapabilitiesState caps,
+  final SessionState? session,
   final List<HostAgent> agents = const [],
 }) extends StatelessWidget {
   @override
@@ -37,10 +42,31 @@ class const CapabilitiesContent({
       caps.seams.changes,
     ]),
     builder: (context, _) {
+      final open = caps.selected.value;
+      if (open == pendingProposals && session != null) {
+        final state = session!;
+        return ListView(
+          children: [
+            AreaHeader(
+              caps: caps,
+              crumbs: const ['Capabilities', 'Pending proposals'],
+            ),
+            if (state.hostAddresses.every((address) => !state.answers(address)))
+              const Text('No connected agent hosts.'),
+            for (final address in state.hostAddresses)
+              if (state.hostOf(address) case final host?)
+                _OnHost(
+                  state,
+                  host,
+                  state.hostNameOf(address),
+                  key: ObjectKey(host),
+                ),
+          ],
+        );
+      }
       if (caps.seams.firstOpen() case final screen?) return screen;
       final tree = caps.tree.value;
       if (tree == null) return const SizedBox.shrink();
-      final open = caps.selected.value;
       if (open == changedOnHosts) {
         return caps.seams.question?.call(agents) ?? const SizedBox.shrink();
       }
@@ -237,4 +263,68 @@ class const _CodeSurface({
       ],
     );
   }
+}
+
+class const _OnHost(
+  final SessionState session,
+  final HostBackend host,
+  final String name, {
+  super.key,
+}) extends StatefulWidget {
+  @override
+  State<_OnHost> createState() => _OnHostState();
+}
+
+class _OnHostState() extends State<_OnHost> {
+  late var pending = widget.host.configurationProposals();
+
+  void _refresh() {
+    if (mounted) setState(() => pending = widget.host.configurationProposals());
+  }
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: readingWidth),
+      child: FutureBuilder(
+        future: pending,
+        builder: (context, result) {
+          final ready = result.connectionState == ConnectionState.done;
+          final reviews = result.data;
+          return Column(
+            crossAxisAlignment: .stretch,
+            children: [
+              Wrap(
+                alignment: .end,
+                crossAxisAlignment: .center,
+                children: [
+                  if (!ready)
+                    Text('Reading ${widget.name}…')
+                  else if (result.hasError)
+                    Text('${widget.name} · ${messageOf(result.error!)}')
+                  else if (reviews!.isEmpty)
+                    Text('No pending Skill proposals on ${widget.name}'),
+                  if (ready) GhostButton(label: 'Refresh', onPressed: _refresh),
+                ],
+              ),
+              if (ready && reviews != null)
+                for (final proposal in reviews)
+                  ConfigAsk(
+                    widget.session,
+                    widget.host,
+                    widget.name,
+                    proposal,
+                    key: ValueKey((
+                      proposal.number,
+                      proposal.digest,
+                      proposal.revision,
+                    )),
+                    refresh: _refresh,
+                  ),
+            ],
+          );
+        },
+      ),
+    ),
+  );
 }

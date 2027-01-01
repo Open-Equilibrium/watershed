@@ -19,6 +19,8 @@ mod homes;
 pub(crate) mod instance_homes;
 pub(crate) mod kept;
 mod keys;
+mod proposal;
+pub use proposal::{SkillSource, Submission};
 pub(crate) mod sets;
 pub(crate) mod shared;
 mod skill_folders;
@@ -82,6 +84,7 @@ pub enum Change {
     },
     Skill {
         name: String,
+        #[serde(default, deserialize_with = "proposal::files")]
         files: Option<BTreeMap<String, String>>,
     },
     McpServer {
@@ -116,6 +119,11 @@ impl Change {
 #[serde(rename_all = "snake_case")]
 pub enum Proposed {
     Changes(Vec<Change>),
+    Sourced {
+        base_revision: u64,
+        changes: Vec<Change>,
+        sources: BTreeMap<String, SkillSource>,
+    },
     Restore(u64),
 }
 
@@ -238,7 +246,10 @@ pub(crate) fn check_change(change: &Change) -> Result<(), String> {
         }
         Change::Skill { name, files } => {
             check_name(name)?;
-            files.as_ref().map_or(Ok(()), check_skill)
+            files
+                .as_ref()
+                .map_or(Ok(()), check_skill)
+                .map_err(|error| format!("Skill {name:?} is incomplete. {error}"))
         }
         Change::McpServer { name, server } => {
             check_name(name)?;
@@ -292,25 +303,15 @@ fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
     if !files.contains_key("SKILL.md") {
         return Err("A skill needs a SKILL.md.".to_owned());
     }
-    tools::front_name(files).map_or(Ok(()), check_name)?;
-    if files.len() > MAX_ENTRIES {
-        return Err(format!("A skill holds at most {MAX_ENTRIES} files."));
+    tools::front_name(files)
+        .map_or(Ok(()), check_name)
+        .map_err(|error| format!("SKILL.md: {error}"))?;
+    if let Some(path) = files.keys().nth(MAX_ENTRIES) {
+        return Err(format!(
+            "Refused {path:?}. A skill holds at most {MAX_ENTRIES} files."
+        ));
     }
-    let folded: std::collections::BTreeSet<String> =
-        files.keys().map(|p| p.to_ascii_lowercase()).collect();
-    if folded.len() < files.len()
-        || folded.iter().any(|p| {
-            folded
-                .range(format!("{p}/")..)
-                .next()
-                .is_some_and(|q| q.starts_with(&format!("{p}/")))
-        })
-    {
-        return Err(
-            "Two skill paths clash: one names the other's folder, or they differ only in case."
-                .to_owned(),
-        );
-    }
+    let folded: BTreeMap<_, _> = files.keys().map(|p| (p.to_ascii_lowercase(), p)).collect();
     for (path, text) in files {
         let fine = path.len() <= 255
             && path.split('/').all(|part| {
@@ -326,7 +327,17 @@ fn check_skill(files: &BTreeMap<String, String>) -> Result<(), String> {
                 "The skill path {path:?} must be relative, without empty, hidden or .. parts or a dot at the end of a name."
             ));
         }
-        check_text("A skill file", text, MAX_TEXT)?;
+        let key = path.to_ascii_lowercase();
+        let other = folded[&key];
+        if other != path {
+            return Err(format!("Skill paths {path:?} and {other:?} clash in case."));
+        }
+        for (at, _) in key.match_indices('/') {
+            if let Some(parent) = folded.get(&key[..at]) {
+                return Err(format!("Skill paths {path:?} and {parent:?} clash."));
+            }
+        }
+        check_text(&format!("Skill file {path:?}"), text, MAX_TEXT)?;
     }
     Ok(())
 }
@@ -404,7 +415,7 @@ pub(crate) fn check_blocks(blocks: &Blocks) -> Result<(), String> {
         .try_for_each(|difference| check_change(&difference.change))
 }
 
-pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {
+pub(crate) fn check_capacity(blocks: &Blocks) -> Result<(), String> {
     let entries = [
         blocks.instructions.len(),
         blocks.skills.len(),
@@ -415,6 +426,11 @@ pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {
             "A revision holds at most {MAX_ENTRIES} blocks of each kind and {MAX_TOTAL} bytes."
         ));
     }
+    Ok(())
+}
+
+pub(crate) fn check_size(blocks: &Blocks) -> Result<(), String> {
+    check_capacity(blocks)?;
     let folded: std::collections::BTreeSet<String> = blocks
         .skills
         .keys()
