@@ -171,16 +171,61 @@ void main() {
   Future<void> command(WidgetTester tester, LogicalKeyboardKey pressed) =>
       chord(tester, .metaLeft, pressed);
 
-  testWidgets('a sheet fills cells from the empty New editor', (tester) async {
-    await show(tester, rows: []);
-    await tap(tester, kit.inTable(find.text('New')));
-    held = const Pasted(text: 'Aster\t10\nBirch\t20');
+  for (final leave in ['Enter', 'click']) {
+    testWidgets('$leave after paste keeps the pasted value', (tester) async {
+      await show(
+        tester,
+        rows: [_invoice('Aster', null), _invoice('Birch', 20)],
+      );
+      await click(tester, 0, 1);
+      await key(tester, .enter);
+      expectOne(keyed('cell editor'));
+      final reading = Completer<void>();
+      readClipboard = () async {
+        await reading.future;
+        return const Pasted(text: '42');
+      };
+      await command(tester, .keyV);
+      if (leave == 'Enter') {
+        await key(tester, .enter);
+      } else {
+        await click(tester, 1, 1);
+      }
+      reading.complete();
+      await tester.pumpAndSettle();
+      expect(stored().map((row) => row[1]), ['42', '20']);
+    });
+  }
+  testWidgets('one quoted multiline value stays in the editor', (tester) async {
+    await show(tester, rows: [rowWith('blank', {}), _invoice('Birch', 20)]);
+    await click(tester, 0, 0);
+    await key(tester, .enter);
+    expectOne(keyed('cell editor'));
+    held = const Pasted(text: '"First\nLast"\n');
     await command(tester, .keyV);
-    expect(stored().map((row) => row.take(2).join(' ')), [
-      'Aster 10',
-      'Birch 20',
-    ]);
+    expect(stored().last.first, 'Birch');
+    expectOne(keyed('cell editor'));
   });
+
+  for (final keyboard in [false, true]) {
+    testWidgets('a sheet fills cells from New (keyboard $keyboard)', (
+      tester,
+    ) async {
+      await show(tester, rows: []);
+      if (keyboard) {
+        await tabTo(tester, keyed('table grid'));
+        await key(tester, .enter);
+      } else {
+        await tap(tester, kit.inTable(find.text('New')));
+      }
+      held = const Pasted(text: 'Aster\t10\nBirch\t20');
+      await command(tester, .keyV);
+      expect(stored().map((row) => row.take(2).join(' ')), [
+        'Aster 10',
+        'Birch 20',
+      ]);
+    });
+  }
 
   testWidgets('cells are selected by dragging, with ⇧ and with the keys', (
     tester,

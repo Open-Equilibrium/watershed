@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../agent/delimited_text.dart';
 import '../editing/first_letters.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
@@ -415,6 +416,7 @@ class CellSelection({
       (!editing || commit(stay: false));
 
   void _startEdit(String text) {
+    editVersion++;
     _edited = target;
     if (onNew) edit.begin(text, edited: text.isNotEmpty);
     if (_edited case (final row, final field, final cell)) {
@@ -432,6 +434,7 @@ class CellSelection({
   }
 
   final _refused = <(String, String, String)>[];
+  int editVersion = 0;
 
   (String, String, String)? get refused => onNew && !editing
       ? _refused.where((entry) => entry.$1 == _fieldId).firstOrNull
@@ -486,10 +489,10 @@ class CellSelection({
   }
 
   bool pasteIntoEmpty(Pasted read, {required bool plain}) {
-    if (!editing || edit.text.isNotEmpty) return false;
     final text = read.text ?? '';
-    if (text.contains('\t') ||
-        text.trimRight().contains(RegExp(r'[\r\n]')) ||
+    final rows = readDelimited(text, '\t').rows;
+    if (rows.length > 1 ||
+        rows.isNotEmpty && rows.first.length > 1 ||
         !plain &&
             RegExp(
                   r'<t[dh]\b',
@@ -499,7 +502,7 @@ class CellSelection({
       _endEdit(stay: true);
       return true;
     }
-    edit.value = textAtEnd(text);
+    edit.value = textAtEnd(rows.isEmpty ? text : rows.single.single);
     return false;
   }
 

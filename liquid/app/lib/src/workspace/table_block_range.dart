@@ -184,21 +184,24 @@ extension _TableBlockRange on _TableBlockState {
   }
 
   Future<void> _paste({bool plain = false}) async {
-    final range = _range.range;
+    final range = _cells.onNew
+        ? CellRange.between(_cells.selected!, _cells.selected!)
+        : _range.range;
     if (range == null) return;
     final CellRange(:top, :left, :height, :width) = range;
     final picked = _picked(range);
     final into = _cells.target;
-    final editing = _cells.editing;
+    final edit = _cells.editing ? _cells.editVersion : null;
     Pasted? files;
     try {
       final done = await _answered('Paste', () async {
         final read = await readClipboard();
         if (read.skippedNotice case final told?) _state.report(told);
-        if (editing &&
-            (!mounted ||
-                _cells.target != into ||
-                !_cells.pasteIntoEmpty(read, plain: plain))) {
+        if (mounted &&
+            _cells.editing &&
+            _cells.editVersion == edit &&
+            _cells.edit.text.isEmpty &&
+            !_cells.pasteIntoEmpty(read, plain: plain)) {
           return null;
         }
         final file = into?.$2.kind == .file;
@@ -326,7 +329,8 @@ extension _TableBlockRange on _TableBlockState {
       }
     }
     if (_tab.layout == .list) return _listKey(event);
-    if (_cells.selected == null || _cells.onNew) return null;
+    if (_cells.selected == null) return null;
+    if (_cells.onNew && !isPaste(event) && !isPlainPaste(event)) return null;
     final keys = HardwareKeyboard.instance;
     final alone = !keys.isOtherLeadPressed && !keys.isAltPressed;
     final meta = alone && keys.isLeadPressed && !keys.isShiftPressed;
