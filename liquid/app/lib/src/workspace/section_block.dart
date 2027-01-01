@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
-import '../finishing.dart';
+import '../editing/text_change.dart';
 import '../owns.dart';
 import '../pasted_html.dart';
 import '../menu.dart';
@@ -14,6 +14,7 @@ import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
 import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
+import '../text.dart' show messageOf;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'web/web_embed_view.dart';
@@ -85,7 +86,8 @@ class SectionBlockState()
   }
 
   void _saved(bool typed) {
-    if (typed && _current) {
+    _swap();
+    if (typed && _current && _draft.version != 0) {
       _pause = Timer(readBackPause, () => unawaited(_read()));
     }
   }
@@ -102,7 +104,7 @@ class SectionBlockState()
   final _rows = GlobalKey<RowOfferState>();
   final _menu = OverlayPortalController();
   final _formulaCard = OverlayPortalController();
-  final _formulaShown = ValueNotifier<_FormulaEdit?>(null);
+  late (ValueRun, Rect) _formulaShown;
   FormulaReferences? _formulaRefs;
   Pos? _valueAt;
   var _choices = const <SlashCommand>[];
@@ -132,6 +134,7 @@ class SectionBlockState()
       active.select(model.end(line));
     });
     listen(model, _edited);
+    listen(model.field, _moveFormulas);
     _finished = _state.finishing.add(model.settle);
     _views.caret.addListener(_takeCaret);
     _views.state.pendingPlacementsDropped.addListener(_forgetPending);
@@ -173,6 +176,7 @@ class SectionBlockState()
   }
 
   void _detach() {
+    _state.submissions.removeWhere((_, draft) => draft == _draft);
     _draft
       ..created = null
       ..saved = null;
@@ -261,6 +265,7 @@ class SectionBlockState()
       ..base = sectionText(stored)
       ..version = (announced ?? 0) + 1;
     model.load(stored);
+    _swap();
     unawaited(_computeValues(block, stored));
     if (!_loaded) {
       setState(() => _loaded = true);
@@ -378,6 +383,7 @@ class SectionBlockState()
   }
 
   void _moved() {
+    if (_expression != null) _closeMenu();
     _wanted = null;
     _rows.currentState?.moved();
   }
@@ -652,6 +658,7 @@ class SectionBlockState()
   }
 
   void _closeMenu() {
+    _expression = null;
     _slash = null;
     if (_menu.isShowing) _menu.hide();
   }
@@ -765,20 +772,21 @@ class SectionBlockState()
       final handled = _rangeKey(event);
       if (handled != null) return handled;
     }
+    if (_expression != null) {
+      final key = event.logicalKey;
+      if (key == .enter || key == .numpadEnter) {
+        return _submit() ? .handled : .ignored;
+      }
+      if (key == .tab && _suggestions.isNotEmpty) {
+        _takeName(_chosen < 0 ? 0 : _chosen);
+        return .handled;
+      }
+      return _picker.key(event);
+    }
     if (_rows.currentState?.key(event) == .handled) {
       return .handled;
     }
-    if (!_menu.isShowing) return .ignored;
-    if (event.logicalKey == .escape) {
-      _closeMenu();
-      return .handled;
-    }
-    return Picker(
-      count: _choices.length,
-      chosen: _chosen,
-      onChoose: (index) => setState(() => _chosen = index),
-      onTake: (index) => _take(_choices[index]),
-    ).key(event);
+    return _menu.isShowing ? _picker.key(event) : .ignored;
   }
 
   Future<void> _paste() async {
@@ -993,17 +1001,179 @@ class SectionBlockState()
     });
   }
 
-  void _formulaAt(Pos at, Rect rect) =>
-      unawaited(_openFormula(_FormulaEdit(at: at, rect: rect)));
+  TextRange? _expression;
+  late Future<List<Suggestion>> _names;
+  List<Suggestion> _suggestions = const [];
+  String? _issue;
 
-  void _editFormula(ValueRun run, Rect rect) => unawaited(
-    _openFormula(
-      _FormulaEdit(
-        at: (para: run.para, offset: run.start),
-        rect: rect,
-        run: run,
-      ),
-    ),
+  String _source(TextRange range) =>
+      range.textInside(model.field.text).substring(1);
+
+  bool _formulaAt(int start, String inserted) {
+    if (inserted == '\n') return _submit();
+    final field = model.field;
+    final end = field.selection.extentOffset;
+    final fresh = _expression?.isCollapsed ?? true;
+    final at = fresh ? start : _expression!.start;
+    if (end <= at ||
+        inserted.contains('\n') ||
+        !field.text.startsWith('=', at) ||
+        end > at + 1 && RegExp(r'[\s=>]').hasMatch(field.text[at + 1])) {
+      return false;
+    }
+    if (fresh) {
+      if (!inserted.startsWith('=')) return false;
+      final left = start > 0 ? field.text[start - 1] : '';
+      if (left != chipMark && left.trim().isNotEmpty) return false;
+      final pos = model.at(start);
+      final marks = model.paras[pos.para].marksAt(pos.offset);
+      if (marks.keys.any((k) => k == .code || k == .link)) return false;
+      _rows.currentState?.close();
+      _names = sectionNames(_state, _page);
+    }
+    final range = _expression = TextRange(start: at, end: end);
+    _suggestions = const [];
+    _issue = null;
+    _chosen = -1;
+    if (_menu.isShowing) _menu.hide();
+    unawaited(_suggest(range));
+    return true;
+  }
+
+  static final _parts = RegExp(r"""'[^']*'?|"[^"]*"?|([(),;+\-−*/^&=<>%])""");
+  String _word(String text) {
+    var at = 0;
+    for (final part in _parts.allMatches(text)) {
+      if (part[1] != null) at = part.end;
+    }
+    return text.substring(at).trimLeft();
+  }
+
+  Future<void> _suggest(TextRange range) async {
+    try {
+      final known = await _names;
+      if (!mounted || !identical(_expression, range)) return;
+      if (!model.field.value.composing.isCollapsed) return;
+      final source = _source(range);
+      final word = _word(source);
+      if (word.isNotEmpty) _suggestions = suggestionsFor(word, known);
+      final lower = source.toLowerCase();
+      final used = known.where((s) => lower.contains(s.name.toLowerCase()));
+      _issue = resolveNames(source, used).$2;
+    } on Object catch (error) {
+      if (!mounted || !identical(_expression, range)) return;
+      _issue = messageOf(error);
+    }
+    if (_issue != null || _suggestions.isNotEmpty) {
+      _redraw();
+      _menu.show();
+    }
+  }
+
+  bool _submit() {
+    final range = _expression;
+    if (range == null || range.end <= range.start + 1) {
+      _closeMenu();
+      return false;
+    }
+    if (_chosen >= 0) {
+      _takeName(_chosen);
+      return true;
+    }
+    final text = range.textInside(model.field.text);
+    final item = SubmittedFormula(range.end, text);
+    _state.submissions[item] = _draft;
+    _expression = TextRange.collapsed(range.start);
+    _menu.hide();
+    _suggestions = const [];
+    unawaited(_resolve(item));
+    return true;
+  }
+
+  String _before = '';
+  void _moveFormulas() {
+    final text = model.field.text;
+    final before = _before;
+    if (text == before) return;
+    _before = text;
+    late final moves = TextMoves(before, text);
+    _state.submissions.removeWhere((item, draft) {
+      if (draft != _draft) return false;
+      final start = moves.placed(item.start + 1) - 1;
+      item.end = moves.placed(item.end);
+      return item.start != start ||
+          start < 0 ||
+          !text.startsWith(item.text, start);
+    });
+    final range = _expression;
+    if (!model.writing || range == null || range.isCollapsed) return;
+    final end = moves.placed(range.end);
+    final start = end - (range.end - range.start);
+    if (start < 0 || !text.startsWith(range.textInside(before), start)) {
+      _closeMenu();
+    } else if (end != range.end) {
+      _expression = TextRange(start: start, end: end);
+      _formulaAt(end, '');
+    }
+  }
+
+  Future<void> _resolve(SubmittedFormula item) async {
+    final pending = _expression;
+    final source = item.text.substring(1);
+    final queue = _state.submissions;
+    try {
+      final (formula, issue) = resolveNames(source, await _names, check: true);
+      if (issue != null) throw issue;
+      if (formula.contains('{') && queue.containsKey(item)) {
+        final fresh = await sectionNames(_state, _page);
+        final (current, problem) = resolveNames(source, fresh);
+        if (problem != null) throw problem;
+        if (current != formula) throw 'A reference changed.';
+      }
+      item.value = BridgeMark(kind: .value, formula: formula, shown: item.text);
+    } on Object catch (error) {
+      if (queue.remove(item) == null) return;
+      if (identical(_expression, pending)) {
+        setState(() => _issue = messageOf(error));
+        _menu.show();
+      } else {
+        _state.report(messageOf(error));
+      }
+    }
+    if (mounted) _swap();
+  }
+
+  void _swap() async {
+    final queue = _state.submissions;
+    if (queue.isEmpty || !_idle || model.holding || _draft.held) return;
+    final item = queue.keys.where((k) => queue[k] == _draft).firstOrNull;
+    if (item == null || item.value == null || _draft.version == 0) return;
+    if (_state.input ?? _state.pageWork(_page) case final saving?) {
+      await saving;
+      if (mounted) _swap();
+      return;
+    }
+    if (_draft.base != '\n${model.field.text}') return;
+    queue.remove(item);
+    final range = TextRange(start: item.start, end: item.end);
+    model.correct(range, chipMark, item.value);
+  }
+
+  void _takeName(int index) {
+    final range = _expression!;
+    final item = _suggestions[index];
+    final start = range.end - _word(_source(range)).length;
+    final name = item.reference == null ? '${item.name}(' : item.name;
+    editor?.typeText(name, TextRange(start: start, end: range.end));
+  }
+
+  Picker get _picker => Picker(
+    width: 280,
+    count: _expression == null ? _choices.length : _suggestions.length,
+    chosen: _chosen < 0 ? null : _chosen,
+    onChoose: (index) => setState(() => _chosen = index),
+    onTake: _expression == null ? (i) => _take(_choices[i]) : _takeName,
+    onEscape: _closeMenu,
   );
 
   Object? _formulaOpening;
@@ -1013,60 +1183,57 @@ class SectionBlockState()
     _valueAt = null;
   }
 
-  Future<void> _openFormula(_FormulaEdit shown) async {
+  void _editFormula(ValueRun run, Rect rect) async {
     final opening = _formulaOpening = Object();
     _formulaRefs ??= await loadFormulaReferences(_state, page: _page);
     if (!mounted || _formulaOpening != opening) return;
     _formulaOpening = null;
-    _formulaShown.value = shown;
+    setState(() => _formulaShown = (run, rect));
     _formulaCard.show();
   }
 
-  void _closeFormula() {
-    _formulaCard.hide();
-    _formulaShown.value = null;
-  }
-
-  void _backFromFormula() {
-    _closeFormula();
-    _focus.requestFocus();
-  }
-
-  void _keepEquals() {
-    final shown = _formulaShown.value;
-    _backFromFormula();
-    if (shown == null) return;
-    model.insert(shown.at, '= ', const {});
-    editor?.select((para: shown.at.para, offset: shown.at.offset + 2));
-  }
-
-  void _commitFormula(String formula) {
-    final shown = _formulaShown.value;
-    if (shown == null) return;
-    final run = shown.run;
-    final at = run == null ? shown.at : (para: run.para, offset: run.start);
-    if (formula.isEmpty) {
-      if (run != null) {
-        model.write([
-          edit(
-            .splice,
-            at: model.flat((para: run.para, offset: run.start)),
-            end: model.flat((para: run.para, offset: run.end)),
-          ),
-        ]);
-      }
-      return;
-    }
+  void _commitFormula(ValueRun run, String formula) {
+    final at = (para: run.para, offset: run.start);
+    final start = model.flat(at);
     model.write([
-      if (run != null)
-        edit(
-          .splice,
-          at: model.flat((para: run.para, offset: run.start)),
-          end: model.flat((para: run.para, offset: run.end)),
-        ),
-      edit(.value, at: model.flat(at), text: formula),
+      edit(.splice, at: start, end: start + run.end - run.start),
+      if (formula.isNotEmpty) edit(.value, at: start, text: formula),
     ]);
-    _valueAt = at;
+    if (formula.isNotEmpty) _valueAt = at;
+  }
+
+  Widget _card(BuildContext context) {
+    final (run, rect) = _formulaShown;
+    final ws = context.ws;
+    final known = _formulaRefs!;
+    final names = {
+      for (final item in known.names) item.reference!.token: item.name,
+    };
+    final formula = run.formula;
+    return Positioned(
+      left: rect.left,
+      top: rect.bottom + 4,
+      child: Container(
+        width: 320,
+        padding: const .all(WsMetrics.space2),
+        decoration: roundedBox(ws.card, border: ws.border),
+        child: FormulaField(
+          finishing: _state.finishing,
+          key: ValueKey('section formula ${run.para} ${run.start}'),
+          formula: formula,
+          names: tokenNames(formula, (ids, _) => names['{${ids.join('.')}}']),
+          known: () => [...known.names, ...formulaFunctions],
+          linked: (token) => known.links[token],
+          onCommit: (text) async => _commitFormula(run, text),
+          onBack: () {
+            _formulaCard.hide();
+            _focus.requestFocus();
+          },
+          onDone: _formulaCard.hide,
+          always: true,
+        ),
+      ),
+    );
   }
 
   Future<void> _openPage(String page) async {
@@ -1142,25 +1309,7 @@ class SectionBlockState()
     );
     editor = OverlayPortal(
       controller: _formulaCard,
-      overlayChildBuilder: (context) => ValueListenableBuilder<_FormulaEdit?>(
-        valueListenable: _formulaShown,
-        builder: (context, edit, _) {
-          if (edit == null) return const SizedBox.shrink();
-          return Positioned(
-            left: edit.rect.left,
-            top: edit.rect.bottom + 4,
-            child: _FormulaCard(
-              finishing: _state.finishing,
-              edit: edit,
-              references: _formulaRefs,
-              onCommit: _commitFormula,
-              onDone: _closeFormula,
-              onBack: _backFromFormula,
-              onSpace: edit.run == null ? _keepEquals : null,
-            ),
-          );
-        },
-      ),
+      overlayChildBuilder: _card,
       child: editor,
     );
     editor = CallbackShortcuts(
@@ -1177,68 +1326,24 @@ class SectionBlockState()
     return AnchoredMenu(
       controller: _menu,
       anchor: caretRect,
+      onClose: _expression == null ? null : _closeMenu,
       width: 300,
-      height: SlashCommands.heightFor(_choices),
+      height: _expression == null
+          ? SlashCommands.heightFor(_choices)
+          : WsMetrics.rowMenu * (_suggestions.length + 1) +
+                2 * WsMetrics.space1,
       gap: 0,
-      menu: (context) => SlashCommands(
-        choices: _choices,
-        chosen: _chosen,
-        onChoose: _take,
-        onHover: (index) => setState(() => _chosen = index),
-      ),
+      menu: (context) => _expression != null
+          ? formulaMenu(_picker, _suggestions, _issue, reset: _expression)
+          : SlashCommands(
+              choices: _choices,
+              chosen: _chosen,
+              onChoose: _take,
+              onHover: (index) => setState(() => _chosen = index),
+            ),
       child: Padding(
         padding: const .only(bottom: WsMetrics.space1),
         child: editor,
-      ),
-    );
-  }
-}
-
-class const _FormulaEdit({
-  required final Pos at,
-  required final Rect rect,
-  final ValueRun? run,
-});
-
-class const _FormulaCard({
-  required final Finishing finishing,
-  required final _FormulaEdit edit,
-  required final FormulaReferences? references,
-  required final void Function(String formula) onCommit,
-  required final VoidCallback onDone,
-  required final VoidCallback onBack,
-  final VoidCallback? onSpace,
-}) extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    final ws = context.ws;
-    final known = references;
-    final formula = edit.run?.formula ?? '';
-    return Container(
-      width: 320,
-      padding: const .all(WsMetrics.space2),
-      decoration: roundedBox(ws.card, border: ws.border),
-      child: FormulaField(
-        finishing: finishing,
-        key: ValueKey('section formula ${edit.at.para} ${edit.at.offset}'),
-        formula: formula,
-        names: tokenNames(
-          formula,
-          (ids, _) => (known?.names ?? const <Suggestion>[])
-              .where((shown) => shown.reference?.token == '{${ids.join('.')}}')
-              .firstOrNull
-              ?.name,
-        ),
-        known: () => [
-          ...?known?.names,
-          for (final name in formulaFunctions) Suggestion(name, 'Function'),
-        ],
-        linked: (token) => known?.links[token],
-        onCommit: (text) async => onCommit(text),
-        onBack: onBack,
-        onDone: onDone,
-        always: true,
-        onSpace: onSpace,
       ),
     );
   }

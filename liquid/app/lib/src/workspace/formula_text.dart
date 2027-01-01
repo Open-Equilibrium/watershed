@@ -4,56 +4,22 @@ import 'package:intl/intl.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/database.dart' show BridgeField;
 import '../after_build.dart';
+import '../editing/text_change.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'table_cells.dart' show numberText;
 
 const chipMark = '￼';
 
-const formulaFunctions = [
-  'SUM',
-  'AVERAGE',
-  'MIN',
-  'MAX',
-  'COUNT',
-  'COUNTA',
-  'COUNTBLANK',
-  'SUMIF',
-  'COUNTIF',
-  'AVERAGEIF',
-  'PRODUCT',
-  'MEDIAN',
-  'IF',
-  'IFERROR',
-  'AND',
-  'OR',
-  'NOT',
-  'ROUND',
-  'ROUNDUP',
-  'ROUNDDOWN',
-  'ABS',
-  'INT',
-  'MOD',
-  'POWER',
-  'SQRT',
-  'LEN',
-  'UPPER',
-  'LOWER',
-  'TRIM',
-  'LEFT',
-  'RIGHT',
-  'MID',
-  'CONCAT',
-  'TEXTJOIN',
-  'INDEX',
-  'ISBLANK',
-  'ISNUMBER',
-  'ISTEXT',
-  'ISERROR',
-  'TODAY',
-  'NOW',
-  'DATE',
-  'DAYS',
+final formulaFunctions = [
+  for (final name
+      in ('SUM AVERAGE MIN MAX COUNT COUNTA COUNTBLANK '
+              'SUMIF COUNTIF AVERAGEIF PRODUCT MEDIAN IF IFERROR AND OR NOT '
+              'ROUND ROUNDUP ROUNDDOWN ABS INT MOD POWER SQRT '
+              'LEN UPPER LOWER TRIM LEFT RIGHT MID CONCAT TEXTJOIN INDEX '
+              'ISBLANK ISNUMBER ISTEXT ISERROR TODAY NOW DATE DAYS')
+          .split(' '))
+    Suggestion(name, 'Function'),
 ];
 
 class const Reference(final String token, final String name);
@@ -72,14 +38,18 @@ Suggestion suggestReference(
   bool local = false,
 }) => Suggestion(name, detail, reference: Reference(token, name), local: local);
 
-(String, String?) resolveNames(String formula, Iterable<Suggestion> known) =>
-    typedFormula(
-      formula: formula,
-      names: [
-        for (final suggestion in known)
-          if (suggestion.local) (suggestion.name, suggestion.reference!.token),
-      ],
-    );
+(String, String?) resolveNames(
+  String formula,
+  Iterable<Suggestion> known, {
+  bool check = false,
+}) => typedFormula(
+  check: check,
+  formula: formula,
+  names: [
+    for (final suggestion in known)
+      if (suggestion.local) (suggestion.name, suggestion.reference!.token),
+  ],
+);
 
 Iterable<Suggestion> fieldNames(
   Iterable<BridgeField> fields, [
@@ -244,36 +214,21 @@ class FormulaText() extends TextEditingController {
   }
 
   List<Reference> _kept(String before, String after, int caret) {
-    var start = 0;
-    while (start < before.length &&
-        start < after.length &&
-        before[start] == after[start]) {
-      start++;
-    }
-    var end = 0;
-    while (end < before.length - start &&
-        end < after.length - start &&
-        before[before.length - 1 - end] == after[after.length - 1 - end]) {
-      end++;
-    }
-    final cut = before.length - after.length;
-    if (cut > 0 &&
-        caret >= 0 &&
-        caret + cut <= before.length &&
-        after.startsWith(before.substring(0, caret)) &&
-        after.endsWith(before.substring(caret + cut))) {
-      start = caret;
-      end = before.length - caret - cut;
-    }
+    final change = changeBetween(
+      before,
+      after,
+      before.length > after.length ? caret : -1,
+    );
     int marks(String text) => chipMark.allMatches(text).length;
-    final kept = marks(before.substring(0, start));
-    final removed = marks(before.substring(start, before.length - end));
-    final added = marks(after.substring(start, after.length - end));
-    final inserted = [
-      for (var at = 0; at < added; at++)
-        at < _inserting.length ? _inserting[at] : const Reference('', '?'),
+    final kept = marks(before.substring(0, change.start));
+    final removed = marks(change.removed);
+    final added = marks(change.inserted);
+    return [
+      ...chips.take(kept),
+      for (var i = 0; i < added; i++)
+        _inserting.elementAtOrNull(i) ?? const Reference('', '?'),
+      ...chips.skip(kept + removed),
     ];
-    return [...chips.take(kept), ...inserted, ...chips.skip(kept + removed)];
   }
 
   String? get word {
