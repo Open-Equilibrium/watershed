@@ -512,7 +512,10 @@ fn the_declared_values_choose_the_face() {
         let made = style(&styles, &tree, &Surroundings::default()).unwrap();
         assert_eq!(
             made["css"]["fonts"][4]["local"],
-            json!(["arial", 700, false])
+            match cfg!(target_os = "macos") {
+                true => json!(["arial", 700, false]),
+                false => Value::Null,
+            }
         );
         assert_eq!(made["css"]["fonts"][3]["file"], "a.ttf");
         assert_eq!(made["css"]["fonts"][4]["file"], "a.ttf");

@@ -133,6 +133,9 @@ impl Styles {
             if let (None, None, Some(name)) = (&font.file, font.local, missing) {
                 return Err(build(format!("{}: the App has no file {name}", font.place)));
             }
+            if !cfg!(target_os = "macos") && font.file.is_some() {
+                font.local = None;
+            }
             let file = font.file.as_ref().filter(|_| font.local.is_none());
             let facts = file.and_then(|name| app.assets.get(name));
             let measures = match facts {
