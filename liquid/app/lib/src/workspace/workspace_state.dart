@@ -2386,7 +2386,9 @@ class WorkspaceState(
   Future<bool> mayClose(VoidCallback leave) async {
     if (_leaving) {
       _leaving = false;
-      return true;
+      if (pendingValues.refusals.isEmpty && pendingValues.drafts.isEmpty) {
+        return true;
+      }
     }
     _quitting = _closing = true;
     _unsaved = null;
@@ -2394,10 +2396,11 @@ class WorkspaceState(
     await _finishText();
     await _emptied();
     _quitting = _closing = false;
+    final seen = pendingValues.refusals;
     final why = {
       if (!fits) 'a value you typed does not fit its field',
       ?_unsaved,
-      if (pendingValues.refused case final error?) '$error',
+      ...seen.values,
     };
     if (why.isEmpty) {
       if (heldText.every((draft) => draft.told)) return true;
@@ -2412,8 +2415,12 @@ class WorkspaceState(
       .error,
       'This Workspace stays open, as not everything is saved: ${why.join('\n')}',
       open: () {
+        pendingValues.discardSeen(seen);
+        if (pendingValues.refusals.isNotEmpty) {
+          unawaited(mayClose(leave));
+          return;
+        }
         _leaving = true;
-        pendingValues.discard();
         leave();
       },
       openLabel: leaveUnsavedLabel,

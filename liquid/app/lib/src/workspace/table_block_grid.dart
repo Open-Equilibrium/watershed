@@ -405,16 +405,31 @@ extension _TableBlockGrid on _TableBlockState {
       0,
       fields.indexWhere((field) => field.kind != .id),
     );
+    double headerWidth(BridgeField field) {
+      final label = measureText(
+        field.name,
+        compactStyle(ws.textMuted),
+        MediaQuery.textScalerOf(context),
+      );
+      return math.min(180.0, label.width.ceilToDouble()) +
+          20 +
+          14 +
+          WsMetrics.space2 +
+          18 +
+          _rowSeam;
+    }
+
     final widths = [
       for (final field in fields)
         field.kind == .date && _rows.timed.contains(field.id)
             ? 232.0
-            : field.kind.rules.width,
+            : math.max(field.kind.rules.width, headerWidth(field)),
       _addWidth,
     ];
     widths[titleAt] = 0;
     final others = widths.fold(0.0, (sum, width) => sum + width);
-    widths[titleAt] = math.max(_firstWidth, width - others);
+    final room = width - others;
+    widths[titleAt] = room >= headerWidth(fields[titleAt]) ? room : _firstWidth;
     final first = widths.first;
     final starts = [0.0];
     for (final width in widths) {
@@ -504,6 +519,8 @@ extension _TableBlockGrid on _TableBlockState {
           }
           if (menu?.call(index) ?? false) {
             return AnchoredMenu(
+              height: 420,
+              width: 230,
               onClose: _fieldMenus.back,
               onLeave: _fieldMenus.close,
               menu: _fieldMenus.view,
@@ -938,22 +955,34 @@ extension _TableBlockGrid on _TableBlockState {
                 ),
               ),
             ),
-            ListenableBuilder(
-              listenable: _sideways,
-              builder: (context, child) => Padding(
-                padding: .only(left: _along),
-                child: child,
-              ),
-              child: Align(
-                alignment: .centerLeft,
-                child: _looks(
-                  'new',
-                  width,
-                  (_) =>
-                      SizedBox(width: width, child: _newLine(fields, widths)),
+            if (_cells.onNew)
+              line(
+                height: WsMetrics.rowTable,
+                color: ws.card,
+                mark: (i) => _cells.mark(context, count, i),
+                cell: (i) => _cells.editing && _cells.selected == (count, i)
+                    ? _cells.editor(context, fields[i])
+                    : _cells.selected == (count, i) && _cells.refused != null
+                    ? Text(_cells.refused!.text)
+                    : i == 0
+                    ? _newLine(fields, widths)
+                    : const SizedBox.shrink(),
+              )
+            else
+              ListenableBuilder(
+                listenable: _sideways,
+                builder: (context, child) => Padding(
+                  padding: .only(left: _along),
+                  child: child,
+                ),
+                child: Align(
+                  alignment: .centerLeft,
+                  child: SizedBox(
+                    width: width,
+                    child: _newLine(fields, widths),
+                  ),
                 ),
               ),
-            ),
             if (lines?.hidden case final hidden?
                 when hidden.isNotEmpty && grouped != null)
               ListenableBuilder(

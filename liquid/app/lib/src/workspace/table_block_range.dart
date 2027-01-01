@@ -172,16 +172,39 @@ extension _TableBlockRange on _TableBlockState {
   }, _liveFilters);
 
   Future<void> _paste({bool plain = false}) async {
-    final range = _range.range;
+    final range = _cells.onNew
+        ? CellRange.between(_cells.selected!, _cells.selected!)
+        : _range.range;
     if (range == null) return;
     final CellRange(:top, :left, :height, :width) = range;
     final picked = _picked(range);
     final into = _cells.target;
+    final state = _state;
+    final tab = _tab.id;
+    final fill = _newRowCells();
+    final edit = _cells.editing
+        ? (_cells.editVersion, _cells.edit.value)
+        : null;
     Pasted? files;
     try {
       final done = await _answered('Paste', () async {
         final read = await readClipboard();
-        if (read.skippedNotice case final told?) _state.report(told);
+        if (read.skippedNotice case final told?) state.report(told);
+        if (!mounted ||
+            tab != _tab.id ||
+            edit != null &&
+                (edit != (_cells.editVersion, _cells.edit.value) ||
+                    !_cells.editing && into == null)) {
+          state.report(
+            'Paste again: the first paste was still being inserted.',
+          );
+          return null;
+        }
+        if (edit != null &&
+            _cells.editing &&
+            !_cells.pasteIntoEmpty(read, plain: plain)) {
+          return null;
+        }
         final file = into?.$2.kind == .file;
         if (file && (read.files.isNotEmpty || read.image != null)) {
           files = read;
@@ -206,7 +229,7 @@ extension _TableBlockRange on _TableBlockState {
           height: height,
           width: width,
           grows: !_overTables,
-          fill: _newRowCells(),
+          fill: fill,
         );
         return (LiquidWorkspace workspace, BridgeAnswers? answers) =>
             workspace.pasteCells(
@@ -295,7 +318,7 @@ extension _TableBlockRange on _TableBlockState {
       final by = switch (event.logicalKey) {
         .arrowUp when row == 0 || row == null && event is KeyRepeatEvent => -1,
         .arrowDown
-            when row == (_rows.count ?? 0) - 1 ||
+            when row == (_rows.count ?? 0) - (_cells.hasNew() ? 0 : 1) ||
                 row == null && event is KeyRepeatEvent =>
           1,
         _ => 0,
@@ -308,6 +331,7 @@ extension _TableBlockRange on _TableBlockState {
     }
     if (_tab.layout == .list) return _listKey(event);
     if (_cells.selected == null) return null;
+    if (_cells.onNew && !isPaste(event) && !isPlainPaste(event)) return null;
     final keys = HardwareKeyboard.instance;
     final alone = !keys.isOtherLeadPressed && !keys.isAltPressed;
     final meta = alone && keys.isLeadPressed && !keys.isShiftPressed;
@@ -512,6 +536,9 @@ extension _TableBlockRange on _TableBlockState {
   }
 
   String? _rangeName() {
+    if (_cells.selected case (_, final field) when _cells.onNew) {
+      return 'New, ${_fields[field].name}';
+    }
     final range = _range.range;
     if (range == null) return null;
     String both(String first, String last) =>

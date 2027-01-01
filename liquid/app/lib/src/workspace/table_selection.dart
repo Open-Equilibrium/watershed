@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../agent/delimited_text.dart';
 import '../editing/first_letters.dart';
 import '../menu.dart';
 import '../rust/api/database.dart';
 import '../rust/api/media.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../text.dart';
 import '../theme/theme.dart';
 import 'ai_value.dart';
@@ -18,6 +20,7 @@ import 'field_rules.dart';
 import 'file_cells.dart';
 import 'lookup.dart';
 import 'media_block.dart';
+import 'pending_values.dart';
 import 'paste.dart';
 import 'same_content.dart';
 import 'table_cells.dart';
@@ -41,7 +44,16 @@ class CellSelection({
   required final void Function(String problem) report,
   required final Future<void> Function(BridgeMedia file) save,
   required final bool Function(KeyEvent event, Command command) pressed,
-  required final void Function(String row) insertBelow,
+  required final bool Function() hasNew,
+  required final void Function(String? row, int field) insertBelow,
+  required final Set<UnsentText> drafts,
+  required final String Function() table,
+  required final Future<String?> Function(
+    BridgeField field,
+    UnsentText entry,
+    int? next,
+  )
+  saveNew,
   required final void Function(String row) removeRow,
   required final void Function(String row, {bool aside}) openRow,
   required final void Function(BridgeRow row) openAgent,
@@ -73,6 +85,7 @@ class CellSelection({
   static BridgeField? _same(BridgeRow row, BridgeField column) => column;
 
   (int, int)? selected;
+  var onNew = false;
   var _entered = false;
   bool get entered => _entered && selected == null;
   var editing = false;
@@ -324,6 +337,8 @@ class CellSelection({
   }
 
   void _place(int row, int field) {
+    onNew = hasNew() && row == rowCount();
+    if (!onNew) _following = null;
     selected = (row, field);
     onPlaced?.call();
     explaining = false;
@@ -347,6 +362,17 @@ class CellSelection({
   var _relocating = false;
 
   void _relocate(int row, int? Function(String row) rowIndex) {
+    if (onNew) {
+      final at = fields().indexWhere((field) => field.id == _fieldId);
+      if (at < 0) return clear();
+      if (!hasNew()) {
+        selected = (row, at);
+        finish();
+        return clear();
+      }
+      selected = (rowCount(), at);
+      return;
+    }
     _rowId ??= _keyAt(row);
     final (rowId, fieldId) = (_rowId, _fieldId);
     if (rowId == null || fieldId == null) return;
@@ -383,6 +409,9 @@ class CellSelection({
   }
 
   void clear() {
+    if (editing) editVersion++;
+    _following = null;
+    onNew = false;
     selected = null;
     onPlaced?.call();
     editing = false;
@@ -398,7 +427,9 @@ class CellSelection({
       (!editing || commit(stay: false));
 
   void _startEdit(String text) {
+    editVersion++;
     _edited = target;
+    if (onNew) edit.begin(text, edited: text.isNotEmpty);
     if (_edited case (final row, final field, final cell)) {
       _unwritten.remove((rowKey(row), field.id));
       edit.begin(text, edited: text != typedText(field, cell, numbers));
@@ -413,8 +444,49 @@ class CellSelection({
     });
   }
 
-  bool commit({required bool stay}) {
+  PendingRow? _following;
+  UnsentText? _retry;
+  int editVersion = 0;
+
+  UnsentText? get refused => onNew && !editing && _following == null
+      ? drafts
+            .where(
+              (entry) =>
+                  entry.place == (table(), _fieldId) && entry.refusal != null,
+            )
+            .firstOrNull
+      : null;
+
+  bool commit({required bool stay, int? next}) {
     final target = _edited;
+    if (onNew && edit.text.trim().isNotEmpty) {
+      final field = fields()[selected!.$2];
+      final row = _retry?.target ?? _following ?? PendingRow();
+      final entry = UnsentText(
+        (table(), field.id),
+        edit.text,
+        _following == null ? _retry?.from : row.cells[field.id] ?? emptyValue,
+        target: row,
+      );
+      drafts.add(entry);
+      final saving = saveNew(field, entry, next).then(
+        (row) {
+          drafts.remove(entry);
+          return row;
+        },
+        onError: (Object problem) {
+          entry.refusal = '$problem';
+          if (!_disposed) _changed();
+          return null;
+        },
+      );
+      if (entry.from == null) row.id = saving;
+      if (next != null && next >= 0 && next < fields().length) {
+        _place(rowCount(), next);
+        _following = row;
+      }
+    }
+    if (next == null) _following = null;
     if (target == null || !edit.edited) {
       _endEdit(stay: stay);
       return true;
@@ -452,6 +524,24 @@ class CellSelection({
     );
   }
 
+  bool pasteIntoEmpty(Pasted read, {required bool plain}) {
+    final text = read.text ?? '';
+    final rows = readDelimited(text, '\t').rows;
+    if (rows.length > 1 ||
+        rows.isNotEmpty && rows.first.length > 1 ||
+        !plain &&
+            RegExp(
+                  r'<t[dh]\b',
+                  caseSensitive: false,
+                ).allMatches(read.html ?? '').length >
+                1) {
+      _endEdit(stay: true);
+      return true;
+    }
+    edit.value = textAtEnd(rows.isEmpty ? text : rows.single.single);
+    return false;
+  }
+
   void _endEdit({required bool stay}) {
     editing = false;
     _edited = null;
@@ -487,14 +577,30 @@ class CellSelection({
     if (event is KeyUpEvent || !edit.value.composing.isCollapsed) {
       return .ignored;
     }
+    if (edit.text.isEmpty && (isPaste(event) || isPlainPaste(event))) {
+      return rangeKeys?.call(event) ?? .ignored;
+    }
     switch (event.logicalKey) {
       case .enter || .numpadEnter:
-        commit(stay: true);
+        if (event is! KeyRepeatEvent &&
+            commit(stay: true) &&
+            selected != null &&
+            hasNew()) {
+          if (pressed(event, .insertRowBelow)) {
+            _insert();
+          } else {
+            _move(1, 0);
+          }
+        }
       case .tab:
-        if (commit(stay: true)) {
-          _tab(back: HardwareKeyboard.instance.isShiftPressed);
+        final back = HardwareKeyboard.instance.isShiftPressed;
+        if (onNew) {
+          commit(stay: true, next: selected!.$2 + (back ? -1 : 1));
+        } else if (commit(stay: true)) {
+          _tab(back: back);
         }
       case .escape:
+        editVersion++;
         _endEdit(stay: true);
       default:
         return .ignored;
@@ -514,10 +620,7 @@ class CellSelection({
       }
       final typed = event.character;
       if (typed == null || !_printable(typed)) return .ignored;
-      pickText.value = TextEditingValue(
-        text: pickText.text + typed,
-        selection: .collapsed(offset: pickText.text.length + 1),
-      );
+      pickText.value = textAtEnd(pickText.text + typed);
       return .handled;
     }
     if (editing) {
@@ -526,14 +629,16 @@ class CellSelection({
       }
       final typed = event.character;
       if (typed == null || !_printable(typed)) return .ignored;
-      edit.value = TextEditingValue(
-        text: edit.text + typed,
-        selection: .collapsed(offset: edit.text.length + 1),
-      );
+      edit.value = textAtEnd(edit.text + typed);
       return .handled;
     }
     if (_letters.takes(event)) return .skipRemainingHandlers;
     if (rangeKeys?.call(event) case final done?) return done;
+    if (event is KeyRepeatEvent &&
+        (event.logicalKey == .enter || event.logicalKey == .numpadEnter)) {
+      return .handled;
+    }
+    if (_emptyGrid && event.logicalKey != .tab) _select(0, 0);
     if ((selected, event.logicalKey)
         case (
           null,
@@ -553,28 +658,29 @@ class CellSelection({
       return .handled;
     }
     final row = _selectedRow;
-    if (row == null || fields().isEmpty) return .ignored;
+    if (row == null && !onNew || fields().isEmpty) return .ignored;
     final target = this.target;
     final (field, cell) = (target?.$2, target?.$3);
     final edits = field?.kind.typed ?? false;
     final picks = field?.kind.picked ?? false;
     if (pressed(event, .insertRowBelow)) {
-      if (event is! KeyRepeatEvent) insertBelow(_keyAt(selected!.$1)!);
+      if (event is! KeyRepeatEvent) _insert();
       return .handled;
     }
     final column = fields().elementAtOrNull(selected!.$2);
-    if (column != null &&
+    if (row != null &&
+        column != null &&
         (column.kind == .id || column.id == fields().title?.id) &&
         field?.kind != .checkbox &&
         pressed(event, .openRow)) {
       if (event is! KeyRepeatEvent) openRow(rowKey(row));
       return .handled;
     }
-    if (pressed(event, .openRowInNewTab)) {
+    if (row != null && pressed(event, .openRowInNewTab)) {
       if (event is! KeyRepeatEvent) openRow(rowKey(row), aside: true);
       return .handled;
     }
-    if (pressed(event, .deleteRow)) {
+    if (row != null && pressed(event, .deleteRow)) {
       if (event is! KeyRepeatEvent) removeRow(_keyAt(selected!.$1)!);
       return .handled;
     }
@@ -589,10 +695,12 @@ class CellSelection({
         _move(0, 1);
       case .tab:
         _tab(back: keys.isShiftPressed);
+      case .enter || .numpadEnter || .f2 when onNew:
+        _opens('');
       case .enter || .numpadEnter when edits || picks:
         _open();
       case .enter || .numpadEnter when field?.kind == .agent:
-        if (event is! KeyRepeatEvent) openAgent(row);
+        if (event is! KeyRepeatEvent) openAgent(row!);
       case .enter || .numpadEnter when field == null:
         if (!_explain()) return .ignored;
       case .escape:
@@ -603,7 +711,7 @@ class CellSelection({
         if (event is! KeyRepeatEvent) _toggle(target!);
       case .backspace || .delete:
         if (field != null && cell != null && cell.kind != .empty) {
-          _write(row, field, emptyValue);
+          _write(row!, field, emptyValue);
         }
       default:
         final typed = event.character;
@@ -618,9 +726,33 @@ class CellSelection({
     return .handled;
   }
 
+  void _insert() {
+    final (row, field) = (_rowId, selected!.$2);
+    if (hasNew()) clear();
+    insertBelow(row, field);
+  }
+
+  bool get _emptyGrid =>
+      selected == null && hasNew() && rowCount() == 0 && fields().isNotEmpty;
+
   bool _opens(String typed) {
+    if (editing) {
+      edit.value = textAtEnd(edit.text + typed);
+      return true;
+    }
+    if (_emptyGrid) _select(0, 0);
+    if (onNew) {
+      final kind = fields()[selected!.$2].kind;
+      if (!kind.typed && kind != .date && kind != .select) return false;
+      final draft = typed.isEmpty ? refused : null;
+      _retry = draft;
+      if (draft != null) drafts.remove(draft);
+      _startEdit(draft?.text ?? typed);
+      if (draft != null) refuse(draft.refusal!);
+      return true;
+    }
     final field = target?.$2;
-    if (field == null || editing || picking) return false;
+    if (field == null || picking) return false;
     if (field.kind.typed || field.found && field.kind == .checkbox) {
       _startEdit(typed);
     } else if (field.kind.picked) {
@@ -639,7 +771,7 @@ class CellSelection({
   void _move(int rows, int columns) {
     final (row, field) = selected!;
     _select(
-      (row + rows).clamp(0, math.max(0, rowCount() - 1)),
+      (row + rows).clamp(0, math.max(0, rowCount() - (hasNew() ? 0 : 1))),
       (field + columns).clamp(0, math.max(0, fields().length - 1)),
     );
   }
@@ -650,7 +782,7 @@ class CellSelection({
     var (next, at) = (row, field + (back ? -1 : 1));
     if (at >= width) (next, at) = (row + 1, 0);
     if (at < 0) (next, at) = (row - 1, width - 1);
-    if (next < 0 || next >= rowCount()) return;
+    if (next < 0 || next >= rowCount() + (hasNew() ? 1 : 0)) return;
     _select(next, at);
   }
 

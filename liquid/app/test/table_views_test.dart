@@ -160,6 +160,32 @@ void main() {
   Iterable<String> filtered() =>
       view().tabs.single.filters.map((filter) => filter.field);
 
+  for (final add in [true, false]) {
+    testWidgets(
+      'focus returns to the clicked ${add ? 'add tab' : 'filter'} button',
+      (tester) async {
+        await kit.show(tester, [TablePart(expenses)]);
+        await tap(tester, keyed('page-title'));
+        final button = keyed(add ? 'add tab' : 'table filter');
+        await tap(tester, button);
+        if (add) {
+          await tap(tester, menuText('Board'));
+        } else {
+          await key(tester, .escape);
+        }
+        await key(tester, .enter);
+        expectOne(keyed(add ? 'table query menu' : 'conditions'));
+      },
+    );
+  }
+  testWidgets('adding a Board preserves keyboard focus', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tabTo(tester, keyed('add tab'));
+    await key(tester, .enter);
+    await tap(tester, menuText('Board'));
+    await key(tester, .enter);
+    expectOne(keyed('table query menu'));
+  });
   testWidgets('new Board tabs get distinct default names', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     for (var i = 0; i < 2; i++) {

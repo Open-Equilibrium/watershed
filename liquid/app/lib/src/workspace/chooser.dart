@@ -18,16 +18,20 @@ Future<Choice<T>?> chooseOne<T extends Object>(
   required Key Function(T?) rowKey,
   String Function(T item)? detail,
   bool withNew = false,
+  ValueChanged<String>? onNewName,
   String heading = 'Existing',
 }) => searchDialog<Choice<T>>(context, (choose) {
-  MenuRow row(T? item) => MenuRow(
+  MenuRow row(T? item, [String typed = '']) => MenuRow(
     key: rowKey(item),
     leading: icon(item),
     label: label(item),
     detail: item == null ? null : detail?.call(item),
-    onTap: () => choose((item: item)),
+    onTap: () {
+      if (item == null) onNewName?.call(typed);
+      choose((item: item));
+    },
   );
-  return SearchMenu(
+  final menu = SearchMenu(
     key: dialogKey,
     searchKey: searchKey,
     hint: search,
@@ -40,8 +44,9 @@ Future<Choice<T>?> chooseOne<T extends Object>(
             if (holdsWords(label(item), words)) row(item),
         ],
         heading: heading,
-        first: [if (withNew) row(null)],
+        first: [if (withNew) row(null, typed.trim())],
       );
     },
   );
+  return onNewName != null ? SizedBox(height: 420, child: menu) : menu;
 });

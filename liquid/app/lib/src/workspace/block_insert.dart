@@ -5,7 +5,7 @@ import 'page_views.dart';
 import 'section/section_links.dart';
 import 'workspace_state.dart';
 
-typedef TableChoice = ({BridgeTable? table, List<BridgeTab> tabs});
+typedef TableChoice = ({BridgeTable? table, String name, List<BridgeTab> tabs});
 
 const addedBlocks = {
   BridgeBlockKind.whiteboard: BridgeMutationKind.addWhiteboardBlock,
@@ -52,19 +52,19 @@ extension BlockInsertion on PageViews {
     String? after, {
     String? id,
   }) => write(switch (picked) {
-    (table: final table?, :final tabs) => mutation(
+    (table: final table?, :final tabs, :final name) => mutation(
       .addTableView,
       page: page,
       after: after,
       block: table.id,
-      text: table.name,
+      text: name,
       tabs: tabs,
     ),
     _ => mutation(
       .addDatabaseBlock,
       page: page,
       after: after,
-      text: '',
+      text: picked?.name ?? '',
       layout: layout,
       id: id,
     ),

@@ -199,6 +199,9 @@ extension _TableBlockTitle on _TableBlockState {
                 views: widget.views,
                 view: widget.view,
                 focusNode: _titleFocus,
+                onSubmitted: _showsTable
+                    ? _cells.cellsFocus.requestFocus
+                    : null,
                 selectAllOnFocus: false,
               ),
             ),
