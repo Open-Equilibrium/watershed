@@ -88,6 +88,7 @@ class PageViews(final WorkspaceState state, final String page)
 
   PageComments? comments;
   VoidCallback? enterTitle;
+  late final void Function(int index, int by) adjacent;
 
   late final _views = WindowedList<BridgeView, bool>(
     (start, limit) async {
@@ -417,11 +418,11 @@ class PageViews(final WorkspaceState state, final String page)
   BridgeView? caretFrom(int index, int by) {
     for (var at = index; ; at += by) {
       final view = _views.at(at);
-      if (view == null || _takesCaret(view)) return view;
+      if (view == null || takesCaret(view)) return view;
     }
   }
 
-  static bool _takesCaret(BridgeView view) =>
+  static bool takesCaret(BridgeView view) =>
       view.kind == .section || view.kind == .code || view.kind == .math;
 
   bool stepCaret(
@@ -546,7 +547,7 @@ class PageViews(final WorkspaceState state, final String page)
         return;
       }
     }
-    final next = _firstBelow(after.index, _takesCaret);
+    final next = _firstBelow(after.index, takesCaret);
     if (next.loading) return;
     if (next.view case final view?) {
       _after = null;

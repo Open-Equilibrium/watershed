@@ -124,6 +124,12 @@ class const TableBlock({
 }) extends PageBlock {
   @override
   State<TableBlock> createState() => _TableBlockState();
+
+  static FocusNode? grid(PageViews views, String view) =>
+      switch (views.cellDrops[view]) {
+        final _TableBlockState table => table._cells.cellsFocus,
+        _ => null,
+      };
 }
 
 class _TableBlockState() extends State<TableBlock> implements CellDrop {

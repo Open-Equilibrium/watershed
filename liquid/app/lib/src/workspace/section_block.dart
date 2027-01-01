@@ -388,6 +388,15 @@ class SectionBlockState()
     );
   }
 
+  bool _adjacent(int by) {
+    final target = widget.index + by;
+    if (_view == null || target < 0 || target >= (_views.count ?? 0)) {
+      return false;
+    }
+    _views.adjacent(widget.index, by);
+    return true;
+  }
+
   bool _joinAbove() {
     if (widget.index == 0 || _view == null) return false;
     final above = _views.peek(widget.index - 1);
@@ -1006,6 +1015,7 @@ class SectionBlockState()
       placeholder: widget.placeholder,
       onMove: _moved,
       onLeave: _leave,
+      onAdjacent: _adjacent,
       onJoinAbove: _joinAbove,
       onBreak: _break,
       onSlash: _openMenu,

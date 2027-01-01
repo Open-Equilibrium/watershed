@@ -190,6 +190,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
         if (!_titleFocus.hasFocus) _title.write();
       });
     }
+    _views.adjacent = _adjacent;
     _views.ready.addListener(_readied);
     listen(_views.caret, _seek);
     _views.addListener(() => _reveal(load: false));
@@ -246,22 +247,63 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     super.dispose();
   }
 
+  Future<void> _adjacent(int index, int by) async {
+    final state = widget.state;
+    final open = state.open.value;
+    final source = _views.peek(index)?.id;
+    if (source == null) return;
+    final next = index + by;
+    final inputs = state.pendingPlacementsDropped;
+    final serial = inputs.value;
+    final view = await _views.viewAt(next);
+    if (view == null) return;
+    bool live() =>
+        mounted &&
+        state.currentPage.value == _views &&
+        state.open.value == open &&
+        inputs.value == serial &&
+        _views.peek(index)?.id == source &&
+        _views.peek(next)?.id == view.id;
+    if (!live()) return;
+    if (PageViews.takesCaret(view)) {
+      _views.moveCaret(Caret(view.id, by < 0 ? caretEnd : 0, kind: view.kind));
+      return;
+    }
+    final shown = await _scrollTo(view.id, live);
+    if (shown == null || !shown.mounted || !live()) return;
+    if (!_inView(shown, view.id)) _showCaret(shown, view.id);
+    final grid = TableBlock.grid(_views, view.id);
+    if (grid != null) {
+      for (var i = 0; i < 2 && grid.context == null; i++) {
+        await WidgetsBinding.instance.endOfFrame;
+        if (!shown.mounted || !live()) return;
+      }
+    }
+    final focus = grid?.context == null
+        ? Focus.maybeOf(shown, createDependency: false)
+        : grid;
+    focus?.requestFocus();
+  }
+
   Future<void> _seek() async {
     final caret = _views.caret.value;
     if (caret == null) return;
     _views.outline.seeking(caret.heading);
     final serial = _views.caretSerial;
-    bool live() => serial == _views.caretSerial;
+    final inputs = widget.state.pendingPlacementsDropped;
+    final start = inputs.value;
+    bool live() =>
+        mounted && serial == _views.caretSerial && inputs.value == start;
     var settled = 0;
     for (var tries = 0; tries < 100 && settled < 3; tries++) {
       final shown = await _scrollTo(caret.view, live);
       if (shown == null || !shown.mounted || !live()) break;
       if (!_inView(shown, caret.view)) _showCaret(shown, caret.view);
       await WidgetsBinding.instance.endOfFrame;
-      if (!mounted || !live()) return;
+      if (!live()) break;
       settled = shown.mounted && _inView(shown, caret.view) ? settled + 1 : 0;
     }
-    if (mounted && live()) {
+    if (mounted && serial == _views.caretSerial) {
       _views.outline.land(
         settled == 3 && _scroll.hasClients ? _scroll.offset : null,
       );
@@ -610,6 +652,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     required bool flow,
   }) {
     final dropped = MediaDropZone(
+      key: PageViews.takesCaret(view) ? null : _views.keyFor(view.id),
       views: _views,
       view: view,
       index: index,
