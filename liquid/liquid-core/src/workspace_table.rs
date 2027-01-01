@@ -223,6 +223,9 @@ impl<S: Store> Workspace<S> {
         let mut setup = TabSetup::of(layout);
         match layout {
             Layout::Table => {}
+            Layout::List => {
+                database::add_field(doc, &table, Place::Last, "Done", FieldKind::Checkbox)?;
+            }
             Layout::Board => {
                 let status =
                     database::add_field(doc, &table, Place::Last, "Status", FieldKind::Select)?;

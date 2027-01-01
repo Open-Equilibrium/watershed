@@ -216,7 +216,7 @@ typedef _Segment = ({
   int row,
   int count,
   int held,
-  bool subtotal,
+  bool footer,
 });
 
 typedef GroupPlace = ({BridgeGroup group, BridgeSubGroup? sub, int count});
@@ -225,6 +225,7 @@ class GroupLines(
   final List<BridgeGroup> groups,
   bool Function(BridgeCell value) folded, {
   final bool subtotals = false,
+  bool entries = false,
   final List<BridgeSubGroup> subs = const [],
   bool Function(BridgeCell value)? subFolded,
   bool Function(BridgeCell value)? hides,
@@ -245,28 +246,29 @@ class GroupLines(
       final shut = folded(group.value);
       final nested = split[index];
       final count = shut || nested.isNotEmpty ? 0 : group.count;
-      _add(index, null, count, group.count, subtotal: subtotals && count > 0);
+      _add(
+        index,
+        null,
+        count,
+        group.count,
+        footer: entries ? !shut && nested.isEmpty : subtotals && count > 0,
+      );
       if (!shut) {
         for (final (at, (sub, count)) in nested.indexed) {
+          final closed = subFolded!(subs[sub].group.value);
           _add(
             index,
             sub,
-            subFolded!(subs[sub].group.value) ? 0 : count,
+            closed ? 0 : count,
             count,
-            subtotal: subtotals && at == nested.length - 1,
+            footer: entries ? !closed : subtotals && at == nested.length - 1,
           );
         }
       }
     }
   }
 
-  void _add(
-    int group,
-    int? sub,
-    int count,
-    int held, {
-    required bool subtotal,
-  }) {
+  void _add(int group, int? sub, int count, int held, {required bool footer}) {
     _segments.add((
       group: group,
       sub: sub,
@@ -274,9 +276,9 @@ class GroupLines(
       row: rowCount,
       count: count,
       held: held,
-      subtotal: subtotal,
+      footer: footer,
     ));
-    lineCount += 1 + count + (subtotal ? 1 : 0);
+    lineCount += 1 + count + (footer ? 1 : 0);
     rowCount += count;
   }
 
@@ -301,18 +303,21 @@ class GroupLines(
     count: segment.held,
   );
 
-  ({GroupPlace? head, int? row, int? subtotal}) at(int line) {
+  ({GroupPlace? head, int? row, int? footer}) at(int line) {
     final at = _last((segment) => segment.line <= line);
-    if (at < 0) return (head: null, row: null, subtotal: null);
+    if (at < 0) return (head: null, row: null, footer: null);
     final segment = _segments[at];
     if (line == segment.line) {
-      return (head: _place(segment), row: null, subtotal: null);
+      return (head: _place(segment), row: null, footer: null);
     }
     final offset = line - segment.line - 1;
-    return segment.subtotal && offset == segment.count
-        ? (head: null, row: null, subtotal: segment.group)
-        : (head: null, row: segment.row + offset, subtotal: null);
+    return segment.footer && offset == segment.count
+        ? (head: null, row: null, footer: segment.group)
+        : (head: null, row: segment.row + offset, footer: null);
   }
+
+  GroupPlace placeAt(int line) =>
+      _place(_segments[_last((segment) => segment.line <= line)]);
 
   GroupPlace? groupOf(int row) {
     final at = _last((segment) => segment.row <= row);

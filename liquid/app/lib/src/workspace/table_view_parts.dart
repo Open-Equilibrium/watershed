@@ -73,6 +73,7 @@ class const SetupControl({
   required final String? value,
   required final VoidCallback? onTap,
   final String? disabledReason,
+  final bool compact = false,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
@@ -88,6 +89,15 @@ class const SetupControl({
         decoration: roundedBox(value == null ? null : ws.accentSubtle),
         child: LayoutBuilder(
           builder: (_, room) {
+            if (compact && room.maxWidth < 78) {
+              return Center(
+                widthFactor: 1,
+                child: OneLine(
+                  value ?? label,
+                  compactStyle(value == null ? ws.textMuted : ws.text),
+                ),
+              );
+            }
             final alone = value == null || room.maxWidth < 100;
             return Row(
               mainAxisSize: .min,

@@ -40,7 +40,7 @@ impl Shown {
 }
 
 fn layout_named(name: &str) -> Result<Layout, Failure> {
-    Layout::of(name).ok_or_else(|| usage("--layout takes table, board or calendar."))
+    Layout::of(name).ok_or_else(|| usage("--layout takes table, board, calendar or list."))
 }
 
 impl<S: Store> Workspace<S> {
