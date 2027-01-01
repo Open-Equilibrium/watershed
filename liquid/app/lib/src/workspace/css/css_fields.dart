@@ -274,13 +274,7 @@ class _TextState() extends State<_Text> implements CssTextControl {
     final held = _text.selection;
     switch (key) {
       case 'Enter' when _long:
-        final from = held.isValid ? held.start : _text.text.length;
-        final to = held.isValid ? held.end : from;
-        _text.value = TextEditingValue(
-          text: _text.text.replaceRange(from, to, '\n'),
-          selection: .collapsed(offset: from + 1),
-        );
-        _changed(_text.text);
+        write('\n');
       case 'Enter':
         _input.submitted(widget.box);
       case 'Tab':
@@ -567,9 +561,19 @@ TextEditingValue _fit(TextEditingValue old, TextEditingValue next, int most) {
   if (over <= 0) return next;
   final end = next.selection.end;
   if (end < over) return old;
+  final room = end - over;
+  var at = 0;
+  final held = old.selection.isValid ? old.selection.start : old.text.length;
+  while (at < math.min(held, room) && old.text[at] == next.text[at]) {
+    at++;
+  }
+  for (final letter in next.text.substring(at, end).characters) {
+    if (at + letter.length > room) break;
+    at += letter.length;
+  }
   return TextEditingValue(
-    text: next.text.replaceRange(end - over, end, ''),
-    selection: .collapsed(offset: end - over),
+    text: next.text.replaceRange(at, end, ''),
+    selection: .collapsed(offset: at),
   );
 }
 
