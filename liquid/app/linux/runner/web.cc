@@ -12,6 +12,32 @@
 #include <set>
 #include <tuple>
 
+bool wait_for_web_probe(GSubprocess* probe, guint milliseconds) {
+  g_autoptr(GMainContext) context = g_main_context_new();
+  g_autoptr(GCancellable) cancel = g_cancellable_new();
+  g_autoptr(GSource) timer = g_timeout_source_new(milliseconds);
+  g_source_set_callback(timer, [](gpointer data) -> gboolean {
+    g_cancellable_cancel(G_CANCELLABLE(data));
+    return G_SOURCE_REMOVE;
+  }, cancel, nullptr);
+  g_source_attach(timer, context);
+  g_main_context_push_thread_default(context);
+  GAsyncResult* result = nullptr;
+  g_subprocess_wait_check_async(probe, cancel, [](GObject*, GAsyncResult* answer, gpointer data) {
+    *static_cast<GAsyncResult**>(data) = G_ASYNC_RESULT(g_object_ref(answer));
+  }, &result);
+  while (!result) g_main_context_iteration(context, TRUE);
+  g_main_context_pop_thread_default(context);
+  g_source_destroy(timer);
+  bool ok = g_subprocess_wait_check_finish(probe, result, nullptr);
+  g_object_unref(result);
+  if (g_cancellable_is_cancelled(cancel)) {
+    g_subprocess_force_exit(probe);
+    return false;
+  }
+  return ok;
+}
+
 namespace {
 constexpr auto minimum = std::tuple{2u, 52u, 6u};
 
@@ -31,7 +57,7 @@ bool sandbox() {
   g_autoptr(GSubprocess) probe =
       g_subprocess_launcher_spawn(Web::launcher().programs, nullptr, "/usr/bin/bwrap", "--ro-bind", "/", "/", "--proc",
                                   "/proc", "--dev", "/dev", "--unshare-all", "/usr/bin/true", nullptr);
-  return probe && g_subprocess_wait_check(probe, nullptr, nullptr);
+  return probe && wait_for_web_probe(probe, 3000);
 }
 
 bool window_key(GdkEventKey* key) {
