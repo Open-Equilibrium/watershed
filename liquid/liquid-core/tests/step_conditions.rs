@@ -859,8 +859,9 @@ fn a_typed_number_is_read_whole_or_refused() {
     let (us, german) = (['.', ','], [',', '.']);
     let read = |text, symbols| typed_number(text, &["€", "EUR"], symbols, false);
     for (text, symbols, number) in [
-        ("1,2", us, 1.2),
         ("400,5", us, 400.5),
+        ("1 234", us, 1234.),
+        ("12,5%", german, 0.125),
         ("400.5", german, 400.5),
         ("400.5", ['٫', '٬'], 400.5),
         ("1,234", us, 1234.),

@@ -868,3 +868,14 @@ fn imported_offsets_are_instants_in_the_device_zone() {
         vec![format!("{day}[{}]", liquid_core::device_zone()); 2]
     );
 }
+
+#[test]
+fn import_matching_by_amount_keeps_the_regional_target() {
+    let mut d = desk(&[("Sales.csv", "Name;Amount\nSmall;1.234\nLarge;1234\n")]);
+    let table = d.import().tables[0].table.clone();
+    let amount = d.field(&table, "Amount");
+    d.aim(&table, "Name;Amount\nChanged;1,234\nOther;,5\n");
+    d.choices.sheets[0].same = Some(SameRows::By(amount));
+    d.import();
+    assert_eq!(d.texts(&table, "Name")[0], "Small");
+}

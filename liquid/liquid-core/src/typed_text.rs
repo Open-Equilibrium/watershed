@@ -547,7 +547,8 @@ pub fn typed_number(text: &str, signs: &[&str], symbols: [char; 2], percent: boo
     let (mut negative, mut rest) = unsigned(text.trim());
     let mut signs = signs.iter().filter(|sign| !sign.is_empty());
     let bare = |sign: &&str| rest.strip_prefix(*sign).or(rest.strip_suffix(*sign));
-    if let Some(left) = signs.find_map(bare) {
+    let percent = percent || rest.ends_with('%');
+    if let Some(left) = rest.strip_suffix('%').or_else(|| signs.find_map(bare)) {
         rest = left.trim();
         if !negative {
             (negative, rest) = unsigned(rest);
@@ -559,8 +560,21 @@ pub fn typed_number(text: &str, signs: &[&str], symbols: [char; 2], percent: boo
         group,
         day_first: false,
     };
-    let mut orders = order.numbers().into_iter();
-    let Some((whole, decimals, _)) = orders.find_map(|order| spelled(rest, order)) else {
+    let leading;
+    if rest.starts_with([decimal, '.', ',']) {
+        leading = format!("0{rest}");
+        rest = &leading;
+    }
+    let read = |mut order: Order| {
+        if !matches!(order.decimal, '.' | ',') && !rest.contains(order.decimal) {
+            order.decimal = '.';
+        }
+        if rest.contains(' ') {
+            order.group = ' ';
+        }
+        spelled(rest, order)
+    };
+    let Some((whole, decimals, _)) = order.numbers().into_iter().find_map(read) else {
         return ReadNumber::Unclear;
     };
     let counted = format!("{whole}{}", decimals.unwrap_or_default());
@@ -585,19 +599,13 @@ fn number_of(whole: &str, decimals: Option<&str>, power: i32) -> Option<f64> {
 }
 
 fn spelled(text: &str, order: Order) -> Option<(String, Option<&str>, bool)> {
-    let decimal = match order.decimal {
-        '.' | ',' => order.decimal,
-        mark if text.contains(mark) => mark,
-        _ => '.',
-    };
-    let (whole, decimals) = match text.split_once(decimal) {
-        Some(("", decimals)) => ("0", Some(decimals)),
+    let (whole, decimals) = match text.split_once(order.decimal) {
         Some((whole, decimals)) => (whole, Some(decimals)),
         None => (text, None),
     };
     let spaced = |it: char| it == '\u{a0}' || it == '\u{202f}' || it == '’' || it == '\'';
     let group = |it: char| match it {
-        '.' => decimal == ',',
+        '.' => order.decimal == ',',
         ' ' if spaced(order.group) => true,
         _ => it == order.group || spaced(it),
     };
