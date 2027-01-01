@@ -1,4 +1,5 @@
 mod files;
+mod prose;
 mod servers;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -10,6 +11,7 @@ use super::{
     check_change, check_name, check_size, values,
 };
 use files::Folder;
+use prose::inspect;
 
 fn encoded(text: &str) -> bool {
     text.split(|c: char| !c.is_ascii_alphanumeric() && !"+/=_-".contains(c))
@@ -36,24 +38,6 @@ fn doubtful(text: &str) -> bool {
         || lower
             .split_whitespace()
             .any(|word| word.contains("://") && word.contains(['@', '?', '#', '%']))
-}
-
-fn inspect(path: &str, text: &str) -> Result<(), String> {
-    for (i, line) in text.lines().enumerate() {
-        let start = line.trim_start().to_ascii_lowercase();
-        if doubtful(line)
-            || line.contains('@')
-            || start.starts_with("paths:")
-            || start.starts_with("hooks:")
-            || start.starts_with("!`")
-        {
-            return Err(format!(
-                "{path}, line {} has doubtful text or unsupported rules",
-                i + 1
-            ));
-        }
-    }
-    Ok(())
 }
 
 #[derive(Default, PartialEq)]
@@ -280,7 +264,8 @@ pub fn review_import(
             Change::Instruction {
                 text: Some(text), ..
             } => {
-                let _ = writeln!(out, "Instruction {name}\n{text}");
+                let _ = writeln!(out, "Instruction {name}");
+                prose::show(&mut out, text);
             }
             Change::Skill {
                 files: Some(files), ..
@@ -291,7 +276,8 @@ pub fn review_import(
                         Some(before) if before == text => "unchanged",
                         Some(_) => "changed",
                     };
-                    let _ = writeln!(out, "Skill {name} — {status} {path}\n{text}");
+                    let _ = writeln!(out, "Skill {name} — {status} {path}");
+                    prose::show(&mut out, text);
                 }
             }
             Change::McpServer {

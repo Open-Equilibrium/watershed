@@ -172,13 +172,17 @@ impl Fields {
                     unreachable!()
                 };
                 for (i, arg) in args.iter().enumerate() {
-                    if doubtful(arg)
-                        || !(package == Some(i)
-                            || matches!(
-                                arg.as_str(),
-                                "-y" | "--yes" | "--stdio" | "--read-only" | "--verbose"
-                            ))
-                    {
+                    let flag = arg.strip_prefix("--").is_some_and(|name| {
+                        name.split('-').all(|part| {
+                            !part.is_empty()
+                                && !matches!(
+                                    part,
+                                    "pass" | "passphrase" | "auth" | "key" | "header" | "headers"
+                                )
+                                && part.bytes().all(|b| b.is_ascii_lowercase())
+                        })
+                    });
+                    if doubtful(arg) || !(package == Some(i) || arg == "-y" || flag) {
                         return Err(format!(
                             "argument {} may contain a secret or unsupported syntax",
                             i + 1

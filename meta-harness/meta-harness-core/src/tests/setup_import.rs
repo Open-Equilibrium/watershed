@@ -38,7 +38,7 @@ fn setup_import_reviews_one_proposal_and_repeats_against_the_approved_revision()
 model="UNSEEN"
 [mcp_servers.local]
 command="npx"
-args=["-y","@example/docs-mcp@1.2.3","--stdio"]
+args=["-y","@example/docs-mcp@1.2.3","--stdio","--headless"]
 env={B="UNSEEN"}
 env_vars=["C"]
 [mcp_servers.docs]
@@ -102,17 +102,25 @@ fn setup_import_withholds_whole_doubtful_items_without_echoing_input() {
     let write = |path: &str, text: &str| put(f.dir().join(path), text);
     for text in [
         "password = UNSEEN",
+        "token=174ca26b64a39545ef0820c511922b0e8d37b446",
         "pwd = UNSEEN",
         "Basic UNSEEN",
         "access_key: UNSEEN",
         "UNSEENaGVsbG8=",
-        "UNSEEN\u{00a0}",
+        "Bearer\u{00a0}UNSEEN",
+        "sk-proj-UNSEENq7jQFi2",
+        "ghp_UNSEENk7x5Do",
+        "Authorization: Basic UNSEEN",
+        r#"{"client_secret": "UNSEEN"}"#,
+        "https://example.org/?q=topic&apiKey=UNSEEN",
+        "Use @./UNSEEN.md here",
+        "UNSEEN4fr8gZxqC1XiWYpS2b",
         "Bearer UNSEEN",
         "-----BEGIN PRIVATE KEY----- UNSEEN",
         "UNSEEN\u{200b}",
         "UNSEENabcdefghijklmnopqrstuvwxyz0123456789",
         "https://UNSEEN@example.org",
-        "https://example.org/?q=UNSEEN",
+        "https://example.org/?token=UNSEEN",
         "${NAME:-UNSEEN}",
         "@UNSEEN",
         "paths: UNSEEN",
@@ -246,4 +254,27 @@ fn setup_import_reads_only_complete_skill_roots_and_selected_homes() {
     );
     let (shown, result) = review(&f, &["codex", ""]);
     assert!(shown.contains("limit") && result.is_none());
+}
+
+#[test]
+fn setup_import_points_out_mentions_above_each_complete_text() {
+    let f = Fixture::new();
+    let instructions = "Edit liquid/app/lib/src/agent/Shell.\nNever log a password or cookie.\nEmail dev@example.org about @scope/package.\nRead the token from API_KEY=${API_KEY}.";
+    let skill = "---\nname: build\n---\nUse the credential store.\nRun the test\u{00a0}suite.\nOpen https://example.org/?q=docs#intro";
+    put(f.dir().join(".codex/AGENTS.md"), instructions);
+    put(f.dir().join(".codex/skills/build/SKILL.md"), skill);
+    put(
+        f.dir().join(".codex/skills/build/guide.md"),
+        "password: <your-password>\nUse verify_build_configuration_2027 or CheckConfigurationForProjectV2.\nCommit=174ca26b64a39545ef0820c511922b0e8d37b446.\nsha256=01fabc890234567801fabc890234567801fabc890234567801fabc8902345678",
+    );
+    let (shown, result) = review(&f, &["codex", "1 2", "propose"]);
+    assert_eq!(result.unwrap().changes.len(), 2);
+    for (lines, text) in [
+        ("lines 2, 4", instructions),
+        ("line 4", skill),
+        ("line 1", "password: <your-password>"),
+    ] {
+        assert!(shown.contains(&format!("Check {lines} for secrets.\n{text}")));
+        assert_eq!(shown.matches(text).count(), 1);
+    }
 }
