@@ -622,6 +622,48 @@ void main() {
     },
   );
 
+  testWidgets(
+    'Export can be canceled during the check and reports a later deletion',
+    (tester) async {
+      await kit.show(tester, [TablePart(expenseRows)]);
+      final move = moveToDownloads;
+      addTearDown(() => moveToDownloads = move);
+      final saved = <String>[];
+      moveToDownloads = (file, name) async {
+        saved.add(name);
+        return '/Downloads/$name';
+      };
+      await tap(tester, keyed('view actions'));
+      await tapText(tester, 'Export…');
+      final checking = kit.core.holds['whole_table'] = Completer<void>();
+      final reads = kit.core.called('whole_table').length;
+      final previews = kit.core.called('export_cells').length;
+      await tester.tap(keyed('export table'));
+      await tester.tap(keyed('export table'));
+      await tester.pumpAndSettle();
+      expect(kit.core.called('whole_table'), hasLength(reads + 1));
+      await tester.tap(find.text('Cancel'));
+      kit.core.holds.remove('whole_table');
+      checking.complete();
+      await tester.pumpAndSettle();
+      expectNone(keyed('table export dialog'));
+      expect(kit.core.called('export_cells'), hasLength(previews));
+      expect(saved, isEmpty);
+      await tap(tester, keyed('view actions'));
+      await tapText(tester, 'Export…');
+      final writing = kit.core.holds['export_cells'] = Completer<void>();
+      await tap(tester, keyed('export table'));
+      expectNone(keyed('table export dialog'));
+      kit.change(mutation(.removeRow, block: table(), row: kit.id('r2')));
+      writing.complete();
+      await tester.pumpAndSettle();
+      expectOne(
+        find.text('The rows or fields changed. Check the export again.'),
+      );
+      expect(saved, isEmpty);
+    },
+  );
+
   for (final layout in [BridgeLayout.board, BridgeLayout.calendar]) {
     testWidgets('Export offers only the whole Table on $layout', (
       tester,
@@ -702,6 +744,9 @@ void main() {
         await tester.pumpAndSettle();
         await tap(tester, keyed('export table'));
         expect(saved, isEmpty);
+        expectOne(
+          find.text('The rows or fields changed. Check the export again.'),
+        );
         expectOne(
           find.text(
             list
