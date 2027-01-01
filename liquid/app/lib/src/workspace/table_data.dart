@@ -229,15 +229,9 @@ class TableData(
   ]) {
     final field = column ?? _titleOf(table);
     final cell = switch (field?.kind) {
-      .text => textValue(.text, title),
-      .number => switch (numbers.tryParse(title)) {
-        final number? => numberValue(number),
-        null => null,
-      },
-      .date => switch (parseDay(title, days)) {
-        final day? => textValue(.date, storedDays.format(day)),
-        null => null,
-      },
+      .text ||
+      .number ||
+      .date => typedValue(field!.kind, title, numbers, days),
       .select => switch (field!.options
           .where((option) => option.name.toLowerCase() == title.toLowerCase())
           .firstOrNull) {

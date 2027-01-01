@@ -24,6 +24,25 @@ void main() {
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
 
+  testWidgets('typed appointment retains its time and zone on New', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TablePart([])]);
+    await tabTo(tester, keyed('table grid'));
+    await pressKeys(tester, [.arrowRight, .enter]);
+    const when = '2026-11-15 09:00 [Europe/Vienna]';
+    await tester.enterText(editor(), when);
+    await key(tester, .enter);
+    final saved = kit.core
+        .rowsOf(kit.blockAt(0))
+        .single
+        .cells
+        .single
+        .value
+        .text;
+    expect(saved, dateInput(when, 'en_US'));
+  });
+
   testWidgets('a New draft can be discarded or refused and retried', (
     tester,
   ) async {
