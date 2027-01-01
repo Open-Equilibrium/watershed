@@ -318,8 +318,13 @@ pub(crate) fn check_published(url: &str) -> Result<(), String> {
     {
         return Ok(());
     }
-    Err("Other computers cannot reach T3 on the inviting host. Publish T3 over Tailscale or remove \
-         T3CODE_TAILSCALE_SERVE from the service environment and restart Meta-Harness.".into())
+    Err(
+        "Other computers cannot reach T3 on the inviting host. On Linux, grant the service user \
+         permission with sudo tailscale set --operator=$USER. Check whether another app uses \
+         Tailscale Serve port 443 and whether T3CODE_TAILSCALE_SERVE disables publishing. \
+         Free the port or remove that override, then restart Meta-Harness."
+            .into(),
+    )
 }
 
 fn check_link(address: &str, url: &str) -> Result<(), String> {

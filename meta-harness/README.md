@@ -23,7 +23,7 @@ Stop a foreground service before installing a login service for the same data fo
 
 On Linux the installer can finish before the service is ready. Check with `meta status`. Read the service log with `journalctl --user -u meta-harness.service` (requires persistent logging). Run `meta service install` to switch an older unit to the journal. This leaves its old `service.log` in the data folder. On macOS and Windows the service still writes there.
 
-If the connection to T3 is lost for good, the login service and foreground `meta serve` disconnect clients and restart after five seconds. Check interrupted work after reconnecting. T3 can start a continuation.
+If the connection to T3 is lost for good, the login service and foreground `meta serve` disconnect clients and start T3 again after five seconds. Each further try waits longer, up to 80 seconds. After five tries without ten minutes of steady work in between, Meta-Harness exits with an error, and systemd or launchd starts it afresh. While T3 is away, `meta status` fails. Check interrupted work after reconnecting. T3 can start a continuation.
 
 ## Update
 
@@ -52,11 +52,15 @@ meta attach THREAD
 
 Leave out `--model` to see which models this host offers. Permissions start at `approval-required`. [Agents cannot use these commands](../SECURITY.md#meta-harness-service-and-configuration), nor `meta config approve`, `reject` and `mcp`.
 
+Set an MCP value on each host with `meta config mcp set-env SERVER KEY` or `meta config mcp set-header SERVER KEY`. Type one hidden line and press Enter, or pipe one value. The command removes one final line break. Empty input changes nothing and returns an error. Append `--clear` to remove the value.
+
 ## Remote access and host links
 
 Update both hosts together for matching API versions. T3 publishes peer links over [Tailscale Serve](meta-harness-core/src/t3/server.rs) HTTPS. Without Tailscale, T3 serves only on loopback. If the service's environment sets `T3CODE_TAILSCALE_SERVE`, T3 follows it. With `false` or an empty value T3 does not publish itself, so other hosts and webhooks from other computers cannot reach it, while `meta remote on` still listens for Liquid. An address left after a crash stays until you remove it (`tailscale serve status`). T3 does not start on a value it cannot read. See [trust and revocation](../SECURITY.md#meta-harness-service-and-configuration).
 
-1. On the receiving host run `meta remote on [--port N]` (default 3774). A busy port fails without changes. At startup the service retries every 30 s. Check `meta remote status`. Use `meta remote off` to stop listening and disconnect clients.
+If T3 cannot publish, check whether another app such as T3 Desktop holds Serve port 443 with `tailscale serve status`. On Linux the service user may lack permission. As that user, run `sudo tailscale set --operator=$USER` to grant it. Resolve any port conflict and restart Meta-Harness.
+
+1. On the receiving host run `meta remote on [--port N]` (default 3774). One usable address is enough. If none binds, the command leaves the setting unchanged. Every 30 s the service checks for address changes and retries missing listeners. Check `meta remote status`. Use `meta remote off` to stop listening and disconnect clients.
 2. Run `meta invite --device` for Liquid or `meta invite --host [--access LEVEL]` for a host. Each prints addresses and a single-use code valid for five minutes. Host invitations default to `auto` and require the receiving host to publish T3 over Tailscale. Device invitations and outgoing links do not require local publication.
 3. On the linking host, `meta host add ADDRESS [--access LEVEL]` asks for the code, or reads it from standard input, and accepts the invited level or less (`read-only`, `approval-required`, `auto-accept-edits`, `auto`, `full-access`). Relink after 30 idle days.
 4. Hosts pair under their name plus a hyphen and four hex digits. On the receiving host, use the exact pairing name from `meta host list` with `meta host revoke NAME`. This ends pairing and revokes sessions. The T3 peer link remains until `meta host remove NAME` runs on the linking host. Removal alone leaves the remote pairing intact.

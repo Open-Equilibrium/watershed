@@ -339,8 +339,8 @@ impl Service {
         let _ = self.shared.updates.set(updates);
     }
 
-    pub async fn disconnected(&self) {
-        self.host.client.gone().await;
+    pub async fn lost_t3(&self) {
+        self.host.lost_t3().await;
     }
 
     pub async fn stop(self) {
@@ -358,7 +358,7 @@ impl Drop for Service {
             task.abort();
         }
         self.shared.agents.stop_all();
-        drop(crate::util::lock(&self.shared.remote).listening.take());
+        crate::util::lock(&self.shared.remote).listening.clear();
         let _ = self.stopping.send(true);
         let _ = std::fs::remove_file(&self.connection_file);
     }
@@ -1049,6 +1049,9 @@ impl Session {
         let host = self.host();
         let asked = sets::before(&self.shared, call.begins(), liquid).await?;
         match call {
+            HostCall::Status if !host.client.connected() => {
+                Err("T3 does not answer. Meta-Harness is connecting to it again.".into())
+            }
             HostCall::Status => to(api::Status {
                 t3_version: crate::t3_version().to_owned(),
                 pid: std::process::id(),
