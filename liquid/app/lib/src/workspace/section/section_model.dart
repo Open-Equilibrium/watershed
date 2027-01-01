@@ -43,25 +43,6 @@ typedef Selection = ({Pos base, Pos extent});
 typedef Marks = Map<BridgeMarkKind, BridgeMark>;
 typedef Span = ({BridgeMark mark, int start, int end});
 typedef Run = ({int start, int end, Marks marks});
-
-class PendingSectionValue(String source) extends BridgeMark {
-  this : super(kind: .value, shown: '=$source');
-  String? saved;
-
-  String? expected(List<BridgeParagraph> stored, int at) {
-    if (saved == null) return shown;
-    for (final para in stored) {
-      at--;
-      for (final run in para.runs) {
-        at -= run.text.length;
-        if (at >= 0) continue;
-        return run.marks.any((m) => m.formula == saved) ? '\uFFFC' : null;
-      }
-    }
-    return null;
-  }
-}
-
 typedef ValueRun = ({int para, int start, int end, String formula});
 typedef LinkRun = ({int para, int start, int end, String url});
 typedef _Held = ({int at, String gone, int came, Marks marks});
@@ -235,6 +216,13 @@ class Para {
         if (end > from)
           (mark: mark, start: start < from ? 0 : start - from, end: end - from),
     ];
+
+  void replace(int at, int end, String text, Iterable<BridgeMark> marks) {
+    final rest = tail(end);
+    cut(at);
+    write(text, marks);
+    join(rest);
+  }
 
   void cut(int from) {
     text = text.substring(0, from);
@@ -526,18 +514,11 @@ class SectionModel(
   Pos end(int para) => (para: para, offset: paras[para].text.length);
 
   ValueRun? valueAt(Pos at) {
-    if (at.offset < 0) return null;
-    final formula = paras[at.para]
-        .marksAt(at.offset)[BridgeMarkKind.value]
-        ?.formula;
-    return formula == null
-        ? null
-        : (
-            para: at.para,
-            start: at.offset,
-            end: at.offset + 1,
-            formula: formula,
-          );
+    final (:para, :offset) = at;
+    final value = paras[para].marksAt(offset)[BridgeMarkKind.value];
+    final formula = value?.formula;
+    if (formula == null) return null;
+    return (para: para, start: offset, end: offset + 1, formula: formula);
   }
 
   List<LinkRun> linksOf(int para) => [
@@ -550,37 +531,31 @@ class SectionModel(
           .where((link) => link.start <= at.offset && at.offset < link.end)
           .firstOrNull;
 
-  Pos correct(TextRange range, String text, [Marks? local]) => change(() {
+  Pos correct(TextRange range, String text, [BridgeMark? value]) => change(() {
     final start = at(range.start);
     final para = paras[start.para];
-    final marks = (local ?? para.marksAt(start.offset)).values;
-    final rest = para.tail(start.offset + range.end - range.start);
-    para
-      ..cut(start.offset)
-      ..write(text, marks)
-      ..join(rest);
+    final marks = value == null ? para.marksAt(start.offset).values : [value];
+    final offset = start.offset;
+    para.replace(offset, offset + range.end - range.start, text, marks);
     final from = range.start + 1;
     final end = from + text.length;
-    if (local == null) {
-      write([
+    write([
+      if (value != null)
+        edit(.value, at: from, end: range.end + 1, text: value.formula!)
+      else ...[
         edit(.splice, at: from, end: range.end + 1, text: text),
         edit(.clear, at: from, end: end),
         for (final mark in marks)
           edit(.mark, at: from, end: end, marks: [mark]),
-      ]);
-    }
+      ],
+    ]);
     return (para: start.para, offset: start.offset + text.length);
   });
 
   Pos insert(Pos at, String text, Marks wanted) => change(() {
     if (text.isEmpty) return at;
     text = text.replaceAll(softBreak, '\n');
-    final para = paras[at.para];
-    final rest = para.tail(at.offset);
-    para
-      ..cut(at.offset)
-      ..write(text, wanted.values)
-      ..join(rest);
+    paras[at.para].replace(at.offset, at.offset, text, wanted.values);
     write([edit(.insert, at: flat(at), text: text, marks: wanted.values)]);
     return (para: at.para, offset: at.offset + text.length);
   });
@@ -588,20 +563,12 @@ class SectionModel(
   Pos delete(Pos a, Pos b) => change(() {
     if (compare(a, b) > 0) (a, b) = (b, a);
     if (compare(a, b) == 0) return a;
-    final gone = <BridgeSectionEdit>[];
-    var stop = flat(b);
-    for (final (i, start, end) in _parts(a, b).toList().reversed) {
-      for (var j = end - 1; j >= start; j--) {
-        if (paras[i].text[j] != '\uFFFC') continue;
-        final mark = paras[i].marksAt(j)[BridgeMarkKind.value];
-        if (mark is! PendingSectionValue) continue;
-        final at = marker(i) + j + 1;
-        if (stop > at + 1) gone.add(edit(.splice, at: at + 1, end: stop));
-        gone.add(edit(.splice, at: at, end: at + 1, marks: [mark]));
-        stop = at;
-      }
-    }
-    if (stop > flat(a)) gone.add(edit(.splice, at: flat(a), end: stop));
+    final values = [
+      for (final (i, lo, hi) in _parts(a, b))
+        for (final (:mark, :start, :end) in paras[i].marks)
+          if (mark.kind == .value && start < hi && end > lo) mark,
+    ];
+    final gone = edit(.splice, at: flat(a), end: flat(b), marks: values);
     final tail = paras[b.para].tail(b.offset);
     paras[a.para]
       ..cut(a.offset)
@@ -610,7 +577,7 @@ class SectionModel(
       paras.removeRange(a.para + 1, b.para + 1);
       _reshaped();
     }
-    write(gone);
+    write([gone]);
     return a;
   });
 

@@ -13,12 +13,21 @@ typedef SectionStep = Future<void> Function(
   int version,
 );
 
-String sectionText(List<BridgeParagraph> paragraphs) => paragraphs
-    .map(
-      (p) =>
-          '\n${p.runs.map((r) => r.text.replaceAll('\n', softBreak)).join()}',
-    )
-    .join();
+String sectionText(List<BridgeParagraph> lines, [Map<int, String>? values]) {
+  final text = StringBuffer();
+  for (final p in lines) {
+    text.writeln();
+    for (final run in p.runs) {
+      if (values != null) {
+        for (final m in run.marks) {
+          if (m.formula case final f?) values[text.length] = f;
+        }
+      }
+      text.write(run.text.replaceAll('\n', softBreak));
+    }
+  }
+  return text.toString();
+}
 
 extension on BridgeSectionEdit {
   bool get changesText => switch (kind) {
@@ -91,7 +100,11 @@ class PageDraft(
         await _write(next);
         return next.every((e) => e.kind != .value);
       } on Object catch (error) {
-        if (next.any((e) => e.changesText)) {
+        if (next case [final value] when value.kind == .value) {
+          base = value.applyTo(base, true);
+          version = 0;
+          state.refused(error);
+        } else if (next.any((e) => e.changesText)) {
           _held.addAll(next);
           state.holdText(this, error);
         } else {
@@ -118,30 +131,22 @@ class PageDraft(
     if (held && writing == null) send([]);
   }
 
-  Future<void> calculate(int at, int end, String formula) =>
-      _write([edit(.value, at: at, end: end, text: formula)]);
-
-  void step(SectionStep write, String after, {String Function()? undo}) {
+  void step(SectionStep write, String after) {
     _batch = null;
-    var applied = false;
     _schedule(() async {
       if (held) return false;
       try {
         if (block == null) await _create();
         await write(block!, view!, version == 0 ? -1 : version);
-        applied = true;
       } on Object {
         seen?.forget();
       }
-      if (_prefix == 0 && (undo == null || base != after)) {
+      if (_prefix == 0) {
         base = after;
         version = 0;
       }
       return false;
     });
-    if (undo != null) {
-      state.undoInput = (restore: () => after = undo(), saved: () => applied);
-    }
   }
 
   void _schedule(Future<bool> Function() work) {
@@ -194,9 +199,10 @@ class PageDraft(
     for (var attempt = 0; ; attempt++) {
       if (seq == 0) {
         final read = await state.read(query(kind, page: page, block: block));
-        before = _section ? sectionText(read.section) : read.text!;
+        final values = <int, String>{};
+        before = _section ? sectionText(read.section, values) : read.text!;
         seq = read.drawnFrom.single.seq + 1;
-        edits = _rebase(local, before, read.section);
+        edits = _rebase(local, before, values);
       }
       final text = before == base
           ? after
@@ -206,12 +212,8 @@ class PageDraft(
         version = 0;
         return;
       }
-      if (edits case [final value]
-          when value.kind == .value && value.at < value.end) {
-        edits = [
-          edit(.splice, at: value.at, end: value.end),
-          value.move(value.at, value.at),
-        ];
+      if (edits case [final e] when e.kind == .value && e.at < e.end) {
+        edits = [edit(.splice, at: e.at, end: e.end), e.move(e.at, e.at)];
       }
       final change = _section
           ? mutation(
@@ -242,8 +244,9 @@ class PageDraft(
   List<BridgeSectionEdit> _rebase(
     List<BridgeSectionEdit> edits,
     String now,
-    List<BridgeParagraph> stored,
+    Map<int, String> values,
   ) {
+    final original = now;
     var from = base;
     final result = <BridgeSectionEdit>[];
     for (final e in edits) {
@@ -254,12 +257,21 @@ class PageDraft(
       var at = moves.placed(e.at + marker) - marker;
       final end = moves.placed(e.end + marker) - marker;
       if (e.at != e.end) {
-        String? removed = was.substring(e.at, e.end);
-        if (e.marks case [PendingSectionValue chip] when removed == '\uFFFC') {
-          removed = chip.expected(stored, at);
-        }
         for (final added in moves.added) {
           if (at == added.start && added.end < end) at = added.end;
+        }
+        String? removed = was.substring(e.at, e.end);
+        if (e.marks case [final value] when e.kind == .splice) {
+          final pos = at + removed.indexOf('\uFFFC');
+          final old = now == original
+              ? pos
+              : TextMoves(now, original).placed(pos);
+          if (values[old] != value.formula) {
+            final shown = value.shown;
+            removed = shown != null && shown.startsWith('=')
+                ? removed.replaceFirst('\uFFFC', shown)
+                : null;
+          }
         }
         if (end < at || now.substring(at, end) != removed) {
           if (e.kind == .value) throw 'The expression changed.';

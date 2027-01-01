@@ -66,6 +66,11 @@ typedef NoticeSink = void Function(
   Future<void>? until,
 });
 
+class SubmittedFormula(var int end, final String text) {
+  BridgeMark? value;
+  int get start => end - text.length;
+}
+
 class _Reverted(final String text) {
   Completer<void>? told;
   String? again;
@@ -680,19 +685,15 @@ class WorkspaceState(
   }
 
   Future<void>? input;
-  ({VoidCallback restore, ValueGetter<bool> saved})? undoInput;
   final heldText = <PageDraft>{};
 
   Future<void> textStep(Future<void> Function() work) {
     final next =
         input?.then((_) => work(), onError: (Object _) => work()) ?? work();
     input = next;
-    undoInput = null;
     unawaited(
       next.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
-        if (input != next) return;
-        input = null;
-        undoInput = null;
+        if (input == next) input = null;
       }),
     );
     return next;
@@ -714,7 +715,13 @@ class WorkspaceState(
     }
   }
 
-  Future<void> undo() => track(_revise(workspace.undo, 'undo'));
+  final submissions = <SubmittedFormula, PageDraft>{};
+
+  Future<void> undo() async {
+    if (submissions.remove(submissions.keys.lastOrNull) == null) {
+      await track(_revise(workspace.undo, 'undo'));
+    }
+  }
 
   Future<void> redo() => track(_revise(() => edited(workspace.redo()), 'redo'));
 
@@ -730,10 +737,6 @@ class WorkspaceState(
     String what,
   ) async {
     if (identical(_revising, _applied)) return;
-    if (undoInput case final pending? when what == 'undo') {
-      pending.restore();
-      revise = () => pending.saved() ? workspace.undo() : Future.value();
-    }
     final doing = what == 'undo' ? 'Undoing…' : 'Redoing…';
     Future<void> run() =>
         inTurn(doing, (_) => _revised(revise), cancel: workspace.stopChange);

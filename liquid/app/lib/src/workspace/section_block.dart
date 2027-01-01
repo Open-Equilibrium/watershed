@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
+import '../editing/text_change.dart';
 import '../owns.dart';
 import '../pasted_html.dart';
 import '../menu.dart';
@@ -85,6 +86,7 @@ class SectionBlockState()
   }
 
   void _saved(bool typed) {
+    _swap();
     if (typed && _current && _draft.version != 0) {
       _pause = Timer(readBackPause, () => unawaited(_read()));
     }
@@ -132,6 +134,7 @@ class SectionBlockState()
       active.select(model.end(line));
     });
     listen(model, _edited);
+    listen(model.field, _moveFormulas);
     _finished = _state.finishing.add(model.settle);
     _views.caret.addListener(_takeCaret);
     _views.state.pendingPlacementsDropped.addListener(_forgetPending);
@@ -173,6 +176,7 @@ class SectionBlockState()
   }
 
   void _detach() {
+    _state.submissions.removeWhere((_, draft) => draft == _draft);
     _draft
       ..created = null
       ..saved = null;
@@ -260,19 +264,8 @@ class SectionBlockState()
     _draft
       ..base = sectionText(stored)
       ..version = (announced ?? 0) + 1;
-    final field = model.field;
-    final typed = _expression?.textInside(field.text);
     model.load(stored);
-    if (typed != null && typed.isNotEmpty) {
-      final end = field.selection.extentOffset;
-      final start = end - typed.length;
-      if (start < 0 || !field.text.startsWith(typed, start)) {
-        _closeMenu();
-      } else if (end != _expression?.end) {
-        _expression = TextRange(start: start, end: end);
-        _formulaAt(end, '');
-      }
-    }
+    _swap();
     unawaited(_computeValues(block, stored));
     if (!_loaded) {
       setState(() => _loaded = true);
@@ -1012,7 +1005,6 @@ class SectionBlockState()
   late Future<List<Suggestion>> _names;
   List<Suggestion> _suggestions = const [];
   String? _issue;
-  bool get _submitted => _expression?.isCollapsed ?? false;
 
   String _source(TextRange range) =>
       range.textInside(model.field.text).substring(1);
@@ -1021,14 +1013,15 @@ class SectionBlockState()
     if (inserted == '\n') return _submit();
     final field = model.field;
     final end = field.selection.extentOffset;
-    final at = _submitted ? start : _expression?.start ?? start;
+    final fresh = _expression?.isCollapsed ?? true;
+    final at = fresh ? start : _expression!.start;
     if (end <= at ||
         inserted.contains('\n') ||
         !field.text.startsWith('=', at) ||
         end > at + 1 && RegExp(r'[\s=>]').hasMatch(field.text[at + 1])) {
       return false;
     }
-    if (_submitted || _expression == null) {
+    if (fresh) {
       if (!inserted.startsWith('=')) return false;
       final left = start > 0 ? field.text[start - 1] : '';
       if (left != chipMark && left.trim().isNotEmpty) return false;
@@ -1062,15 +1055,10 @@ class SectionBlockState()
       if (!mounted || !identical(_expression, range)) return;
       if (!model.field.value.composing.isCollapsed) return;
       final source = _source(range);
-      final word = _word(source).toLowerCase();
+      final word = _word(source);
+      if (word.isNotEmpty) _suggestions = suggestionsFor(word, known);
       final lower = source.toLowerCase();
-      final matches = <Suggestion>[], used = <Suggestion>[];
-      for (final item in known) {
-        final name = item.name.toLowerCase();
-        if (word.isNotEmpty && name.contains(word)) matches.add(item);
-        if (lower.contains(name)) used.add(item);
-      }
-      _suggestions = suggestionsFor(word, matches);
+      final used = known.where((s) => lower.contains(s.name.toLowerCase()));
       _issue = resolveNames(source, used).$2;
     } on Object catch (error) {
       if (!mounted || !identical(_expression, range)) return;
@@ -1092,50 +1080,83 @@ class SectionBlockState()
       _takeName(_chosen);
       return true;
     }
-    model.endComposition();
-    final source = _source(range);
-    final chip = PendingSectionValue(source);
-    editor?.select(model.correct(range, chipMark, {.value: chip}));
-    final pending = _expression = TextRange.collapsed(range.start);
+    final text = range.textInside(model.field.text);
+    final item = SubmittedFormula(range.end, text);
+    _state.submissions[item] = _draft;
+    _expression = TextRange.collapsed(range.start);
     _menu.hide();
     _suggestions = const [];
-    _issue = null;
-    final names = _names;
-    _pause?.cancel();
-    final draft = _draft;
-    draft.step(
-      (_, _, _) async {
-        try {
-          final (formula, issue) = resolveNames(source, await names);
-          if (issue != null || formula.contains('{')) {
-            final fresh = await sectionNames(_state, _page);
-            final (current, problem) = resolveNames(source, fresh);
-            if (problem != null) throw problem;
-            if (current != formula) throw 'A reference changed.';
-          }
-          await draft.calculate(range.start + 1, range.end + 1, formula);
-          chip.saved = formula;
-        } on Object catch (error) {
-          if (mounted && identical(_expression, pending)) {
-            setState(() => _issue = messageOf(error));
-            _menu.show();
-          } else {
-            _state.report(messageOf(error));
-          }
-          rethrow;
-        }
-      },
-      '\n${model.field.text}',
-      undo: () {
-        if (mounted) {
-          final at = TextRange(start: range.start, end: range.start + 1);
-          model.correct(at, '=$source', const {});
-          _closeMenu();
-        }
-        return '\n${model.field.text}';
-      },
-    );
+    unawaited(_resolve(item));
     return true;
+  }
+
+  String _before = '';
+  void _moveFormulas() {
+    final text = model.field.text;
+    final before = _before;
+    if (text == before) return;
+    _before = text;
+    late final moves = TextMoves(before, text);
+    _state.submissions.removeWhere((item, draft) {
+      if (draft != _draft) return false;
+      final start = moves.placed(item.start + 1) - 1;
+      item.end = moves.placed(item.end);
+      return item.start != start ||
+          start < 0 ||
+          !text.startsWith(item.text, start);
+    });
+    final range = _expression;
+    if (!model.writing || range == null || range.isCollapsed) return;
+    final end = moves.placed(range.end);
+    final start = end - (range.end - range.start);
+    if (start < 0 || !text.startsWith(range.textInside(before), start)) {
+      _closeMenu();
+    } else if (end != range.end) {
+      _expression = TextRange(start: start, end: end);
+      _formulaAt(end, '');
+    }
+  }
+
+  Future<void> _resolve(SubmittedFormula item) async {
+    final pending = _expression;
+    final source = item.text.substring(1);
+    final queue = _state.submissions;
+    try {
+      final (formula, issue) = resolveNames(source, await _names, check: true);
+      if (issue != null) throw issue;
+      if (formula.contains('{') && queue.containsKey(item)) {
+        final fresh = await sectionNames(_state, _page);
+        final (current, problem) = resolveNames(source, fresh);
+        if (problem != null) throw problem;
+        if (current != formula) throw 'A reference changed.';
+      }
+      item.value = BridgeMark(kind: .value, formula: formula, shown: item.text);
+    } on Object catch (error) {
+      if (queue.remove(item) == null) return;
+      if (identical(_expression, pending)) {
+        setState(() => _issue = messageOf(error));
+        _menu.show();
+      } else {
+        _state.report(messageOf(error));
+      }
+    }
+    if (mounted) _swap();
+  }
+
+  void _swap() async {
+    final queue = _state.submissions;
+    if (queue.isEmpty || !_idle || model.holding || _draft.held) return;
+    final item = queue.keys.where((k) => queue[k] == _draft).firstOrNull;
+    if (item == null || item.value == null || _draft.version == 0) return;
+    if (_state.input ?? _state.pageWork(_page) case final saving?) {
+      await saving;
+      if (mounted) _swap();
+      return;
+    }
+    if (_draft.base != '\n${model.field.text}') return;
+    queue.remove(item);
+    final range = TextRange(start: item.start, end: item.end);
+    model.correct(range, chipMark, item.value);
   }
 
   void _takeName(int index) {
@@ -1184,7 +1205,10 @@ class SectionBlockState()
   Widget _card(BuildContext context) {
     final (run, rect) = _formulaShown;
     final ws = context.ws;
-    final known = _formulaRefs;
+    final known = _formulaRefs!;
+    final names = {
+      for (final item in known.names) item.reference!.token: item.name,
+    };
     final formula = run.formula;
     return Positioned(
       left: rect.left,
@@ -1197,20 +1221,9 @@ class SectionBlockState()
           finishing: _state.finishing,
           key: ValueKey('section formula ${run.para} ${run.start}'),
           formula: formula,
-          names: tokenNames(
-            formula,
-            (ids, _) => known?.names
-                .where(
-                  (shown) => shown.reference?.token == '{${ids.join('.')}}',
-                )
-                .firstOrNull
-                ?.name,
-          ),
-          known: () => [
-            ...?known?.names,
-            for (final name in formulaFunctions) Suggestion(name, 'Function'),
-          ],
-          linked: (token) => known?.links[token],
+          names: tokenNames(formula, (ids, _) => names['{${ids.join('.')}}']),
+          known: () => [...known.names, ...formulaFunctions],
+          linked: (token) => known.links[token],
           onCommit: (text) async => _commitFormula(run, text),
           onBack: () {
             _formulaCard.hide();

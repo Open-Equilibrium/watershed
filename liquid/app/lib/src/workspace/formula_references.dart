@@ -99,6 +99,6 @@ Future<List<Suggestion>> sectionNames(WorkspaceState state, String page) async {
           '${item.reference!.token}.${field.reference!.token}',
         ),
     ],
-    for (final name in formulaFunctions) Suggestion(name, 'Function'),
+    ...formulaFunctions,
   ];
 }
