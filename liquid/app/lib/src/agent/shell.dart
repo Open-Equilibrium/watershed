@@ -46,6 +46,7 @@ import '../settings/worktrees_pane.dart';
 import '../settings_file.dart';
 import '../settings_page.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../shortcuts/shortcut_reveal.dart';
 import '../shortcuts/shortcut_store.dart';
 import '../text.dart';
@@ -1243,7 +1244,16 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   bool _keyDown(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
-      _dropPendingPlacements();
+      final continuing =
+          widget.workspace?.currentPage.value?.pasting == true &&
+          (isPaste(event) ||
+              const [
+                LogicalKeyboardKey.metaLeft,
+                LogicalKeyboardKey.metaRight,
+                LogicalKeyboardKey.controlLeft,
+                LogicalKeyboardKey.controlRight,
+              ].contains(event.logicalKey));
+      if (!continuing) _dropPendingPlacements();
       _keptScroll.stop();
     }
     return false;

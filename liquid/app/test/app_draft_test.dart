@@ -289,7 +289,19 @@ void main() {
     Navigator.of(tester.element(find.text('Other'))).pop();
     await tester.pumpAndSettle();
     expect(kit.applied(.restoreAppVersion), isEmpty);
-    await tap(tester, find.text('Restore'));
+    final save = kit.core.gate = Completer<void>();
+    await tester.tap(find.text('Restore'));
+    await tester.tap(find.text('Restore'));
+    unawaited(
+      showDialog<void>(
+        context: context,
+        builder: (_) => const AlertDialog(title: Text('Other')),
+      ),
+    );
+    await tester.pump();
+    save.complete();
+    await tester.pumpAndSettle();
+    expectOne(find.text('Other'));
     expect(kit.applied(.restoreAppVersion).single.confirm, isFalse);
   });
 

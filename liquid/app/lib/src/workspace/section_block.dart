@@ -56,11 +56,6 @@ class const SectionBlock({
   State<SectionBlock> createState() => SectionBlockState();
 }
 
-class _PasteRun(var TextEditingValue at) {
-  Future<void>? last;
-  BridgeApplied? tail;
-}
-
 class SectionBlockState()
     extends State<SectionBlock>
     with Owns, AutomaticKeepAliveClientMixin<SectionBlock>
@@ -436,11 +431,13 @@ class SectionBlockState()
     BridgeBlockKind kind, {
     String? code,
     String? language,
+    bool place = true,
   }) {
     final at = model.marker(para);
     model.cut(para);
     final id = newId();
     final window = widget.index + 1;
+    final epoch = _views.pasteEpoch;
     _then((block, view, version) async {
       final views = _views;
       final applied = await views.write(
@@ -467,6 +464,7 @@ class SectionBlockState()
           [made],
         );
       }
+      if (!place || epoch != views.pasteEpoch) return;
       views.seekTo(
         Caret(applied.view!, code == null ? 0 : caretEnd, kind: kind),
         window: window,
@@ -479,7 +477,12 @@ class SectionBlockState()
     return model.split(model.end(para)).para;
   }
 
-  void _insert(int para, Future<void> Function(String? after) add) {
+  void _insert(
+    int para,
+    Future<void> Function(String? after) add, {
+    bool paste = false,
+  }) {
+    final epoch = _views.pasteEpoch;
     final at = model.marker(para);
     final last = para == model.paras.length - 1;
     final blankOnly = _blankLine;
@@ -505,6 +508,10 @@ class SectionBlockState()
               [block],
             );
       await add(after);
+      if (paste && views.pasteEpoch == epoch) {
+        views.seekTo(Caret(broken?.view ?? view, 0), window: index + 1);
+        return;
+      }
       if (!last || stays) return;
       final left = at > 0 ? broken?.view : view;
       final blank = at > 0
@@ -752,31 +759,39 @@ class SectionBlockState()
     ).key(event);
   }
 
-  _PasteRun? _pastes;
+  Future<void> _paste() => _views.paste((read, epoch, queued) async {
+    var target = this;
+    if (_views.lastFocused case final id? when queued) {
+      final focused = _views.keyFor(id).currentState;
+      if (focused is! SectionBlockState || !focused._focus.hasFocus) {
+        return _views.missedPaste(epoch);
+      }
+      target = focused;
+    }
+    await target._applyPaste(read, epoch);
+    await target.settled();
+  });
 
-  Future<void> _paste() {
-    final at = model.field.value;
-    final run = _pastes?.at == at ? _pastes! : (_pastes = _PasteRun(at));
-    final read = Future.sync(readClipboard)..ignore();
-    final previous = run.last;
-    late final Future<void> done;
-    done = run.last = _applyPaste(run, previous, read).whenComplete(() {
-      if (_pastes == run && run.last == done) _pastes = null;
-    });
-    return done;
-  }
-
-  Future<void> _applyPaste(
-    _PasteRun run,
-    Future<void>? previous,
-    Future<Pasted> read,
-  ) async {
+  Future<void> _applyPaste(Future<Pasted> read, int epoch) async {
     final views = _views;
     final editor = this.editor;
-    if (editor == null) return;
-    bool current() =>
-        mounted && this.editor == editor && model.field.value == run.at;
-    if (previous != null) await previous;
+    if (editor == null) return views.missedPaste(epoch);
+    final at = model.field.value;
+    bool current() {
+      final unchanged =
+          mounted && this.editor == editor && model.field.value == at;
+      if (unchanged &&
+          !views.closed &&
+          (views.pasteEpoch == epoch ||
+              views.pasteEpoch == epoch + 1 &&
+                  !editor.focus.hasFocus &&
+                  !views.pasting)) {
+        return true;
+      }
+      views.missedPaste(epoch);
+      return false;
+    }
+
     final Pasted pasted;
     try {
       pasted = await read;
@@ -799,6 +814,7 @@ class SectionBlockState()
       return _insert(
         _emptyAt(editor.caret.para),
         (after) => addMedia(views, sources, after: after),
+        paste: views.pasteEpoch == epoch,
       );
     }
     if (pasted.code case final code?) {
@@ -807,6 +823,7 @@ class SectionBlockState()
         .code,
         code: code,
         language: pasted.language,
+        place: views.pasteEpoch == epoch,
       );
     }
     final text = pasted.text;
@@ -849,19 +866,17 @@ class SectionBlockState()
       encoded = false;
       items = SectionMarkdown.read(plain, false);
     }
-    if (run.tail != null) {
-      return _pasteBlocks(editor, markdown, items, encoded, run);
-    }
     if (items case [final only] when only.kind != .paragraph) {
       return _turnInto(
         _emptyAt(editor.caret.para),
         only.kind == .code ? .code : .math,
         code: only.text,
         language: only.language,
+        place: views.pasteEpoch == epoch,
       );
     }
     if (items.length > 1 && items.any((item) => item.kind != .paragraph)) {
-      return _pasteBlocks(editor, markdown, items, encoded, run);
+      return _pasteBlocks(editor, markdown, items, encoded, epoch);
     }
     final page = liquidReference(text.trim())?.page;
     editor.paste(
@@ -876,7 +891,6 @@ class SectionBlockState()
                   final title => title,
                 }),
     );
-    run.at = model.field.value;
   }
 
   static bool _sameWebText(List<BridgePasted> items, String plain) {
@@ -912,13 +926,13 @@ class SectionBlockState()
     return true;
   }
 
-  Future<void> _pasteBlocks(
+  void _pasteBlocks(
     SectionEditorState editor,
     String text,
     List<BridgePasted> items,
     bool encoded,
-    _PasteRun run,
-  ) async {
+    int epoch,
+  ) {
     final (a, b) = editor.ordered;
     final at = model.flat(a);
     final delete = model.flat(b) - at;
@@ -934,40 +948,26 @@ class SectionBlockState()
         last++;
       }
     }
-    final tail = run.tail;
     _then((block, view, version) async {
-      if (tail != null) {
-        final read = await _state.read(
-          query(.section, page: _page, block: tail.block),
-        );
-        if (read.revision != tail.revision) {
-          _state.report('Liquid kept text that changed while you edited it.');
-          return;
-        }
-        version = read.drawnFrom.single.seq + 1;
-        view = tail.view!;
-        block = tail.block!;
-      }
       final applied = await _views.write(
         mutation(
           .pasteMarkdown,
           page: _page,
           view: view,
           version: version,
-          at: tail == null ? at : tail.at! + 1,
-          delete: tail == null ? delete : 0,
+          at: at,
+          delete: delete,
           text: text,
           on: encoded,
         ),
         [block],
       );
-      run.tail = kind == .section ? applied : null;
+      if (_views.pasteEpoch != epoch) return;
       _views.seekTo(
         Caret(applied.view!, applied.at!, kind: kind),
         window: last,
       );
     });
-    await settled();
   }
 
   void _formulaAt(Pos at, Rect rect) =>

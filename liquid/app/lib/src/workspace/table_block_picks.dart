@@ -56,6 +56,9 @@ extension _TableBlockPicks on _TableBlockState {
 
   void _picksChanged() {
     if (!mounted) return;
+    if (_selectingTurn case final turn? when !_picks.goesOn(turn)) {
+      _stopSelecting();
+    }
     _showMargin();
     _update(() {});
   }
@@ -91,22 +94,49 @@ extension _TableBlockPicks on _TableBlockState {
       : _indexOf(line) ??
             await _rows.find((row) => rowKey(row) == line.split('#').first);
 
-  Future<void> _pickTo(int index) {
-    final picture = _rows.picture(_lastRead);
-    final anchor = _picks.anchor;
-    return _state.inTurn('Selecting…', (_) async {
-      if (mounted && _picks.anchor == anchor) await _extendTo(index, picture);
+  void _stopSelecting() {
+    _reaching = null;
+    _selectingTurn = null;
+    if (_selecting == null) return;
+    _selecting!.cancel();
+    _selecting = null;
+    final state = _state;
+    scheduleMicrotask(() {
+      if (state.selectedCells.value == 'Selecting…') state.showSelected(null);
     });
   }
 
-  Future<void> _extendTo(int index, RowPicture picture) async {
-    final turn = _picks.begin();
-    _reaching = index;
+  Future<void> _reach(int by, {required bool far}) =>
+      _pickTo(null, by: by, far: far);
+
+  Future<void> _pickTo(int? index, {int by = 0, bool far = false}) async {
+    final last = (_rows.count ?? 0) - 1;
+    if (last < 0) return;
+    final picture = _rows.picture(_lastRead);
+    final turn = _selectingTurn = _picks.begin();
+    _selecting ??= Timer(const Duration(milliseconds: 500), () {
+      if (mounted && _picks.active) _state.showSelected('Selecting…');
+    });
     try {
       final anchor = _picks.anchor;
+      if (index == null) {
+        final start = _reaching ?? _lineOf(_picks.reach);
+        final fallback = _cells.selected?.$1 ?? (by > 0 ? -1 : last + 1);
+        _reaching = start.then(
+          (at) => far
+              ? (by > 0 ? last : 0)
+              : ((at ?? fallback) + by).clamp(0, last),
+        );
+        index = await _reaching!;
+        if (!mounted || !_picks.goesOn(turn)) return;
+        _reveal(index, 0);
+      } else {
+        _reaching = Future.value(index);
+      }
       final from =
           await _lineOf(anchor) ??
           (anchor == null ? index : throw changedRows());
+      if (!mounted || !_picks.goesOn(turn)) return;
       final top = math.min(from, index);
       final size = (from - index).abs() + 1;
       final (:ids, queries: _) = await picture.span(top, size);
@@ -123,34 +153,12 @@ extension _TableBlockPicks on _TableBlockState {
         ..anchor ??= line
         ..extend(rows, line);
     } on Object catch (error) {
-      if (mounted) _state.report('Liquid did not extend the selection: $error');
+      if (mounted && _picks.goesOn(turn)) {
+        _state.report('Liquid did not extend the selection: $error');
+      }
     } finally {
-      if (_picks.goesOn(turn)) _reaching = null;
+      if (_picks.goesOn(turn)) _stopSelecting();
     }
-  }
-
-  Future<void> _reach(int by, {required bool far}) =>
-      _state.inTurn('Selecting…', (_) => _extendBy(by, far));
-
-  Future<void> _extendBy(int by, bool far) async {
-    if (!mounted || !_picks.active) return;
-    final last = (_rows.count ?? 0) - 1;
-    if (last < 0) return;
-    final picture = _rows.picture(_lastRead);
-    final anchor = _picks.anchor;
-    final at =
-        _reaching ??
-        await _lineOf(_picks.reach) ??
-        _cells.selected?.$1 ??
-        (by > 0 ? -1 : last + 1);
-    if (!mounted ||
-        !_picks.active ||
-        anchor != null && _picks.anchor != anchor) {
-      return;
-    }
-    final to = far ? (by > 0 ? last : 0) : (at + by).clamp(0, last);
-    _reveal(to, 0);
-    await _extendTo(to, picture);
   }
 
   void _pickRange() {

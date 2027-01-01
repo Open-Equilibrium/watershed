@@ -69,7 +69,16 @@ class _LineViewState()
     return box is RenderBox ? box : null;
   }
 
-  void refresh() => updateKeepAlive();
+  void refresh() {
+    if (!wantKeepAlive &&
+        SchedulerBinding.instance.schedulerPhase == .postFrameCallbacks) {
+      scheduleMicrotask(() {
+        if (mounted) updateKeepAlive();
+      });
+    } else {
+      updateKeepAlive();
+    }
+  }
 
   @override
   bool get wantKeepAlive => _row || widget.field._heldLine == widget.id;

@@ -1253,15 +1253,57 @@ void main() {
     expect(status(tester), contains(changedRows()));
   });
 
-  testWidgets('Shift and arrow explain a changed row during lookup', (
-    tester,
-  ) async {
+  Future<void> waitingForRows(WidgetTester tester) async {
     await show(tester, rows: many(700));
     await click(tester, 0, 1);
     await shifted(tester, .space);
     await walk(tester, [100, 200, 300, 400, 500, 600, 660]);
     kit.core.deferReads(.rows);
     await shifted(tester, .arrowDown);
+  }
+
+  testWidgets('repeated Shift arrows count while the anchor loads', (
+    tester,
+  ) async {
+    await waitingForRows(tester);
+    await shifted(tester, .arrowDown);
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(tester.widget<RowPicksBar>(find.byType(RowPicksBar)).picks.count, 3);
+  });
+
+  for (final close in [true, false]) {
+    testWidgets(
+      'a slow selection leaves writes free and cancels (close $close)',
+      (tester) async {
+        await waitingForRows(tester);
+        await tester.pump(const Duration(seconds: 1));
+        expect(status(tester), contains('Selecting…'));
+        if (close) {
+          kit.workspace.open.value = null;
+        } else {
+          await key(tester, .escape);
+        }
+        await tester.pumpAndSettle();
+        final message = status(tester);
+        final save = kit.workspace.apply(
+          mutation(.renamePage, page: kit.page, text: 'Costs'),
+        );
+        await tester.pump();
+        await tester.pump();
+        final saved = kit.applied(.renamePage).any((m) => m.text == 'Costs');
+        kit.core.resumeReads();
+        await save;
+        await tester.pumpAndSettle();
+        expect([saved, message.contains('Selecting…')], [true, false]);
+      },
+    );
+  }
+
+  testWidgets('Shift and arrow explain a changed row during lookup', (
+    tester,
+  ) async {
+    await waitingForRows(tester);
     await tester.pump(const Duration(seconds: 1));
     expect(status(tester), contains('Selecting…'));
     kit.change(mutation(.removeRow, block: table(), row: kit.id('r0001')));

@@ -105,6 +105,30 @@ void main() {
     expectOne(find.byKey(const Key('language search')));
   });
 
+  testWidgets('Escape leaves option composition to the input method', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester, 'Category');
+    await tap(tester, inMenu(find.text('Options')));
+    await tap(tester, inMenu(find.text('Home')));
+    final name = find.byKey(const Key('option name'));
+    await tester.showKeyboard(name);
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(
+        text: 'House',
+        selection: TextSelection.collapsed(offset: 5),
+        composing: TextRange(start: 0, end: 5),
+      ),
+    );
+    await tester.pump();
+    final value = tester.widget<TextField>(name).controller!.value;
+    expect(value.composing.isCollapsed, isFalse);
+    await key(tester, .escape);
+    expect(kit.applied(.setOption).map((edit) => edit.text), isEmpty);
+    expectOne(menu);
+  });
+
   for (final escape in [true, false]) {
     testWidgets(
       escape

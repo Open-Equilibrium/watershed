@@ -259,13 +259,14 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
                   child: Focus(
                     canRequestFocus: false,
                     onKeyEvent: (_, event) {
-                      if (event is! KeyDownEvent ||
-                          event.logicalKey != .escape ||
-                          !name.value.composing.isCollapsed) {
-                        return .ignored;
+                      if (event.logicalKey != .escape) return .ignored;
+                      if (!name.value.composing.isCollapsed) {
+                        return .skipRemainingHandlers;
                       }
-                      name.text = option.name;
-                      widget.onClose(drop: true);
+                      if (event is KeyDownEvent) {
+                        name.text = option.name;
+                        widget.onClose(drop: true);
+                      }
                       return .handled;
                     },
                     child: NameText(
