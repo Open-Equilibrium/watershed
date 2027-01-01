@@ -35,7 +35,6 @@ class const FormulaField({
   required final VoidCallback onDone,
   final List<Suggestion>? Function(String token)? linked,
   final bool always = false,
-  final VoidCallback? onSpace,
   final VoidCallback? onBack,
 }) extends StatefulWidget {
   @override
@@ -227,8 +226,6 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     } else if (key == .escape) {
       _finish();
       widget.onBack?.call();
-    } else if (key == .space && _text.text.isEmpty && widget.onSpace != null) {
-      widget.onSpace!();
     } else {
       return _choices.key(event);
     }

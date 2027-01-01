@@ -118,6 +118,23 @@ class PageDraft(
     if (held && writing == null) send([]);
   }
 
+  void calculate(
+    Future<BridgeSectionEdit?> Function() resolve,
+    void Function(Object) refused,
+  ) {
+    _batch = null;
+    _schedule(() async {
+      if (held) return false;
+      try {
+        final value = await resolve();
+        if (value != null) await _write([value], calculating: true);
+      } on Object catch (error) {
+        refused(error);
+      }
+      return false;
+    });
+  }
+
   void step(SectionStep write, String after) {
     _batch = null;
     _schedule(() async {
@@ -175,11 +192,16 @@ class PageDraft(
 
   int get prefix => _prefix;
 
-  Future<void> _write(List<BridgeSectionEdit> next) async {
+  Future<void> _write(
+    List<BridgeSectionEdit> next, {
+    bool calculating = false,
+  }) async {
     final local = _prefix == 0
         ? next
         : [for (final e in next) e.move(e.at + _prefix, e.end + _prefix)];
-    final after = local.fold<String>(base, (s, e) => e.applyTo(s, _section));
+    final after = calculating
+        ? base
+        : local.fold<String>(base, (s, e) => e.applyTo(s, _section));
     var edits = local;
     var seq = version;
     var before = base;
@@ -198,6 +220,13 @@ class PageDraft(
         version = 0;
         return;
       }
+      if (calculating) {
+        final value = edits.single;
+        edits = [
+          edit(.splice, at: value.at, end: value.end),
+          value.move(value.at, value.at),
+        ];
+      }
       final change = _section
           ? mutation(
               .editSection,
@@ -214,7 +243,9 @@ class PageDraft(
           shownIn: seen,
           retryText: true,
         );
-        version = before == base ? seq + (done.action.isEmpty ? 0 : 1) : 0;
+        version = !calculating && before == base
+            ? seq + (done.action.isEmpty ? 0 : 1)
+            : 0;
         base = after;
         return;
       } on String catch (error) {
@@ -240,7 +271,7 @@ class PageDraft(
         }
         if (end < at || now.substring(at, end) != was.substring(e.at, e.end)) {
           state.report('Liquid kept text that changed while you edited it.');
-          if (!e.changesText || e.text.isEmpty) continue;
+          if (e.kind == .value || !e.changesText || e.text.isEmpty) continue;
           at = end;
         }
       }

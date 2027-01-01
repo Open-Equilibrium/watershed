@@ -5,6 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/editing/line_field.dart';
+import 'package:liquid/src/menu.dart' show Menu, MenuHeading;
+import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/rust/api/database.dart' show BridgeField;
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/workspace/cell_pickers.dart';
@@ -21,6 +24,7 @@ import 'package:liquid/src/workspace/section_block.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'mac_input.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -1001,21 +1005,243 @@ void main() {
     await tester.pumpAndSettle();
   });
 
+  testWidgets('inline formulas keep burst order while references load', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum end', 4);
+    kit.core.deferReads(.tables);
+    for (final expression in ['1+2', '2*3*4']) {
+      strike(tester, '=');
+      for (final digit in expression.split('')) {
+        strike(tester, digit);
+      }
+      await tester.sendKeyEvent(.enter);
+      strike(tester, ' ');
+    }
+    strike(tester, 'X');
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(sections().single.single, 'Sum 3 24 Xend');
+    expect(editorOf(tester, 0).focus.hasFocus, isTrue);
+  });
+
+  for (final (at, expected) in [
+    (1, 'XSum 3end'),
+    (5, 'Sum X3end'),
+    (7, 'Sum =1X+2end'),
+    (9, 'Sum 3Xend'),
+  ]) {
+    testWidgets('inline formulas respect a concurrent insertion at $at', (
+      tester,
+    ) async {
+      await showAt(tester, 'Sum end', 4);
+      strike(tester, '=');
+      await typeIn(tester, '1+2');
+      final gate = kit.core.gate = Completer<void>();
+      await key(tester, .enter);
+      elsewhere(edit(.insert, at: at, text: 'X'));
+      await letArrive(tester, gate);
+      expect(sections().single.single, expected);
+    });
+  }
+
+  testWidgets(
+    'inline formulas keep composition, clicks and unfinished text on leaving',
+    (tester) async {
+      await showAt(tester, 'Sum ', 4);
+      strike(tester, '=');
+      await (macOf(tester)..hear()).compose('´');
+      await tester.pumpAndSettle();
+      await (macOf(tester)..hear()).type('é');
+      await tester.pumpAndSettle();
+      final word = fieldOf(
+        tester,
+        0,
+      ).rectOf(const TextRange(start: 0, end: 1))!;
+      await tester.tapAt(word.centerLeft);
+      await tester.pumpAndSettle();
+      expect(sections().single.single, 'Sum =é');
+      await place(tester, 0, (para: 0, offset: 6));
+      strike(tester, ' ');
+      strike(tester, '=');
+      strike(tester, '4+');
+      kit.workspace.newPage(kit.core.areas.first.id);
+      await tester.pumpAndSettle();
+      expect(sections().single.single, 'Sum =é =4+');
+    },
+  );
+
+  testWidgets('inline formulas leave a refusal as prose and free Enter', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum ', 4);
+    strike(tester, '=');
+    await typeIn(tester, '1+');
+    await key(tester, .enter);
+    expect(sections().single.single, 'Sum =1+');
+    expect(
+      tester
+          .widgetList<Menu>(find.byType(Menu))
+          .expand((m) => m.entries)
+          .whereType<MenuHeading>(),
+      isNotEmpty,
+    );
+    await key(tester, .enter);
+    await typeIn(tester, 'a ');
+    await typeIn(tester, '=');
+    await typeIn(tester, ' b');
+    await key(tester, .enter);
+    expect(sections().single, ['Sum =1+', 'a = b', '']);
+    expect(kit.workspace.heldText, isEmpty);
+  });
+
+  testWidgets(
+    'inline formulas bind a suggested field only on Enter and undo to prose',
+    (tester) async {
+      await kit.show(tester, [const TextPart('Sum '), TablePart(expenses)]);
+      await place(tester, 0, (para: 0, offset: 4));
+      await typeIn(tester, '=');
+      await typeIn(tester, 'SUM(Expenses.Am');
+      await key(tester, .arrowDown);
+      await key(tester, .tab);
+      await typeIn(tester, ')');
+      final expression = sections().single.single;
+      expect(expression, contains('Expenses.Amount'));
+      await key(tester, .enter);
+      expect(sections().single.single, 'Sum 180.2');
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(sections().single.single, expression);
+    },
+  );
+
+  testWidgets('inline formulas keep the next expression through a held write', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum end', 4);
+    await typeIn(tester, '=1+2');
+    final gate = kit.core.gate = Completer<void>();
+    await key(tester, .enter);
+    strike(tester, ' ');
+    strike(tester, '=');
+    await typeIn(tester, '6+1');
+    await letArrive(tester, gate);
+    await outlined(tester);
+    await key(tester, .enter);
+    await typeIn(tester, 'X');
+    expect(sections().single.single, 'Sum 3 7Xend');
+  });
+
+  testWidgets(
+    'inline formulas quote reserved references and refuse ambiguous names',
+    (tester) async {
+      const chart = ChartPart(BridgeChartSetup(kind: .bar, value: .count));
+      await kit.show(tester, const [TextPart('Sum '), chart, chart]);
+      void rename(BridgeView view, String name) => kit.change(
+        mutation(.renameView, page: kit.page, view: view.id, text: name),
+      );
+      rename(kit.views[1], 'TRUE');
+      await place(tester, 0, (para: 0, offset: 4));
+      await typeIn(tester, '=TRU');
+      await key(tester, .arrowDown);
+      await key(tester, .enter);
+      expect(sections().single.single, contains("'TRUE'"));
+      rename(kit.views.last, 'TRUE');
+      await key(tester, .enter);
+      expect(sections().single.single, contains("'TRUE'"));
+      await key(tester, .enter);
+      expect(sections().single.length, 2);
+      final chartView = kit.views.last;
+      rename(chartView, '123');
+      await typeIn(tester, "='TRUE'+'123'");
+      await key(tester, .enter);
+      final value = kit
+          .applied(.editSection)
+          .last
+          .edits
+          .singleWhere((e) => e.kind == .value);
+      expect(value.text, contains(kit.views[1].block));
+      expect(value.text, contains(chartView.block));
+    },
+  );
+
+  testWidgets('inline formulas leave local edits untouched while names load', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum end', 4);
+    kit.core.deferReads(.tables);
+    await typeIn(tester, '=1+2');
+    await key(tester, .enter);
+    await key(tester, .backspace);
+    await typeIn(tester, '5');
+    await tester.pumpWidget(const SizedBox());
+    kit.core.resumeReads();
+    await tester.pumpAndSettle();
+    expect(sections().single.single, 'Sum =1+5end');
+  });
+
+  testWidgets('inline formulas leave escaped text and inline code alone', (
+    tester,
+  ) async {
+    await showAt(tester, 'Sum ', 4);
+    kit.core.deferReads(.tables);
+    strike(tester, '=');
+    await tester.sendKeyEvent(.escape);
+    strike(tester, '2+3');
+    kit.core.resumeReads();
+    await key(tester, .enter);
+    editorOf(tester, 0).toggle(.code);
+    await typeIn(tester, '=3+4');
+    await key(tester, .enter);
+    expect(sections().single, ['Sum =2+3', '=3+4', '']);
+  });
+
+  testWidgets('inline formulas resolve the complete linked path', (
+    tester,
+  ) async {
+    const cost = BridgeField(
+      id: 'cost',
+      name: 'Cost',
+      kind: .link,
+      link: 'expenses',
+      options: [],
+      formula: '',
+    );
+    await kit.show(tester, [
+      const TextPart('Sum '),
+      TablePart(expenses, hidden: 'expenses'),
+      TablePart(const [], name: 'Plans', fields: [expenseFields.first, cost]),
+    ]);
+    await place(tester, 0, (para: 0, offset: 4));
+    await typeIn(tester, '=COUNT(Plans.Cost.Expenses.Am');
+    await key(tester, .tab);
+    await typeIn(tester, ')');
+    await key(tester, .enter);
+    final formula = kit
+        .applied(.editSection)
+        .last
+        .edits
+        .singleWhere((e) => e.kind == .value)
+        .text;
+    expect(
+      formula,
+      contains('{${kit.blockAt(1)}.${kit.id('cost')}}.{${kit.id('amount')}}'),
+    );
+  });
+
   testWidgets('a click on a value edits its formula, which replaces the chip', (
     tester,
   ) async {
     await kit.show(tester, const [TextPart('Spent ')]);
     await place(tester, 0, (para: 0, offset: 6));
     await typeIn(tester, '=');
-    tester.testTextInput.updateEditingValue(
-      const TextEditingValue(text: '1+2', selection: .collapsed(offset: 3)),
-    );
-    await tester.pumpAndSettle();
+    await typeIn(tester, '1+2');
     await key(tester, .enter);
     expect(sections(), [
       ['Spent 3'],
     ]);
 
+    expect(editorOf(tester, 0).caret, (para: 0, offset: 7));
     final value = fieldOf(tester, 0).rectOf(const TextRange(start: 6, end: 7))!;
     await tester.tapAt(value.centerLeft + const Offset(2, 0));
     await tester.pumpAndSettle();
