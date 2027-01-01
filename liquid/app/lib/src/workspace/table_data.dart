@@ -230,18 +230,16 @@ class TableData(
     filters: filters,
   );
 
-  Map<String, BridgeCell>? titleFor(String table, String title) {
-    final field = _titleOf(table);
+  Map<String, BridgeCell>? entryFor(
+    String table,
+    String title, [
+    BridgeField? column,
+  ]) {
+    final field = column ?? _titleOf(table);
     final cell = switch (field?.kind) {
-      .text => textValue(.text, title),
-      .number => switch (numbers.tryParse(title)) {
-        final number? => numberValue(number),
-        null => null,
-      },
-      .date => switch (parseDay(title, days)) {
-        final day? => textValue(.date, storedDays.format(day)),
-        null => null,
-      },
+      .text ||
+      .number ||
+      .date => typedValue(field!.kind, title, numbers, days),
       .select => switch (field!.options
           .where((option) => option.name.toLowerCase() == title.toLowerCase())
           .firstOrNull) {
@@ -253,8 +251,8 @@ class TableData(
     return cell == null ? null : {field!.id: cell};
   }
 
-  String titleRefusal(String table) {
-    final field = _titleOf(table);
+  String entryRefusal(String table, [BridgeField? column]) {
+    final field = column ?? _titleOf(table);
     final takes = switch (field?.kind) {
       .number => 'a number',
       .date => 'a date',

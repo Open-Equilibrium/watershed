@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/rust/api/database.dart' show BridgeField;
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/lookup.dart';
@@ -35,6 +36,32 @@ void main() {
     for (final rename in kit.applied(.renameField))
       (kit.nameOf(rename.field), rename.text),
   ];
+
+  testWidgets('Options adds the first Select option', (tester) async {
+    await kit.show(tester, [
+      TablePart(
+        [],
+        fields: [
+          expenseFields.first,
+          const BridgeField(
+            id: 'status',
+            name: 'Status',
+            kind: .select,
+            options: [],
+            formula: '',
+          ),
+        ],
+      ),
+    ]);
+    await open(tester, 'Status');
+    await tap(tester, keyed('field options'));
+    tester.testTextInput.enterText('Open');
+    await key(tester, .enter);
+    expect(
+      kit.core.database(kit.blockAt(0)).fields.last.options.single.name,
+      'Open',
+    );
+  });
 
   testWidgets('Tab and Enter open code languages', (tester) async {
     await pumpApp(

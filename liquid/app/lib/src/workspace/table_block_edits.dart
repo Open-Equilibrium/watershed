@@ -8,10 +8,7 @@ extension _TableBlockEdits on _TableBlockState {
 
   Future<void> _insertRow(String? after) async {
     if (_joinedNow case final data?) return _insertInto(data, after);
-    final above = after == null ? null : _rowNamed(after)?.id ?? after;
-    try {
-      await _filledRow(_table.change(.addRow, after: above));
-    } on Object catch (_) {}
+    await _addRow(after: after, field: null, last: false);
   }
 
   BridgeRow? _rowNamed(String row) {
@@ -93,33 +90,64 @@ extension _TableBlockEdits on _TableBlockState {
     );
   }
 
-  Future<String> _filledRow(BridgeMutation add) => _table.addRow(
-    add,
-    cells: {
-      for (final MapEntry(key: field, value: values)
-          in _state.newRowValues(_liveFilters).entries)
-        if (_database?.fields.byId(field)?.kind case final kind
-            when kind != .id && !(kind?.fromHistory ?? false))
-          field: values.first,
-    },
-    filters: _liveFilters,
-  );
-
-  Future<void> _addRow() async {
-    if (_overTables) return _update(() => _entering = true);
-    _rowsWriting++;
-    final focus = FocusManager.instance;
-    final from = focus.primaryFocus;
-    try {
-      final row = await _filledRow(_table.change(.addRow, last: true));
-      _rowAdded = true;
-      _pending = (row: row, stays: () => focus.primaryFocus == from);
-    } on Object catch (_) {
-    } finally {
-      _rowsWriting--;
-      _readsAtRowAdd = _reads;
-      if (_rowAdded && _rowsWriting == 0 && mounted) unawaited(_read());
+  Future<String?> _addRow({
+    String? after,
+    int? field = 0,
+    bool edit = true,
+    bool last = true,
+    (BridgeField, UnsentText)? draft,
+  }) async {
+    if (_overTables) {
+      _update(() => _entering = true);
+      return null;
     }
+    final inputs = _state.pendingPlacementsDropped.value;
+    final column = field == null || field < 0
+        ? null
+        : _fields.elementAtOrNull(field)?.id;
+    final data = _dataNow;
+    final cells = {for (final cell in _newRowCells()) cell.field: cell.value};
+    if (draft case (final field, final entry)) {
+      final named = data.entryFor(_block, entry.text, field);
+      if (named == null) throw data.entryRefusal(_block, field);
+      if (entry.target case final target?) {
+        final row = await target;
+        if (row == null) throw 'The preceding row was not saved.';
+        await data.write(
+          data.change(
+            .setCell,
+            row: row,
+            field: field.id,
+            cell: named[field.id],
+            from: entry.from as BridgeCell?,
+          ),
+        );
+        return row;
+      }
+      cells.addAll(named);
+    }
+    final above = after == null ? null : _rowNamed(after);
+    if (after != null && above == null) return null;
+    String row;
+    try {
+      row = await data.addTo(
+        _block,
+        cells,
+        const [],
+        after: above,
+        last: last && above == null,
+      );
+    } on Object {
+      if (draft != null) rethrow;
+      return null;
+    }
+    if (mounted &&
+        column != null &&
+        inputs == _state.pendingPlacementsDropped.value) {
+      _pending = (row: row, field: column, edit: edit);
+      unawaited(_read());
+    }
+    return row;
   }
 
   void _rowPointed() {

@@ -222,12 +222,12 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
     if (entry.title.isEmpty) return setState(_showNext);
     final table = entry.table;
     if (table == null) return _open();
-    final named = _data.titleFor(table, entry.title);
+    final named = _data.entryFor(table, entry.title);
     if (named == null) {
       return setState(() {
         entry
           ..stage = .refused
-          ..refusal = _data.titleRefusal(table);
+          ..refusal = _data.entryRefusal(table);
       });
     }
     setState(() {

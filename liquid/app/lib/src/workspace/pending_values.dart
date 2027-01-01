@@ -33,6 +33,15 @@ class CellRefusal(
       (conflict == null || _shown != null && fits(field, conflict));
 }
 
+class UnsentText(
+  final Object place,
+  final String text,
+  final Object? from, {
+  final Future<String?>? target,
+}) {
+  String? refusal;
+}
+
 class PendingValue(
   final BridgeCell? cell,
   var Future<BridgeApplied?> Function(BridgeCell? from)? _write,
@@ -78,11 +87,15 @@ class PendingValues(
   CellRefusal? refusal(String table, String row, String field) =>
       _rows[(table: table, row: row)]?[field]?._refused;
 
-  Object? get refused => _rows.values
-      .expand((fields) => fields.values)
-      .map((value) => value._refused?.message)
-      .nonNulls
-      .firstOrNull;
+  final drafts = <UnsentText>{};
+
+  Object? get refused =>
+      drafts.map((draft) => draft.refusal).nonNulls.firstOrNull ??
+      _rows.values
+          .expand((fields) => fields.values)
+          .map((value) => value._refused?.message)
+          .nonNulls
+          .firstOrNull;
 
   Future<void> add(
     RowPlace at,
@@ -169,6 +182,7 @@ class PendingValues(
   }
 
   void discard([RowPlace? only, String? cell]) {
+    if (only == null) drafts.removeWhere((draft) => draft.refusal != null);
     for (final MapEntry(key: at, value: fields) in {..._rows}.entries) {
       for (final MapEntry(key: field, :value) in fields.entries) {
         if (value._refused == null) continue;
