@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../text.dart' show messageOf;
 import 'cell_values.dart';
 import 'table_cells.dart';
 import '../menu.dart';
@@ -50,18 +51,21 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   List<Suggestion> _suggestions = const [];
   int? _chosen;
   String? _issue;
-  bool _invalidNumber = false;
-  late NumberFormat _numbers;
+  bool _invalid = false;
+  late final NumberFormat _numbers;
   bool _done = false;
-  late final String _loaded;
+  String? _loaded;
   Future<void>? _inFlight;
 
   @override
-  void initState() {
-    super.initState();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_loaded != null) return;
+    _numbers = NumberFormat.decimalPattern(numbersLocale(context));
     final (text, chips) = editable(
       widget.formula,
       widget.names,
+      decimal: _numbers.symbols.DECIMAL_SEP,
       always: widget.always,
     );
     _loaded = text;
@@ -88,12 +92,16 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
 
   (String?, String?) _read(List<Suggestion> known) {
     final typed = _text.text.trim();
-    if (!widget.always && !typed.startsWith('=') && typed.isNotEmpty) {
+    final literal = isLiteral(widget.formula);
+    if (!widget.always &&
+        !literal &&
+        !typed.startsWith('=') &&
+        typed.isNotEmpty) {
       final read = readNumber(null, _numbers, typed);
       if (read.number case final n?) {
         return (n.toString().replaceFirst(RegExp(r'\.0$'), ''), null);
       }
-      if (read.tooPrecise || RegExp(r'^[-−+]?[\d.,\s]+$').hasMatch(typed)) {
+      if (read.tooPrecise || RegExp(r"^[-−+]?[\d.,'’\s]+%?$").hasMatch(typed)) {
         return (null, misfit(.number, typed));
       }
     }
@@ -101,7 +109,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       _text.text,
       _text.chips,
       always: widget.always,
-      literal: isLiteral(widget.formula),
+      literal: literal,
     );
     return resolveNames(formula, known);
   }
@@ -124,12 +132,10 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     setState(() {
       _suggestions = next;
       _issue = issue;
-      _invalidNumber = formula == null;
+      _invalid = formula == null;
       _chosen = null;
     });
-    _invalidNumber || (next.isEmpty && issue == null)
-        ? _menu.hide()
-        : _menu.show();
+    _invalid || (next.isEmpty && issue == null) ? _menu.hide() : _menu.show();
   }
 
   List<Suggestion> _linked(String word) {
@@ -142,18 +148,21 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       _inFlight ??= _save().whenComplete(() => _inFlight = null);
 
   Future<void> _save() async {
-    if (_text.text == _loaded &&
-        (!_focus.hasFocus || !isComputed(widget.formula))) {
-      return _finish();
-    }
+    final draft = _text.text;
+    if (draft == _loaded) return _finish();
     final (formula, _) = _read(widget.known());
     if (formula == null) return;
     if (formula == widget.formula.trim()) return _finish();
     try {
       await widget.onCommit(formula);
       _finish();
-    } on Object catch (_) {
-      if (mounted && !_focus.hasFocus) _finish();
+    } on Object catch (error) {
+      if (!mounted || _done || _text.text != draft) return;
+      setState(() {
+        _invalid = true;
+        _issue = messageOf(error);
+      });
+      _menu.hide();
     }
   }
 
@@ -197,7 +206,6 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    _numbers = NumberFormat.decimalPattern(numbersLocale(context));
     return AnchoredMenu(
       controller: _menu,
       height:
@@ -225,7 +233,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
                 ),
               ),
             ),
-            if (_invalidNumber)
+            if (_invalid)
               Flexible(child: OneLine(_issue!, compactStyle(ws.danger))),
           ],
         ),

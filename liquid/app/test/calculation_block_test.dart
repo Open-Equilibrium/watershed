@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/app_locale.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
@@ -59,6 +60,41 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('deleting a fractional digit keeps the scale', (tester) async {
+    final prior = systemFormats;
+    addTearDown(() => systemFormats = prior);
+    systemFormats = {'LC_NUMERIC': 'de_DE'};
+    await kit.show(tester, [
+      CalculationPart([setup('Rate', '1.2345')]),
+    ]);
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+    final loaded = tester.widget<TextField>(value()).controller!.text;
+    await type(tester, loaded.substring(0, loaded.length - 1));
+    await key(tester, .enter);
+    expect(linesOf(0).single.formula, '1.234', reason: loaded);
+  });
+
+  testWidgets('Enter keeps an existing function call', (tester) async {
+    await kit.show(tester, [
+      CalculationPart([setup('SUM(1,2)', '999'), setup('Total', 'SUM(1,2)')]),
+    ]);
+    expect(linesOf(0).last.value, '3');
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 1')}')));
+    await key(tester, .enter);
+    expect(kit.applied(.setLine), isEmpty);
+    expect(linesOf(0).last.value, '3');
+  });
+
+  testWidgets('editing literal identifiers keeps the digits', (tester) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Code', '"00123"')]),
+    ]);
+    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+    await type(tester, '00124');
+    await key(tester, .enter);
+    expect(linesOf(0).single.formula, '"00124"');
+  });
+
   testWidgets('Calculation values accept decimal commas and local names', (
     tester,
   ) async {
@@ -76,24 +112,29 @@ void main() {
     expectOne(inBlock(find.text('2.375')));
   });
 
-  testWidgets('an invalid Calculation number survives leaving the field', (
-    tester,
-  ) async {
-    await kit.show(tester, [
-      CalculationPart([setup('Cost', '7'), setup('Tax', '2')]),
-    ]);
-    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
-    await type(tester, '1,23,4');
-    await tap(tester, find.byKey(ValueKey('value ${kit.id('line 1')}')));
-    expect(value(), findsNWidgets(2));
-    expectOne(inBlock(find.text('1,23,4')));
-    expectOne(find.text('“1,23,4” is not a number.'));
-    expect(linesOf(0).first.formula, '7');
-    await tap(tester, inBlock(find.text('1,23,4')));
-    await type(tester, '1,23');
-    await key(tester, .enter);
-    expect(linesOf(0).first.formula, '1.23');
-  });
+  for (final (draft, reason) in [
+    ('1,23,4', '“1,23,4” is not a number.'),
+    ("1'23'4", "“1'23'4” is not a number."),
+    ('=1 +', "formula can't be read"),
+  ]) {
+    testWidgets('a Calculation keeps $draft when leaving the field', (
+      tester,
+    ) async {
+      await kit.show(tester, [
+        CalculationPart([setup('Cost', '7'), setup('Tax', '2')]),
+      ]);
+      await tap(tester, find.byKey(ValueKey('value ${kit.id('line 0')}')));
+      await type(tester, draft);
+      await tap(tester, find.byKey(ValueKey('value ${kit.id('line 1')}')));
+      expectOne(inBlock(find.text(draft)));
+      expectOne(inBlock(find.textContaining(reason)));
+      expect(linesOf(0).first.formula, '7');
+      await tap(tester, inBlock(find.text(draft)));
+      await type(tester, '1,23');
+      await key(tester, .enter);
+      expect(linesOf(0).first.formula, '1.23');
+    });
+  }
 
   testWidgets('a name shared by two lines never picks one', (tester) async {
     await kit.show(tester, [

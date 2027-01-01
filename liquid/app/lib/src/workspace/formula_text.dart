@@ -123,12 +123,13 @@ bool isComputed(String formula) {
 (String, List<Reference>) editable(
   String formula,
   List<String?> names, {
+  required String decimal,
   bool always = false,
 }) {
   final source = formula.trim();
   if (always && source.isEmpty) return ('', const []);
   if (!always && !isComputed(source)) {
-    return (_literal(source) ?? source, const []);
+    return (_literal(source) ?? source.replaceFirst('.', decimal), const []);
   }
   final chips = <Reference>[];
   final text = _tokens(source, (token, at) {
