@@ -61,7 +61,7 @@
   ],
   "views": [
     {
-      "table": "tickets",
+      "title": "Tickets", "table": "tickets",
       "tabs": [
         {
           "layout": "Board",

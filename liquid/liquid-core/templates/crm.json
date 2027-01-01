@@ -61,7 +61,7 @@
   ],
   "views": [
     {
-      "table": "deals",
+      "title": "Deals", "table": "deals",
       "tabs": [
         {
           "layout": "Board",
@@ -88,9 +88,9 @@
         "value": { "Sum": "@deals.value" }
       }
     },
-    { "table": "companies" },
-    { "table": "people" },
-    { "table": "handovers" }
+    { "title": "Companies", "table": "companies" },
+    { "title": "People", "table": "people" },
+    { "title": "Handovers", "table": "handovers" }
   ],
   "automations": [
     {

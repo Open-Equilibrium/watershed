@@ -181,6 +181,11 @@ impl Flaky {
 }
 
 impl Store for Flaky {
+    fn stored_pages(&mut self) -> Result<Vec<PageId>, Error> {
+        self.read()?;
+        self.inner.stored_pages()
+    }
+
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         self.read()?;
         let once = self.unreadable_once.take_if(|known| known == document);

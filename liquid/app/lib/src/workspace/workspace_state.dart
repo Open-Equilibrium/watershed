@@ -28,6 +28,8 @@ import '../under_key.dart';
 import 'web/web_embeds.dart';
 import 'agent_work.dart';
 import '../finishing.dart';
+import 'cell_values.dart' show emptyValue;
+import 'table_data.dart' show cellOf;
 import 'follow.dart';
 import 'kept_read.dart';
 import 'kept_tabs.dart';
@@ -395,6 +397,13 @@ class WorkspaceState(
 
   Future<void> _loadLayout() async {
     final json = await layout?.load();
+    if (json?['unfolded'] case final Map<String, Object?> areas) {
+      for (final area in areas.entries) {
+        if (area.value case final List<Object?> branches) {
+          unfolded[area.key] = branches.whereType<String>().toSet();
+        }
+      }
+    }
     if (json?['folded'] case final List<Object?> folded) {
       this.folded.value = {...folded.whereType<String>()};
     }
@@ -404,9 +413,19 @@ class WorkspaceState(
     final folded = {...this.folded.value};
     if (!folded.remove(section)) folded.add(section);
     this.folded.value = folded;
+    saveLayout();
+  }
+
+  void saveLayout() {
     final layout = this.layout;
     if (layout == null) return;
-    final json = {'folded': folded.toList()};
+    final json = {
+      'folded': folded.value.toList(),
+      'unfolded': {
+        for (final area in unfolded.entries)
+          if (area.value.isNotEmpty) area.key: area.value.toList(),
+      },
+    };
     _layoutSaving = track(
       _layoutSaving
           .then((_) => layout.save(json))
@@ -627,6 +646,26 @@ class WorkspaceState(
   final edits = ValueNotifier<int>(0);
 
   final selectedCells = ValueNotifier<String?>(null);
+
+  Completer<void>? _filterNotice;
+
+  void hiddenByFilter(String table, String row) {
+    _filterNotice?.complete();
+    final until = _filterNotice = Completer<void>();
+    _notify(
+      .info,
+      'A filter hides this row.',
+      until: until.future,
+      openLabel: 'Open row',
+      open: () => unawaited(openRow(table, row)),
+    );
+  }
+
+  void clearViewStatus() {
+    showSelected(null);
+    _filterNotice?.complete();
+    _filterNotice = null;
+  }
 
   void showSelected(String? cells) {
     if (!_disposed) selectedCells.value = cells;
@@ -1031,6 +1070,7 @@ class WorkspaceState(
   }
 
   void _opened() {
+    clearViewStatus();
     _wanted = null;
     _followMoved();
     final page = open.value?.page;
@@ -1665,7 +1705,11 @@ class WorkspaceState(
     return answer;
   }
 
-  late final pendingValues = PendingValues(() => _closing, turn);
+  late final pendingValues = PendingValues(() => _closing, (at, field) async {
+    final answer = await read(query(.rows, block: at.table, row: at.row));
+    final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
+    return row == null ? null : cellOf(row, field) ?? emptyValue;
+  }, turn);
 
   final setups = <String, SetupQueue>{};
 
@@ -2326,17 +2370,26 @@ class WorkspaceState(
     _quitting = _closing = true;
     _unsaved = null;
     final fits = finishing.run();
-    final saved = await _finishText();
+    await _finishText();
     await _emptied();
     _quitting = _closing = false;
-    if (!saved) return false;
-    final why = fits
-        ? _unsaved ?? pendingValues.refused
-        : 'a value you typed does not fit its field';
-    if (why == null) return true;
+    final why = {
+      if (!fits) 'a value you typed does not fit its field',
+      ?_unsaved,
+      if (pendingValues.refused case final error?) '$error',
+    };
+    if (why.isEmpty) {
+      if (heldText.every((draft) => draft.told)) return true;
+      for (final draft in heldText) {
+        draft.told = true;
+      }
+      report('Some text is not saved. Leave again to go without it.');
+      return false;
+    }
+    if (heldText.isNotEmpty) why.add('Some text is not saved.');
     _notify(
       .error,
-      'This Workspace stays open, as not everything is saved: $why',
+      'This Workspace stays open, as not everything is saved: ${why.join('\n')}',
       open: () {
         _leaving = true;
         pendingValues.discard();
@@ -2347,18 +2400,10 @@ class WorkspaceState(
     return false;
   }
 
-  Future<bool> _finishText() async {
+  Future<void> _finishText() async {
     await input;
     _retryText();
     await input;
-    if (heldText.every((draft) => draft.told)) {
-      return true;
-    }
-    for (final draft in heldText) {
-      draft.told = true;
-    }
-    report('Some text is not saved. Leave again to go without it.');
-    return false;
   }
 
   Future<void> drain() async {
@@ -2403,6 +2448,7 @@ class WorkspaceState(
     history.dispose();
     edits.dispose();
     pendingValues.dispose();
+    _filterNotice?.complete();
     selectedCells.dispose();
     working.dispose();
     reviews.dispose();

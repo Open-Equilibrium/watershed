@@ -185,7 +185,7 @@ class Workspaces._(
         await folder.delete();
       } else if (names.contains('$path/replica.deleting') &&
           !names.contains('$path/replica.db')) {
-        await LiquidWorkspace.deleteTrashedWorkspace(dir: path);
+        await LiquidWorkspace.deleteTrashedWorkspace(dir: path, resume: true);
       } else {
         return false;
       }
@@ -359,7 +359,10 @@ class Workspaces._(
 
   Future<void> deleteForGood(WorkspaceEntry entry) => _queued(() async {
     if (!_trashed.contains(entry)) return;
-    await LiquidWorkspace.deleteTrashedWorkspace(dir: '$root/${entry.dir}');
+    await LiquidWorkspace.deleteTrashedWorkspace(
+      dir: '$root/${entry.dir}',
+      resume: false,
+    );
     _trashed.remove(entry);
     await _forgetDrafts(entry.original);
     notifyListeners();

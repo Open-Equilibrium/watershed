@@ -1054,7 +1054,7 @@ class const AnchoredMenu({
   final bool end = false,
   final double? beside,
   final double? width,
-  final double minLeft = 0,
+  final double? fitWidth,
   final Object? group,
   final Object? within,
   final bool above = false,
@@ -1135,6 +1135,15 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
         if (widget.within case final within?) {
           shown = TapRegion(groupId: within, child: shown);
         }
+        if (widget.fitWidth case final width?) {
+          return caretMenu(
+            anchor,
+            window,
+            width,
+            height ?? window.height,
+            shown,
+          );
+        }
         if (widget.beside case final width?) {
           final right = anchor.right + gap + width <= window.width;
           return Positioned.fill(
@@ -1143,7 +1152,7 @@ class _AnchoredMenuState() extends State<AnchoredMenu> {
                 Offset(
                   right
                       ? anchor.right + gap
-                      : math.max(widget.minLeft, anchor.left - gap - width),
+                      : math.max(0.0, anchor.left - gap - width),
                   anchor.top,
                 ),
                 margin: WsMetrics.space1,

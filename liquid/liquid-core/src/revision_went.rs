@@ -685,7 +685,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         for (table, was) in &stood.tables {
-            self.misreads(&mut search, table, was)?;
+            self.misreads(&mut search, table, was, &mut queue)?;
         }
         loop {
             while let Some((document, path)) = queue.pop() {
@@ -714,6 +714,7 @@ impl<S: Store> Workspace<S> {
         search: &mut Search,
         table: &BlockId,
         was: &Database,
+        queue: &mut Vec<(Document, Path)>,
     ) -> Result<(), Error> {
         let now = self.database(table)?;
         let now = now.map_or_else(Vec::new, |known| known.fields);
@@ -727,6 +728,12 @@ impl<S: Store> Workspace<S> {
             return Ok(());
         }
         let document = Document::Table(table.clone());
+        for (field, (was, now)) in &turned {
+            if !was.options.is_empty() && now.options.is_empty() {
+                let path = [BLOCKS, table.as_str(), FIELDS, field, OPTIONS];
+                queue.push((document.clone(), path.map(str::to_owned).into()));
+            }
+        }
         let doc = self.doc(&document)?;
         let mut found = Vec::new();
         within(doc, (&mut Vec::new(), &ROOT), None, &mut |path, _, id| {

@@ -11,7 +11,7 @@ import '../whiteboard/drawn_images.dart';
 import '../menu.dart';
 import 'follow.dart';
 import 'comments.dart';
-import 'section/section_editor.dart' show SectionMarkdown;
+import 'section/section_editor.dart' show SectionEditorState, SectionMarkdown;
 import 'section/section_model.dart' show SectionModel;
 import 'section/page_outline.dart';
 import 'media_block.dart';
@@ -23,6 +23,8 @@ import 'windowed_list.dart';
 import 'workspace_state.dart';
 
 const caretEnd = 1 << 30;
+
+typedef PastePoint = (SectionEditorState, TextEditingValue, int);
 
 typedef BlockRange = ({String anchor, String extent});
 
@@ -347,6 +349,7 @@ class PageViews(final WorkspaceState state, final String page)
   }
 
   String? lastFocused;
+  Future<PastePoint?>? pendingPaste;
 
   final caret = ValueNotifier<Caret?>(null);
 

@@ -284,7 +284,10 @@ impl<S: Store> Workspace<S> {
         if let Some(app) = model::string(doc, &entry, APP) {
             model::mark_deleted(doc, &entry)?;
             order.remove(view);
-            return self.remove_app_view(page, view, &BlockId::stored(&app));
+            let (mut touched, changed, last) =
+                self.remove_app_view(page, view, &BlockId::stored(&app))?;
+            touched.push(Document::Page(page.clone()));
+            return Ok((touched, changed, last));
         }
         if let Some(table) = model::string(doc, &entry, TABLE) {
             model::mark_deleted(doc, &entry)?;
@@ -329,7 +332,7 @@ impl<S: Store> Workspace<S> {
         Ok((touched, changed, app.then_some(block)))
     }
 
-    fn remove_app_view(
+    pub(crate) fn remove_app_view(
         &mut self,
         page: &PageId,
         view: &ViewId,
@@ -339,7 +342,7 @@ impl<S: Store> Workspace<S> {
         if let Some(entry) = model::live(shown, VIEWS, view.as_str()) {
             model::mark_deleted(shown, &entry)?;
         }
-        let mut touched = vec![Document::Page(page.clone()), Document::App(app.clone())];
+        let mut touched = vec![Document::App(app.clone())];
         let mut changed = vec![Changed::App(app.clone())];
         let registry = self.leave_app(page, app)?;
         let last = registry.is_none().then(|| app.clone());
