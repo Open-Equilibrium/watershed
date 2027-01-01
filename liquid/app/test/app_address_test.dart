@@ -66,6 +66,16 @@ void main() {
     await answered(kit, refused: refused);
   }
 
+  testWidgets('only an accepted press follows an App row link', (tester) async {
+    const href = 'row:tasks/0123456789abcdef0123456789abcdef';
+    final kit = await shown(tester, href);
+    await press(kit, refused: true);
+    expect(kit.rows, isEmpty);
+    await press(kit);
+    expect(kit.rows, [href]);
+    expect(opened, isEmpty);
+  });
+
   testWidgets('a pressed web address opens only after a yes, and once', (
     tester,
   ) async {

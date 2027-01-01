@@ -563,6 +563,12 @@ impl<'a> Asked<'a> {
                 }
             }
             Kind::Apps => answer.apps = workspace.apps()?.mirror(),
+            Kind::App if self.query.search.is_some() => {
+                let href = self.query.search.as_deref().unwrap_or_default();
+                answer.row_page = workspace
+                    .app_row(&Permission::Owner, &self.page()?, &self.block()?, href)?
+                    .mirror();
+            }
             Kind::App => {
                 let (page, block) = (self.page()?, self.block()?);
                 let summary = match self.view()? {

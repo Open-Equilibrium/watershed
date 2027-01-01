@@ -190,12 +190,26 @@ fn draft_reads_connected_rows_in_a_fork_and_warns_of_data_loss() {
     for _ in 0..2 {
         row(&mut s.w, &workouts);
     }
-    s.write("app.ts",r#"import {app,connection,query} from "liquid:app";
-        export default app({connections:{workouts:connection()},queries:{count:query(db=>db.table("workouts").list().length)},actions:{}});"#).unwrap();
+    s.write(
+        "app.ts",
+        r#"import {app,connection,query} from "liquid:app";
+        export default app({connections:{workouts:connection()},queries:{count:query(db=>{
+            let n=0;
+            while(true) {
+                const rows=db.table("workouts").list({start:n,limit:500});
+                n+=rows.length;
+                if(rows.length<500) {
+                    if(![2,450,2000].includes(n))throw Error("unexpected row count "+n);
+                    return n;
+                }
+            }
+        })},actions:{}});"#,
+    )
+    .unwrap();
     s.write(
         "ui.tsx",
         r#"import {useQuery} from "liquid:app";
-        export default function UI(){return <p>{String(useQuery("count",{}))+" sessions"}</p>;}"#,
+        export default function UI(){const n=useQuery("count",{}); return <p>{String(n)+" sessions"}{Array.from({length:n},(_,i)=><span key={i}><b/><b/><b/><b/><b/><b/><b/></span>)}</p>;}"#,
     )
     .unwrap();
     s.run(
@@ -214,6 +228,22 @@ fn draft_reads_connected_rows_in_a_fork_and_warns_of_data_loss() {
         check["ui"].as_str().unwrap().contains("2 sessions"),
         "{check}"
     );
+    let growth = check["growth"].to_string();
+    assert!(
+        growth.contains("450") && growth.contains("3000 nodes"),
+        "{growth}"
+    );
+    s.write("ui.tsx", r#"import {useQuery} from "liquid:app";
+        export default () => <div>{Array.from({length:useQuery("count",{})},(_,i)=><p key={i}><b>{i}</b></p>)}</div>;"#).unwrap();
+    let later = s.run("app check", json!({})).unwrap();
+    let growth = later["growth"].to_string();
+    assert!(
+        growth.contains("450 rows: opened")
+            && growth.contains("2000 rows:")
+            && growth.contains("3000 nodes"),
+        "{growth}"
+    );
+    assert_eq!(s.w.rows(&workouts, &all()).unwrap().count, 2);
     assert!(s.w.app(&s.page, &s.app).unwrap().connections.is_empty());
     assert_eq!(
         s.w.app_drops(&s.page, &s.app, None).unwrap().lost,
@@ -413,6 +443,7 @@ fn the_check_names_links_that_open_nothing() {
     };
     s.write("ui.tsx", &links("")).unwrap();
     let near = s.run("app check", json!({})).unwrap();
+    assert!(near["growth"].as_str().unwrap().contains("Skipped"));
     assert_eq!((&near["errors"], &near["notes"]), (&json!([]), &json!([])));
     s.write(
         "ui.tsx",
@@ -698,4 +729,83 @@ export default function UI() {
         let errors = s.w.end_check(done).unwrap()["errors"].to_string();
         assert!(errors.contains("at most 1 seconds"), "{command}: {errors}");
     }
+}
+
+#[test]
+fn growth_preserves_sorted_pages_and_listed_rows() {
+    let mut s = Session::new();
+    let tasks = table(&mut s.w, &s.page, "Tasks").0;
+    let rank = field(&mut s.w, &tasks, "rank", liquid_core::FieldKind::Text);
+    for value in ["a", "b"] {
+        filled_row(
+            &mut s.w,
+            &tasks,
+            &rank,
+            liquid_core::Cell::Text(value.into()),
+        );
+    }
+    s.write("app.ts", r#"import {app,connection,query} from "liquid:app";
+        export default app({connections:{tasks:connection()},queries:{verify:query((db,{check})=>{
+            const table=db.table("tasks");
+            const rows=table.list({sort:{field:"rank"},limit:5});
+            if(check==="sort" && rows.some((r,i)=>i && rows[i-1].fields.rank>r.fields.rank))throw Error("out of order");
+            if(check==="get" && rows.some(r=>table.get(r.id)?.id!==r.id))throw Error("wrong id");
+            return rows.length;
+        })},actions:{}});"#).unwrap();
+    s.run(
+        "app draft connect",
+        json!({"alias":"tasks","table":"Tasks"}),
+    )
+    .unwrap();
+    let mut results = Vec::new();
+    for check in ["sort", "get"] {
+        s.write(
+            "ui.tsx",
+            &format!(
+                r#"import {{useQuery}} from "liquid:app";
+            export default () => <p>{{useQuery("verify",{{check:"{check}"}})}}</p>;"#
+            ),
+        )
+        .unwrap();
+        let report = s.run("app check", json!({})).unwrap();
+        assert_eq!(report["errors"], json!([]), "{report}");
+        results.push(report["growth"].clone());
+    }
+    assert_eq!(
+        results,
+        vec![json!("450 rows: opened; 2000 rows: opened"); 2]
+    );
+}
+
+#[test]
+fn growth_reports_large_pages_without_failing_the_check() {
+    let mut s = Session::new();
+    let tasks = table(&mut s.w, &s.page, "Tasks").0;
+    let field = first_field(&mut s.w, &tasks);
+    filled_row(
+        &mut s.w,
+        &tasks,
+        &field,
+        liquid_core::Cell::Text("x".repeat(12000)),
+    );
+    s.write("app.ts", r#"import {app,connection,query} from "liquid:app";
+        export default app({connections:{tasks:connection()},queries:{count:query(db=>db.table("tasks").list({limit:500}).length)},actions:{}});"#).unwrap();
+    s.write(
+        "ui.tsx",
+        r#"import {useQuery} from "liquid:app";
+        export default () => <p>{useQuery("count",{})}</p>;"#,
+    )
+    .unwrap();
+    s.run(
+        "app draft connect",
+        json!({"alias":"tasks","table":"Tasks"}),
+    )
+    .unwrap();
+    let report = s.run("app check", json!({})).unwrap();
+    assert_eq!(report["errors"], json!([]), "{report}");
+    assert!(
+        report["growth"].as_str().unwrap().contains("4194304 bytes"),
+        "{report}"
+    );
+    s.run("app check", json!({"done":true})).unwrap();
 }
