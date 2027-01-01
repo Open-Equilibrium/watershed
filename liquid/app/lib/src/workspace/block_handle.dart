@@ -378,6 +378,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
           trigger: (open) => LiquidIconButton(
             key: Key('handle ${_view.id}'),
             icon: LucideIcons.gripVertical,
+            canRequestFocus: false,
             size: _handleSize,
             tooltip: 'Drag to move, click to open the menu',
             on: _selected,
