@@ -319,6 +319,21 @@ class GroupLines(
   GroupPlace placeAt(int line) =>
       _place(_segments[_last((segment) => segment.line <= line)]);
 
+  int? footerOf(GroupPlace place) {
+    for (final segment in _segments) {
+      if (!segment.footer) continue;
+      final now = _place(segment);
+      if (sameGroup(now.group.value, place.group.value) &&
+          sameGroup(
+            now.sub?.group.value ?? emptyValue,
+            place.sub?.group.value ?? emptyValue,
+          )) {
+        return segment.line + 1 + segment.count;
+      }
+    }
+    return null;
+  }
+
   GroupPlace? groupOf(int row) {
     final at = _last((segment) => segment.row <= row);
     if (at < 0 || row >= rowCount) return null;

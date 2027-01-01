@@ -40,7 +40,7 @@ extension _ListLayout on _TableBlockState {
         return .handled;
       }
       var line =
-          _newSelected ??
+          _newSelected?.line ??
           (row == null
               ? (event is KeyRepeatEvent || by > 0 ? -1 : end)
               : lines?.lineOf(row) ?? row);
@@ -54,7 +54,11 @@ extension _ListLayout on _TableBlockState {
         final at = lines == null
             ? (line == count ? null : line)
             : lines.at(line).row;
-        _point(() => _newSelected = at == null ? line : null);
+        _point(
+          () => _newSelected = at == null
+              ? (line: line, place: lines?.placeAt(line))
+              : null,
+        );
         if (at == null) {
           _cells.clear();
           if (lines != null) _revealLine(line, 0);
@@ -74,15 +78,13 @@ extension _ListLayout on _TableBlockState {
     final activate = key == .enter || key == .numpadEnter || key == .space;
     if (row == null) {
       if (activate) {
-        if (_newSelected == null && count > 0 && _fields.isNotEmpty) {
+        if (_newSelected case final selected?) {
+          _startEntry(selected.place);
+        } else if (count > 0 && _fields.isNotEmpty) {
           _cells.select(0, _titleIndex);
         } else {
           _startEntry(
-            lines == null || lines.lineCount == 0
-                ? null
-                : lines.placeAt(
-                    (_newSelected ?? 0).clamp(0, lines.lineCount - 1),
-                  ),
+            lines == null || lines.lineCount == 0 ? null : lines.placeAt(0),
           );
         }
         return .handled;
@@ -201,7 +203,7 @@ extension _ListLayout on _TableBlockState {
     }
     void add() => _startEntry(place);
     return FocusRing(
-      shown: _newSelected == line && _cells.cellsFocus.hasFocus,
+      shown: _newSelected?.line == line && _cells.cellsFocus.hasFocus,
       shape: roundedShape,
       child: KeyedSubtree(
         key: const Key('list new'),
@@ -263,10 +265,11 @@ extension _ListLayout on _TableBlockState {
         native != null && (own.shown(row, native.id)?.checked ?? false);
     final label = _listLabel(data, index, title);
     void pick() {
-      if (!_mayPick) return;
+      final at = _indexOf(id);
+      if (!_mayPick || at == null) return;
       _newSelected = null;
-      if (_fields.isNotEmpty) _cells.select(index, _titleIndex);
-      _tick(index);
+      if (_fields.isNotEmpty) _cells.select(at, _titleIndex);
+      _tick(at);
     }
 
     void open() {
@@ -319,7 +322,7 @@ extension _ListLayout on _TableBlockState {
       );
     }
     final editing = _cells.editing && _cells.selected?.$1 == index;
-    return MouseRegion(
+    final line = MouseRegion(
       key: ValueKey('row $id'),
       onEnter: (_) => _point(() => _listHover = id),
       onExit: (_) {
@@ -344,8 +347,13 @@ extension _ListLayout on _TableBlockState {
                   native == null || _picks.active
                       ? null
                       : () {
+                          final at = _indexOf(id);
+                          final field = _fields.indexWhere(
+                            (f) => f.id == tick.id && f.kind == .checkbox,
+                          );
+                          if (at == null || field < 0 || _picks.active) return;
                           _newSelected = null;
-                          _cells.tap(index, _fields.indexOf(tick));
+                          _cells.tap(at, field);
                         },
                 ),
               )
@@ -398,5 +406,8 @@ extension _ListLayout on _TableBlockState {
         ),
       ),
     );
+    return _cells.picking && _cells.selected?.$1 == index
+        ? PickedCell(cells: _cells, onPlaced: _placed, child: line)
+        : line;
   }
 }

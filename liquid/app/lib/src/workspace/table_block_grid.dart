@@ -220,6 +220,7 @@ extension _TableBlockGrid on _TableBlockState {
   }
 
   CellPlace? _fileCellAt(Offset global) {
+    if (_tab.layout != .table) return null;
     final place = _cellAt(global);
     if (place == null) return null;
     final shown = _rows.at(place.$1);
