@@ -1636,10 +1636,9 @@ class WorkspaceState(
 
   void readSucceeded() => _show(null);
 
-  late final newDay = NewDay(() {
-    unawaited(workspace.dayBegan().onError(_missedDay));
-    checkDue();
-  });
+  late final newDay = NewDay(
+    () => unawaited(workspace.dayBegan().onError(_missedDay)),
+  );
 
   void _missedDay(Object error, StackTrace _) => readFailed(error);
 
@@ -2017,8 +2016,7 @@ class WorkspaceState(
   Future<void> _checkDue() async {
     if (!_scheduled || _disposed) return;
     _due?.cancel();
-    const safety = Duration(minutes: 5);
-    var delay = safety;
+    var delay = const Duration(minutes: 1);
     try {
       final (results, next) = await workspace.runDue();
       if (_disposed) return;
@@ -2026,7 +2024,7 @@ class WorkspaceState(
       if (next != null) {
         final left = DateTime.fromMillisecondsSinceEpoch(next * 1000)
             .difference(DateTime.now());
-        if (left < safety) delay = left;
+        if (left < delay) delay = left;
       }
     } on Object catch (error) {
       if (!_disposed) readFailed(error);
@@ -2042,13 +2040,9 @@ class WorkspaceState(
     final answer = await read(query(.automations));
     if (_disposed) return;
     automations.value = answer.automations;
-    final scheduled = answer.automations.any(
+    _scheduled = answer.automations.any(
       (a) => a.on_ && a.setup.trigger?.minute != null,
     );
-    if (_scheduled != scheduled) {
-      _scheduled = scheduled;
-      scheduled ? newDay.follow() : newDay.leave();
-    }
     final tables = {
       for (final rule in answer.automations)
         if (rule.on_ && rule.setup.trigger?.kind == BridgeTriggerKind.dateComes)
@@ -2407,7 +2401,6 @@ class WorkspaceState(
 
   Future<void> dispose() async {
     _disposed = true;
-    if (_scheduled) newDay.leave();
     final followed = [..._followed, ..._dated.values];
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));

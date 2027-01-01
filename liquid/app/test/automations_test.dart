@@ -228,6 +228,43 @@ void main() {
     expect(saved(kit).conditions, isEmpty);
   });
 
+  testWidgets('a recovered scheduler delivers before the rule is disabled', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    final table = await showBudget(tester, kit);
+    final at = DateTime.now().add(const Duration(minutes: 2));
+    final id = addAutomation(
+      kit,
+      'Daily',
+      trigger: BridgeTrigger(
+        kind: .timeComes,
+        table: table,
+        repeat: (.daily, 1),
+        minute: at.hour * 60 + at.minute,
+      ),
+      steps: const [BridgeStep(kind: .notify, cells: [], message: 'Due')],
+    );
+    await tester.pumpAndSettle();
+    final notices = <String>[];
+    kit.workspace.notify = (_, text, {undo, open, openLabel, until}) =>
+        notices.add(text);
+    kit.core.failures['run_due'] = 'temporary read failure';
+    kit.core.switchTo(id, on: true);
+    await tester.pumpAndSettle();
+    expect(kit.core.called('run_due'), isNotEmpty);
+    kit.core.failures.remove('run_due');
+    for (var minute = 0; minute < 3; minute++) {
+      const elapsed = Duration(minutes: 1);
+      kit.core.pass(elapsed);
+      await tester.pump(elapsed);
+      await tester.pumpAndSettle();
+    }
+    kit.core.switchTo(id, on: false);
+    await tester.pumpAndSettle();
+    expect(notices.where((text) => text == 'Due'), hasLength(1));
+  });
+
   testWidgets(
     'an incomplete trigger waits and invalid time restores the saved value',
     (tester) async {

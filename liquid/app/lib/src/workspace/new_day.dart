@@ -14,19 +14,8 @@ class NewDay(final VoidCallback _begins) {
     if (_readers++ > 0) return;
     _day = calendarDay(.now());
     _wait();
-    final elapsed = Stopwatch()..start();
-    var last = DateTime.now();
     _look = Timer.periodic(const Duration(minutes: 1), (_) {
-      final now = DateTime.now();
-      final drift = now.difference(last) - elapsed.elapsed;
-      elapsed.reset();
-      if (calendarDay(now) != _day ||
-          now.timeZoneOffset != last.timeZoneOffset ||
-          now.timeZoneName != last.timeZoneName ||
-          drift.abs().inSeconds > 1) {
-        _begin();
-      }
-      last = now;
+      if (calendarDay(.now()) != _day) _begin();
     });
   }
 
