@@ -166,9 +166,11 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
           final from = _before;
           _before = null;
           final id = row?.id ?? adding?.created;
+          final current = prior();
+          final expected = current == null ? from : current.cell;
           if (id == null) {
             pending.title(adding!, field, text);
-          } else if (from != null && text != (from.text ?? '')) {
+          } else if (from != null && text != (expected?.text ?? '')) {
             await data.saveTyped(id, field, text, from);
           }
           return true;

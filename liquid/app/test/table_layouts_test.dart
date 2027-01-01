@@ -627,6 +627,47 @@ void main() {
     });
   }
 
+  for (final adding in [false, true]) {
+    for (final refused in [false, true]) {
+      testWidgets(
+        'typing back the Board title, adding=$adding, refused=$refused',
+        (tester) async {
+          final creating = adding ? await startTitle(tester) : null;
+          if (!adding) {
+            await layout(.board, tester, rows);
+            await tap(tester, card('Groceries'));
+          }
+          final block = view().block;
+          final held = kit.core.gate = Completer<void>();
+          kit.core.gatedKinds = {.setCell};
+          if (creating != null) {
+            await letArrive(tester, creating);
+          } else {
+            await tester.enterText(popupFields.first, 'Dinner');
+            await key(tester, .enter);
+          }
+          if (refused) {
+            kit.core.refuseNext = 1;
+            await letArrive(tester, held);
+          }
+          final original = adding ? '' : 'Groceries';
+          await tester.enterText(popupFields.first, original);
+          await key(tester, .escape);
+          if (!refused) await letArrive(tester, held);
+          final current = kit.core.rowsOf(block);
+          final row = adding ? current.last : current.first;
+          expect(
+            row.cells
+                .where((c) => c.field == kit.id('name'))
+                .map((c) => c.value.text),
+            [if (!adding) original],
+          );
+          expect(await kit.workspace.mayClose(() {}), isTrue);
+        },
+      );
+    }
+  }
+
   for (final action in ['Enter', 'quit', 'Page', 'View', 'type again']) {
     testWidgets('Board title before the first frame after creation, $action', (
       tester,
