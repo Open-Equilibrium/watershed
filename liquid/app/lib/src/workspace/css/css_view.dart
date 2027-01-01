@@ -179,6 +179,9 @@ class CssViewState()
     },
     pressed: _files.pressed,
     land: (box) => _listened(() => _asks.land(box)),
+    refused: (notice) {
+      if (mounted) widget.app.refused(notice);
+    },
   );
   late final CssAsks _asks = CssAsks(
     opening: widget.opening,
