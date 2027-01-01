@@ -2,6 +2,7 @@ use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ChangeHash, ReadDoc};
 
 use crate::agent::{Gate, scope_of};
+use crate::automation::starts_automations;
 use crate::clock;
 use crate::review::Reviewed;
 use crate::role::Scope;
@@ -337,7 +338,8 @@ impl<S: Store> Workspace<S> {
                 return Err(error);
             }
         };
-        let quiet = self.stays_quiet(&actor, &fired);
+        let starts = starts_automations(&actor);
+        let quiet = self.stays_quiet(starts, &fired);
         let about = scope_of(&mutation);
         let action = Action {
             id: id.clone(),
@@ -364,7 +366,7 @@ impl<S: Store> Workspace<S> {
         let changed = &mut written.changed;
         self.record(action, &written.touched, Vec::new(), index, changed)?;
         self.settle_files(changed);
-        let ran = self.run_fired(&actor, &fired, &id, changed);
+        let ran = self.run_fired(starts, &fired, &id, changed);
         if let Some(Scope::Table(table)) = about {
             self.was_about(&table);
         }

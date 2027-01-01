@@ -6,7 +6,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use liquid_app_runtime::{AppError, AppErrorKind, AppWorker, Host, ViewRequest};
-use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId};
+use liquid_core::{AppBlock, AppCall, AppRuntime, BlockId, PageId, ShownApp};
 use serde_json::{Value, json};
 
 use crate::message::message;
@@ -106,6 +106,7 @@ struct ViewState {
     watches: HashMap<u64, i64>,
     received: HashMap<u64, u64>,
     refused: Option<String>,
+    pressed: bool,
     done: usize,
     failed: Option<(AppError, ViewOutcome)>,
     stopped: Option<String>,
@@ -132,6 +133,30 @@ impl ViewState {
         self.failed = Some((error, failure.clone()));
         failure
     }
+}
+
+const BY_PERSON: [&str; 13] = [
+    "onClick",
+    "onContextMenu",
+    "onDoubleClick",
+    "onEnter",
+    "onEscape",
+    "onFiles",
+    "onInput",
+    "onKeyDown",
+    "onKeyUp",
+    "onPaste",
+    "onPointerDown",
+    "onPointerUp",
+    "onStep",
+];
+
+fn by_person(sent: &Value) -> bool {
+    let then = sent["then"].as_array().into_iter().flatten();
+    std::iter::once(sent)
+        .chain(then)
+        .filter_map(|step| step["on"].as_str())
+        .any(|on| BY_PERSON.contains(&on))
 }
 
 enum Turn {
@@ -178,6 +203,7 @@ impl Driver {
                         watches: HashMap::new(),
                         received: HashMap::new(),
                         refused: None,
+                        pressed: false,
                         done: 0,
                         failed: None,
                         stopped: None,
@@ -209,6 +235,7 @@ impl Driver {
                 if value["ran"].as_u64() > Some(0) {
                     state.stopped = None;
                 }
+                state.pressed = tick.is_none() && by_person(&value["sent"]);
                 let turn = self.session(view, None, false, |worker, host| {
                     worker.view_event(view as u64, handler, value, host)
                 });
@@ -394,6 +421,7 @@ impl Driver {
         state.refused = refused;
         state.done = 0;
         let turn = self.turn(&shared, view, &mut state, opens, run);
+        state.pressed = false;
         self.views.insert(view, state);
         turn
     }
@@ -686,12 +714,16 @@ impl ViewHost<'_, '_> {
         Ok(json!({"pending": true}))
     }
 
-    fn action(&mut self, action: &str, args: Value) -> Result<Value, AppError> {
+    fn action(&mut self, action: &str, args: Value, pressed: bool) -> Result<Value, AppError> {
         let mut inner =
             state_of(self.shared).map_err(|error| AppError::new(AppErrorKind::Worker, error))?;
         self.queries
             .get_or_insert_with(|| HeldQueries::of(&self.state.block, &mut inner, self.shared));
-        let run = run_view_action(&mut inner, self.state, self.app, action, args);
+        let shown = ShownApp {
+            app: self.app,
+            pressed: pressed && self.state.pressed,
+        };
+        let run = run_view_action(&mut inner, self.state, shown, action, args);
         match &run {
             Ok(_) => self.state.done += 1,
             Err(error) => self.state.refused = Some(error.message().to_owned()),
@@ -716,7 +748,7 @@ fn kill(pid: u32) {
 fn run_view_action(
     inner: &mut State<'_>,
     state: &ViewState,
-    app: &AppBlock,
+    shown: ShownApp<'_>,
     action: &str,
     args: Value,
 ) -> Result<Value, AppError> {
@@ -726,7 +758,7 @@ fn run_view_action(
         &state.call,
         action,
         args,
-        Some(app),
+        Some(shown),
     );
     inner.release_unfollowed();
     match run {
@@ -744,7 +776,11 @@ impl Host for ViewHost<'_, '_> {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
         match ViewRequest::parse(request)? {
             ViewRequest::Watch { slot, name, args } => self.watch(slot, name, args),
-            ViewRequest::Action { name, args } => self.action(&name, args),
+            ViewRequest::Action {
+                name,
+                args,
+                pressed,
+            } => self.action(&name, args, pressed),
         }
     }
 }

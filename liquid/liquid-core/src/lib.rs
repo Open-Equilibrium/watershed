@@ -244,7 +244,7 @@ pub use app_draft::{
 pub use app_files::{AppAsset, AppFiles, MAX_APP_ASSET_BYTES, MAX_APP_ASSETS, MAX_APP_BYTES};
 pub use app_font::AppFontFamily;
 pub use app_render::{AppRender, OpenRender, ReadAsset};
-pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun};
+pub use app_run::{APP_PAGE_ROWS, ActionRun, MAX_APP_PAGE_ROWS, QueryLease, QueryRun, ShownApp};
 pub use app_tables::AppDrops;
 pub use assign::{
     Access, Assign, Assignee, MAX_TASK, ModelPick, NamedAgent, NewThread, ThreadPermissions,

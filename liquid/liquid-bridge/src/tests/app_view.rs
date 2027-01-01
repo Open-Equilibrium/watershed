@@ -4,7 +4,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_app_runtime::{Asset, Confinement, FontFacts};
-use liquid_core::{AppRuntime, BlockId, Mutation, PageId, RevertKind};
+use liquid_core::{
+    AppRuntime, AutomationSetup, BlockId, Mutation, Operation, PageId, RevertKind, Step, Trigger,
+};
 use serde_json::{Value, json};
 
 use super::access::every_kind;
@@ -339,6 +341,73 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
     let listed: Value = serde_json::from_str(&listed).unwrap();
     assert_eq!(listed["files"]["ui.tsx"], TODO_UI);
     workspace.close_app_view(1);
+}
+
+#[test]
+fn only_what_a_person_presses_in_an_app_starts_an_automation() {
+    let ui = r#"import { useAction, useEffect, useQuery } from "liquid:app";
+export default function Todos() {
+  const rows = useQuery("open", {}) ?? [];
+  const addTask = useAction("addTask");
+  const add = (title) => addTask({ title });
+  useEffect(() => void add("mounted"), []);
+  useEffect(() => void (rows.includes("awaited") && add("arrived")), [rows.includes("awaited")]);
+  return <form onSubmit={(event) => { event.preventDefault(); add("sent"); }}>
+    <p>{rows.join()}</p>
+    <input aria-label="Title" onBlur={() => add("left")} />
+    <button onClick={async () => {
+      await Promise.resolve();
+      await add("pressed");
+      await add("awaited");
+      setTimeout(() => add("later"), 50);
+    }}>Go</button></form>;
+}"#;
+    let (_folder, workspace, page, app) = app_with_ui("app-starts", ui);
+    let table = workspace.with_core(|core| core.tables()).unwrap();
+    let table = table.unwrap().remove(0).id;
+    let setup = Box::new(AutomationSetup {
+        name: "Tell".into(),
+        trigger: Some(Trigger::RowAdded(table)),
+        conditions: Vec::new(),
+        steps: vec![
+            Step::Notify {
+                message: "Hi".into(),
+            }
+            .into(),
+        ],
+        outside: false,
+    });
+    workspace
+        .done(Mutation::CreateAutomation { setup })
+        .unwrap();
+    let seen = watch(&workspace, 1, &page, &app, None);
+    let shows = |title: &str| {
+        let holds = |tree: &Value| tree.to_string().contains(title);
+        wait_for(&workspace, 1, &seen, holds)
+    };
+    let sent = |on: &str| json!({"sent": {"on": on, "seq": 1}});
+    let tree = shows("Go");
+    let placed = json!({"op": "style", "version": 1, "around": {}});
+    send(&workspace, 1, &tree, 0, placed);
+    let tree = shows("mounted");
+    let left = handler(&tree, "input", "onBlur");
+    send(&workspace, 1, &tree, left, sent("onBlur"));
+    let tree = shows("left");
+    let go = handler(&tree, "button", "onClick");
+    send(&workspace, 1, &tree, go, sent("onClick"));
+    shows("sent");
+    let tree = shows("arrived");
+    let timer = tree["css"]["timers"][0][0].as_i64().unwrap();
+    send(&workspace, 1, &tree, timer, json!({}));
+    shows("later");
+    let history = workspace.with_core(|core| core.history(None, 50));
+    let history = history.unwrap().unwrap();
+    let runs = history
+        .iter()
+        .filter(|action| matches!(action.operation, Operation::Run { .. }));
+    assert_eq!(runs.count(), 3, "pressed, awaited and sent");
+    let quiet = history.iter().filter(|action| action.quiet);
+    assert_eq!(quiet.count(), 4, "mounted, left, arrived and later");
 }
 
 #[test]

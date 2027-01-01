@@ -4,6 +4,7 @@ use serde_json::{Value, json};
 
 use crate::agent::{Gate, scope_of};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
+use crate::automation::starts_automations;
 use crate::database::Database;
 use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::proposal::Staged;
@@ -183,9 +184,11 @@ impl<S: Store> Workspace<S> {
         call: &AppCall,
         action: &str,
         args: Value,
-        shown: Option<&AppBlock>,
+        shown: Option<ShownApp<'_>>,
     ) -> Result<ActionRun, Error> {
-        let (value, pending) = self.act(page, block, call, action, args, shown)?;
+        let app = shown.map(|shown| shown.app);
+        let (value, mut pending) = self.act(page, block, call, action, args, app)?;
+        pending.unasked = shown.is_some_and(|shown| !shown.pressed);
         if pending.held {
             self.rollback();
             let applied = self.propose_staged(
@@ -320,8 +323,10 @@ impl<S: Store> Workspace<S> {
             mut changed,
             mut index,
             fired,
+            unasked,
             ..
         } = pending;
+        let starts = !unasked && starts_automations(&call.actor);
         touched.sort_by_key(Document::key);
         touched.dedup();
         let unchanged = touched.iter().all(|document| {
@@ -357,19 +362,25 @@ impl<S: Store> Workspace<S> {
             at: 0,
             began: None,
             approver,
-            quiet: self.stays_quiet(&call.actor, &fired),
+            quiet: self.stays_quiet(starts, &fired),
         };
         if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);
         }
         self.record(record, &touched, Vec::new(), index, &mut changed)?;
         self.settle_files(&mut changed);
-        let ran = self.run_fired(&call.actor, &fired, &id, &mut changed);
+        let ran = self.run_fired(starts, &fired, &id, &mut changed);
         Ok(Some(Applied {
             ran,
             ..Applied::new(id, changed)
         }))
     }
+}
+
+#[derive(Clone, Copy)]
+pub struct ShownApp<'a> {
+    pub app: &'a AppBlock,
+    pub pressed: bool,
 }
 
 pub struct QueryLease {
@@ -465,6 +476,7 @@ struct Pending {
     fired: Vec<(Trigger, RowId)>,
     steps: Vec<Staged>,
     held: bool,
+    unasked: bool,
 }
 
 fn track<S: Store>(

@@ -1346,8 +1346,8 @@ impl<S: Store> Workspace<S> {
         listed
     }
 
-    pub(crate) fn stays_quiet(&mut self, actor: &Actor, fired: &[(Trigger, RowId)]) -> bool {
-        !starts_automations(actor) && {
+    pub(crate) fn stays_quiet(&mut self, starts: bool, fired: &[(Trigger, RowId)]) -> bool {
+        !starts && {
             let mut known = Triggered::default();
             fired.iter().any(|(trigger, row)| {
                 known.by(self, trigger).iter().any(|automation| {
@@ -1360,13 +1360,13 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn run_fired(
         &mut self,
-        actor: &Actor,
+        starts: bool,
         fired: &[(Trigger, RowId)],
         cause: &ActionId,
         changed: &mut Vec<Changed>,
     ) -> Vec<Ran> {
         let mut ran = Vec::new();
-        if !starts_automations(actor) {
+        if !starts {
             return ran;
         }
         if self.go_on(fired, &mut ran).is_err() {
@@ -2207,7 +2207,7 @@ pub(crate) fn spend(room: &mut usize, text: &str) -> Result<(), Error> {
     Ok(())
 }
 
-fn starts_automations(actor: &Actor) -> bool {
+pub(crate) fn starts_automations(actor: &Actor) -> bool {
     matches!(actor, Actor::Person(_))
 }
 

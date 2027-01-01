@@ -54,6 +54,8 @@ pub enum ViewRequest {
         name: String,
         #[serde(default)]
         args: Value,
+        #[serde(default)]
+        pressed: bool,
     },
 }
 

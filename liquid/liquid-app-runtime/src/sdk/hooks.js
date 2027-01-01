@@ -115,5 +115,5 @@ export function useQuery(name, args) {
 
 export function useAction(name) {
   if (owner === null) throw new Error("hooks run only while an App view renders");
-  return async (args) => request({ op: "action", name, args: args ?? {} });
+  return async (args) => request({ op: "action", name, args: args ?? {}, pressed: view.pressed });
 }

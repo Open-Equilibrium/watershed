@@ -8,7 +8,7 @@ use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup,
     BlockId, Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Found, Grant,
     Mutation, NamedAgent, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive,
-    Step, Store, Target, Template, Trigger,
+    ShownApp, Step, Store, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -567,7 +567,11 @@ fn an_applied_draft_is_v2_and_undo_returns_to_v1() {
 
     let shown = w.app(&page, &app).unwrap();
     apply_draft(&mut w, &page, &app, 2, "Says hey", false).unwrap();
-    let stale = w.run_action_from(&page, &app, &owner_call(), "hello", json!({}), Some(&shown));
+    let shown = ShownApp {
+        app: &shown,
+        pressed: true,
+    };
+    let stale = w.run_action_from(&page, &app, &owner_call(), "hello", json!({}), Some(shown));
     assert!(app_error(stale).contains("App changed"));
     assert_eq!(hello_of(&mut w, &page, &app), json!("hey"));
     assert_eq!(
