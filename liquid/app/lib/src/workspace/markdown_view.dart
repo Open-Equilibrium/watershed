@@ -16,8 +16,10 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../controls.dart';
+import 'anchored_selection.dart';
 import 'chat_code.dart';
 import 'chat_table.dart';
+import 'growing_code.dart';
 import 'same_content.dart';
 import 'section/callout.dart';
 import 'section/section_editor.dart';
@@ -148,6 +150,7 @@ class _MarkdownViewState() extends State<MarkdownView> with Owns {
   var _anchor = Offset.zero;
   var _focusingCite = false;
   late FoundMarks _marks;
+  late final _selection = own(AnchoredSelection());
 
   @override
   void initState() {
@@ -391,10 +394,13 @@ class _MarkdownViewState() extends State<MarkdownView> with Owns {
       child: SelectionArea(
         onSelectionChanged: (content) => _selectionChanged(content?.plainText),
         contextMenuBuilder: _selectionMenu,
-        child: Column(
-          key: _body,
-          crossAxisAlignment: .stretch,
-          children: _shown(context),
+        child: SelectionContainer(
+          delegate: _selection,
+          child: Column(
+            key: _body,
+            crossAxisAlignment: .stretch,
+            children: _shown(context),
+          ),
         ),
       ),
     );
@@ -509,13 +515,12 @@ class _MarkdownViewState() extends State<MarkdownView> with Owns {
   }
 
   Widget _code(WsPalette ws, BridgePasted item) {
-    final code = _marks.text(
-      highlight(context, item.text, language: item.language),
-      style: const TextStyle(
-        fontFamilyFallback: WsMetrics.fontMono,
-        fontSize: WsMetrics.fsCompact,
-      ),
-    );
+    final code = widget.chat && !_marks.finding
+        ? GrowingCode(code: item.text, language: item.language)
+        : _marks.text(
+            highlight(context, item.text, language: item.language),
+            style: codeBlockStyle,
+          );
     if (!widget.chat) return _framed(ws, code);
     if (item.language == 'mermaid' &&
         item.closed &&
@@ -655,7 +660,7 @@ class const _Sheet(final List<Widget> blocks) extends StatefulWidget {
 }
 
 class _SheetState() extends State<_Sheet> with Owns {
-  late final _selected = own(StaticSelectionContainerDelegate());
+  late final _selected = own(AnchoredSelection());
 
   @override
   Widget build(BuildContext context) => RepaintBoundary(
