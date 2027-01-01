@@ -160,6 +160,34 @@ void main() {
   Iterable<String> filtered() =>
       view().tabs.single.filters.map((filter) => filter.field);
 
+  for (final add in [true, false]) {
+    testWidgets(
+      'focus returns to the clicked ${add ? 'add tab' : 'filter'} button',
+      (tester) async {
+        await kit.show(tester, [TablePart(expenses)]);
+        await tap(tester, keyed('page-title'));
+        final button = keyed(add ? 'add tab' : 'table filter');
+        await tap(tester, button);
+        if (add) {
+          await tap(tester, menuText('Board'));
+        } else {
+          await key(tester, .escape);
+        }
+        expect(
+          inside(button, find.byType(Focus)).evaluate(),
+          contains(FocusManager.instance.primaryFocus?.context),
+        );
+      },
+    );
+  }
+  testWidgets('adding a Board preserves keyboard focus', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tabTo(tester, keyed('add tab'));
+    final from = FocusManager.instance.primaryFocus;
+    await key(tester, .enter);
+    await tap(tester, menuText('Board'));
+    expect(FocusManager.instance.primaryFocus, from);
+  });
   for (final button in ['Delete View', 'Delete View…']) {
     testWidgets('a View whose Table was deleted says so and goes with '
         '“$button”', (tester) async {
