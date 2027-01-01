@@ -4887,6 +4887,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (BridgeRepeat, int) dco_decode_record_bridge_repeat_u_8(dynamic raw);
 
   @protected
+  (List<BridgeRan>, int?)
+  dco_decode_record_list_bridge_ran_opt_casted_primitive_i_64(dynamic raw);
+
+  @protected
   (String, bool) dco_decode_record_string_bool(dynamic raw);
 
   @protected
@@ -11306,6 +11310,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (BridgeRepeat, int) sse_decode_record_bridge_repeat_u_8(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (List<BridgeRan>, int?)
+  sse_decode_record_list_bridge_ran_opt_casted_primitive_i_64(
     SseDeserializer deserializer,
   );
 
@@ -19617,6 +19627,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_record_bridge_repeat_u_8(
     (BridgeRepeat, int) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_list_bridge_ran_opt_casted_primitive_i_64(
+    (List<BridgeRan>, int?) self,
     SseSerializer serializer,
   );
 

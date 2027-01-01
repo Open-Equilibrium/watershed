@@ -2810,6 +2810,7 @@ fn written_minute_fires_once_after_sleep_and_not_before_switching_on() {
     );
     fixed::set(due - 120);
     let (mut w, area, _) = started::<MemoryStore>();
+    w.stand_in("UTC");
     let table = new_table(&mut w, &area, "Invoices");
     let Created::Field(field) = created(
         &mut w,
@@ -2870,6 +2871,7 @@ fn written_minute_fires_once_after_sleep_and_not_before_switching_on() {
         .unwrap();
     }
     assert!(w.run_due().unwrap().is_empty());
+    assert_eq!(w.few_due(17).unwrap().2, Some(due));
     fixed::set(due + 3 * 86400);
     let ran = w.run_due().unwrap();
     assert_eq!(ran.len(), 2, "{ran:?}");
@@ -2878,5 +2880,7 @@ fn written_minute_fires_once_after_sleep_and_not_before_switching_on() {
             .all(|r| r.outcome.is_ok() && r.notices[0] == "Due"),
         "{ran:?}"
     );
-    assert!(w.run_due().unwrap().is_empty());
+    let (again, _, next) = w.few_due(17).unwrap();
+    assert!(again.is_empty());
+    assert_eq!(next, Some(due + 3 * 86400 + 7 * 3600 + 1800));
 }

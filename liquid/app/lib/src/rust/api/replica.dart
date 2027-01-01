@@ -686,7 +686,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<List<BridgeRowsWaiting>> rowsWaiting({required String table});
 
-  Future<List<BridgeRan>> runDue();
+  Future<(List<BridgeRan>, int?)> runDue();
 
   Future<void> saveAttachment({
     required String attachment,

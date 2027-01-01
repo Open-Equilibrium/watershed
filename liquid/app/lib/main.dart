@@ -104,7 +104,6 @@ Future<void> main(List<String> args) async {
   for (final host in agentHosts.hosts) {
     unawaited(links.connect(host.address));
   }
-  AppLifecycleListener(onResume: links.retryAll);
   Timer? news;
   const MethodChannel('liquid/network').setMethodCallHandler((_) async {
     news ??= Timer(const Duration(seconds: 1), () {
@@ -120,6 +119,12 @@ Future<void> main(List<String> args) async {
     (dir) => openWorkspace(dir, show: false),
     file: kept('workspaces'),
     drafts: privateText.pageDrafts,
+  );
+  AppLifecycleListener(
+    onResume: () {
+      links.retryAll();
+      workspaces.current?.checkDue();
+    },
   );
   Future<SavedSettings<Map<String, Object?>>> savedMap(
     String name,
