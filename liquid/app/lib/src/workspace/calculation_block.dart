@@ -419,19 +419,18 @@ class _LineState() extends State<_Line> with Owns {
           : null,
       fontFeatures: const [.tabularFigures()],
     );
-    Widget child = _line.kind == .number
-        ? NumberLabel(
-            numberText(
-              NumberFormat.decimalPattern(numbersLocale(context)),
-              double.parse(_line.value),
-            ),
-            style: style,
+    final value = _line.kind == .number
+        ? numberText(
+            NumberFormat.decimalPattern(numbersLocale(context)),
+            double.parse(_line.value),
           )
-        : Text(
-            empty && _hovered ? 'Value' : _line.value,
-            overflow: .ellipsis,
-            style: style,
-          );
+        : _line.value;
+    Widget child = Text(
+      empty && _hovered ? 'Value' : value,
+      textAlign: .right,
+      overflow: .ellipsis,
+      style: style,
+    );
     if (_line.kind == .error && _line.value == '#NAME?') {
       if (resolveNames(_line.formula, widget.known()).$2 case final message?) {
         child = FormulaIssue(message, child);
@@ -441,10 +440,7 @@ class _LineState() extends State<_Line> with Owns {
       key: ValueKey('value ${_line.id}'),
       label: empty ? 'Value' : null,
       onTap: _edit,
-      child: SizedBox(
-        width: valueWidth,
-        child: Align(alignment: .centerRight, child: child),
-      ),
+      child: SizedBox(width: valueWidth, child: child),
     );
   }
 }

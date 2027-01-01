@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:intl/intl.dart';
 
-import '../after_build.dart';
 import '../app_locale.dart';
 import '../controls.dart';
 import 'lookup.dart';
@@ -249,108 +247,6 @@ class const CellButton({
   }
 }
 
-class const NumberLabel(
-  final String value, {
-  super.key,
-  final TextSpan? prefix,
-  final TextStyle? style,
-}) extends StatefulWidget {
-  @override
-  State<NumberLabel> createState() => _NumberLabelState();
-}
-
-class _NumberLabelState() extends State<NumberLabel> {
-  bool _tooltip = false;
-
-  void _shortened() => afterBuild(() => setState(() => _tooltip = true));
-
-  @override
-  Widget build(BuildContext context) {
-    final NumberLabel(:value, :prefix, :style) = widget;
-    final digits = (style ?? const TextStyle()).copyWith(
-      fontFeatures: const [.tabularFigures()],
-    );
-    final span = TextSpan(
-      children: [
-        ?prefix,
-        TextSpan(text: value, style: digits),
-      ],
-    );
-    final full = span.toPlainText();
-    Widget shorter(String shown) {
-      final label = Text(
-        shown,
-        semanticsLabel: full,
-        style: digits,
-        softWrap: false,
-        overflow: .clip,
-      );
-      return _tooltip
-          ? Tooltip(message: full, excludeFromSemantics: true, child: label)
-          : label;
-    }
-
-    return _NumberChoices(
-      shortened: _tooltip ? null : _shortened,
-      children: [
-        Text.rich(span, softWrap: false),
-        if (prefix != null) shorter(value),
-        shorter('###'),
-      ],
-    );
-  }
-}
-
-class const _NumberChoices({
-  required final VoidCallback? shortened,
-  required super.children,
-}) extends MultiChildRenderObjectWidget {
-  @override
-  _RenderNumber createRenderObject(BuildContext context) =>
-      _RenderNumber(shortened);
-
-  @override
-  void updateRenderObject(BuildContext context, _RenderNumber renderObject) {
-    renderObject.shortened = shortened;
-  }
-
-  @override
-  MultiChildRenderObjectElement createElement() => _NumberElement(this);
-}
-
-class _NumberElement(super.widget) extends MultiChildRenderObjectElement {
-  @override
-  void debugVisitOnstageChildren(ElementVisitor visitor) {
-    visitor(children.elementAt((renderObject as _RenderNumber).index));
-  }
-}
-
-class _RenderNumber(var VoidCallback? shortened) extends RenderIndexedStack {
-  this : super(alignment: Alignment.centerLeft);
-
-  int _shown = 0;
-
-  @override
-  int get index => _shown;
-
-  @override
-  void performLayout() {
-    var choice = firstChild!;
-    _shown = 0;
-    while (choice != lastChild) {
-      choice.layout(const BoxConstraints(), parentUsesSize: true);
-      if (choice.size.width <= constraints.maxWidth) break;
-      choice = childAfter(choice)!;
-      _shown++;
-    }
-    if (choice == lastChild) {
-      choice.layout(constraints.loosen(), parentUsesSize: true);
-    }
-    size = constraints.constrain(choice.size);
-    if (_shown > 0) shortened?.call();
-  }
-}
-
 class const CellView({
   final BridgeRow? row,
   super.key,
@@ -403,13 +299,14 @@ class const CellView({
         null => cellText(cell.text ?? ''),
       },
       .links => LinkChips(links: cell!.links, onOpen: onLink, moved: moved),
-      .number => NumberLabel(
+      .number => cellText(
         fieldNumberText(
           format,
           numbers,
           cell!.number,
           computed: kind == .formula,
         ),
+        style: const TextStyle(fontFeatures: [.tabularFigures()]),
       ),
       .select => switch (options[cell!.text]) {
         final option? => OptionTag(option),

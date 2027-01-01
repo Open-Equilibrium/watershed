@@ -106,7 +106,12 @@ extension _TableBlockGrid on _TableBlockState {
     ];
   }
 
-  Widget _subtotal(BridgeField field, BridgeGroup group, NumberFormat numbers) {
+  Widget _subtotal(
+    BridgeField field,
+    BridgeGroup group,
+    NumberFormat numbers,
+    double width,
+  ) {
     final set = _tab.totals
         .where((total) => total.field == field.id)
         .firstOrNull;
@@ -116,7 +121,7 @@ extension _TableBlockGrid on _TableBlockState {
         .firstOrNull;
     return Align(
       alignment: .centerRight,
-      child: _totalText(field, set.total, value, numbers),
+      child: _totalText(field, set.total, value, numbers, width),
     );
   }
 
@@ -125,6 +130,7 @@ extension _TableBlockGrid on _TableBlockState {
     BridgeTotal total,
     BridgeComputed? value,
     NumberFormat numbers,
+    double width,
   ) {
     final text = totalText(
       field,
@@ -137,20 +143,35 @@ extension _TableBlockGrid on _TableBlockState {
       text: '${totalName(total)} ',
       style: smallStyle(context.ws.textFaint),
     );
-    final style = compactStyle(context.ws.text);
-    if (value?.kind == .number) {
-      return NumberLabel(text, prefix: prefix, style: style);
+    final style = compactStyle(context.ws.text)
+        .copyWith(fontFeatures: const [.tabularFigures()]);
+    final number = TextSpan(text: text, style: style);
+    final full = TextSpan(children: [prefix, number]);
+    bool fits(TextSpan span) =>
+        TextPainter.computeWidth(
+          text: TextSpan(
+            style: DefaultTextStyle.of(context).style,
+            children: [span],
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+        ) <=
+        width;
+    if (value?.kind == .number && !fits(full)) {
+      final label = full.toPlainText();
+      return Tooltip(
+        message: label,
+        excludeFromSemantics: true,
+        child: Text(
+          fits(number) ? text : '###',
+          style: style,
+          semanticsLabel: label,
+          softWrap: false,
+          overflow: .clip,
+        ),
+      );
     }
-    final label = Text.rich(
-      TextSpan(
-        children: [
-          prefix,
-          TextSpan(text: text, style: style),
-        ],
-      ),
-      maxLines: 1,
-      overflow: .ellipsis,
-    );
+    final label = Text.rich(full, maxLines: 1, overflow: .ellipsis);
     if (value?.kind == .error && text == '#NAME?') {
       final formula = _tab.totals
           .firstWhere((item) => item.field == field.id)
@@ -179,7 +200,7 @@ extension _TableBlockGrid on _TableBlockState {
     );
   }
 
-  Widget _totalCell(BridgeField field, NumberFormat numbers) {
+  Widget _totalCell(BridgeField field, NumberFormat numbers, double width) {
     final ws = context.ws;
     final set = _tab.totals
         .where((total) => total.field == field.id)
@@ -223,7 +244,7 @@ extension _TableBlockGrid on _TableBlockState {
                     child: OneLine('Calculate', faint),
                   ),
                 )
-              : _totalText(field, set.total, value, numbers),
+              : _totalText(field, set.total, value, numbers, width),
         ),
       ),
     );
@@ -436,6 +457,11 @@ extension _TableBlockGrid on _TableBlockState {
     final count = _rows.count ?? 0;
     final lines = _rows.lines;
     final grouped = _grouping;
+    const padding = EdgeInsets.symmetric(horizontal: 10);
+    final seam = BorderSide(color: ws.border);
+    double room(int index) =>
+        widths[index] - padding.horizontal - (index > 0 ? seam.width : 0);
+
     Widget line({
       required double height,
       required Color? color,
@@ -465,13 +491,11 @@ extension _TableBlockGrid on _TableBlockState {
             key: keyOf?.call(index),
             width: widths[index],
             height: height,
-            padding: const .symmetric(horizontal: 10),
+            padding: padding,
             foregroundDecoration: mark?.call(index),
             decoration: BoxDecoration(
               color: fill?.call(index) ?? color,
-              border: index > 0
-                  ? Border(left: BorderSide(color: ws.border))
-                  : null,
+              border: index > 0 ? Border(left: seam) : null,
               boxShadow: index == 0 && offset > 0
                   ? [
                       BoxShadow(
@@ -689,7 +713,12 @@ extension _TableBlockGrid on _TableBlockState {
                               color: ws.subtle,
                               cell: (index) => index == fields.length
                                   ? const SizedBox.shrink()
-                                  : _subtotal(fields[index], group, numbers),
+                                  : _subtotal(
+                                      fields[index],
+                                      group,
+                                      numbers,
+                                      room(index),
+                                    ),
                             ),
                           ),
                         ),
@@ -1012,7 +1041,7 @@ extension _TableBlockGrid on _TableBlockState {
                             )
                           : index == fields.length
                           ? const SizedBox.shrink()
-                          : _totalCell(fields[index], numbers),
+                          : _totalCell(fields[index], numbers, room(index)),
                     ),
                   ),
                 ),

@@ -12,7 +12,7 @@ void main() {
       find.byKey(ValueKey('total ${kit.id(field)}'));
   Finder inMenu(Finder finder) => inside(menu, finder);
 
-  testWidgets('a narrow cell and its sum never show part of a number', (
+  testWidgets('a narrow sum shows a marker and exposes the full value', (
     tester,
   ) async {
     await kit.show(tester, [
@@ -28,7 +28,7 @@ void main() {
       tester.getSemantics(totalOf('amount')).label,
       contains('Sum 49,942,639,612,345'),
     );
-    expectOne(find.byTooltip('49,942,639,612,345'));
+    expectOne(kit.inTable(find.text('49,942,639,612,345')));
   });
 
   testWidgets('quit saves the focused footer formula', (tester) async {

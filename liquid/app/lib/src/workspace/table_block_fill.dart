@@ -226,15 +226,10 @@ extension _TableBlockFill on _TableBlockState {
       .number || .formula => .centerRight,
       _ => .centerLeft,
     },
-    child: numericField(column)
-        ? NumberLabel(
-            _fill.at(row, field) ?? '',
-            style: compactStyle(context.ws.textFaint),
-          )
-        : cellText(
-            _fill.at(row, field) ?? '',
-            style: compactStyle(context.ws.textFaint),
-          ),
+    child: cellText(
+      _fill.at(row, field) ?? '',
+      style: compactStyle(context.ws.textFaint),
+    ),
   );
 
   Widget _fillTip(BuildContext context) {
