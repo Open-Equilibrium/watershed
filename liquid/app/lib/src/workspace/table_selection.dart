@@ -46,7 +46,7 @@ class CellSelection({
   required final bool Function(KeyEvent event, Command command) pressed,
   required final bool Function() hasNew,
   required final void Function(String? row, int field) insertBelow,
-  required final Set<UnsentText> drafts,
+  required final PendingValues pending,
   required final String Function() table,
   required final Future<String?> Function(
     BridgeField field,
@@ -279,10 +279,12 @@ class CellSelection({
   String? _openedDay;
 
   void _startPick(String typed) {
+    _openedDay = null;
     final edited = typed.isNotEmpty;
     final (row, field) = selected!;
     reveal(row, field);
-    if (target case (_, final column, final cell) when column.kind == .date) {
+    _edited = target;
+    if (_edited case (_, final column, final cell) when column.kind == .date) {
       final shown = dataOf(_selectedRow!)?.shownDay(cell) ?? '';
       _openedDay = shown;
       if (typed.isEmpty) typed = shown;
@@ -325,6 +327,7 @@ class CellSelection({
   void closePick({bool stay = true}) {
     if (!picking) return;
     picking = false;
+    _edited = null;
     error = null;
     _changed();
     if (stay) cellsFocus.requestFocus();
@@ -364,7 +367,10 @@ class CellSelection({
   void _relocate(int row, int? Function(String row) rowIndex) {
     if (onNew) {
       final at = fields().indexWhere((field) => field.id == _fieldId);
-      if (at < 0) return clear();
+      if (at < 0) {
+        keepDraft('The field is gone.');
+        return clear();
+      }
       if (!hasNew()) {
         selected = (row, at);
         finish();
@@ -398,14 +404,24 @@ class CellSelection({
     }
     final unread = found == null && rowAt(row) == null && row < rowCount();
     if (at >= 0 && unread) return;
-    if (editing && !commit(stay: false)) {
-      report(
-        error == null
-            ? 'The edit was not kept, as its row or field is gone.'
-            : '$error It was not kept, as its row or field is gone.',
-      );
+    if (at < 0) {
+      keepDraft('The field is gone.');
+    } else if (editing && !commit(stay: false)) {
+      keepDraft('$error The row is gone.');
     }
     clear();
+  }
+
+  void keepDraft(String reason) {
+    final date = picking && _openedDay != null;
+    if (!editing && !date) return;
+    final draft = date ? pickText : edit;
+    if (!draft.edited) return;
+    pending.keep(
+      UnsentText(_edited?.$1.table ?? table(), draft.text, _edited?.$3)
+        ..refusal = reason,
+    );
+    report(reason);
   }
 
   void clear() {
@@ -449,7 +465,7 @@ class CellSelection({
   int editVersion = 0;
 
   UnsentText? get refused => onNew && !editing && _following == null
-      ? drafts
+      ? pending.drafts
             .where(
               (entry) =>
                   entry.place == (table(), _fieldId) && entry.refusal != null,
@@ -468,10 +484,10 @@ class CellSelection({
         _following == null ? _retry?.from : row.cells[field.id] ?? emptyValue,
         target: row,
       );
-      drafts.add(entry);
+      pending.drafts.add(entry);
       final saving = saveNew(field, entry, next).then(
         (row) {
-          drafts.remove(entry);
+          pending.drafts.remove(entry);
           return row;
         },
         onError: (Object problem) {
@@ -644,6 +660,10 @@ class CellSelection({
       if (_editKey(editFocus, event) == .handled) {
         return .handled;
       }
+      if (event.logicalKey == .backspace && edit.value.composing.isCollapsed) {
+        edit.value = textAtEnd(edit.text.characters.skipLast(1).toString());
+        return .handled;
+      }
       final typed = event.character;
       if (typed == null || !_printable(typed)) return .ignored;
       edit.value = textAtEnd(edit.text + typed);
@@ -763,7 +783,7 @@ class CellSelection({
       if (!kind.typed && kind != .date && kind != .select) return false;
       final draft = typed.isEmpty ? refused : null;
       _retry = draft;
-      if (draft != null) drafts.remove(draft);
+      if (draft != null) pending.drafts.remove(draft);
       _startEdit(draft?.text ?? typed);
       if (draft != null) refuse(draft.refusal!);
       return true;

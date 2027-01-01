@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/main.dart' show loadNative;
 import 'package:liquid/src/agent_hosts/agent_hosts.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/appearance.dart';
@@ -58,6 +60,34 @@ class FixedRandom(final double value) implements Random {
 }
 
 void main() {
+  testWidgets('probe native failure keeps local install paths private', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const OpeningLiquid(Appearance()));
+    final ok = await loadNative(const Appearance(), () async {
+      DynamicLibrary.open(
+        '@executable_path/../Frameworks/MissingReview.framework/MissingReview',
+      );
+    });
+    expect(ok, isFalse);
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('Liquid could not start'));
+    expect(find.textContaining('/Users/').evaluate().isEmpty, isTrue);
+  });
+
+  testWidgets('a native startup failure explains why Liquid stopped', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const OpeningLiquid(Appearance()));
+    expect(
+      await loadNative(const Appearance(), () async => throw 'missing library'),
+      isFalse,
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.textContaining('missing library'));
+    expectNone(find.text('Loading…'));
+  });
+
   testWidgets('a slow launch shows loading after half a second', (
     tester,
   ) async {

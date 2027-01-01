@@ -209,6 +209,20 @@ void main() {
     },
   );
 
+  testWidgets('Back skips a listed Page that can no longer be opened', (
+    tester,
+  ) async {
+    await start(tester);
+    final first = workspace.open.value!.page;
+    await open(tester, await page(tester, 'Plan'));
+    await open(tester, await page(tester, 'Notes'));
+    await tester.pumpAndSettle();
+    core.refuseNextQuery = .views;
+    tabs.go(-1);
+    await tester.pumpAndSettle();
+    expect(workspace.open.value?.page, first);
+  });
+
   testWidgets('a new Page opens in its own tab beside the current one', (
     tester,
   ) async {

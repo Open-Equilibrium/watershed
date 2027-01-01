@@ -1,9 +1,26 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 class AnchoredSelection() extends StaticSelectionContainerDelegate {
   final _edges = <bool, Offset>{};
 
   Offset get _origin => MatrixUtils.transformPoint(getTransformTo(null), .zero);
+
+  @override
+  SelectionResult handleSelectParagraph(SelectParagraphSelectionEvent event) {
+    final result = super.handleSelectParagraph(event);
+    final at = currentSelectionEndIndex;
+    if (at < 0 || at + 1 >= selectables.length) return result;
+    final line = selectables[at];
+    final next = selectables[at + 1];
+    if (line.getSelection()?.endOffset == line.contentLength &&
+        next.size.height == 0 &&
+        next.contentLength == 1) {
+      dispatchSelectionEventToChild(next, const SelectAllSelectionEvent());
+      currentSelectionEndIndex++;
+    }
+    return result;
+  }
 
   @override
   void updateLastSelectionEdgeLocation({

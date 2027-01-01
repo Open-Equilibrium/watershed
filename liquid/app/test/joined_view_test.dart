@@ -293,6 +293,38 @@ void main() {
     expect(view().tables, [tickets, requests]);
   });
 
+  testWidgets('probe interrupted Requests edit is never shown under Tickets', (
+    tester,
+  ) async {
+    await showBoth(tester);
+    kit.change(
+      mutation(
+        .setFieldKind,
+        block: requests,
+        field: kit.id('size'),
+        fieldKind: .number,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, cellOf(requests, 'q1', 'Size'));
+    await key(tester, .enter);
+    await tester.enterText(
+      inside(find.byKey(const Key('table rows')), find.byType(EditableText)),
+      '987x',
+    );
+    kit.change(mutation(.removeView, page: kit.page, view: view().id));
+    await tester.pumpAndSettle();
+    expect(kit.workspace.pendingValues.drafts.single.text, '987x');
+    kit.workspace.openTable(tickets);
+    await tester.pumpAndSettle();
+    expectOne(find.text('Login fails'));
+    expect(kit.applied(.setCell), isEmpty);
+    expectNone(kit.inTable(find.text('987x')));
+    kit.workspace.openTable(requests);
+    await tester.pumpAndSettle();
+    expectOne(kit.inTable(find.text('987x')));
+  });
+
   testWidgets('a value typed into a row goes to the field of its own '
       'Table', (tester) async {
     await showBoth(tester);

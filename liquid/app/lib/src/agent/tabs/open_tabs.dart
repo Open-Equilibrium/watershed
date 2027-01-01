@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart' show PageStorageBucket;
 
 import '../../session/backend.dart';
 import '../../session/session_state.dart';
+import '../../under_key.dart';
 import '../../workspace/workspace_state.dart';
 import 'kept_scroll.dart';
 import 'tab_label.dart';
@@ -34,8 +35,13 @@ class OpenTab(
   };
 }
 
-class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
-    extends ChangeNotifier {
+typedef TabVisits = Map<String, (List<OpenTab>, List<OpenTab>)>;
+
+class OpenTabs({
+  final SessionState? session,
+  final WorkspaceState? workspace,
+  final TabVisits? visits,
+}) extends ChangeNotifier {
   this {
     _restore();
     _listen(workspace?.open);
@@ -64,7 +70,6 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
   final _tabs = <OpenTab>[];
   final _closed = <(OpenTab, int)>[];
   final _listened = <Listenable>{};
-  final _read = <Object>{};
   StreamSubscription<ThreadMove>? _moves;
   ThreadSession? _live;
   var _at = 0;
@@ -108,7 +113,12 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
         if (at == kept.selected) _at = _tabs.length;
         final place = TabPlace.of(tab);
         if (place != null && ids.add(place.id)) {
-          _tabs.add(.kept(place, tab));
+          final restored = OpenTab.kept(place, tab);
+          if (visits?[place.id] case (final back, final forward)) {
+            restored.back = back;
+            restored.forward = forward;
+          }
+          _tabs.add(restored);
         }
       }
     }
@@ -146,8 +156,8 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
   void _follow() {
     if (workspace case final workspace?) {
       for (final area in workspace.areas.value) {
-        _listenRead(workspace.pages(area.id));
-        _listenRead(workspace.sources(area.id));
+        _listen(workspace.pages(area.id));
+        _listen(workspace.sources(area.id));
       }
     }
     final live = session?.thread;
@@ -166,20 +176,6 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
       thread.starting,
     ],
   ];
-
-  void _listenRead(ValueListenable<List<Object>> list) {
-    if (!_listened.add(list)) return;
-    if (list.value.isNotEmpty) _read.add(list);
-    void read() {
-      _read.add(list);
-      _touch();
-    }
-
-    list.addListener(read);
-    _stops.add(() => list.removeListener(read));
-  }
-
-  final _stops = <VoidCallback>[];
 
   void _touch() {
     if (_settling || _disposed) return;
@@ -280,31 +276,44 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
     if (visited.length > _remembered) visited.removeAt(0);
   }
 
-  void go(int by) {
+  void go(int by) async {
     _flush();
     final left = selected;
     final visited = _visited(by);
-    while (visited.isNotEmpty) {
-      final next = visited.removeLast();
-      if (_gone(next)) continue;
-      final open = _tabs
-          .where((tab) => tab.place.id == next.place.id)
-          .firstOrNull;
-      if (open != null) {
-        if (identical(open, left)) continue;
-        return select(open);
-      }
-      onLeave?.call();
-      next
-        ..back = left.back
-        ..forward = left.forward;
-      if (left.place is! NewPlace && !_unsaved(left.place)) {
-        _remember(by < 0 ? next.forward : next.back, left);
-      }
-      _tabs[_at] = next;
-      return _apply();
-    }
-    _touch();
+    if (visited.isEmpty) return _touch();
+    final next = visited.last;
+    final readable = switch (next.place) {
+      final PagePlace page when workspace != null =>
+        await workspace!.keptTabs.readable(page.kept),
+      _ => true,
+    };
+    underKey(
+      (left, next),
+      now: () {
+        _flush();
+        return _disposed ? null : (selected, _visited(by).lastOrNull);
+      },
+      write: () {
+        visited.removeLast();
+        if (!readable || _gone(next)) return go(by);
+        final open = _tabs
+            .where((tab) => tab.place.id == next.place.id)
+            .firstOrNull;
+        if (open != null) {
+          if (identical(open, left)) return go(by);
+          return select(open);
+        }
+        onLeave?.call();
+        next
+          ..back = left.back
+          ..forward = left.forward;
+        if (left.place is! NewPlace && !_unsaved(left.place)) {
+          _remember(by < 0 ? next.forward : next.back, left);
+        }
+        _tabs[_at] = next;
+        return _apply();
+      },
+    );
   }
 
   void _remove(OpenTab tab) {
@@ -371,12 +380,12 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
   };
 
   bool? _present(TabPlace place) {
-    bool? among(Iterable<String>? ids, Object? list, String id) {
-      if (ids?.contains(id) ?? false) return true;
-      return _read.contains(list) ? false : null;
+    final workspace = this.workspace;
+    bool? among(Iterable<String> ids, String area, String id) {
+      if (ids.contains(id)) return true;
+      return workspace!.areaRead(area) ? false : null;
     }
 
-    final workspace = this.workspace;
     switch (place) {
       case NewPlace():
         return null;
@@ -397,7 +406,7 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
         }
         if (open.source case final source?) {
           final sources = workspace.sources(open.area);
-          return among(sources.value.map((it) => it.id), sources, source);
+          return among(sources.value.map((it) => it.id), open.area, source);
         }
         if (open.rowOf case final table?) {
           if (workspace.rowPages[open.page] != null) return true;
@@ -411,7 +420,7 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
           return null;
         }
         final pages = workspace.pages(open.area);
-        return among(pages.value.map((it) => it.id), pages, open.page);
+        return among(pages.value.map((it) => it.id), open.area, open.page);
       case PagePlace():
         return null;
     }
@@ -593,12 +602,16 @@ class OpenTabs({final SessionState? session, final WorkspaceState? workspace})
 
   @override
   void dispose() {
+    visits
+      ?..clear()
+      ..addEntries([
+        for (final tab in _tabs)
+          if (tab.back.isNotEmpty || tab.forward.isNotEmpty)
+            MapEntry(tab.place.id, (tab.back, tab.forward)),
+      ]);
     _disposed = true;
     for (final listenable in _listened) {
       listenable.removeListener(_touch);
-    }
-    for (final stop in _stops) {
-      stop();
     }
     unawaited(_moves?.cancel());
     if (session?.leaving == _threadLeaving) session?.leaving = null;

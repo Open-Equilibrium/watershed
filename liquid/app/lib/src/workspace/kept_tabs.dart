@@ -45,7 +45,7 @@ class KeptTabs(final LiquidWorkspace _workspace) {
         final int at when at >= 0 && at < tabs.length => at,
         _ => 0,
       };
-      while (tabs.isNotEmpty && !await _readable(tabs[selected])) {
+      while (tabs.isNotEmpty && !await readable(tabs[selected])) {
         tabs.removeAt(selected);
         if (selected > 0 && selected == tabs.length) selected--;
       }
@@ -54,7 +54,7 @@ class KeptTabs(final LiquidWorkspace _workspace) {
     }
   }
 
-  Future<bool> _readable(Map<String, Object?> tab) async {
+  Future<bool> readable(Map<String, Object?> tab) async {
     final page = tab['page'] as String?;
     if (page == null) return tab.isNotEmpty;
     try {

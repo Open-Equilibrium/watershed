@@ -6,6 +6,7 @@ import 'package:liquid/src/agent/status_bar.dart' show noticeFade;
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/launch.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/pending_values.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
@@ -48,6 +49,87 @@ void main() {
     await tester.tap(target);
     await settle(tester);
   }
+
+  testWidgets('probe a stale Leave action cannot switch another Workspace', (
+    tester,
+  ) async {
+    final spaces = await show(tester);
+    unawaited(spaces.create('Second'));
+    await settle(tester);
+    unawaited(spaces.create('Third'));
+    await settle(tester);
+    final state = spaces.current!;
+    state.pendingValues.keep(
+      UnsentText('table', 'pending text', null)..refusal = 'The field is gone.',
+    );
+    await tap(tester, keyed('workspace 0'));
+    expect(spaces.at, 2);
+    await tap(tester, keyed('status open'));
+    expect(spaces.at, 0);
+    await tap(tester, keyed('workspace 1'));
+    expect(spaces.at, 1);
+    if (keyed('status open').evaluate().isNotEmpty) {
+      expectText('Leave without saving');
+      await tap(tester, keyed('status open'));
+    }
+    expect(spaces.at, 1);
+  });
+
+  testWidgets('probe deleted Page after switch leaves an empty Area', (
+    tester,
+  ) async {
+    final spaces = await show(tester);
+    final state = spaces.current!;
+    final first = state.open.value!;
+    final other = await state.createArea('Other');
+    final id = newId();
+    await state.apply(mutation(.createPage, area: other, id: id, text: 'Lost'));
+    state.open.value = OpenPage(other, id);
+    await tester.pumpAndSettle();
+    state.open.value = first;
+    await tester.pumpAndSettle();
+    unawaited(spaces.create());
+    await settle(tester);
+    final former = opened['Workspace']!;
+    former.reopen();
+    await former.bridge.apply(mutation: mutation(.deletePage, page: id));
+    await tap(tester, keyed('workspace 0'));
+    expect(spaces.current!.open.value!.page, first.page);
+    expect(
+      spaces.current!.pages(other).value.any((page) => page.id == id),
+      isFalse,
+    );
+    await chord(tester, .metaLeft, .bracketLeft);
+    expect(spaces.current!.open.value?.page == id, isFalse);
+  });
+
+  testWidgets('returning to a Workspace keeps Back and Forward', (
+    tester,
+  ) async {
+    final spaces = await show(tester);
+    final state = spaces.current!;
+    final first = state.open.value!;
+    for (final name in ['Plan', 'Notes']) {
+      final id = newId();
+      await state.apply(
+        mutation(.createPage, area: first.area, id: id, text: name),
+      );
+      state.open.value = OpenPage(first.area, id);
+      await tester.pumpAndSettle();
+    }
+    await chord(tester, .metaLeft, .bracketLeft);
+    final middle = state.open.value!;
+    expect(state.titleOf(middle.page), 'Plan');
+    unawaited(spaces.create());
+    await settle(tester);
+    await tap(tester, keyed('workspace 0'));
+    expect(spaces.current!.open.value!.page, middle.page);
+    await chord(tester, .metaLeft, .bracketRight);
+    expect(spaces.current!.titleOf(spaces.current!.open.value!.page), 'Notes');
+    await chord(tester, .metaLeft, .bracketLeft);
+    await chord(tester, .metaLeft, .bracketLeft);
+    expect(spaces.current!.open.value!.page, first.page);
+  });
 
   testWidgets('Undo takes the offered action once, even in another Workspace', (
     tester,
