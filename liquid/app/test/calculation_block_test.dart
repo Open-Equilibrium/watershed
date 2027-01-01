@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/calculation.dart';
@@ -59,6 +60,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('typing after Tab starts the Calculation value', (tester) async {
+    await kit.show(tester, [
+      CalculationPart([setup('Price', '')]),
+    ]);
+    await tap(tester, field('Label'));
+    await key(tester, .tab);
+    await tester.sendKeyEvent(.digit7, character: '7');
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(linesOf(0).single.formula, '7');
+    if (defaultTargetPlatform == .linux) {
+      await tap(tester, field('Label'));
+      await key(tester, .tab);
+      await type(tester, 'é');
+      await key(tester, .enter);
+      expect(linesOf(0).single.formula, '"é"');
+    }
+  }, variant: const TargetPlatformVariant({.linux, .macOS}));
+
   testWidgets('/calc adds a Calculation Block whose line takes a label and a '
       'value', (tester) async {
     await kit.show(tester, [const TextPart('Trip'), const TextPart('')]);
@@ -110,7 +130,14 @@ void main() {
         setup('Total income', 'SUM(ABOVE)'),
       ], title: 'October budget'),
     ]);
-    expectOne(inBlock(find.text('3650')));
+    final total = inBlock(find.text('3650'));
+    expectOne(total);
+    final at = tester.getCenter(total);
+    final mouse = await tester.createGesture(kind: .mouse);
+    await mouse.addPointer(location: at);
+    addTearDown(mouse.removePointer);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(total), at);
     expectOne(find.text('October budget'));
 
     kit.core.refuseQueries = 'the disk is gone';

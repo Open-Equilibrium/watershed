@@ -17,6 +17,7 @@ const formulaHint = 'A value, or = and a formula';
 class const FormulaField({
   super.key,
   required final String formula,
+  final String? first,
   required final Finishing finishing,
   final bool saveOnDispose = false,
   required final List<String?> names,
@@ -60,7 +61,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     _loaded = text;
     _text
       ..always = widget.always
-      ..load(text, chips);
+      ..load(widget.first ?? text, widget.first == null ? chips : const []);
     _text.addListener(_typed);
     afterBuild(_focus.requestFocus);
   }

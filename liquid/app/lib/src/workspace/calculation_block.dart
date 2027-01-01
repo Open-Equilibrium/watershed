@@ -1,9 +1,11 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../editing/first_letters.dart';
 import '../pasted_keys/name_text.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
@@ -252,6 +254,31 @@ class _LineState() extends State<_Line> with Owns {
   late final _labelFocus = own(FocusNode(debugLabel: 'Line label'));
   late final VoidCallback _finished;
   bool _hovered = false;
+  String? _first;
+  late final _valueFocus = own(FocusNode(onKeyEvent: _valueKey));
+  late final FirstLetters _letters;
+
+  void _edit([String? first]) {
+    _first = first;
+    widget.onEdit();
+  }
+
+  KeyEventResult _valueKey(FocusNode _, KeyEvent event) {
+    if (_letters.takes(event)) return .skipRemainingHandlers;
+    final keys = HardwareKeyboard.instance;
+    final typed = event.character;
+    if (event is! KeyDownEvent ||
+        keys.isMetaPressed ||
+        keys.isControlPressed ||
+        typed == null ||
+        typed.isEmpty ||
+        typed.codeUnitAt(0) < 32 ||
+        typed == '\x7f') {
+      return .ignored;
+    }
+    _edit(typed);
+    return .handled;
+  }
 
   BridgeLine get _line => widget.line;
 
@@ -272,6 +299,7 @@ class _LineState() extends State<_Line> with Owns {
   @override
   void initState() {
     super.initState();
+    _letters = FirstLetters(focus: _valueFocus, onText: _edit);
     _labelFocus.addListener(_leftLabel);
     _finished = widget.finishing.add(_saveLabel);
     _takeLabel();
@@ -289,6 +317,7 @@ class _LineState() extends State<_Line> with Owns {
 
   @override
   void dispose() {
+    _letters.dispose();
     _finished();
     _saveLabel();
     super.dispose();
@@ -344,7 +373,7 @@ class _LineState() extends State<_Line> with Owns {
       controller: _label,
       focusNode: _labelFocus,
       style: text,
-      onSubmitted: (_) => heading ? null : widget.onEdit(),
+      onSubmitted: (_) => heading ? null : _edit(),
       decoration: .collapsed(hintText: heading ? 'Heading' : 'Label'),
     );
     return MouseRegion(
@@ -372,6 +401,7 @@ class _LineState() extends State<_Line> with Owns {
                 Expanded(
                   child: FormulaField(
                     finishing: widget.finishing,
+                    first: _first,
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,
@@ -382,7 +412,7 @@ class _LineState() extends State<_Line> with Owns {
                 )
               else ...[
                 if (_hovered && isComputed(_line.formula))
-                  Flexible(
+                  Expanded(
                     child: Text(
                       '= ${namedFormula(_line.formula, _line.references)}',
                       overflow: .ellipsis,
@@ -409,7 +439,8 @@ class _LineState() extends State<_Line> with Owns {
     return TapButton(
       key: ValueKey('value ${_line.id}'),
       label: empty ? 'Value' : null,
-      onTap: widget.onEdit,
+      focusNode: _valueFocus,
+      onTap: _edit,
       child: SizedBox(
         width: valueWidth,
         child: Text(
