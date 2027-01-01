@@ -629,6 +629,13 @@ fn history_page(
 }
 
 impl Store for Sqlite {
+    fn stored_pages(&mut self) -> Result<Vec<PageId>, Error> {
+        let sql = "SELECT DISTINCT substr(document, 6) FROM chunks WHERE document GLOB 'page/*'";
+        collect(&self.connection, sql, [], |row| {
+            PageId::parse(&row.get::<_, String>(0)?).ok_or(rusqlite::Error::InvalidQuery)
+        })
+    }
+
     fn chunks(&mut self, document: &Document) -> Result<Vec<Vec<u8>>, Error> {
         let sql = "SELECT bytes FROM chunks WHERE document = ?1 ORDER BY seq";
         collect(&self.connection, sql, [document.key()], |row| row.get(0))
