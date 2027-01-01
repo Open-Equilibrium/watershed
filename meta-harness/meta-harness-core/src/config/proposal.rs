@@ -15,12 +15,33 @@ pub struct SkillSource {
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct Submission {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reviewed_import: Option<String>,
     pub changes: Vec<Change>,
     #[serde(default, deserialize_with = "unique")]
     pub sources: BTreeMap<String, SkillSource>,
 }
 
 impl Proposed {
+    pub(crate) fn check_import(
+        &self,
+        base: &super::Current,
+        next: &super::Blocks,
+    ) -> Result<(), String> {
+        if let Self::Sourced {
+            reviewed_import: Some(reviewed),
+            ..
+        } = self
+            && *reviewed
+                != super::import::review_digest(base.revision, &super::values::deletes(base, next))
+        {
+            return Err(
+                "The configuration or stored keys changed. Review the import again.".to_owned(),
+            );
+        }
+        Ok(())
+    }
+
     pub fn digest(&self) -> String {
         crate::hosts::digest(&json(self))
     }
@@ -46,11 +67,12 @@ impl Submission {
                 ));
             }
         }
-        if skills.is_empty() {
+        if skills.is_empty() && self.reviewed_import.is_none() {
             Ok(Proposed::Changes(self.changes))
         } else {
             Ok(Proposed::Sourced {
                 base_revision,
+                reviewed_import: self.reviewed_import,
                 changes: self.changes,
                 sources: self.sources,
             })
@@ -80,7 +102,7 @@ impl SkillSource {
 #[derive(Deserialize)]
 pub(super) struct Files(#[serde(deserialize_with = "unique")] pub BTreeMap<String, String>);
 
-fn unique<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
+pub(super) fn unique<'de, D: Deserializer<'de>, V: Deserialize<'de>>(
     input: D,
 ) -> Result<BTreeMap<String, V>, D::Error> {
     struct Entries<T>(std::marker::PhantomData<T>);

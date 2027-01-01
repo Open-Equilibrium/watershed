@@ -584,6 +584,7 @@ fn the_host_records_only_well_formed_claims_outside_the_skill() {
             "cli",
             "guide",
             crate::Submission {
+                reviewed_import: None,
                 changes: vec![skill("guide")],
                 sources: [("guide".to_owned(), source)].into(),
             },
