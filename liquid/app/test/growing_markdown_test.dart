@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/diagram_page.dart';
+import 'package:liquid/src/highlight.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/chat_code.dart';
+import 'package:liquid/src/workspace/growing_code.dart';
 import 'package:liquid/src/workspace/markdown_view.dart';
 
 import 'fake_backend.dart';
@@ -63,6 +67,7 @@ void main() {
       tester,
       Scaffold(
         body: SingleChildScrollView(
+          reverse: true,
           child: ValueListenableBuilder(
             valueListenable: reply,
             builder: (_, reply, _) => MarkdownView(
@@ -113,5 +118,77 @@ void main() {
     await show(tester, '$open\n  A --> B\n```', ended: true);
     expectOne(find.byType(ChatDiagram));
     DiagramPage.shared.close();
+  });
+
+  final lines = [for (var n = 1; n <= 150; n++) 'let a$n = 1;'].join('\n');
+
+  testWidgets('a long code block takes its colors from its first line on, '
+      'while it grows and when that line changes', (tester) async {
+    String toned(CodeTone tone) {
+      final color = codeColour(
+        tester.element(find.byType(MarkdownView)).ws,
+        tone,
+      );
+      final found = StringBuffer();
+      final texts = find.descendant(
+        of: find.byType(GrowingCode),
+        matching: find.byType(RichText),
+      );
+      for (final shown in tester.widgetList<RichText>(texts)) {
+        shown.text.visitChildren((span) {
+          if (span is TextSpan && span.style?.color == color) {
+            found.writeln(span.text);
+          }
+          return true;
+        });
+      }
+      return '$found';
+    }
+
+    const fence = '```javascript\n';
+    await show(tester, '$fence/* open\n$lines');
+    expect(toned(.comment), contains('let a150 = 1;'));
+    await show(tester, '$fence/* open\n$lines\n*/\nlet b = 1;');
+    expect(toned(.comment), contains('let a150 = 1;'));
+    expect(toned(.keyword).trim(), 'let');
+    await show(tester, '$fence// open\n$lines\n');
+    expect(toned(.comment).trim(), '// open');
+    expect('let'.allMatches(toned(.keyword)), hasLength(150));
+  });
+
+  testWidgets('a selection across a long code block keeps its text while new '
+      'text moves it', (tester) async {
+    await tester.binding.setSurfaceSize(const Size(800, 2400));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await show(tester, '```javascript\n$lines');
+    final code = tester.getRect(find.byType(GrowingCode));
+    Offset at(int line) =>
+        code.topLeft + Offset(1, code.height / 150 * (line - 0.5));
+    final drag = await tester.startGesture(at(60), kind: .mouse);
+    await tester.pump();
+    await drag.moveTo(at(70));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    for (var line = 151; line < 250; line++) {
+      await show(tester, '${reply.value.text}\nlet a$line = 1;');
+    }
+    expect(tester.getTopLeft(find.byType(GrowingCode)).dy, lessThan(code.top));
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      },
+    );
+    Actions.invoke(
+      tester.element(find.byType(GrowingCode)),
+      CopySelectionTextIntent.copy,
+    );
+    await tester.pump();
+    expect(copied, '${lines.split('\n').sublist(59, 69).join('\n')}\n');
   });
 }

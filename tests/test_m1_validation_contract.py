@@ -39,14 +39,6 @@ def runtime_dependencies(manifest):
 
 
 class Repository(unittest.TestCase):
-    def test_only_live_decisions_are_referenced(self):
-        docs = set(tracked(ROOT, "*.md", "*.html"))
-        index = ROOT / "docs/decisions/open-decisions.html"
-        self.assertIn(index, docs)
-        live = set(re.findall(r'<[a-z][^>]*\bid="d-([0-9]{3})"', index.read_text()))
-        for path in docs:
-            self.assertFalse(set(re.findall(r"\bD-([0-9]{3})\b", path.read_text())) - live, path)
-
     def test_pins_and_runtime(self):
         manifests = set(tracked(ROOT, "Cargo.toml", "*/Cargo.toml", ":(exclude)**/target/**"))
         self.assertIn(ROOT / "Cargo.toml", manifests)

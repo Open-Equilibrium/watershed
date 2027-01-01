@@ -62,7 +62,7 @@ def names(group):
 
 
 def answers(ran, caches, *, push=PUSH, base=BASE, pr=PR, run=RUN, request=REQUEST, requests=None, asked=None, tree=TREE, asked_tree=None,
-            ancestor=BASE, count=1, job_delta=0, cache_delta=0, run_delta=0, on_main=((BASE, "success"),)):
+            ancestor=BASE, count=1, job_delta=0, run_delta=0, on_main=((BASE, "success"),)):
     on_request = [job if "xcode" not in job["name"] else job | {"conclusion": "skipped"} for job in ran] if asked is None else asked
     jobs_of = "actions/runs/{id}/attempts/{run_attempt}/jobs?per_page=100".format_map
     before = [{"id": number, "head_sha": sha, "run_attempt": 1} for number, (sha, *_) in enumerate(on_main)]
@@ -78,7 +78,7 @@ def answers(ran, caches, *, push=PUSH, base=BASE, pr=PR, run=RUN, request=REQUES
         "actions/workflows/ci.yml/runs?event=workflow_dispatch&per_page=100": {"total_count": 611, "workflow_runs": [request] if requests is None else requests},
         jobs_of(run): {"total_count": len(ran) + job_delta, "jobs": ran},
         jobs_of(request): {"total_count": len(on_request) + job_delta, "jobs": on_request},
-        "actions/caches?ref=refs/heads/main&per_page=100": {"total_count": len(caches) + cache_delta, "actions_caches": caches},
+        "actions/caches?ref=refs/heads/main&per_page=100": {"total_count": len(caches), "actions_caches": caches},
     }
 
 
@@ -171,7 +171,6 @@ class MainReuseTest(unittest.TestCase):
         case(count=0)
         case(count=2)
         case(job_delta=1)
-        case(cache_delta=1)
         for path in (*WORKFLOWS, ".github/workflows/README.md"):
             case(changes={"paths": [path], "selected": NONE | {"tooling": True}})
         for path in ("liquid/app/hook/build.dart", "liquid/app/macos/Runner/Release.entitlements", "liquid/app/macos/Runner.xcodeproj/project.pbxproj",

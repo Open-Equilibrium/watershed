@@ -92,7 +92,7 @@ class _ChatCodeState() extends State<ChatCode> {
         else
           SingleChildScrollView(
             scrollDirection: .horizontal,
-            child: widget.child,
+            child: IntrinsicWidth(child: widget.child),
           ),
       ],
     );
