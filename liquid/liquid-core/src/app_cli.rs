@@ -398,7 +398,9 @@ impl<S: Store> Workspace<S> {
             changed: &mut Vec::new(),
         };
         let AppEntry { page, id, .. } = self.app_pick(&call)?;
-        Ok(AppRender::new(self.app_copy(&call, page, id)?))
+        let copy = self.app_copy(&call, page, id)?;
+        let thread = thread_of(actor).unwrap_or_default();
+        Ok(AppRender::new(copy, self.begin_drawing(thread)))
     }
 
     pub(crate) fn app_press(&mut self, call: &Call) -> Answer {

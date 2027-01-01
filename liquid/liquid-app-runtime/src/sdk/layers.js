@@ -26,7 +26,7 @@ function shut(node, value) {
   view.stale = true;
   if (own.back?.order >= 0) ask(own.back, "focus");
   own.back = null;
-  view.queue.push(() => emit("onClose", node));
+  later(() => emit("onClose", node));
 }
 
 function dismiss(node) {

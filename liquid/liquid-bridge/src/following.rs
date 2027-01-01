@@ -157,7 +157,8 @@ impl Inner {
         if let Some(view) = self.views.get(block) {
             return Ok(view.sender.clone());
         }
-        let view = app_view::spawn(Arc::downgrade(shared)).map_err(|error| error.to_string())?;
+        let view = app_view::spawn(Arc::downgrade(shared), self.life.clone())
+            .map_err(|error| error.to_string())?;
         let sender = view.sender.clone();
         self.views.insert(block.clone(), view);
         Ok(sender)
@@ -192,6 +193,7 @@ impl Inner {
 
     pub(crate) fn next_rerun(&mut self) -> Option<Rerun> {
         let next = self.subscriptions.next_ready();
+        let next = next.filter(|_| !self.life.over());
         if next.is_none() {
             self.stop_runner();
         }

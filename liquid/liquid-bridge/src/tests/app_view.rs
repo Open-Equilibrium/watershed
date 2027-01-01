@@ -4,14 +4,18 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_app_runtime::{Asset, Confinement, FontFacts};
-use liquid_core::{AppRuntime, BlockId, Mutation, PageId, RevertKind};
+use liquid_core::{
+    AppRuntime, AutomationSetup, BlockId, Mutation, Operation, PageId, RevertKind, Step, Trigger,
+};
 use serde_json::{Value, json};
 
 use super::access::every_kind;
 use super::app::{app_on_new_page, test_app_runtime};
+use super::opening::Memory;
 use super::reach::Progress;
 use super::space::{Space, query};
-use super::workspace::{Folder, mutation, open, typed};
+use super::t3::until;
+use super::workspace::{Folder, mutation, open, open_keyed, typed};
 use crate::api::replica::LiquidWorkspace;
 use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
@@ -339,6 +343,136 @@ fn a_todo_view_reads_its_rows_and_its_action_updates_them_through_the_live_query
     let listed: Value = serde_json::from_str(&listed).unwrap();
     assert_eq!(listed["files"]["ui.tsx"], TODO_UI);
     workspace.close_app_view(1);
+}
+
+#[test]
+fn only_what_a_person_presses_in_an_app_starts_an_automation() {
+    let ui = r#"import { useAction, useEffect, useQuery } from "liquid:app";
+export default function Todos() {
+  const rows = useQuery("open", {}) ?? [];
+  const addTask = useAction("addTask");
+  const add = (title) => addTask({ title });
+  useEffect(() => void add("mounted"), []);
+  useEffect(() => void (rows.includes("awaited") && add("arrived")), [rows.includes("awaited")]);
+  return <form onSubmit={(event) => { event.preventDefault(); add("sent"); }}>
+    <p>{rows.join()}</p>
+    <input aria-label="Title" onBlur={() => add("left")} />
+    <button onClick={async () => {
+      await Promise.resolve();
+      await add("pressed");
+      await add("awaited");
+      setTimeout(() => add("later"), 50);
+    }}>Go</button></form>;
+}"#;
+    let (_folder, workspace, page, app) = app_with_ui("app-starts", ui);
+    let table = workspace.with_core(|core| core.tables()).unwrap();
+    let table = table.unwrap().remove(0).id;
+    let setup = Box::new(AutomationSetup {
+        name: "Tell".into(),
+        trigger: Some(Trigger::RowAdded(table)),
+        conditions: Vec::new(),
+        steps: vec![
+            Step::Notify {
+                message: "Hi".into(),
+            }
+            .into(),
+        ],
+        outside: false,
+    });
+    workspace
+        .done(Mutation::CreateAutomation { setup })
+        .unwrap();
+    let seen = watch(&workspace, 1, &page, &app, None);
+    let shows = |title: &str| {
+        let holds = |tree: &Value| tree.to_string().contains(title);
+        wait_for(&workspace, 1, &seen, holds)
+    };
+    let sent = |on: &str| json!({"sent": {"on": on, "seq": 1}});
+    let tree = shows("Go");
+    let placed = json!({"op": "style", "version": 1, "around": {}});
+    send(&workspace, 1, &tree, 0, placed);
+    let tree = shows("mounted");
+    let left = handler(&tree, "input", "onBlur");
+    send(&workspace, 1, &tree, left, sent("onBlur"));
+    let tree = shows("left");
+    let go = handler(&tree, "button", "onClick");
+    send(&workspace, 1, &tree, go, sent("onClick"));
+    shows("sent");
+    let tree = shows("arrived");
+    let timer = tree["css"]["timers"][0][0].as_i64().unwrap();
+    send(&workspace, 1, &tree, timer, json!({}));
+    shows("later");
+    let history = workspace.with_core(|core| core.history(None, 50));
+    let history = history.unwrap().unwrap();
+    let runs = history
+        .iter()
+        .filter(|action| matches!(action.operation, Operation::Run { .. }));
+    assert_eq!(runs.count(), 3, "pressed, awaited and sent");
+    let quiet = history.iter().filter(|action| action.quiet);
+    assert_eq!(quiet.count(), 4, "mounted, left, arrived and later");
+}
+
+#[test]
+fn what_a_person_presses_is_saved_when_the_workspace_closes_at_once() {
+    let keys = Memory::default();
+    let (folder, workspace) = open_keyed("app-closing", &keys);
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let ui = r#"import { useAction } from "liquid:app";
+export default function Todos() {
+  const addTask = useAction("addTask");
+  const add = async () => { for (const title of ["one", "two"]) await addTask({ title }); };
+  return <button onClick={add}>Go</button>;
+}"#;
+    let files = [("app.ts", TODO_APP), ("ui.tsx", ui)];
+    let (_, page, app) = app_on_new_page(&workspace, "Todos", &files);
+    let seen = watch(&workspace, 1, &page, &app, None);
+    let tree = wait_for(&workspace, 1, &seen, |tree| shows_text(tree, "Go"));
+    let go = handler(&tree, "button", "onClick");
+    for seq in 1..3 {
+        let sent = json!({"sent": {"on": "onClick", "seq": seq}});
+        send(&workspace, 1, &tree, go, sent);
+    }
+    drop(workspace);
+    let workspace = LiquidWorkspace::open_with(&folder.0, &keys).unwrap();
+    let history = workspace.with_core(|core| core.history(None, 50));
+    let history = history.unwrap().unwrap();
+    let saved = history
+        .iter()
+        .filter(|action| matches!(action.operation, Operation::App { .. }));
+    assert_eq!(saved.count(), 4);
+}
+
+#[test]
+fn a_long_list_of_live_rows_can_show_the_next_ones() {
+    let app = r#"import { app, query } from "liquid:app";
+export default app({ queries: { one: query((_, { at }) => "row " + at) }, actions: {} });
+"#;
+    let ui = r#"import { useQuery, useState } from "liquid:app";
+const Row = ({ at }) => <p>{useQuery("one", { at }) ?? "Loading"}</p>;
+export default function List() {
+  const [from, show] = useState(0);
+  const rows = from === 512 ? 257 : 256;
+  return <main><button onClick={() => show(from + 256)}>Next</button>
+    {Array.from({ length: rows }, (_, at) => <Row key={from + at} at={from + at} />)}</main>;
+}"#;
+    let (_folder, workspace) = open("app-rows");
+    workspace
+        .with_core(|core| core.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let files = [("app.ts", app), ("ui.tsx", ui)];
+    let (_, page, app) = app_on_new_page(&workspace, "List", &files);
+    let seen = watch(&workspace, 1, &page, &app, None);
+    for last in ["row 255", "row 511"] {
+        let tree = wait_for(&workspace, 1, &seen, |tree| shows_text(tree, last));
+        press(&workspace, 1, &tree);
+    }
+    let told = || match seen.lock().unwrap().last() {
+        Some(ViewOutcome::Crashed(told)) => told.contains("more than 256 queries"),
+        _ => false,
+    };
+    until(told);
 }
 
 #[test]

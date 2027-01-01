@@ -8,7 +8,7 @@ use liquid_core::{
     ActionId, Actor, AgentProfileId, Allows, AppCall, AreaId, Assign, Assignee, AutomationSetup,
     BlockId, Cell, ChartSource, ChartValue, Created, Document, Error, FieldKind, Found, Grant,
     Mutation, NamedAgent, Origin, PageId, Permission, PersonId, Purge, SectionEdit, Sensitive,
-    Step, Store, Target, Template, Trigger,
+    ShownApp, Step, Store, Target, Template, Trigger,
 };
 use serde_json::{Value, json};
 
@@ -567,7 +567,11 @@ fn an_applied_draft_is_v2_and_undo_returns_to_v1() {
 
     let shown = w.app(&page, &app).unwrap();
     apply_draft(&mut w, &page, &app, 2, "Says hey", false).unwrap();
-    let stale = w.run_action_from(&page, &app, &owner_call(), "hello", json!({}), Some(&shown));
+    let shown = ShownApp {
+        app: &shown,
+        pressed: true,
+    };
+    let stale = w.run_action_from(&page, &app, &owner_call(), "hello", json!({}), Some(shown));
     assert!(app_error(stale).contains("App changed"));
     assert_eq!(hello_of(&mut w, &page, &app), json!("hey"));
     assert_eq!(
@@ -859,6 +863,40 @@ fn an_agent_action_without_a_sensitive_change_applies_at_once() {
     assert!(run.applied.is_some_and(|applied| applied.created.is_none()));
     assert!(listed_ids(&mut w, &page, &app).is_empty());
     assert!(w.proposals().unwrap().is_empty());
+}
+
+#[test]
+fn a_protected_table_holds_back_the_actions_of_its_app_like_any_other_change() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, LIST);
+    let items = table_id(&mut w, "Items");
+    let grants = |allows| {
+        let app = Target::App {
+            app: app.clone(),
+            actions: None,
+        };
+        vec![
+            grant(app, EDIT),
+            grant(Target::Table(items.clone()), allows),
+        ]
+    };
+    let mut call = agent_call(&mut w, Vec::new(), &app);
+    let add = |w: &mut Workspace, call: &AppCall, name: &str| {
+        w.run_action(&page, &app, call, "add", json!({"name": name}))
+    };
+    add(&mut w, &call, "Mug").unwrap();
+    let protect = Mutation::ProtectTable {
+        table: items.clone(),
+        roles: vec![],
+    };
+    apply(&mut w, protect).unwrap();
+    assert!(add(&mut w, &call, "Cup").is_err());
+    for (allows, held) in [(SUGGEST, true), (EDIT, false)] {
+        call.permission = Permission::Role(role(&mut w, grants(allows), Vec::new()));
+        let created = add(&mut w, &call, "Cup").unwrap().applied.unwrap().created;
+        assert_eq!(matches!(created, Some(Created::Proposal(_))), held);
+    }
+    assert_eq!(listed_ids(&mut w, &page, &app).len(), 2);
 }
 
 #[test]

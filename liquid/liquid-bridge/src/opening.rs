@@ -13,6 +13,7 @@ use crate::keys::{
     DATABASE_FILE, DELETING_FILE, KEY_NAME_FILE, KEY_STORE, Keys, end_creation, forget_key,
     held_key, random_hex, read_key_name, read_name, replica_key, write_whole,
 };
+use crate::life::Life;
 use crate::message::message;
 use crate::pieces::Pieces;
 use crate::replica_store::Replica;
@@ -389,13 +390,14 @@ impl LiquidWorkspace {
     }
 
     pub(crate) fn around(inner: Inner, read_only: bool) -> Self {
-        let mut workspace = Self::shared(Arc::new(Mutex::new(inner)));
+        let life = inner.life.clone();
+        let mut workspace = Self::shared(Arc::new(Mutex::new(inner)), life);
         workspace.read_only = read_only;
         workspace.owns_threads = true;
         workspace
     }
 
-    pub(crate) fn shared(inner: Arc<Mutex<Inner>>) -> Self {
+    pub(crate) fn shared(inner: Arc<Mutex<Inner>>, life: Life) -> Self {
         Self {
             inner,
             read_only: false,
@@ -404,6 +406,7 @@ impl LiquidWorkspace {
             liq_notice: None,
             registry: None,
             owns_threads: false,
+            life,
             model: None,
             pieces: Pieces::default(),
         }

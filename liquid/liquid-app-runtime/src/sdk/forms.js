@@ -133,8 +133,8 @@ function activate(node) {
     if (!HANDLED.has(at.type)) continue;
     if (isOff(at)) return;
     const form = formOf(at);
-    if (form && sends(at)) return void view.queue.push(() => form.order >= 0 && submit(form, at));
-    if (form && resets(at)) return void view.queue.push(() => form.order >= 0 && reset(form));
+    if (form && sends(at)) return void later(() => form.order >= 0 && submit(form, at));
+    if (form && resets(at)) return void later(() => form.order >= 0 && reset(form));
     return;
   }
 }
@@ -155,7 +155,7 @@ function setOpen(node, open) {
   if (node.own.open === open) return;
   node.own.open = open;
   view.stale = true;
-  view.queue.push(() => emit("onToggle", node, { oldState: open ? "closed" : "open", newState: open ? "open" : "closed" }));
+  later(() => emit("onToggle", node, { oldState: open ? "closed" : "open", newState: open ? "open" : "closed" }));
   if (open && node.props.name) {
     for (const other of view.order) if (other !== node && other.type === "details" && other.props.name === node.props.name) setOpen(other, false);
   }

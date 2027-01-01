@@ -2,6 +2,7 @@ use crate::{
     AppError, Confinement, FONT_CHECK_LIMIT_MS, MAX_FONT_BYTES, MAX_FONT_REBUILT_BYTES,
     MAX_FONT_VERDICT_BYTES,
     asset::Measures,
+    cut,
     error::{build, limit, worker},
     protocol::{frame_bytes, read_frame},
     sandbox,
@@ -11,9 +12,9 @@ use std::{
     io::{self, Write},
     path::Path,
     process::{Child, Stdio},
-    sync::mpsc::{self, RecvTimeoutError},
+    sync::mpsc,
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub(crate) const FONT_FLAG: &str = "--font";
@@ -98,19 +99,22 @@ pub fn rebuild_font(
         drop(stdin);
         let _ = answers.send(answer(&mut stdout));
     });
-    match answered.recv_timeout(Duration::from_millis(FONT_CHECK_LIMIT_MS)) {
-        Ok(Some((Verdict::Rebuilt { dropped, measures }, bytes))) if !bytes.is_empty() => {
+    let end = Instant::now() + Duration::from_millis(FONT_CHECK_LIMIT_MS);
+    let late = || {
+        limit(format!(
+            "its check took longer than {FONT_CHECK_LIMIT_MS} ms; use a simpler font"
+        ))
+    };
+    match cut::receive(&answered, end, late)?.flatten() {
+        Some((Verdict::Rebuilt { dropped, measures }, bytes)) if !bytes.is_empty() => {
             Ok(RebuiltFont {
                 bytes,
                 measures,
                 dropped,
             })
         }
-        Ok(Some((Verdict::Refused { reason }, _))) => Err(build(reason)),
-        Ok(_) | Err(RecvTimeoutError::Disconnected) => Err(build(STOPPED)),
-        Err(RecvTimeoutError::Timeout) => Err(limit(format!(
-            "its check took longer than {FONT_CHECK_LIMIT_MS} ms; use a simpler font"
-        ))),
+        Some((Verdict::Refused { reason }, _)) => Err(build(reason)),
+        _ => Err(build(STOPPED)),
     }
 }
 
