@@ -6,8 +6,8 @@ from pathlib import Path
 
 class DartCoverage(unittest.TestCase):
     def test_threshold_exclusions_and_invalid_measurements(self):
-        def record(path="a", hit=85, total=100):
-            return f"SF:lib/{path}.dart\nLF:{total}\nLH:{hit}\nend_of_record\n"
+        def record(path="a", hit=85):
+            return f"SF:lib/{path}.dart\nLF:100\nLH:{hit}\nend_of_record\n"
         excluded = "".join(record(p, 0) for p in ["src/rust/api", "tokens.g", "src/session/backend"])
         path = Path(self.enterContext(tempfile.TemporaryDirectory())) / "lcov.info"
         for data, status in [
