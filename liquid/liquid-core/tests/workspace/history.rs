@@ -1267,3 +1267,81 @@ fn trash_isolates_a_deletion_received_without_its_action() {
     here.purge_trash(&owner(), &remote).unwrap();
     assert!(here.trash().unwrap().is_empty());
 }
+
+#[test]
+fn trash_keeps_files_until_the_unreadable_page_is_gone() {
+    let (mut w, area, home) = private_page("Home");
+    section(&mut w, &home, None, "notes");
+    let trip = page(&mut w, &area, "Trip");
+    let media = file(&mut w, "trip.txt");
+    block(
+        &mut w,
+        Mutation::AddMediaBlock {
+            id: None,
+            page: trip.clone(),
+            after: None,
+            name: media.name,
+            media_type: media.media_type,
+            attachment: media.attachment.clone(),
+        },
+    );
+    let files = delete_page(&mut w, &trip);
+    let (mut w, _) = unread_document(w, &Document::Page(home.clone()));
+    assert!(matches!(
+        w.purge_trash(&owner(), &files),
+        Err(Error::Refused(_))
+    ));
+    assert!(w.attachment_part(&media.attachment, 0).unwrap().is_some());
+    let deleted = delete_page(&mut w, &home);
+    assert!(
+        w.search("notes", liquid_core::Found::Text, 1)
+            .unwrap()
+            .is_empty()
+    );
+    w.purge_trash(&owner(), &deleted).unwrap();
+    w.purge_trash(&owner(), &files).unwrap();
+    assert!(w.attachment_part(&media.attachment, 0).unwrap().is_none());
+}
+
+#[test]
+fn trash_clears_unrelated_damaged_tables_independently() {
+    let (mut w, _, home) = private_page("Home");
+    let mut deleted = Vec::new();
+    for name in ["A", "B"] {
+        let (t, _) = table(&mut w, &home, name);
+        let r = row(&mut w, &t);
+        let p = w.row_page(&t, &r).unwrap();
+        section(&mut w, &p, None, "notes");
+        deleted.push((delete_table(&mut w, &t), Document::Table(t)));
+    }
+    for (_, doc) in &deleted {
+        w = unread_document(w, doc).0;
+    }
+    for (action, _) in deleted {
+        w.purge_trash(&owner(), &action).unwrap();
+    }
+    assert!(w.trash().unwrap().is_empty());
+}
+
+#[test]
+fn trash_clears_a_row_page_moved_into_a_damaged_table() {
+    use liquid_core::Store;
+    let (mut w, _, home) = private_page("Home");
+    let (from, _) = table(&mut w, &home, "A");
+    let (to, _) = table(&mut w, &home, "B");
+    let r = row(&mut w, &from);
+    let p = w.row_page(&from, &r).unwrap();
+    section(&mut w, &p, None, "notes");
+    let (via, _) = table(&mut w, &home, "Via");
+    let rows = super::moved_rows::move_rows(&mut w, &from, &[r], &via, vec![]);
+    super::moved_rows::move_rows(&mut w, &via, &rows, &to, vec![]);
+    let deleted = delete_table(&mut w, &to);
+    let (mut w, _) = unread_document(w, &Document::Table(to));
+    w.purge_trash(&owner(), &deleted).unwrap();
+    assert!(
+        w.into_store()
+            .chunks(&Document::Page(p))
+            .unwrap()
+            .is_empty()
+    );
+}

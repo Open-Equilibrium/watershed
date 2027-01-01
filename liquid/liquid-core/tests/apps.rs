@@ -2240,3 +2240,29 @@ fn a_search_loses_and_finds_a_linked_row_with_the_page_table_or_app_that_holds_i
         assert_eq!(finds(&mut w), 0, "{goes} deleted for good");
     }
 }
+
+#[test]
+fn trash_accepts_a_page_after_undo_restores_a_join_to_a_purged_app_table() {
+    let (mut w, area, home) = app_workspace();
+    let (_, view) = create_app(&mut w, &home, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let other = page(&mut w, &area, "Other");
+    let (t, v) = table(&mut w, &other, "A");
+    apply(&mut w, view_tables(&other, &v, vec![t, habits])).unwrap();
+    let deleted = apply(&mut w, remove_view(&home, &view)).unwrap().action;
+    w.purge_trash(&owner(), &deleted).unwrap();
+    w.undo(&owner()).unwrap().unwrap();
+    let deleted = delete_page(&mut w, &other);
+    w.purge_trash(&owner(), &deleted).unwrap();
+}
+
+#[test]
+fn trash_keeps_the_last_app_with_its_damaged_page() {
+    let (mut w, _, home) = app_workspace();
+    create_app(&mut w, &home, HABITS);
+    let (mut w, _) = unread_document(w, &Document::Page(home.clone()));
+    let deleted = delete_page(&mut w, &home);
+    assert!(w.apps().unwrap().is_empty() && w.tables().unwrap().is_empty());
+    w.purge_trash(&owner(), &deleted).unwrap();
+    assert!(w.trash().unwrap().is_empty());
+}

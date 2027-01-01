@@ -490,7 +490,8 @@ impl<S: Store> Workspace<S> {
             };
             if held.is_some_and(|held| {
                 held.joins(table) || held.joined.is_some() && held.block == *table
-            }) {
+            }) && self.page_lives(&page)?
+            {
                 left.absorb(self.write_leave_view(&page, &view, table)?);
             }
         }
