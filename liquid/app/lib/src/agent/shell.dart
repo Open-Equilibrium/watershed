@@ -1245,7 +1245,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   bool _keyDown(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
       final continuing =
-          widget.workspace?.currentPage.value?.pasting == true &&
+          widget.workspace?.currentPage.value?.pendingPaste != null &&
           (isPaste(event) ||
               const [
                 LogicalKeyboardKey.metaLeft,
