@@ -430,6 +430,7 @@ class const SearchPalette({
     child: Padding(
       padding: const .only(top: 96),
       child: FloatingPanel(
+        dialog: true,
         width: width,
         constraints: const BoxConstraints(maxHeight: 520),
         child: menu,
