@@ -139,6 +139,11 @@ extension _TableBlockTabs on _TableBlockState {
   );
 
   Future<void> _addTab(BridgeTab tab, {String? after}) async {
+    final names = _tabs.map((shown) => shown.name).toSet();
+    final base = tab.name;
+    for (var n = 2; names.contains(tab.name); n++) {
+      tab = copiedTab(tab, name: '$base $n');
+    }
     try {
       final added = await _table.write(
         _tabWrite(

@@ -160,6 +160,15 @@ void main() {
   Iterable<String> filtered() =>
       view().tabs.single.filters.map((filter) => filter.field);
 
+  testWidgets('new Board tabs get distinct default names', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    for (var i = 0; i < 2; i++) {
+      await tap(tester, keyed('add tab'));
+      await tap(tester, menuText('Board'));
+    }
+    expect(view().tabs.map((tab) => tab.name), ['Table', 'Board', 'Board 2']);
+  });
+
   for (final button in ['Delete View', 'Delete View…']) {
     testWidgets('a View whose Table was deleted says so and goes with '
         '“$button”', (tester) async {
