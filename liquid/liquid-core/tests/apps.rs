@@ -862,6 +862,40 @@ fn an_agent_action_without_a_sensitive_change_applies_at_once() {
 }
 
 #[test]
+fn a_protected_table_holds_back_the_actions_of_its_app_like_any_other_change() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, LIST);
+    let items = table_id(&mut w, "Items");
+    let grants = |allows| {
+        let app = Target::App {
+            app: app.clone(),
+            actions: None,
+        };
+        vec![
+            grant(app, EDIT),
+            grant(Target::Table(items.clone()), allows),
+        ]
+    };
+    let mut call = agent_call(&mut w, Vec::new(), &app);
+    let add = |w: &mut Workspace, call: &AppCall, name: &str| {
+        w.run_action(&page, &app, call, "add", json!({"name": name}))
+    };
+    add(&mut w, &call, "Mug").unwrap();
+    let protect = Mutation::ProtectTable {
+        table: items.clone(),
+        roles: vec![],
+    };
+    apply(&mut w, protect).unwrap();
+    assert!(add(&mut w, &call, "Cup").is_err());
+    for (allows, held) in [(SUGGEST, true), (EDIT, false)] {
+        call.permission = Permission::Role(role(&mut w, grants(allows), Vec::new()));
+        let created = add(&mut w, &call, "Cup").unwrap().applied.unwrap().created;
+        assert_eq!(matches!(created, Some(Created::Proposal(_))), held);
+    }
+    assert_eq!(listed_ids(&mut w, &page, &app).len(), 2);
+}
+
+#[test]
 fn one_proposal_holds_every_write_of_an_agent_action_and_approval_applies_them_together() {
     let (mut w, _, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, LIST);

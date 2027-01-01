@@ -774,11 +774,10 @@ impl<'a, S: Store> Access<'a, S> {
     }
 
     fn holds(&mut self, mutation: &Mutation) -> Result<bool, Error> {
-        let owned_table = matches!(
-            scope_of(mutation),
-            Some(Scope::Table(table)) if self.owned.iter().any(|(known, _)| *known == table)
-        );
-        if owned_table {
+        if let Some(Scope::Table(table)) = scope_of(mutation)
+            && self.owned.iter().any(|(known, _)| *known == table)
+            && !self.workspace.protects_table(&table)?
+        {
             let mut held = self.workspace.holds_back(self.permission, mutation)?;
             for table in self.workspace.tables_taken(mutation)? {
                 held |= self

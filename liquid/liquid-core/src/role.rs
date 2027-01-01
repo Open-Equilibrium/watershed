@@ -834,9 +834,13 @@ impl<S: Store> Workspace<S> {
         })
     }
 
-    pub(crate) fn table_protection(&mut self, table: &BlockId) -> Result<Protection, Error> {
+    pub(crate) fn protects_table(&mut self, table: &BlockId) -> Result<bool, Error> {
         let doc = self.doc(&Document::Workspace)?;
-        let protected = protected_in(doc, TABLES, table.as_str());
+        Ok(protected_in(doc, TABLES, table.as_str()))
+    }
+
+    pub(crate) fn table_protection(&mut self, table: &BlockId) -> Result<Protection, Error> {
+        let protected = self.protects_table(table)?;
         self.protection(&Target::Table(table.clone()), protected)
     }
 
