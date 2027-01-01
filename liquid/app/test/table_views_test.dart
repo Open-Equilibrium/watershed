@@ -381,6 +381,21 @@ void main() {
     expectOne(shows('table sort', 'Sort'));
   });
 
+  testWidgets('rename a View tab at double text size in a narrow Page', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, inside(find.byType(TabStrip), find.text('Table')));
+    await tap(tester, menuText('Rename'));
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.binding.setSurfaceSize(const Size(330, 700));
+    await tester.pumpAndSettle();
+    await tester.enterText(keyed('tab name'), 'Expenses');
+    await kit.workspace.drain();
+    expect(view().tabs.single.name, 'Expenses');
+  });
+
   testWidgets('a new tab is remembered, deleted as chosen and keeps its name '
       'on Escape', (tester) async {
     Finder tab(String name) => inside(find.byType(TabStrip), find.text(name));
