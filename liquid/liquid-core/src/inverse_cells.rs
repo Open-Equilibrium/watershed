@@ -290,6 +290,9 @@ impl Changes<'_> {
             return spot.write(doc, (&now, &after), plan);
         }
         let is_left = is_gone || !is_alike(doc, &before, &now);
+        if is_left && !is_gone && !now.is_empty() {
+            plan.filled.push(place.clone());
+        }
         plan.refused.push((place, is_left));
     }
 }
@@ -363,6 +366,7 @@ type Then = (Held, Vec<ChangeHash>);
 pub(crate) struct Plan {
     handled: HashSet<Cell>,
     pub(crate) refused: Vec<(Cell, bool)>,
+    pub(crate) filled: Vec<Cell>,
     writes: Vec<(ObjId, String, Option<Then>)>,
     texts: HashMap<ObjId, HashSet<Option<ChangeHash>>>,
     pub(crate) recorded: bool,

@@ -92,5 +92,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('3 items with 2 subpages'), findsOneWidget);
     expect(find.textContaining('2 unreadable items'), findsOneWidget);
+    expect(find.textContaining('row pages, apps and files'), findsOneWidget);
+    expect(find.textContaining('Files can no longer be opened'), findsNothing);
   });
 }

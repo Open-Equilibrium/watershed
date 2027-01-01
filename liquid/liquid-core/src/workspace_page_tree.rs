@@ -66,7 +66,13 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn leave_page(&mut self, page: &PageId, written: &mut Written) -> Result<(), Error> {
         let mut apps = Vec::new();
         let mut connections = Vec::new();
-        for view in self.views(page, 0, usize::MAX)? {
+        let views = match self.views(page, 0, usize::MAX) {
+            Err(Error::Document(_)) if self.damaged.contains(&Document::Page(page.clone())) => {
+                return self.leave_damaged_page(page, written);
+            }
+            views => views?,
+        };
+        for view in views {
             match view.kind {
                 BlockKind::Database => {
                     self.table_view_removed(&view.block, &view.id, written)?;
@@ -91,6 +97,41 @@ impl<S: Store> Workspace<S> {
         written.index.extend(self.unindexed_page(page)?);
         for app in &apps {
             written.absorb(self.delete_app_tables(app)?);
+        }
+        Ok(())
+    }
+
+    fn leave_damaged_page(&mut self, page: &PageId, written: &mut Written) -> Result<(), Error> {
+        for table in self.every_table()? {
+            for (at, view) in self.table_views(&table.id)? {
+                if at == *page {
+                    self.table_view_removed(&table.id, &view, written)?;
+                }
+            }
+        }
+        let mut apps = Vec::new();
+        for app in self.apps()? {
+            for (view, at) in self.app_views(&app.id)? {
+                if at == *page {
+                    let (touched, changed, last) = self.remove_app_view(page, &view, &app.id)?;
+                    written.touched.extend(touched);
+                    written.changed.extend(changed);
+                    apps.extend(last);
+                }
+            }
+        }
+        for app in self.apps_only_on(page, apps).unwrap_or_default() {
+            written.absorb(self.delete_app_tables(&app)?);
+        }
+        for found in [Found::Text, Found::Link, Found::Media] {
+            for (id, at) in self.store.indexed_of(found)? {
+                if at.as_ref() == Some(page) {
+                    written.index.push(removed(found, &id));
+                }
+            }
+        }
+        for found in [Found::Page, Found::View] {
+            written.index.push(removed(found, page.as_str()));
         }
         Ok(())
     }

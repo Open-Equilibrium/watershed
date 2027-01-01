@@ -61,6 +61,15 @@ void main() {
   MediaSource file(String name, int size) => .bytes(name, Uint8List(size));
 
   group('composer attachments', () {
+    test('a message identifies CSV and TSV attachments', () async {
+      final model = attachments();
+      await model.add(Future.value([file('a.csv', 3), file('b.tsv', 3)]), null);
+      expect(uploads, [
+        'null file a.csv text/csv 3',
+        'null file b.tsv text/tab-separated-values 3',
+      ]);
+    });
+
     test('an image that cannot be read or made small enough is refused by '
         'name', () async {
       for (final (reason, text) in [
