@@ -150,11 +150,15 @@ void main() {
     tester.testTextInput.enterText('Discount');
     await letArrive(tester, held);
     expectOne(find.text('Discount'));
-    expect(await kit.workspace.mayClose(() {}), isFalse);
+    var left = false;
+    expect(await kit.workspace.mayClose(() => left = true), isFalse);
+    await tester.pumpAndSettle();
     kit.core.failures.clear();
     kit.core.refuseKinds = {.renameField};
     await tap(tester, find.text('Try again'));
     expect(fields().last.name, 'Column 3');
+    await tap(tester, keyed('status open'));
+    expect(left, isFalse);
     final table = kit.blockAt(0);
     kit.workspace.open.value = null;
     await tester.pumpAndSettle();

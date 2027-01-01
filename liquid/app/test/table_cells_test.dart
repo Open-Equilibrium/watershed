@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/table_data.dart' as data show cellOf;
 import 'package:liquid/src/workspace/table_tabs.dart';
 
 import 'core_kit.dart';
@@ -24,12 +25,100 @@ void main() {
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
 
-  Future<void> startNew(WidgetTester tester) async {
+  Future<void> startNew(WidgetTester tester, {bool withDate = false}) async {
     await kit.show(tester, [
-      TablePart([], fields: [expenseFields.first, expenseFields[3]]),
+      TablePart(
+        [],
+        fields: [
+          expenseFields.first,
+          if (withDate) expenseFields[1],
+          expenseFields[3],
+        ],
+      ),
     ]);
     await tabTo(tester, keyed('table grid'));
   }
+
+  Future<void> releaseWrite(WidgetTester tester) async {
+    final gate = kit.core.gate!;
+    kit.core.gate = null;
+    gate.complete();
+    await tester.pumpAndSettle();
+  }
+
+  List<(String?, double?)> entries() => [
+    for (final row in kit.core.rowsOf(kit.blockAt(0)))
+      (
+        data.cellOf(row, kit.id('name'))?.text,
+        data.cellOf(row, kit.id('amount'))?.number,
+      ),
+  ];
+
+  for (final move in ['Tab', 'Shift+Tab', 'arrows']) {
+    testWidgets('$move stays with the row being added', (tester) async {
+      await startNew(tester, withDate: true);
+      kit.core.gate = Completer();
+      await pressKeys(tester, [.keyA, .tab]);
+      if (move == 'Shift+Tab') {
+        await chord(tester, .shiftLeft, .tab);
+        await pressKeys(tester, [.keyB, .enter]);
+      } else {
+        if (move == 'Tab') {
+          await key(tester, .tab);
+        } else {
+          await pressKeys(tester, [.arrowLeft, .arrowRight, .arrowRight]);
+        }
+        await pressKeys(tester, [.digit4, .enter]);
+      }
+      await releaseWrite(tester);
+      expect(entries(), [move == 'Shift+Tab' ? ('b', null) : ('a', 4.0)]);
+    });
+  }
+
+  testWidgets('an older close warning cannot discard a later refusal', (
+    tester,
+  ) async {
+    await startNew(tester);
+    await pressKeys(tester, [.arrowRight, .enter]);
+    await tester.enterText(editor(), 'twelve');
+    await key(tester, .enter);
+    var left = false;
+    expect(await kit.workspace.mayClose(() => left = true), isFalse);
+    await tester.pumpAndSettle();
+    expectOne(keyed('status open'));
+    await key(tester, .keyT);
+    await tester.enterText(editor(), 'thirteen');
+    await key(tester, .enter);
+    expectOne(keyed('status open'));
+    await tap(tester, keyed('status open'));
+    expect(left, isFalse);
+    expectOne(keyed('status open'));
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await key(tester, .f2);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'thirteen');
+    await key(tester, .escape);
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
+  testWidgets('a failed first add and its amount can be recovered together', (
+    tester,
+  ) async {
+    await startNew(tester);
+    kit.core.gate = Completer();
+    kit.core.refuseNext = 1;
+    await pressKeys(tester, [.keyA, .tab, .digit4, .enter]);
+    await releaseWrite(tester);
+    expect(entries(), isEmpty);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await pressKeys(tester, [.arrowLeft, .f2]);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'a');
+    await pressKeys(tester, [.enter, .arrowRight, .f2]);
+    expect(tester.widget<TextField>(editor()).controller!.text, '4');
+    await key(tester, .enter);
+    final canClose = await kit.workspace.mayClose(() {});
+    expect(entries(), [('a', 4.0)]);
+    expect(canClose, isTrue);
+  });
 
   testWidgets('quitting with a locally invalid New amount', (tester) async {
     await startNew(tester);

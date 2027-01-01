@@ -304,7 +304,8 @@ void _nameField(TableWriter table, Future<BridgeNewField> adding, String name) {
     return field.field;
   }
 
-  draft.target = target(adding);
+  draft.field = target(adding);
+  String? conflict;
   final state = table.views.state;
   state.pendingValues.send(draft, () => target(_createField(table)), (
     id,
@@ -314,7 +315,7 @@ void _nameField(TableWriter table, Future<BridgeNewField> adding, String name) {
       .renameField,
       field: id,
       text: name,
-      named: [id, draft.from as String],
+      named: [id, conflict ?? draft.from as String],
     );
     if ((await table.ask(change)).action.isNotEmpty) return;
     final database = (await state.read(query(.database, block: table.block)))
@@ -322,7 +323,7 @@ void _nameField(TableWriter table, Future<BridgeNewField> adding, String name) {
     final current = database?.fields.byId(id)?.name;
     if (current == null) throw 'The field is gone.';
     if (current == name) return;
-    draft.from = current;
+    conflict = current;
     throw 'The field is now “$current”.';
   });
 }

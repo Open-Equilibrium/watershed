@@ -12,6 +12,23 @@ import 'table_data.dart' show cellOf;
 
 typedef RowPlace = ({String table, String row});
 
+class PendingRow() {
+  late Future<String?> id;
+  final cells = <String, BridgeCell>{};
+}
+
+class UnsentText(
+  final Object place,
+  final String text,
+  var Object? from, {
+  final PendingRow? target,
+  var Future<String>? field,
+}) {
+  String? refusal;
+  late Object _attempt = this;
+  VoidCallback? retry;
+}
+
 class CellRefusal(
   final Object _error,
   final PendingValue _edit,
@@ -31,16 +48,6 @@ class CellRefusal(
   bool canRetry(BridgeField field) =>
       (_edit.from == null || field.kind == _edit.kind) &&
       (conflict == null || _shown != null && fits(field, conflict));
-}
-
-class UnsentText(
-  final Object place,
-  final String text,
-  var Object? from, {
-  var Future<String?>? target,
-}) {
-  String? refusal;
-  VoidCallback? retry;
 }
 
 class PendingValue(
@@ -98,24 +105,33 @@ class PendingValues(
   ) {
     drafts.add(draft);
     Future<void> save() async {
+      final row = draft.target;
+      final target = row?.id ?? draft.field!;
       String? id;
       try {
-        id = await (draft.target ??= create());
+        id = await target;
         await write(id!);
         drafts.remove(draft);
       } on Object catch (error) {
-        if (id == null) draft.target = null;
         draft.refusal = '$error';
+        draft.retry = () {
+          if (draft.refusal == null || !drafts.contains(draft)) return;
+          if (id == null) {
+            if (row == null) {
+              draft.field = create();
+            } else if (row.id == target) {
+              row.id = create();
+            }
+          }
+          draft._attempt = Object();
+          draft.refusal = null;
+          notifyListeners();
+          _track(save());
+        };
         if (hasListeners) notifyListeners();
       }
     }
 
-    draft.retry = () {
-      if (draft.refusal == null || !drafts.contains(draft)) return;
-      draft.refusal = null;
-      notifyListeners();
-      _track(save());
-    };
     _track(save());
   }
 
@@ -124,13 +140,12 @@ class PendingValues(
     notifyListeners();
   }
 
-  Object? get refused =>
-      drafts.map((draft) => draft.refusal).nonNulls.firstOrNull ??
-      _rows.values
-          .expand((fields) => fields.values)
-          .map((value) => value._refused?.message)
-          .nonNulls
-          .firstOrNull;
+  Map<Object, String> get refusals => {
+    for (final draft in drafts) draft._attempt: ?draft.refusal,
+    for (final fields in _rows.values)
+      for (final value in fields.values)
+        ?value._refused: value._refused!.message,
+  };
 
   Future<void> add(
     RowPlace at,
@@ -216,14 +231,18 @@ class PendingValues(
     return _send(at, field, value);
   }
 
-  void discard([RowPlace? only, String? cell]) {
-    if (only == null) drafts.removeWhere((draft) => draft.refusal != null);
+  void discard(RowPlace at, String field) {
+    final value = _rows[at]?[field];
+    if (value?._refused != null) _put(at, field, value!._stored);
+  }
+
+  void discardSeen(Map<Object, String> seen) {
+    drafts.removeWhere(
+      (draft) => draft.refusal != null && seen[draft._attempt] == draft.refusal,
+    );
     for (final MapEntry(key: at, value: fields) in {..._rows}.entries) {
       for (final MapEntry(key: field, :value) in fields.entries) {
-        if (value._refused == null) continue;
-        if (only == null || (only, cell) == (at, field)) {
-          _put(at, field, value._stored);
-        }
+        if (seen.containsKey(value._refused)) discard(at, field);
       }
     }
   }

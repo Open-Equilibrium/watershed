@@ -545,12 +545,14 @@ void main() {
 
   testWidgets('the row shortcut works in the title', (tester) async {
     await newCard(tester);
+    final id = kit.core.rowsOf(view().block).last.id;
     await chord(
       tester,
       defaultTargetPlatform == .linux ? .controlLeft : .metaLeft,
       .enter,
     );
     expectNone(keyed('row popover'));
+    expect(kit.workspace.open.value?.row, id);
   }, variant: const TargetPlatformVariant({.linux, .macOS}));
 
   testWidgets('a refused title save leaves focus in Amount', (tester) async {

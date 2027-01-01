@@ -28,10 +28,12 @@ import '../owns.dart';
 
 class NewCard(
   final String place,
-  final BridgeCell? title,
+  final Map<String, BridgeCell> cells,
   final Future<String> Function() create,
 ) {
-  late final row = create();
+  late final row = PendingRow()
+    ..cells.addAll(cells)
+    ..id = create();
   final key = GlobalKey();
   bool initial = true;
   bool interrupted = false;
@@ -155,7 +157,9 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
       return OneLine(rowTitle(row!, data.database), style);
     }
     final state = data.views.state;
-    final value = row == null ? adding!.title : data.shown(row, field.id);
+    final value = row == null
+        ? adding!.row.cells[field.id]
+        : data.shown(row, field.id);
     final before =
         row != null &&
             state.pendingValues.refusal(data.block, row.id, field.id) != null

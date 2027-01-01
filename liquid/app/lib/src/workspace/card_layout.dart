@@ -133,7 +133,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     final filters = widget.tab.filters;
     final adding = NewCard(
       place,
-      cells[data.database.fields.title?.id],
+      cells,
       () => data.addRow(
         data.change(.addRow, last: true),
         cells: cells,
@@ -145,7 +145,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       _adding = adding;
     });
     try {
-      final row = await adding.row;
+      final row = await adding.row.id;
       if (mounted && _adding == adding) {
         setState(() {
           _added = row;
