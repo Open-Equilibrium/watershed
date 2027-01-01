@@ -207,6 +207,7 @@ impl<S: Store> Workspace<S> {
                 ..
             }
             | Mutation::RemoveOption { block, field, .. }
+            | Mutation::RenameField { block, field, .. }
             | Mutation::RemoveField { block, field } => {
                 let narrowing = matches!(request.mutation, Mutation::SetFieldSeveral { .. });
                 let confirmed = match named {

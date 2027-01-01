@@ -56,7 +56,7 @@ impl CellChange {
         }
     }
 
-    fn input_mut(&mut self) -> &mut CellInput {
+    pub(crate) fn input_mut(&mut self) -> &mut CellInput {
         match self {
             Self::Set(input) | Self::Add(input) | Self::Remove(input) => input,
         }

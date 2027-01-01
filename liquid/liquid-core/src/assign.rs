@@ -123,6 +123,13 @@ impl AutomationSetup {
     pub(crate) fn asks_first(&self) -> bool {
         self.sets_to_work() || self.trigger.as_ref().is_some_and(crate::Trigger::scheduled)
     }
+
+    pub(crate) fn stays_off(&self) -> String {
+        format!(
+            "{} stays off. Switch it on here to allow its steps.",
+            told_name::quoted(&self.name)
+        )
+    }
 }
 
 impl Assign {
@@ -316,6 +323,17 @@ impl<S: Store> Workspace<S> {
         }))
     }
 
+    pub(crate) fn keep_switch(
+        &mut self,
+        id: &AutomationId,
+        setup: &AutomationSetup,
+    ) -> Result<(), Error> {
+        let mut stored = self.automation(id)?;
+        let on = stored.on;
+        stored.setup.clone_from(setup);
+        self.arm_stored(stored, on, true)
+    }
+
     pub(crate) fn restore_switch(
         &mut self,
         id: &AutomationId,
@@ -326,10 +344,7 @@ impl<S: Store> Workspace<S> {
         };
         let on = stored.on && !stored.setup.sets_to_work() && self.was_armed(&stored)?;
         if stored.on && !on && stored.setup.asks_first() {
-            left.notices.push(format!(
-                "“{}” stays off. Switch it on here to allow its steps.",
-                stored.setup.name
-            ));
+            left.notices.push(stored.setup.stays_off());
         }
         self.arm_stored(stored, on, false)
     }

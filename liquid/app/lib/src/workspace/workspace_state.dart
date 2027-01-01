@@ -54,7 +54,8 @@ const window = 500;
 
 const _seenChanges = 'seen changes';
 
-typedef Reveal = ({String page, String block, int? offset});
+typedef PageMatch = ({String line, TextRange word});
+typedef Reveal = ({String page, String block, int? offset, PageMatch? find});
 
 typedef NoticeSink = void Function(
   NoticeLevel level,
@@ -396,6 +397,13 @@ class WorkspaceState(
 
   Future<void> _loadLayout() async {
     final json = await layout?.load();
+    if (json?['unfolded'] case final Map<String, Object?> areas) {
+      for (final area in areas.entries) {
+        if (area.value case final List<Object?> branches) {
+          unfolded[area.key] = branches.whereType<String>().toSet();
+        }
+      }
+    }
     if (json?['folded'] case final List<Object?> folded) {
       this.folded.value = {...folded.whereType<String>()};
     }
@@ -405,9 +413,19 @@ class WorkspaceState(
     final folded = {...this.folded.value};
     if (!folded.remove(section)) folded.add(section);
     this.folded.value = folded;
+    saveLayout();
+  }
+
+  void saveLayout() {
     final layout = this.layout;
     if (layout == null) return;
-    final json = {'folded': folded.toList()};
+    final json = {
+      'folded': folded.value.toList(),
+      'unfolded': {
+        for (final area in unfolded.entries)
+          if (area.value.isNotEmpty) area.key: area.value.toList(),
+      },
+    };
     _layoutSaving = track(
       _layoutSaving
           .then((_) => layout.save(json))
@@ -629,6 +647,26 @@ class WorkspaceState(
 
   final selectedCells = ValueNotifier<String?>(null);
 
+  Completer<void>? _filterNotice;
+
+  void hiddenByFilter(String table, String row) {
+    _filterNotice?.complete();
+    final until = _filterNotice = Completer<void>();
+    _notify(
+      .info,
+      'A filter hides this row.',
+      until: until.future,
+      openLabel: 'Open row',
+      open: () => unawaited(openRow(table, row)),
+    );
+  }
+
+  void clearViewStatus() {
+    showSelected(null);
+    _filterNotice?.complete();
+    _filterNotice = null;
+  }
+
   void showSelected(String? cells) {
     if (!_disposed) selectedCells.value = cells;
   }
@@ -815,11 +853,11 @@ class WorkspaceState(
           if (run.failure == null) ...run.notices,
       ];
       for (final text in notices.take(_mostNotices)) {
-        _notify(.warning, text);
+        _notify(.info, text);
       }
       if (notices.length > _mostNotices) {
         _notify(
-          .warning,
+          .info,
           'And ${notices.length - _mostNotices} more from “$name”',
         );
       }
@@ -1032,6 +1070,7 @@ class WorkspaceState(
   }
 
   void _opened() {
+    clearViewStatus();
     _wanted = null;
     _followMoved();
     final page = open.value?.page;
@@ -1239,14 +1278,19 @@ class WorkspaceState(
     String page,
     String id, {
     required bool comment,
+    PageMatch? find,
     int? offset,
     bool aside = false,
   }) async {
+    final inputs = pendingPlacementsDropped.value;
     final opened = await openPageById(page, aside: aside);
+    if (find != null && pendingPlacementsDropped.value != inputs) return;
     if (comment) {
       commentReveal.value = opened ? (page: page, comment: id) : null;
     } else {
-      reveal.value = opened ? (page: page, block: id, offset: offset) : null;
+      reveal.value = opened
+          ? (page: page, block: id, offset: offset, find: find)
+          : null;
     }
   }
 
@@ -1661,11 +1705,16 @@ class WorkspaceState(
     return answer;
   }
 
-  late final pendingValues = PendingValues(() => _closing, (at, field) async {
-    final answer = await read(query(.rows, block: at.table, row: at.row));
-    final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
-    return row == null ? null : cellOf(row, field) ?? emptyValue;
-  }, turn);
+  late final pendingValues = PendingValues(
+    () => _closing,
+    (at, field) async {
+      final answer = await read(query(.rows, block: at.table, row: at.row));
+      final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
+      return row == null ? null : cellOf(row, field) ?? emptyValue;
+    },
+    turn,
+    track,
+  );
 
   final setups = <String, SetupQueue>{};
 
@@ -1835,7 +1884,7 @@ class WorkspaceState(
       final private = await apply(mutation(.createArea, text: 'Private'));
       final id = newId();
       await apply(mutation(.createPage, area: private.area!, text: '', id: id));
-      return show ? OpenPage(private.area!, id, fresh: true) : null;
+      return OpenPage(private.area!, id, fresh: true);
     }
     if (!show || keptTabs.tabs.isNotEmpty) return null;
     final area = first.areas.first.id;
@@ -2009,19 +2058,31 @@ class WorkspaceState(
   }
 
   Timer? _due;
-  bool _checkingDue = false;
+  final _dated = <String, StreamSubscription<BridgeChange>>{};
+  late final _checks = Reread(_checkDue);
+  bool _scheduled = false;
+
+  void checkDue() {
+    if (_scheduled && !_disposed) unawaited(_checks());
+  }
 
   Future<void> _checkDue() async {
-    if (_checkingDue || _disposed) return;
-    _checkingDue = true;
+    if (!_scheduled || _disposed) return;
+    _due?.cancel();
+    var delay = const Duration(minutes: 1);
     try {
-      final results = await workspace.runDue();
-      if (!_disposed) ran(results);
+      final (results, next) = await workspace.runDue();
+      if (_disposed) return;
+      ran(results);
+      if (next != null) {
+        final left = DateTime.fromMillisecondsSinceEpoch(next * 1000)
+            .difference(DateTime.now());
+        if (left < delay) delay = left;
+      }
     } on Object catch (error) {
       if (!_disposed) readFailed(error);
-    } finally {
-      _checkingDue = false;
     }
+    if (_scheduled && !_disposed) _due = Timer(delay, checkDue);
   }
 
   Future<BridgeWorkspaceAutomation> automationNow(String id) async =>
@@ -2032,19 +2093,28 @@ class WorkspaceState(
     final answer = await read(query(.automations));
     if (_disposed) return;
     automations.value = answer.automations;
-    final scheduled = answer.automations.any(
+    _scheduled = answer.automations.any(
       (a) => a.on_ && a.setup.trigger?.minute != null,
     );
-    if (!scheduled) {
-      _due?.cancel();
-      _due = null;
-    } else if (_due == null) {
-      _due = Timer.periodic(
-        const Duration(minutes: 1),
-        (_) => unawaited(_checkDue()),
-      );
-      unawaited(_checkDue());
+    final tables = {
+      for (final rule in answer.automations)
+        if (rule.on_ && rule.setup.trigger?.kind == BridgeTriggerKind.dateComes)
+          rule.setup.trigger!.table,
+    };
+    for (final table in _dated.keys.toSet().difference(tables)) {
+      unawaited(_dated.remove(table)!.cancel());
     }
+    for (final table in tables) {
+      _dated.putIfAbsent(
+        table,
+        () => follow(
+          workspace,
+          BridgeResource(kind: .table, block: table),
+        ).listen((_) => checkDue(), onError: readFailed),
+      );
+    }
+    _due?.cancel();
+    checkDue();
   }
 
   Future<void> rename(String page, String title) {
@@ -2321,7 +2391,9 @@ class WorkspaceState(
   Future<bool> mayClose(VoidCallback leave) async {
     if (_leaving) {
       _leaving = false;
-      return true;
+      if (pendingValues.refusals.isEmpty && pendingValues.drafts.isEmpty) {
+        return true;
+      }
     }
     _quitting = _closing = true;
     _unsaved = null;
@@ -2329,10 +2401,11 @@ class WorkspaceState(
     await _finishText();
     await _emptied();
     _quitting = _closing = false;
+    final seen = pendingValues.refusals;
     final why = {
       if (!fits) 'a value you typed does not fit its field',
       ?_unsaved,
-      if (pendingValues.refused case final error?) '$error',
+      ...seen.values,
     };
     if (why.isEmpty) {
       if (heldText.every((draft) => draft.told)) return true;
@@ -2347,8 +2420,12 @@ class WorkspaceState(
       .error,
       'This Workspace stays open, as not everything is saved: ${why.join('\n')}',
       open: () {
+        pendingValues.discardSeen(seen);
+        if (pendingValues.refusals.isNotEmpty) {
+          unawaited(mayClose(leave));
+          return;
+        }
         _leaving = true;
-        pendingValues.discard();
         leave();
       },
       openLabel: leaveUnsavedLabel,
@@ -2384,7 +2461,7 @@ class WorkspaceState(
 
   Future<void> dispose() async {
     _disposed = true;
-    final followed = [..._followed];
+    final followed = [..._followed, ..._dated.values];
     _followed.clear();
     await Future.wait(followed.map((subscription) => subscription.cancel()));
     rowPages.dispose();
@@ -2404,6 +2481,7 @@ class WorkspaceState(
     history.dispose();
     edits.dispose();
     pendingValues.dispose();
+    _filterNotice?.complete();
     selectedCells.dispose();
     working.dispose();
     reviews.dispose();

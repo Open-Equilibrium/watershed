@@ -83,6 +83,7 @@ class const Glass({
   super.key,
   final GlassRim rim = .neutral,
   final bool composer = false,
+  final bool dialog = false,
   required final Widget child,
 }) extends StatelessWidget {
   @override
@@ -91,7 +92,8 @@ class const Glass({
     builder: (context, _) {
       final pane = _pane(
         context,
-        reduceTransparency.value ||
+        dialog ||
+            reduceTransparency.value ||
             increaseContrast.value ||
             webPagesShown.value > 0 ||
             MediaQuery.highContrastOf(context),

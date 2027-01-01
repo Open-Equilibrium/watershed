@@ -271,8 +271,14 @@ void main() {
   testWidgets('Tables… joins a second Table: rows of both, a Table column and '
       'the fields of the first', (tester) async {
     await showBoth(tester, both: false);
+    await kit.workspace.moveEntry(requests, table: true);
+    await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('view actions')));
     await tap(tester, find.text('Tables…'));
+    double right(String table) => tester
+        .getTopRight(inside(keyed('choose $table'), find.text('2 rows')))
+        .dx;
+    expect(right(tickets), right(requests));
     await tap(tester, find.byKey(Key('choose $requests')));
     expectOne(find.textContaining('2 fields joined.'));
     await tap(tester, find.text('Show 4 rows'));

@@ -12,6 +12,7 @@ class const QueryAnchor({
   final double? height = 360,
   final double? width,
   final bool above = false,
+  final bool returnToButton = false,
   final bool end = false,
   final Object? group,
   final VoidCallback? onOpen,
@@ -27,7 +28,7 @@ class QueryAnchorState() extends State<QueryAnchor> with Owns {
   FocusNode? _before;
 
   void open() {
-    _before = FocusManager.instance.primaryFocus;
+    _before = widget.returnToButton ? null : FocusManager.instance.primaryFocus;
     setState(_menu.show);
     widget.onOpen?.call();
   }

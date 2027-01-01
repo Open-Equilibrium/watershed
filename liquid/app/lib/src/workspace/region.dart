@@ -4,15 +4,14 @@ import 'package:intl/intl.dart';
 import '../rust/api/cells.dart';
 import 'table_cells.dart';
 
-NumberFormat numbersIn(BuildContext context) => .decimalPattern(
-  intlLocale(Localizations.localeOf(context), NumberFormat.localeExists),
-);
+NumberFormat numbersIn(BuildContext context) =>
+    .decimalPattern(numbersLocale(context));
 
 String daysIn(BuildContext context) =>
     intlLocale(Localizations.localeOf(context), DateFormat.localeExists);
 
 BridgeRegion regionIn(BuildContext context) =>
-    regionOf(.decimalPattern(numbersLocale(context)), daysLocale(context));
+    regionOf(numbersIn(context), daysLocale(context));
 
 BridgeRegion regionOf(NumberFormat numbers, String days) {
   final symbols = numbers.symbols;

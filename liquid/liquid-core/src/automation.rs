@@ -984,6 +984,24 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
+    pub(crate) fn redirect_automation(
+        &mut self,
+        automation: &AutomationId,
+        setup: &AutomationSetup,
+        by_person: bool,
+    ) -> Result<Written, Error> {
+        if by_person && setup.asks_first() {
+            self.keep_switch(automation, setup)?;
+        }
+        let doc = self.doc(&Document::Workspace)?;
+        let entry = entry(doc, automation)?;
+        doc.put(&entry, SETUP, encode(setup)?)?;
+        if !by_person && setup.asks_first() {
+            doc.put(&entry, ON, false)?;
+        }
+        Ok(written())
+    }
+
     pub(crate) fn write_set_automation(
         &mut self,
         automation: &AutomationId,
@@ -2154,7 +2172,14 @@ impl<S: Store> Workspace<S> {
             };
             *text = match hidden.contains(&field.id) {
                 true => "hidden".to_owned(),
-                false => field_text(field, &shown),
+                false => {
+                    let value = field_text(field, &shown);
+                    if value.trim().is_empty() && database.title() == Some(field) {
+                        "Untitled".to_owned()
+                    } else {
+                        value
+                    }
+                }
             };
         }
         for token in tokens(message) {

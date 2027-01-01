@@ -14,6 +14,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'joined_data.dart';
 import 'lookup.dart';
+import 'pending_values.dart' show NewCard;
 import 'row_popover.dart';
 import 'table_data.dart';
 import 'table_groups.dart';
@@ -40,9 +41,8 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     final JoinedData joined => joined,
     _ => null,
   };
-  String? _added;
-  Object? _adding;
-  final _popover = Object();
+  NewCard? _adding;
+  var _popover = GlobalKey();
   final _cards = <String, FocusNode>{};
   late List<BridgeField> cardFields = _cardFields;
 
@@ -83,8 +83,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   }
 
   void _forget() {
-    _adding = null;
-    _added = null;
+    _adding?.interrupted = true;
   }
 
   bool shows(String id);
@@ -107,47 +106,45 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
       final card = cardOf(row);
       afterBuild(() => card == null ? null : focusCard(card));
     }
-    final added = _added;
-    if (added == null || !shows(added)) return;
-    _added = null;
-    openRow = cardOf(added);
+    final adding = _adding;
+    final added = adding?.created;
+    if (openRow != null || added == null || !shows(added)) return;
+    if (adding!.interrupted && !adding.used) {
+      _adding = null;
+    } else {
+      openRow = cardOf(added);
+    }
   }
 
-  Future<void> addRow(Map<String, BridgeCell?> values) async {
+  Future<void> addRow(String place, Map<String, BridgeCell?> values) async {
     final filled = widget.data.views.state.newRowValues([
       for (final filter in widget.tab.filters)
         if (filter.matches != .contains) filter,
     ]);
-    final cells = {
+    final adding = NewCard(place, widget.data, widget.tab.filters);
+    adding.cells.addAll({
       for (final MapEntry(:key, :value) in values.entries) key: ?value,
       for (final MapEntry(key: field, value: offered) in filled.entries)
-        if (!values.containsKey(field) &&
-            widget.data.database.fields.byId(field)?.kind != .id)
-          field: offered.first,
-    };
-    final adding = _adding = Object();
+        if (!values.containsKey(field)) field: offered.first,
+    });
+    showRow(null, adding: adding);
     try {
-      final row = await widget.data.addRow(
-        widget.data.change(.addRow, last: true),
-        cells: cells,
-        filters: widget.tab.filters,
-      );
-      if (mounted) {
-        setState(() {
-          if (_adding == adding) _added = row;
-          showAdded();
-        });
-      }
+      await adding.create();
+      if (mounted && _adding == adding) setState(showAdded);
     } on Object {
-      return;
+      if (mounted && _adding == adding) showRow(null);
     }
   }
 
-  void showRow(String row) => setState(() => openRow = row);
+  void showRow(String? row, {NewCard? adding}) => setState(() {
+    _adding = adding;
+    _popover = GlobalKey();
+    openRow = row;
+  });
 
   void _closeRow() {
     final card = openRow;
-    setState(() => openRow = null);
+    showRow(null);
     afterBuild(() {
       if (mounted && card != null) focusCard(card);
     });
@@ -222,17 +219,27 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
     );
   }
 
-  Widget withPopover(BridgeRow open, Widget child, {Key? key}) {
+  Widget withNewCard(String place, Widget child) =>
+      openRow == null &&
+          _adding?.place == place &&
+          widget.data.database.fields.title?.kind == .text
+      ? withPopover(null, child)
+      : child;
+
+  Widget withPopover(BridgeRow? open, Widget child, {Key? key}) {
+    final data = open == null ? widget.data : widget.data.of(open);
     return AnchoredMenu(
-      key: key ?? ValueKey('open ${rowKey(open)}'),
+      key: key ?? (open == null ? null : ValueKey('open ${rowKey(open)}')),
       beside: RowPopover.width,
       group: _popover,
       height: RowPopover.heightFor(
-        widget.data.of(open).database.fields.length,
+        data.database.fields.length,
         named: joined != null,
       ),
-      onClose: () => setState(() => openRow = null),
+      onClose: () => showRow(null),
       menu: (_) => RowPopover(
+        key: _popover,
+        adding: _adding,
         data: widget.data,
         row: open,
         onClose: _closeRow,

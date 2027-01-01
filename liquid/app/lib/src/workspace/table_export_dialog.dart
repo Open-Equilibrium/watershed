@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
 import '../downloads_folder.dart';
 import '../format.dart';
@@ -10,11 +11,16 @@ import '../reveal_file.dart';
 import '../rust/api/table_files.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'same_content.dart';
 import 'workspace_state.dart';
 
 typedef ExportedView = ({String name, BridgeNamedRange cells});
 
-typedef _Exports = ({BridgeTableExport? view, BridgeTableExport? whole});
+typedef _Preview = ({ExportedView source, BridgeTableExport info});
+typedef _Exports = ({_Preview? view, _Preview? whole});
+typedef _Choice = ({String file, String? sheet, _Preview confirmed});
+
+const _changed = 'The rows or fields changed. Check the export again.';
 
 Future<void> exportTable(
   BuildContext context,
@@ -24,54 +30,106 @@ Future<void> exportTable(
   Future<ExportedView> Function()? view,
 }) async {
   final workspace = state.workspace;
-  BridgeNamedRange? viewCells, wholeCells;
-  Future<BridgeTableExport> preview(BridgeNamedRange cells) => workspace
-      .exportCells(range: cells.range, names: cells.names, preview: true);
-  String? viewName;
-  Future<_Exports> load() async {
+  Future<String?> save(String fileName, BridgeTableExport export) async {
+    try {
+      return await bytesToDownloads(fileName, export.bytes);
+    } on Object {
+      const problem =
+          'Liquid did not export the file. It could not save it in Downloads.';
+      if (!context.mounted) {
+        state.report(problem);
+        return null;
+      }
+      if (!await confirmAction(
+        context,
+        title: problem,
+        action: 'Choose folder…',
+      )) {
+        return null;
+      }
+    }
+    try {
+      final folder = await SourcePlatform.pickFolder();
+      if (folder == null) return null;
+      final file = File('$folder/$fileName');
+      await file.create(exclusive: true);
+      try {
+        return (await file.writeAsBytes(export.bytes, flush: true)).path;
+      } on FileSystemException {
+        await file.delete();
+        rethrow;
+      }
+    } on PathExistsException {
+      state.report(
+        'A file with that name already exists. Choose another folder.',
+      );
+    } on Object {
+      state.report('Liquid could not save the export in that folder.');
+    }
+    return null;
+  }
+
+  Future<ExportedView> all() async =>
+      (name: name, cells: await workspace.wholeTable(table: table!));
+
+  Future<_Preview> preview(ExportedView source) async => (
+    source: source,
+    info: await workspace.exportCells(
+      range: source.cells.range,
+      names: source.cells.names,
+      preview: true,
+    ),
+  );
+
+  Future<_Exports> load({ExportedView? shown, ExportedView? entire}) async {
     await state.settled;
-    final shown = await view?.call();
-    viewName = shown?.name;
-    viewCells = shown?.cells;
-    wholeCells = table == null
-        ? null
-        : await workspace.wholeTable(table: table);
     return (
-      view: viewCells == null ? null : await preview(viewCells!),
-      whole: wholeCells == null ? null : await preview(wholeCells!),
+      view: view == null ? null : await preview(shown ?? await view()),
+      whole: table == null ? null : await preview(entire ?? await all()),
     );
   }
 
-  void failed(Object error) =>
-      state.report('Liquid did not export “$name”: $error');
+  Future<_Exports?> check(bool whole, BridgeNamedRange confirmed) async {
+    await state.settled;
+    final current = whole ? await all() : await view!();
+    if (sameContent(current.cells, confirmed)) return null;
+    return whole ? load(entire: current) : load(shown: current);
+  }
+
+  void failed(Object error) => state.report(
+    error == 'not found' ? _changed : 'Liquid did not export “$name”: $error',
+  );
   late final loading = load();
-  final chosen = await showDialog<({String file, bool whole, bool excel})>(
+  final chosen = await showDialog<_Choice>(
     context: context,
     builder: (_) => LoadedDialog(
       title: 'Export “$name”',
       load: loading,
       onError: failed,
-      builder: (_, exports) => TableExportDialog(
+      builder: (_, exports) => _TableExportDialog(
         name: name,
-        viewName: viewName,
-        view: exports.view,
-        whole: exports.whole,
+        initial: exports,
+        check: check,
+        failed: failed,
       ),
     ),
   );
   if (chosen == null) return;
   try {
-    await state.settled;
-    final cells = chosen.whole
-        ? await workspace.wholeTable(table: table!)
-        : (await view!()).cells;
+    final cells = chosen.confirmed.source.cells;
     final export = await workspace.exportCells(
       range: cells.range,
       names: cells.names,
       preview: false,
-      sheet: chosen.excel ? (chosen.whole ? name : viewName ?? name) : null,
+      sheet: chosen.sheet,
     );
-    final kept = await bytesToDownloads(chosen.file, export.bytes);
+    final info = chosen.confirmed.info;
+    if (export.rows != info.rows || export.fields != info.fields) {
+      state.report(_changed);
+      return;
+    }
+    final kept = await save(chosen.file, export);
+    if (kept == null) return;
     final rows = counted(export.rows, 'row');
     state.inform(
       'Exported $rows to “${kept.split(Platform.pathSeparator).last}”',
@@ -89,27 +147,52 @@ Future<void> _reveal(WorkspaceState state, String path) async {
   }
 }
 
-class const TableExportDialog({
-  super.key,
+class const _TableExportDialog({
   required final String name,
-  final String? viewName,
-  final BridgeTableExport? view,
-  final BridgeTableExport? whole,
+  required final _Exports initial,
+  required final Future<_Exports?> Function(bool, BridgeNamedRange) check,
+  required final void Function(Object) failed,
 }) extends StatefulWidget {
   @override
-  State<TableExportDialog> createState() => _TableExportDialogState();
+  State<_TableExportDialog> createState() => _TableExportDialogState();
 }
 
-class _TableExportDialogState() extends State<TableExportDialog> {
-  bool _excel = true;
-  late bool _whole = widget.view == null;
+class _TableExportDialogState() extends State<_TableExportDialog> {
+  bool _excel = true, _checking = false;
+  late bool _whole = widget.initial.whole != null;
+  _Exports? _updated;
+  _Exports get _shown => _updated ?? widget.initial;
+  _Preview get _selected => (_whole ? _shown.whole : _shown.view)!;
+  BridgeTableExport get _export => _selected.info;
 
-  BridgeTableExport get _export => (_whole ? widget.whole : widget.view)!;
+  Future<void> _confirm() async {
+    if (_checking) return;
+    final route = ModalRoute.of(context)!;
+    final whole = _whole, excel = _excel;
+    setState(() => _checking = true);
+    try {
+      final updated = await widget.check(whole, _selected.source.cells);
+      if (!mounted || !route.isCurrent) return;
+      if (updated != null) {
+        setState(() => _updated = updated);
+      } else if (whole == _whole && excel == _excel) {
+        Navigator.of(context).pop((
+          file: _file,
+          sheet: excel ? _selected.source.name : null,
+          confirmed: _selected,
+        ));
+      }
+    } on Object catch (error) {
+      if (mounted && route.isCurrent) widget.failed(error);
+    } finally {
+      if (mounted && route.isCurrent) setState(() => _checking = false);
+    }
+  }
 
   String get _file {
-    final name = _whole || widget.viewName == null
+    final name = _whole
         ? widget.name
-        : '${widget.name}, ${widget.viewName}';
+        : '${widget.name}, ${_selected.source.name}';
     var stem = name
         .replaceAll(RegExp(r'[<>:"/\\|?*\x00-\x1f]'), '-')
         .replaceAll(RegExp(r'^[.\s]+|[.\s]+$'), '');
@@ -178,34 +261,31 @@ class _TableExportDialogState() extends State<TableExportDialog> {
         PrimaryButton(
           key: const Key('export table'),
           label: 'Export',
-          onPressed: () =>
-              Navigator.of(context)
-                  .pop((file: _file, whole: _whole, excel: _excel)),
+          onPressed: _checking ? null : () => unawaited(_confirm()),
+          disabledReason: 'Checking rows and fields…',
         ),
       ],
       children: [
+        if (_updated != null) const Text(_changed),
         RadioGroup<bool>(
           groupValue: _whole,
           onChanged: _choose,
           child: Column(
             crossAxisAlignment: .stretch,
             children: [
-              if (widget.view case final view?)
+              if (_shown.view case final view?)
                 _option(
                   context,
                   whole: false,
-                  label: switch (widget.viewName) {
-                    final name? => 'The View “$name”',
-                    null => 'The View',
-                  },
-                  told: '${_size(view)}, in this order',
+                  label: 'Shown rows',
+                  told: '${_size(view.info)}, in this order',
                 ),
-              if (widget.whole case final whole?)
+              if (_shown.whole case final whole?)
                 _option(
                   context,
                   whole: true,
                   label: 'The whole Table',
-                  told: _size(whole),
+                  told: _size(whole.info),
                 ),
             ],
           ),

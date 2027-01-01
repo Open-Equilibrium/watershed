@@ -346,7 +346,11 @@ impl<S: Store> Workspace<S> {
         let mut summary = Vec::new();
         for step in steps {
             let operation = Operation::Mutation(step.mutation.clone());
-            summary.push(self.nameless_title(&operation, &mut Known::default()));
+            let mut title = self.nameless_title(&operation, &mut Known::default());
+            if step.mutation.sets_automation() {
+                title.push_str(&self.automation_later(&step.mutation)?);
+            }
+            summary.push(title);
             for table in self.tables_taken(&step.mutation)? {
                 summary.push(format!(
                     "Deleted the Table {}",
@@ -356,9 +360,6 @@ impl<S: Store> Workspace<S> {
         }
         let mut summary = summary.join("; ");
         for step in steps {
-            if step.mutation.sets_automation() {
-                summary.push_str(&self.automation_later(&step.mutation)?);
-            }
             match &step.mutation {
                 Mutation::CreatePageFrom {
                     template, parent, ..
@@ -563,6 +564,17 @@ impl<S: Store> Workspace<S> {
                 "This proposal names no agent host, so it can only be denied.".into(),
             ));
         }
+        if let Some((first, rest)) = stored.steps.split_first()
+            && let Some(merge) = first.mutation.merging()
+        {
+            let proposer = self.authority(&stored.actor)?;
+            self.gate(&proposer, &first.mutation)
+                .map_err(|_| crate::row_merge::unreachable())?;
+            let (_, now) = self.merge_settings(&proposer, merge)?;
+            if now != rest {
+                return Err(Error::Refused(CHANGED_SINCE.into()));
+            }
+        }
         let missing = missing(&stored.steps);
         let mut check_description = false;
         for step in &stored.steps {
@@ -626,19 +638,31 @@ impl<S: Store> Workspace<S> {
         by: &Permission,
         stored: Proposal,
     ) -> Result<Applied, Error> {
-        let prelude = self.unpropose(&stored.id, Ended::Allowed)?;
+        let mut prelude = self.unpropose(&stored.id, Ended::Allowed)?;
         if let Some(run) = stored.run {
             return self.approve_run(stored.actor, approver, by, &run, &stored.steps, prelude);
         }
-        let step = stored.steps.into_iter().next().ok_or(Error::NotFound)?;
-        self.commit(Turn {
+        let mut steps = stored.steps.into_iter();
+        let step = steps.next().ok_or(Error::NotFound)?;
+        if step.mutation.merging().is_some() {
+            prelude.absorb(self.write_merge_settings(steps.as_slice(), false)?);
+        }
+        let mut applied = self.commit(Turn {
             actor: stored.actor,
             origin: Origin::Ui,
             permission: by.clone(),
             approver: Some(approver.clone()),
             mutation: step.mutation,
             prelude,
-        })
+        })?;
+        for step in steps {
+            if let Mutation::SetAutomation { setup, .. } = step.mutation
+                && setup.asks_first()
+            {
+                applied.left.notices.push(setup.stays_off());
+            }
+        }
+        Ok(applied)
     }
 
     pub fn deny(

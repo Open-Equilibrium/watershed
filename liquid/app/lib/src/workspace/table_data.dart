@@ -9,6 +9,7 @@ import '../text.dart';
 import 'ai_value.dart' show markOn;
 import 'cell_values.dart';
 import 'field_panel.dart' show ShownKind;
+import 'field_rules.dart';
 import 'lookup.dart';
 import 'page_views.dart';
 import 'region.dart';
@@ -18,7 +19,11 @@ typedef Regrouping = ({BridgeField field, BridgeCell value, BridgeCell? from});
 
 typedef RowGroup = ({BridgeCell group, BridgeCell? sub});
 
-class const TableWriter(final PageViews views, final String block) {
+class const TableWriter(
+  final PageViews views,
+  final String block, {
+  final List<BridgeField> fields = const [],
+}) {
   String? get onPage => views.page.isEmpty ? null : views.page;
 
   BridgeMutation change(
@@ -154,32 +159,48 @@ class const TableWriter(final PageViews views, final String block) {
     );
   }
 
+  List<BridgeFieldCell> rowCells(
+    Map<String, BridgeCell> cells,
+    List<BridgeFilter> filters,
+  ) {
+    final here = views.state.rowPages[views.page]?.row;
+    final values = {
+      ...cells,
+      if (here != null)
+        for (final filter in filters)
+          if (filter.matches == .thisRow)
+            filter.field: linksValue([BridgeLinkedRow(id: here, name: '')]),
+    };
+    return [
+      for (final entry in values.entries)
+        if (fields.byId(entry.key)?.kind.rules.entry case final kind?
+            when kind != .shown)
+          BridgeFieldCell(field: entry.key, value: entry.value),
+    ];
+  }
+
   Future<String> addRow(
     BridgeMutation add, {
     Map<String, BridgeCell> cells = const {},
     List<BridgeFilter> filters = const [],
   }) => views.state.turn(() async {
-    final row = (await write(add, inTurn: true)).row!;
-    final here = views.state.rowPages[views.page]?.row;
-    try {
-      for (final change in [
-        for (final MapEntry(key: field, value: cell) in cells.entries)
-          this.change(.setCell, row: row, field: field, cell: cell),
-        if (here != null)
-          for (final BridgeFilter(:field, :matches) in filters)
-            if (matches == .thisRow)
-              this.change(
-                .linkRow,
-                row: row,
-                field: field,
-                link: here,
-                on: true,
-              ),
-      ]) {
-        await write(change, inTurn: true);
-      }
-    } on Object catch (_) {}
-    return row;
+    final applied = await write(
+      mutation(
+        add.kind,
+        page: add.page,
+        block: add.block,
+        view: add.view,
+        after: add.after,
+        afterTable: add.afterTable,
+        last: add.last,
+        cells: rowCells({
+          for (final cell in add.cells) cell.field: cell.value,
+          ...cells,
+        }, filters),
+      ),
+      inTurn: true,
+    );
+    return applied.row!;
   });
 }
 
@@ -198,6 +219,7 @@ class TableData(
   required final NumberFormat numbers,
   required final String days,
 }) extends TableWriter {
+  this : super(fields: database.fields);
   late final dayFormat = shownDays(days);
   late final options = {
     for (final field in database.fields)
@@ -218,30 +240,21 @@ class TableData(
     BridgeRow? after,
     bool last = false,
   }) => addRow(
-    change(
-      .addRow,
-      last: last,
-      after: after?.id,
-      cells: [
-        for (final entry in cells.entries)
-          BridgeFieldCell(field: entry.key, value: entry.value),
-      ],
-    ),
+    change(.addRow, last: last, after: after?.id),
+    cells: cells,
     filters: filters,
   );
 
-  Map<String, BridgeCell>? titleFor(String table, String title) {
-    final field = _titleOf(table);
+  Map<String, BridgeCell>? entryFor(
+    String table,
+    String title, [
+    BridgeField? column,
+  ]) {
+    final field = column ?? _titleOf(table);
     final cell = switch (field?.kind) {
-      .text => textValue(.text, title),
-      .number => switch (numbers.tryParse(title)) {
-        final number? => numberValue(number),
-        null => null,
-      },
-      .date => switch (parseDay(title, days)) {
-        final day? => textValue(.date, storedDays.format(day)),
-        null => null,
-      },
+      .text ||
+      .number ||
+      .date => typedValue(field!.kind, title, numbers, days),
       .select => switch (field!.options
           .where((option) => option.name.toLowerCase() == title.toLowerCase())
           .firstOrNull) {
@@ -253,8 +266,8 @@ class TableData(
     return cell == null ? null : {field!.id: cell};
   }
 
-  String titleRefusal(String table) {
-    final field = _titleOf(table);
+  String entryRefusal(String table, [BridgeField? column]) {
+    final field = column ?? _titleOf(table);
     final takes = switch (field?.kind) {
       .number => 'a number',
       .date => 'a date',
@@ -533,6 +546,26 @@ class TableData(
     several: several,
     region: regionOf(numbers, days),
   );
+
+  Future<void> saveTyped(
+    String row,
+    BridgeField field,
+    String text,
+    BridgeCell? from, [
+    BridgeCell? value,
+  ]) async {
+    if (!field.found) {
+      value ??= text.isEmpty ? emptyValue : textValue(.text, text);
+      await setCell(row, field.id, value, from: from, typed: text);
+      return;
+    }
+    try {
+      await typeFound(row, field.id, text, from: from);
+    } on Object catch (error) {
+      views.state.refused(error);
+      rethrow;
+    }
+  }
 
   Future<BridgeTyped?> typeFound(
     String row,

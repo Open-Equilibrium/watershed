@@ -135,6 +135,23 @@ fn invoices() -> (Desk, BlockId) {
 }
 
 #[test]
+fn imported_amounts_group_thousands_without_changing_the_decimal_comma() {
+    let mut desk = desk(&[(
+        "Sales.csv",
+        "Name;Amount;Year;Order;Count\nA;400,5;2026;100234;1,002,003\nB;4994263,96;2027;100235;9000\n",
+    )]);
+    let check = desk.check();
+    let groups = |at: usize| check.sheets[0].columns[at].kind.format.thousands;
+    assert_eq!([1, 2, 3, 4].map(groups), [true, false, false, true]);
+    desk.import();
+    let table = desk.table("Sales");
+    assert_eq!(
+        desk.column_of(&table, "Amount"),
+        [Some(Cell::Number(400.5)), Some(Cell::Number(4_994_263.96))]
+    );
+}
+
+#[test]
 fn a_check_says_what_a_file_holds_and_writes_nothing() {
     let mut desk = desk(&[("Invoices.csv", INVOICES)]);
     let before = desk.w.history(None, 100).unwrap().len();
@@ -850,4 +867,15 @@ fn imported_offsets_are_instants_in_the_device_zone() {
         d.texts(&table, "At"),
         vec![format!("{day}[{}]", liquid_core::device_zone()); 2]
     );
+}
+
+#[test]
+fn import_matching_by_amount_keeps_the_regional_target() {
+    let mut d = desk(&[("Sales.csv", "Name;Amount\nSmall;1.234\nLarge;1234\n")]);
+    let table = d.import().tables[0].table.clone();
+    let amount = d.field(&table, "Amount");
+    d.aim(&table, "Name;Amount\nChanged;1,234\nOther;,5\n");
+    d.choices.sheets[0].same = Some(SameRows::By(amount));
+    d.import();
+    assert_eq!(d.texts(&table, "Name")[0], "Small");
 }

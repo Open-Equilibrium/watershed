@@ -479,7 +479,7 @@ impl<S: Store> Workspace<S> {
         ))
     }
 
-    fn tabs_database(&mut self, target: &TabTarget) -> Result<crate::Database, Error> {
+    pub(crate) fn tabs_database(&mut self, target: &TabTarget) -> Result<crate::Database, Error> {
         match target {
             TabTarget::View { page, view } => {
                 let table = table_of(self.page(page)?.1, view)?;

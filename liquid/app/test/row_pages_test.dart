@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/cell_values.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/row_fields.dart';
+import 'package:liquid/src/workspace/table_data.dart' show cellOf;
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
@@ -308,17 +309,32 @@ void _onThePage() {
     final cost = kit.core.database(kit.epics).fields.last.id;
     kit.change(
       mutation(
+        .setFieldFormat,
+        block: kit.epics,
+        field: cost,
+        format: const BridgeNumberFormat(
+          style: .plain,
+          currency: '',
+          decimals: 1,
+          thousands: false,
+        ),
+      ),
+    );
+    kit.change(
+      mutation(
         .setCell,
         block: kit.epics,
         row: kit.id('e1'),
         field: cost,
-        cell: numberValue(3),
+        cell: numberValue(2026.125),
       ),
     );
     await kit.openRow(tester, kit.epics, 'e1');
     final field = inside(find.byType(RowFields), find.byType(TextField)).last;
     String shown() => tester.widget<TextField>(field).controller!.text;
-    expect(shown(), '3');
+    expect(shown(), '2026.1');
+    await tap(tester, field);
+    expect(shown(), '2026.125');
     await tester.enterText(field, 'abc');
     await key(tester, .tab);
     final warning = find.byWidgetPredicate(
@@ -327,7 +343,9 @@ void _onThePage() {
     expectOne(warning);
     await tap(tester, field);
     await key(tester, .escape);
-    expect(shown(), '3');
+    expect(shown(), '2026.125');
+    await key(tester, .tab);
+    expect(shown(), '2026.1');
     expectNone(warning);
   });
 
@@ -609,10 +627,12 @@ void _elsewhere() {
     );
     await tester.pumpAndSettle();
     await tap(tester, find.text('New').last);
-    final link = kit.applied(.linkRow).single;
+    final row = kit.core.rowsOf(kit.tickets).last;
+    expect(cellOf(row, kit.id('epic'))!.links.single.id, kit.id('e1'));
+    await kit.workspace.undo();
     expect(
-      (link.block, link.field, link.link),
-      (kit.tickets, kit.id('epic'), kit.id('e1')),
+      kit.core.rowsOf(kit.tickets).map((r) => r.id),
+      isNot(contains(row.id)),
     );
   });
 

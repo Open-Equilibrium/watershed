@@ -386,6 +386,7 @@ class const SettingsDialog({
         ),
         Center(
           child: FloatingPanel(
+            dialog: true,
             key: const Key('settings'),
             width: 1060,
             constraints: const .tightFor(height: 640),

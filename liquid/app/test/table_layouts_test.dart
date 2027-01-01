@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
@@ -18,6 +19,13 @@ void main() {
   final kit = CoreKit();
 
   final rows = expenseRows;
+  const note = BridgeField(
+    id: 'note',
+    name: 'Note',
+    kind: .text,
+    options: [],
+    formula: '',
+  );
 
   BridgeView view() => kit.views.firstWhere((view) => view.kind == .database);
 
@@ -40,6 +48,45 @@ void main() {
   Finder card(String name) => around(find.text(name), keyed('board card'));
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
+
+  testWidgets('an inline Board sizes cards with numbers and formulas', (
+    tester,
+  ) async {
+    await layout(
+      .board,
+      tester,
+      rows,
+      fields: [
+        ...expenseFields,
+        const BridgeField(
+          id: 'half',
+          name: 'Half',
+          kind: .formula,
+          options: [],
+          formula: '{amount}/2',
+        ),
+      ],
+    );
+    expectOne(inside(card('Groceries'), find.text('84.2')));
+    expectOne(inside(card('Groceries'), find.text('42.1')));
+  });
+
+  testWidgets('drop below the last card of a short Board column', (
+    tester,
+  ) async {
+    await layout(.board, tester, rows);
+    final target = Offset(
+      tester.getCenter(column('Food')).dx,
+      tester.getBottomLeft(column('Home')).dy - 12,
+    );
+    await tester.timedDrag(
+      card('Rent'),
+      target - tester.getCenter(card('Rent')),
+      const Duration(milliseconds: 400),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.nameOf(cellsSet().single.cell?.text), 'food');
+  });
 
   testWidgets('Only fresh Lists create the Checkbox', (tester) async {
     await kit.show(tester, [
@@ -192,13 +239,6 @@ void main() {
 
   testWidgets('the first value typed into a card’s row keeps a chosen Text '
       'field and gives a new field its kind', (tester) async {
-    const note = BridgeField(
-      id: 'note',
-      name: 'Note',
-      kind: .text,
-      options: [],
-      formula: '',
-    );
     await layout(.board, tester, rows, fields: [...expenseFields, note]);
     await tap(tester, card('Groceries'));
     final popover = find.byKey(const Key('row popover'));
@@ -292,6 +332,11 @@ void main() {
   Finder textIn(Finder area, String text) => inside(area, find.text(text));
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
+
+  testWidgets('a month marks today independently of selection', (tester) async {
+    await pumpApp(tester, MonthDays(locale: 'en_US', day: null, onDay: (_) {}));
+    expectOne(find.bySemanticsLabel(RegExp('Today')));
+  });
 
   testWidgets('a wide Calendar is one Tab stop whose arrows reach the days', (
     tester,
@@ -446,6 +491,373 @@ void main() {
     expectNone(shown);
   });
 
+  Future<void> newCard(WidgetTester tester) async {
+    await layout(.board, tester, rows);
+    await tap(tester, textIn(column('Food'), 'New'));
+  }
+
+  final popupFields = inside(keyed('row popover'), find.byType(TextField));
+
+  for (final (pending, again) in [
+    (false, false),
+    (true, false),
+    (true, true),
+  ]) {
+    testWidgets(
+      'deleted title stays unsent, pending=$pending, edit again=$again',
+      (tester) async {
+        await layout(
+          .board,
+          tester,
+          [],
+          fields: [
+            expenseFields.first,
+            note,
+            expenseFields.firstWhere((f) => f.id == 'category'),
+          ],
+        );
+        final held = Completer<void>();
+        if (pending) kit.core.gate = held;
+        kit.core.gatedKinds = {.addRow};
+        await tap(tester, textIn(column('Food'), 'New'));
+        tester.testTextInput.enterText('Dinner');
+        await tester.pump();
+        final block = view().block;
+        kit.change(mutation(.removeField, block: block, field: kit.id('name')));
+        await tester.pumpAndSettle();
+        await key(tester, .enter);
+        if (again) {
+          await tester.enterText(popupFields.first, 'New note');
+          await key(tester, .enter);
+        }
+        if (pending) await letArrive(tester, held);
+        final after = kit.core.rowsOf(block).single;
+        expect(
+          after.cells
+              .where((c) => c.field == kit.id('note'))
+              .map((c) => c.value.text),
+          [if (again) 'New note'],
+        );
+        expect(await kit.workspace.mayClose(() {}), isFalse);
+        await tester.pumpAndSettle();
+        expectOne(find.text('Dinner'));
+        expectOne(find.textContaining('The field is gone.'));
+        await tap(tester, find.text('Discard change'));
+        expect(await kit.workspace.mayClose(() {}), isTrue);
+      },
+    );
+  }
+
+  testWidgets('a refused filtered Board title can be retried', (tester) async {
+    await layout(.board, tester, rows);
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [
+          BridgeFilter(
+            field: kit.id('name'),
+            matches: .contains,
+            value: cell(.text, text: 'Dinner'),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, textIn(column('Food'), 'New'));
+    kit.core.refuseKinds = {.setCell};
+    tester.testTextInput.enterText('Dinner party');
+    await key(tester, .enter);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await tester.pumpAndSettle();
+    kit.core.refuseKinds.clear();
+    expectOne(find.text('Try again'));
+    await tap(tester, find.text('Try again'));
+    await key(tester, .escape);
+    expectOne(textIn(column('Food'), 'Dinner party'));
+  });
+
+  Future<Completer<void>> startTitle(WidgetTester tester) async {
+    await layout(.board, tester, rows);
+    final held = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.addRow};
+    await tap(tester, textIn(column('Food'), 'New'));
+    tester.testTextInput.enterText('Dinner');
+    await key(tester, .enter);
+    return held;
+  }
+
+  for (final mode in [
+    'pending',
+    'retry',
+    'focused retry',
+    'clear',
+    'arrived',
+    'later',
+  ]) {
+    testWidgets('correcting a pending Board title, $mode', (tester) async {
+      final held = await startTitle(tester);
+      final retry = mode.endsWith('retry');
+      if (retry) kit.core.refuseKinds = {.addRow};
+      if (mode == 'later') await letArrive(tester, held);
+      final last = mode == 'clear' ? '' : 'Dinner party';
+      await tester.enterText(popupFields.first, last);
+      if (mode == 'arrived') await letArrive(tester, held);
+      if (mode != 'focused retry') await key(tester, .enter);
+      if (!held.isCompleted) await letArrive(tester, held);
+      if (retry) {
+        expect(await kit.workspace.mayClose(() {}), isFalse);
+        await tester.pumpAndSettle();
+        expectOne(find.text(last));
+        expectNone(find.text('Dinner'));
+        kit.core.refuseKinds.clear();
+        await tap(tester, find.text('Try again'));
+      }
+      final stored = kit.core
+          .rowsOf(view().block)
+          .last
+          .cells
+          .where((c) => c.field == kit.id('name'));
+      expect(stored.map((c) => c.value.text), [if (last.isNotEmpty) last]);
+      expect(cellsSet().length, switch (mode) {
+        'clear' => 0,
+        'later' => 2,
+        _ => 1,
+      });
+      expect(await kit.workspace.mayClose(() {}), isTrue);
+    });
+  }
+
+  for (final adding in [false, true]) {
+    for (final refused in [false, true]) {
+      testWidgets(
+        'typing back the Board title, adding=$adding, refused=$refused',
+        (tester) async {
+          final creating = adding ? await startTitle(tester) : null;
+          if (!adding) {
+            await layout(.board, tester, rows);
+            await tap(tester, card('Groceries'));
+          }
+          final block = view().block;
+          final held = kit.core.gate = Completer<void>();
+          kit.core.gatedKinds = {.setCell};
+          if (creating != null) {
+            await letArrive(tester, creating);
+          } else {
+            await tester.enterText(popupFields.first, 'Dinner');
+            await key(tester, .enter);
+          }
+          if (refused) {
+            kit.core.refuseNext = 1;
+            await letArrive(tester, held);
+          }
+          final original = adding ? '' : 'Groceries';
+          await tester.enterText(popupFields.first, original);
+          await key(tester, .escape);
+          if (!refused) await letArrive(tester, held);
+          final current = kit.core.rowsOf(block);
+          final row = adding ? current.last : current.first;
+          expect(
+            row.cells
+                .where((c) => c.field == kit.id('name'))
+                .map((c) => c.value.text),
+            [if (!adding) original],
+          );
+          expect(await kit.workspace.mayClose(() {}), isTrue);
+        },
+      );
+    }
+  }
+
+  for (final action in ['Enter', 'quit', 'Page', 'View', 'type again']) {
+    testWidgets('Board title before the first frame after creation, $action', (
+      tester,
+    ) async {
+      final held = await startTitle(tester);
+      final block = view().block;
+      await tester.enterText(popupFields.first, 'Dinner party');
+      held.complete();
+      await tester.idle();
+      switch (action) {
+        case 'Enter':
+          await tester.sendKeyEvent(.enter);
+        case 'quit':
+          expect(await kit.workspace.mayClose(() {}), isTrue);
+        case 'Page':
+          kit.workspace.open.value = null;
+        case 'View':
+          kit.retab((tab) => copiedTab(tab, layout: .table));
+        case 'type again':
+          tester.testTextInput.enterText('Dinner');
+          await tester.sendKeyEvent(.enter);
+      }
+      await tester.pumpAndSettle();
+      expect(await kit.workspace.mayClose(() {}), isTrue);
+      expect(cellsSet().map((c) => c.cell?.text), [
+        'Dinner party',
+        if (action == 'type again') 'Dinner',
+      ]);
+      expect(
+        kit.core.rowsOf(block).last.cells.map((c) => c.value.text),
+        contains(cellsSet().last.cell!.text),
+      );
+    });
+  }
+
+  testWidgets('a moved existing card keeps the caret in its title', (
+    tester,
+  ) async {
+    await layout(.board, tester, rows);
+    await tap(tester, card('Groceries'));
+    await tester.enterText(popupFields.first, 'Dinner');
+    final block = view().block;
+    final id = kit.id('r1');
+    kit.change(
+      mutation(
+        .setCell,
+        block: block,
+        row: id,
+        field: kit.id('category'),
+        cell: cell(.select, text: kit.id('home')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(popupFields.first).focusNode!.hasPrimaryFocus,
+      isTrue,
+    );
+  });
+
+  for (final pending in [false, true]) {
+    testWidgets(
+      'Escape during Board composition stays with the input method, pending=$pending',
+      (tester) async {
+        await layout(.board, tester, rows);
+        final held = Completer<void>();
+        if (pending) kit.core.gate = held;
+        kit.core.gatedKinds = {.addRow};
+        await tap(tester, textIn(column('Food'), 'New'));
+        tester.testTextInput.updateEditingValue(
+          const TextEditingValue(
+            text: 'ni',
+            selection: .collapsed(offset: 2),
+            composing: TextRange(start: 0, end: 2),
+          ),
+        );
+        if (pending) await letArrive(tester, held);
+        await key(tester, .escape);
+        expectOne(keyed('row popover'));
+        expect(cellsSet().any((c) => c.cell?.text == 'ni'), isFalse);
+      },
+    );
+  }
+
+  for (final submit in [false, true]) {
+    testWidgets('a refused Board addition keeps its title, Enter=$submit', (
+      tester,
+    ) async {
+      await layout(.board, tester, rows);
+      final added = kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.addRow};
+      kit.core.refuseKinds = {.addRow};
+      await tap(tester, textIn(column('Food'), 'New'));
+      tester.testTextInput.enterText('Dinner');
+      if (submit) await key(tester, .enter);
+      await letArrive(tester, added);
+      expectOne(find.text('Dinner'));
+      expect(await kit.workspace.mayClose(() {}), isFalse);
+      kit.core.refuseKinds.clear();
+      await tap(tester, find.text('Try again'));
+      expectOne(textIn(column('Food'), 'Dinner'));
+      expect(await kit.workspace.mayClose(() {}), isTrue);
+    });
+  }
+
+  testWidgets('a concurrent title change survives local submit', (
+    tester,
+  ) async {
+    await newCard(tester);
+    tester.testTextInput.enterText('Dinner');
+    final block = view().block;
+    final id = kit.core.rowsOf(block).last.id;
+    kit.change(
+      mutation(
+        .setCell,
+        block: block,
+        row: id,
+        field: kit.id('name'),
+        cell: cell(.text, text: 'Other'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(
+      kit.core.rowsOf(block).last.cells.map((c) => c.value.text),
+      contains('Other'),
+    );
+    expectOne(textIn(keyed('row popover'), 'Dinner'));
+    expectOne(inside(keyed('unsaved value'), find.textContaining('Other')));
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await tap(tester, find.text('Discard change'));
+    expectOne(keyed('row popover'));
+    final title = inside(keyed('row popover'), find.byType(TextField)).first;
+    expect(tester.widget<TextField>(title).controller!.text, 'Other');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
+  testWidgets('the row shortcut works in the title', (tester) async {
+    await newCard(tester);
+    final id = kit.core.rowsOf(view().block).last.id;
+    await chord(
+      tester,
+      defaultTargetPlatform == .linux ? .controlLeft : .metaLeft,
+      .enter,
+    );
+    expectNone(keyed('row popover'));
+    expect(kit.workspace.open.value?.row, id);
+  }, variant: const TargetPlatformVariant({.linux, .macOS}));
+
+  testWidgets('a refused title save leaves focus in Amount', (tester) async {
+    await newCard(tester);
+    final held = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.setCell};
+    kit.core.refuseKinds = {.setCell};
+    tester.testTextInput.enterText('Dinner');
+    final fields = inside(keyed('row popover'), find.byType(TextField));
+    await tap(tester, fields.at(1));
+    expect(
+      tester.widget<TextField>(fields.at(1)).focusNode!.hasPrimaryFocus,
+      isTrue,
+    );
+    await letArrive(tester, held);
+    tester.testTextInput.enterText('12');
+    await tester.pump();
+    expect(tester.widget<TextField>(fields.first).controller!.text, 'Dinner');
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, '12');
+  });
+
+  testWidgets('a Board title accepts typing before the row arrives', (
+    tester,
+  ) async {
+    await layout(.board, tester, rows);
+    final added = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.addRow};
+    await tap(tester, textIn(column('Food'), 'New'));
+    kit.workspace.dropPendingPlacements();
+    tester.testTextInput.enterText('Dinner');
+    await key(tester, .enter);
+    await letArrive(tester, added);
+    expect(
+      kit.core.rowsOf(view().block).last.cells.map((c) => c.value.text),
+      contains('Dinner'),
+    );
+    final title = inside(keyed('row popover'), find.byType(TextField)).first;
+    await tester.enterText(title, 'Supper');
+    kit.core.refuseKinds = {.setCell};
+    await pressDone(tester);
+    expectOne(keyed('unsaved value'));
+    expect(tester.widget<TextField>(title).controller!.text, 'Supper');
+  });
+
   for (final board in [true, false]) {
     final kind = board ? BridgeLayout.board : BridgeLayout.calendar;
     for (final (wait, interrupted) in [
@@ -480,6 +892,11 @@ void main() {
                 : find.byKey(Key('add on $date')),
           );
           if (interrupted) kit.workspace.dropPendingPlacements();
+          if (!interrupted && wait == 'read') {
+            kit.workspace.dropPendingPlacements();
+            tester.testTextInput.enterText('Early');
+            await tester.pump();
+          }
           core.gate?.complete();
           core.deferredKinds = {};
           for (final read in core.deferred ?? <Completer<void>>[]) {
@@ -487,17 +904,52 @@ void main() {
           }
           await tester.pumpAndSettle();
           expect(kit.applied(.addRow).single.last, isTrue);
-          final set = cellsSet().single;
-          expect(kit.nameOf(set.row), core.rowsOf(view().block).last.id);
+          final added = core.rowsOf(view().block).last;
+          final set = added.cells.single;
           expect((
             kit.nameOf(set.field),
-            kit.nameOf(set.cell?.text),
+            kit.nameOf(set.value.text),
           ), board ? ('category', 'food') : ('date', date));
           final popup = find.byKey(const Key('row popover'));
           expect(popup, interrupted ? findsNothing : findsOneWidget);
+          if (!interrupted) {
+            if (wait == 'immediate') {
+              await key(tester, .escape);
+              await tap(
+                tester,
+                board ? card('Untitled') : onDay(date, 'Untitled'),
+              );
+              await tapAt(
+                tester,
+                tester.getCenter(inside(popup, find.text('Untitled')).first),
+              );
+            }
+            final title = inside(popup, find.byType(TextField)).first;
+            expect(
+              tester.widget<TextField>(title).focusNode!.hasPrimaryFocus,
+              isTrue,
+            );
+            if (wait == 'read') {
+              expect(tester.widget<TextField>(title).controller!.text, 'Early');
+              tester.testTextInput.enterText('Early bird');
+              await pressDone(tester);
+              expect(cellsSet().last.cell?.text, 'Early bird');
+              await kit.workspace.undo();
+              final restored = core
+                  .rowsOf(view().block)
+                  .singleWhere((r) => r.id == added.id);
+              expect(restored.cells.single.field, set.field);
+              expect(restored.cells.single.value.text, set.value.text);
+            }
+          }
           kit.workspace.dropPendingPlacements();
           await tester.pumpAndSettle();
           expect(popup, interrupted ? findsNothing : findsOneWidget);
+          await kit.workspace.undo();
+          expect(
+            core.rowsOf(view().block).map((r) => r.id),
+            isNot(contains(added.id)),
+          );
         },
       );
     }

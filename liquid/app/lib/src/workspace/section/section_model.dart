@@ -685,12 +685,33 @@ class SectionModel(
     _reshaped();
   });
 
-  List<bool> get begins => (_outline ??= outline(paras)).begins;
-  List<bool> get ends => (_outline ??= outline(paras)).ends;
-  List<bool> get hidden => (_outline ??= outline(paras)).hidden;
-  List<int> get numbers => (_outline ??= outline(paras)).numbers;
+  int? _preview;
+  int? get preview => _preview;
+  set preview(int? line) {
+    if (line == _preview) return;
+    _preview = line;
+    _outline = null;
+  }
 
-  static ParagraphOutline outline(List<Para> paras) {
+  ParagraphOutline get _layout =>
+      _outline ??= outline(paras, preview: _preview);
+
+  List<bool> get begins => _layout.begins;
+  List<bool> get ends => _layout.ends;
+  List<bool> get hidden => _layout.hidden;
+  List<int> get numbers => _layout.numbers;
+
+  static ParagraphOutline outline(List<Para> paras, {int? preview}) {
+    final opened = <int>{};
+    if (preview != null && preview < paras.length) {
+      var level = paras[preview].indent;
+      for (var i = preview - 1; i >= 0 && level > 0; i--) {
+        if (paras[i].indent < level) {
+          level = paras[i].indent;
+          opened.add(i);
+        }
+      }
+    }
     final hidden = <bool>[];
     final numbers = <int>[];
     final counts = List.filled(maxIndent + 1, 0);
@@ -709,7 +730,9 @@ class SectionModel(
         }
         above = index;
       }
-      if (fold == null && style == .folded) fold = indent;
+      if (fold == null && style == .folded && !opened.contains(index)) {
+        fold = indent;
+      }
       counts
         ..fillRange(indent + 1, counts.length, 0)
         ..[indent] = style == .numbered ? counts[indent] + 1 : 0;

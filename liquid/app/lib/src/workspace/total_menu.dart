@@ -39,6 +39,7 @@ String totalText(
     field.format,
     numbers,
     value.number,
+    computed: true,
   ),
   _ => value.value,
 };

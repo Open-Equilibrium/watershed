@@ -43,6 +43,7 @@ sealed class const ConditionLook();
 final class const ConditionMenu({
   required final Widget Function(VoidCallback toggle, String? said) anchor,
   final Object? group,
+  final bool returnToButton = false,
 }) extends ConditionLook;
 
 final class const ConditionLines({
@@ -631,8 +632,10 @@ class ConditionsState() extends State<Conditions> with Owns {
     };
     return [
       for (final (index, kept) in widget.conditions.indexed) ...[
-        (index, kept),
-        if (index == replaced) ...pending,
+        if (index == replaced && pending.isNotEmpty)
+          ...pending
+        else
+          (index, kept),
       ],
       if (replaced < 0) ...pending,
     ];
@@ -647,6 +650,7 @@ class ConditionsState() extends State<Conditions> with Owns {
     final shown = _shown;
     return QueryAnchor(
       group: look.group,
+      returnToButton: look.returnToButton,
       height: null,
       width: _width + 8,
       onOpen: _opened,

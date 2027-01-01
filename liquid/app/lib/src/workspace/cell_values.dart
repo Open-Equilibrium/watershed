@@ -6,6 +6,7 @@ import '../rust/api/media.dart';
 import 'lookup.dart';
 import '../rust/api/cells.dart' show typedDate;
 import 'region.dart';
+import 'table_cells.dart' show readNumber;
 import '../rust/third_party/liquid_core.dart';
 
 const emptyValue = BridgeCell(
@@ -167,8 +168,8 @@ BridgeCell? typedValue(
   if (trimmed.isEmpty) return emptyValue;
   switch (kind) {
     case .number:
-      final number = numbers.tryParse(trimmed)?.toDouble();
-      return number == null || !number.isFinite ? null : numberValue(number);
+      final number = readNumber(null, numbers, trimmed).number;
+      return number == null ? null : numberValue(number);
     case .date:
       final stored = dateInput(trimmed, days, held: held);
       return stored == null ? null : dateValue(stored);

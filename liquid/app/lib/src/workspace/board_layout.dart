@@ -362,7 +362,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       return;
     }
     unawaited(
-      addRow({
+      addRow(cell.key, {
         for (final MapEntry(:key, :value) in _valuesOf(cell).entries)
           key: value.kind == .empty || value.kind == .checkbox && !value.checked
               ? null
@@ -499,14 +499,17 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       );
     }
     final ws = context.ws;
-    return _newButton(
-      () => _add(cell),
-      Row(
-        children: [
-          Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
-          const SizedBox(width: WsMetrics.space2),
-          Text('New', style: compactStyle(ws.textFaint)),
-        ],
+    return withNewCard(
+      cell.key,
+      _newButton(
+        () => _add(cell),
+        Row(
+          children: [
+            Icon(LucideIcons.plus, size: 14, color: ws.textFaint),
+            const SizedBox(width: WsMetrics.space2),
+            Text('New', style: compactStyle(ws.textFaint)),
+          ],
+        ),
       ),
     );
   }
@@ -866,30 +869,31 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
     if (shown == null) return const SizedBox(height: 120);
     final hidden = shown.groups.where(_hides).toList();
     final (keys: drawn, :more) = _drawn(shown.groups);
+    final stretch = widget.height == null && shown.split == null;
+    final columns = Row(
+      crossAxisAlignment: stretch ? .stretch : .start,
+      children: [
+        if (shown.split case final split?)
+          _lanes(split, shown, drawn)
+        else
+          for (final cell in _cellsOf(shown.lanes.single, drawn)) _column(cell),
+        if (more > 0) _moreColumns(more),
+        if (hidden.isNotEmpty)
+          HiddenColumns(
+            data: widget.data,
+            field: widget.group!,
+            unit: groupUnitOf(widget.tab),
+            groups: hidden,
+            onShow: (group) => widget.onHide(group, false),
+            target: _unseen,
+          ),
+      ],
+    );
     final board = SingleChildScrollView(
       key: const Key('board columns'),
       controller: _across,
       scrollDirection: .horizontal,
-      child: Row(
-        crossAxisAlignment: .start,
-        children: [
-          if (shown.split case final split?)
-            _lanes(split, shown, drawn)
-          else
-            for (final cell in _cellsOf(shown.lanes.single, drawn))
-              _column(cell),
-          if (more > 0) _moreColumns(more),
-          if (hidden.isNotEmpty)
-            HiddenColumns(
-              data: widget.data,
-              field: widget.group!,
-              unit: groupUnitOf(widget.tab),
-              groups: hidden,
-              onShow: (group) => widget.onHide(group, false),
-              target: _unseen,
-            ),
-        ],
-      ),
+      child: stretch ? IntrinsicHeight(child: columns) : columns,
     );
     if (!widget.group!.several) return board;
     return Column(

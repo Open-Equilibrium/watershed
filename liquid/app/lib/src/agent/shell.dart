@@ -46,6 +46,7 @@ import '../settings/worktrees_pane.dart';
 import '../settings_file.dart';
 import '../settings_page.dart';
 import '../shortcuts/keymap.dart';
+import '../shortcuts/paste_keys.dart';
 import '../shortcuts/shortcut_reveal.dart';
 import '../shortcuts/shortcut_store.dart';
 import '../text.dart';
@@ -361,6 +362,18 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     listen(widget.workspace?.localModel.asking, _askManyFills);
     widget.workspace?.movedSince = _tellMovedSince;
     if (widget.state case final state?) {
+      listen(
+        .merge([
+          widget.workspace?.edits,
+          widget.workspace?.open,
+          _settings,
+          _page,
+        ]),
+        _leaveRestore,
+      );
+      listen(widget.workspaces, () {
+        if (widget.workspaces!.switching) _leaveRestore();
+      });
       state.hostLabel = _hostName;
       state.openProvider = _showProviders;
       if (widget.workspace case final workspace?) {
@@ -616,7 +629,10 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     }
   }
 
+  void _leaveRestore() => widget.state?.workspaceRestore.value = null;
+
   void _leaveTab() {
+    _leaveRestore();
     if (_keptScroll.busy) return;
     final thread = _tabs.showsThread;
     _tabs.selected.scroll = KeptScroll.of(
@@ -1243,7 +1259,16 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   bool _keyDown(KeyEvent event) {
     if (event is KeyDownEvent || event is KeyRepeatEvent) {
-      _dropPendingPlacements();
+      final continuing =
+          widget.workspace?.currentPage.value?.pendingPaste != null &&
+          (isPaste(event) ||
+              const [
+                LogicalKeyboardKey.metaLeft,
+                LogicalKeyboardKey.metaRight,
+                LogicalKeyboardKey.controlLeft,
+                LogicalKeyboardKey.controlRight,
+              ].contains(event.logicalKey));
+      if (!continuing) _dropPendingPlacements();
       _keptScroll.stop();
     }
     return false;
@@ -1544,6 +1569,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       session?.notify(
         .info,
         'Moved the Workspace “${shownWorkspace(selected.name)}” to Trash',
+        restoreWorkspace: true,
         undo: () => unawaited(
           spaces.restore(gone).onError((Object error, _) {
             session.notify(.error, 'Could not restore the Workspace: $error');
@@ -1676,11 +1702,14 @@ class _AgentShellState() extends State<AgentShell> with Owns {
             }
             return false;
           },
-          child: OpenItemPage(
-            open: open,
-            workspace: widget.workspace,
-            sessions: widget.state,
-            conversations: _conversations,
+          child: PageStorage(
+            bucket: _tabs.selected.storage,
+            child: OpenItemPage(
+              open: open,
+              workspace: widget.workspace,
+              sessions: widget.state,
+              conversations: _conversations,
+            ),
           ),
         ),
         open == null ? _withoutPlace() : const SizedBox.shrink(),
