@@ -347,6 +347,43 @@ class PageViews(final WorkspaceState state, final String page)
 
   String? lastFocused;
 
+  Future<void>? _pasting;
+  int _pendingPastes = 0;
+  int _pasteEpoch = 0;
+  int get pasteEpoch => _pasteEpoch;
+  bool get pasting => _pasting != null;
+
+  void missedPaste(int epoch) {
+    if (!_disposed && epoch == _pasteEpoch) _cancelPastes();
+    state.report('Liquid kept text that changed while you edited it.');
+  }
+
+  Future<void> paste(Future<void> Function(Future<Pasted>, int, bool) apply) {
+    final read = Future.sync(readClipboard).timeout(const Duration(seconds: 4))
+      ..ignore();
+    final previous = _pasting;
+    final epoch = _pasteEpoch;
+    _pendingPastes++;
+    Future<void> run() async {
+      if (previous != null) await previous;
+      if (_disposed || epoch != _pasteEpoch) return missedPaste(epoch);
+      await apply(read, epoch, previous != null);
+      for (var frame = 0; frame < 60; frame++) {
+        if (_disposed || epoch != _pasteEpoch) return;
+        await WidgetsBinding.instance.endOfFrame;
+        if (_seek.value == null && caret.value == null && !leaving && !adding) {
+          await WidgetsBinding.instance.endOfFrame;
+          return;
+        }
+      }
+      missedPaste(epoch);
+    }
+
+    return _pasting = run().whenComplete(() {
+      if (epoch == _pasteEpoch && --_pendingPastes == 0) _pasting = null;
+    });
+  }
+
   final caret = ValueNotifier<Caret?>(null);
 
   final pastedCopy = ValueNotifier<({String view, CopiedView copied})?>(null);
@@ -491,7 +528,14 @@ class PageViews(final WorkspaceState state, final String page)
     _seek.value = caret;
   }
 
+  void _cancelPastes() {
+    _pasteEpoch++;
+    _pasting = null;
+    _pendingPastes = 0;
+  }
+
   void clearPending() {
+    _cancelPastes();
     _seek.value = null;
     _after = null;
     _reveal = null;
@@ -505,6 +549,10 @@ class PageViews(final WorkspaceState state, final String page)
     final caret = _seek.value;
     if (caret == null || indexOf(caret.view) == null) return;
     _seek.value = null;
+    if (_pendingPastes > 1 && caret.kind != .section) {
+      caretAfter(indexOf(caret.view)!, sectionFirst: true);
+      return;
+    }
     _publish(caret);
   }
 
