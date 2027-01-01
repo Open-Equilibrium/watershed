@@ -155,8 +155,24 @@ impl Past {
             let changes = changes.filter(|(kept, _)| kept == document);
             changes.map(|(_, hash)| *hash).collect::<Vec<_>>()
         };
+        fn merge(action: &Action) -> Option<(&BlockId, &crate::RowMerge)> {
+            match &action.operation {
+                Operation::Mutation(mutation) => mutation.merging(),
+                _ => None,
+            }
+        }
+        let kept: HashSet<_> = chosen
+            .iter()
+            .filter_map(merge)
+            .map(|(table, m)| (table, &m.keep))
+            .collect();
         for action in actions {
             let changes = on(action);
+            if let Some((table, m)) = merge(action)
+                && kept.contains(&(table, &m.other))
+            {
+                undone.merged.extend(&changes);
+            }
             let [was, is] = [&before, &after].map(|of| of.contains(&action.id));
             if is {
                 undone.after.extend(&changes);

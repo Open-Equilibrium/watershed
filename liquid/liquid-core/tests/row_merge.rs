@@ -693,3 +693,26 @@ fn a_filter_on_a_removed_field_is_left_alone() {
     assert_eq!(s.shown()[0].len(), 1);
     assert_eq!(s.customers_tab().setup.filters, [inactive]);
 }
+
+#[test]
+fn reverting_chained_merges_in_either_order_restores_values_and_links_once() {
+    for earlier_first in [true, false] {
+        let mut s = shop();
+        let last = row(&mut s.w, &s.customers);
+        let before = s.shown();
+        s.merge(&[]).unwrap();
+        let first = entries(&mut s.w).remove(0).actions;
+        s.other = s.kept;
+        s.kept = last;
+        s.merge(&[]).unwrap();
+        let second = entries(&mut s.w).remove(0).actions;
+        let mut steps = [first, second];
+        if !earlier_first {
+            steps.reverse();
+        }
+        for step in steps {
+            s.w.revert(&owner(), &step).unwrap();
+        }
+        assert_eq!(s.shown(), before);
+    }
+}

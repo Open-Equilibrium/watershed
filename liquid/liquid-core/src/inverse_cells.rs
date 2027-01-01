@@ -16,6 +16,7 @@ use crate::{Error, FieldKind, OptionId, Outside, RowId, model, patch};
 #[derive(Default)]
 pub(crate) struct Undone {
     pub(crate) after: HashSet<ChangeHash>,
+    pub(crate) merged: HashSet<ChangeHash>,
     pub(crate) turned: HashSet<ChangeHash>,
     pub(crate) reverts: HashSet<ChangeHash>,
     pub(crate) reach: HashSet<ChangeHash>,
@@ -281,7 +282,9 @@ impl Changes<'_> {
         let deletion = deletion.and_then(|(_, id)| doc.hash_for_opid(&id));
         let is_gone = ended(None)
             && chosen.iter().take(1).all(|by| !ended(Some(by.deps())))
-            && !deletion.is_some_and(|by| self.undone.after.contains(&by));
+            && !deletion.is_some_and(|by| {
+                self.undone.after.contains(&by) || self.undone.merged.contains(&by)
+            });
         if first.is_some()
             && !is_gone
             && after.iter().all(fits)
