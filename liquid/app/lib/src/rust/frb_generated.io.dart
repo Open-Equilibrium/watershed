@@ -4893,6 +4893,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   (String, int) dco_decode_record_string_casted_primitive_u_64(dynamic raw);
 
   @protected
+  (String, String?) dco_decode_record_string_opt_string(dynamic raw);
+
+  @protected
   (String, PullRequestSummary) dco_decode_record_string_pull_request_summary(
     dynamic raw,
   );
@@ -11314,6 +11317,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   (String, int) sse_decode_record_string_casted_primitive_u_64(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  (String, String?) sse_decode_record_string_opt_string(
     SseDeserializer deserializer,
   );
 
@@ -19629,6 +19637,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_record_string_casted_primitive_u_64(
     (String, int) self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_record_string_opt_string(
+    (String, String?) self,
     SseSerializer serializer,
   );
 

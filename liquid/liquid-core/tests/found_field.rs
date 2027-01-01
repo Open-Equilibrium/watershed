@@ -223,6 +223,10 @@ fn a_typed_formula_finds_the_fields_it_names() {
         assert_eq!(s.read().formula, format!("{{{named}}} * 2"));
         s.w.undo(&owner()).unwrap();
     }
+    field(&mut s.w, &table, "Net Amount", FieldKind::Number);
+    s.kind(0, "=Net amount*2");
+    assert_eq!(s.read().formula, "Net amount*2");
+    s.w.undo(&owner()).unwrap();
     for name in ["-", "- 2"] {
         field(&mut s.w, &s.table.clone(), name, FieldKind::Number);
     }

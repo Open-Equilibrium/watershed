@@ -125,7 +125,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 911994671;
+  int get rustContentHash => 1043905915;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3225,6 +3225,11 @@ abstract class RustLibApi extends BaseApi {
     required String text,
     String? held,
     String? moved,
+  });
+
+  (String, String?) crateApiCalculationTypedFormula({
+    required String formula,
+    required List<(String, String)> names,
   });
 
   BridgeTypedNumber crateApiDatabaseTypedNumber({
@@ -25887,6 +25892,40 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   );
 
   @override
+  (String, String?) crateApiCalculationTypedFormula({
+    required String formula,
+    required List<(String, String)> names,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(formula, serializer);
+          sse_encode_list_record_string_string(names, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 581,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_record_string_opt_string,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCalculationTypedFormulaConstMeta,
+        argValues: [formula, names],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCalculationTypedFormulaConstMeta =>
+      const TaskConstMeta(
+        debugName: "typed_formula",
+        argNames: ["formula", "names"],
+      );
+
+  @override
   BridgeTypedNumber crateApiDatabaseTypedNumber({
     required String text,
     required List<String> signs,
@@ -25906,7 +25945,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 581,
+            funcId: 582,
           )!;
         },
         codec: SseCodec(
@@ -25940,7 +25979,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 582,
+            funcId: 583,
           )!;
         },
         codec: SseCodec(
@@ -25974,7 +26013,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           return pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 583,
+            funcId: 584,
           )!;
         },
         codec: SseCodec(
@@ -26006,7 +26045,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 584,
+            funcId: 585,
             port: port_,
           );
         },
@@ -40589,6 +40628,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       throw Exception('Expected 2 elements, got ${arr.length}');
     }
     return (dco_decode_String(arr[0]), dco_decode_CastedPrimitive_u_64(arr[1]));
+  }
+
+  @protected
+  (String, String?) dco_decode_record_string_opt_string(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    final arr = raw as List<dynamic>;
+    if (arr.length != 2) {
+      throw Exception('Expected 2 elements, got ${arr.length}');
+    }
+    return (dco_decode_String(arr[0]), dco_decode_opt_String(arr[1]));
   }
 
   @protected
@@ -61368,6 +61417,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  (String, String?) sse_decode_record_string_opt_string(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_field0 = sse_decode_String(deserializer);
+    var var_field1 = sse_decode_opt_String(deserializer);
+    return (var_field0, var_field1);
+  }
+
+  @protected
   (String, PullRequestSummary) sse_decode_record_string_pull_request_summary(
     SseDeserializer deserializer,
   ) {
@@ -79712,6 +79771,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.$1, serializer);
     sse_encode_CastedPrimitive_u_64(self.$2, serializer);
+  }
+
+  @protected
+  void sse_encode_record_string_opt_string(
+    (String, String?) self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_String(self.$1, serializer);
+    sse_encode_opt_String(self.$2, serializer);
   }
 
   @protected

@@ -39,7 +39,7 @@ use crate::api::session::*;
 use crate::api::shown::*;
 use crate::api::table_files::*;
 use flutter_rust_bridge::for_generated::byteorder::{NativeEndian, ReadBytesExt, WriteBytesExt};
-use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
 use flutter_rust_bridge::{Handler, IntoIntoDart};
 
 // Section: boilerplate
@@ -53,7 +53,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 911994671;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1043905915;
 
 // Section: executor
 
@@ -30378,6 +30378,40 @@ fn wire__crate__api__cells__typed_date_impl(
         },
     )
 }
+fn wire__crate__api__calculation__typed_formula_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "typed_formula",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_formula = <String>::sse_decode(&mut deserializer);
+            let api_names = <Vec<(String, String)>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::calculation::typed_formula(
+                    api_formula,
+                    api_names,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__database__typed_number_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -50943,6 +50977,15 @@ impl SseDecode for (String, u64) {
     }
 }
 
+impl SseDecode for (String, Option<String>) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_field0 = <String>::sse_decode(deserializer);
+        let mut var_field1 = <Option<String>>::sse_decode(deserializer);
+        return (var_field0, var_field1);
+    }
+}
+
 impl SseDecode for (String, meta_harness_core::PullRequestSummary) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -55079,7 +55122,7 @@ fn pde_ffi_dispatcher_primary_impl(
             wire__crate__api__table_files__read_table_files_impl(port, ptr, rust_vec_len, data_len)
         }
         575 => wire__crate__api__hosts__saved_pairing_impl(port, ptr, rust_vec_len, data_len),
-        584 => wire__crate__api__replica__workspace_trash_key_unavailable_impl(
+        585 => wire__crate__api__replica__workspace_trash_key_unavailable_impl(
             port,
             ptr,
             rust_vec_len,
@@ -55173,11 +55216,12 @@ fn pde_ffi_dispatcher_sync_impl(
         }
         579 => wire__crate__api__database__time_zones_impl(ptr, rust_vec_len, data_len),
         580 => wire__crate__api__cells__typed_date_impl(ptr, rust_vec_len, data_len),
-        581 => wire__crate__api__database__typed_number_impl(ptr, rust_vec_len, data_len),
-        582 => {
+        581 => wire__crate__api__calculation__typed_formula_impl(ptr, rust_vec_len, data_len),
+        582 => wire__crate__api__database__typed_number_impl(ptr, rust_vec_len, data_len),
+        583 => {
             wire__crate__api__automation__unfinished_automation_impl(ptr, rust_vec_len, data_len)
         }
-        583 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
+        584 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -87147,6 +87191,14 @@ impl SseEncode for (String, u64) {
     }
 }
 
+impl SseEncode for (String, Option<String>) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <String>::sse_encode(self.0, serializer);
+        <Option<String>>::sse_encode(self.1, serializer);
+    }
+}
+
 impl SseEncode for (String, meta_harness_core::PullRequestSummary) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -88131,7 +88183,7 @@ mod io {
     use flutter_rust_bridge::for_generated::byteorder::{
         NativeEndian, ReadBytesExt, WriteBytesExt,
     };
-    use flutter_rust_bridge::for_generated::{Lifetimeable, Lockable, transform_result_dco};
+    use flutter_rust_bridge::for_generated::{transform_result_dco, Lifetimeable, Lockable};
     use flutter_rust_bridge::{Handler, IntoIntoDart};
 
     // Section: boilerplate
