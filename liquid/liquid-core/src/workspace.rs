@@ -1,6 +1,6 @@
 use std::cell::OnceCell;
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 
 use automerge::transaction::Transactable;
@@ -59,6 +59,7 @@ pub struct Workspace<S: Store> {
     pub(crate) app_runtime: Option<AppRuntimeSource>,
     pub(crate) app_hosts: HashMap<BlockId, Hosted>,
     pub(crate) app_leases: HashMap<BlockId, u64>,
+    pub(crate) opened_apps: Vec<Weak<crate::app::OpenedApp>>,
     pub(crate) used: Option<HashSet<Document>>,
     pub(crate) leased: u64,
     pub(crate) checks: crate::app_checks::Checks,
@@ -319,6 +320,7 @@ impl<S: Store> Workspace<S> {
             app_runtime: None,
             app_hosts: HashMap::new(),
             app_leases: HashMap::new(),
+            opened_apps: Vec::new(),
             used: None,
             leased: 0,
             checks: crate::app_checks::Checks::default(),

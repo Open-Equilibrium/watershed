@@ -240,7 +240,8 @@ pub use zone::{device_zone, local_minute, stored_date, time_zones};
 pub use agent_turn::{AgentTurn, EntryTurn, TurnPlace};
 pub use ai_mark::{AiMark, Chance, Choice, MarkState};
 pub use app::{
-    AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppRuntime, AppSummary, read_set_touched,
+    AppAction, AppBlock, AppCall, AppConnection, AppEntry, AppLoad, AppRuntime, AppSummary,
+    OpenedApp, read_set_touched,
 };
 pub use app_draft::{
     AppDraft, AppVersion, ChangeKind, DraftChange, MAX_SUMMARY_BYTES, actor_label,

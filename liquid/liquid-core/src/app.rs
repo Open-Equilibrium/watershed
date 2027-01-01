@@ -1,5 +1,6 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
+use std::sync::{Arc, Weak};
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ObjType, ROOT, ReadDoc};
@@ -15,8 +16,8 @@ use crate::root_map;
 use crate::store::Store;
 use crate::workspace::{Loaded, Workspace, Written};
 use crate::{
-    Actor, AreaId, BlockId, BlockKind, Changed, Created, Document, Error, FieldKind, Limit,
-    MAX_FIELDS, Origin, PageId, Permission, View, ViewId,
+    ActionId, Actor, AreaId, BlockId, BlockKind, Changed, Created, Document, Error, FieldKind,
+    Limit, MAX_FIELDS, Mutation, Origin, PageId, Permission, View, ViewId,
 };
 
 pub(crate) const ENTRY: &str = "entry";
@@ -75,6 +76,29 @@ impl AppRuntime {
         let mut worker = AppWorker::spawn(&self.program, self.confinement).map_err(app_error)?;
         let report = worker.load(entry, app).map_err(app_error)?;
         Ok((worker, report))
+    }
+}
+
+pub struct AppLoad {
+    runtime: AppRuntime,
+    entry: String,
+    source: AppSource,
+}
+
+pub struct OpenedApp {
+    entry: String,
+    source: AppSource,
+    declaration: Result<Declaration, Error>,
+}
+
+impl AppLoad {
+    pub fn run(self) -> OpenedApp {
+        let loaded = self.runtime.load(&self.entry, self.source.clone());
+        OpenedApp {
+            declaration: loaded.and_then(|(_, report)| Declaration::read(report.declaration)),
+            entry: self.entry,
+            source: self.source,
+        }
     }
 }
 
@@ -548,6 +572,9 @@ impl<S: Store> Workspace<S> {
     }
 
     fn declared(&mut self, block: &BlockId, app: &AppBlock) -> Result<Declaration, Error> {
+        if let Some(opened) = self.loaded_ahead(&app.entry, &app.files) {
+            return opened.declaration.clone();
+        }
         let hosted = Hosted::ready(self.app_hosts.remove(block), || self.app_runtime(), app)?;
         let declaration = hosted.declaration.clone();
         self.app_hosts.insert(block.clone(), hosted);
@@ -555,8 +582,72 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn open_app(&self, entry: &str, files: &AppFiles) -> Result<Declaration, Error> {
-        let (_, report) = self.app_runtime()?.load(entry, files.source())?;
-        Declaration::read(report.declaration)
+        match self.loaded_ahead(entry, files) {
+            Some(opened) => opened.declaration.clone(),
+            None => self.load(entry, files)?.run().declaration,
+        }
+    }
+
+    fn load(&self, entry: &str, files: &AppFiles) -> Result<AppLoad, Error> {
+        Ok(AppLoad {
+            runtime: self.app_runtime()?,
+            entry: entry.to_owned(),
+            source: files.source(),
+        })
+    }
+
+    fn loaded_ahead(&self, entry: &str, files: &AppFiles) -> Option<Arc<OpenedApp>> {
+        let opened = self.opened_apps.iter().filter_map(Weak::upgrade);
+        let mut opened = opened.filter(|opened| opened.entry == entry);
+        opened.find(|opened| opened.source == files.source())
+    }
+
+    pub fn expect_app(&mut self, opened: &Arc<OpenedApp>) {
+        self.opened_apps.retain(|held| held.strong_count() > 0);
+        self.opened_apps.push(Arc::downgrade(opened));
+    }
+
+    pub fn app_to_read(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+    ) -> Result<Option<AppLoad>, Error> {
+        let app = self.app(page, block)?;
+        match self.app_hosts.get(block) {
+            Some(hosted) if hosted.runs(&app) => Ok(None),
+            _ => self.load(&app.entry, &app.files).map(Some),
+        }
+    }
+
+    pub fn app_to_write(&mut self, mutation: &Mutation) -> Result<Option<AppLoad>, Error> {
+        let of = |app: AppBlock| (app.entry, app.files);
+        let (entry, files) = match mutation {
+            Mutation::BindAppConnection { page, block, .. } => self.app(page, block).map(of)?,
+            Mutation::SetAppDraftConnection { page, block, .. } => self
+                .source_to_apply(page, block, None)
+                .or_else(|_| self.app(page, block).map(of))?,
+            Mutation::ApplyAppDraft { page, block, .. } => {
+                self.source_to_apply(page, block, None)?
+            }
+            Mutation::RestoreAppVersion {
+                page,
+                block,
+                action: Some(action),
+                ..
+            } => self.source_to_apply(page, block, Some(action))?,
+            _ => return Ok(None),
+        };
+        self.load(&entry, &files).map(Some)
+    }
+
+    pub fn app_to_apply(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        version: Option<&ActionId>,
+    ) -> Result<AppLoad, Error> {
+        let (entry, files) = self.source_to_apply(page, block, version)?;
+        self.load(&entry, &files)
     }
 
     pub(crate) fn app_readable(

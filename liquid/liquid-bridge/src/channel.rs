@@ -18,7 +18,7 @@ use rustix::event::{PollFd, PollFlags, poll};
 use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
-use crate::app_action::act;
+use crate::app_action::{act, load_ahead};
 use crate::life::Life;
 use crate::linked::Link;
 use crate::state::{Door, Inner, State, locked};
@@ -528,6 +528,13 @@ fn done<W: Write>(
         "app run" => return door.run_for(&who, args),
         _ => {}
     }
+    let _opened = match command {
+        "app read" if args["save"].is_null() => load_ahead(&opened(door)?.inner, |inner| {
+            let actor = who(inner)?;
+            inner.workspace.app_to_list(&actor, args)
+        }),
+        _ => None,
+    };
     let begun = door.step(&who, |inner, actor| {
         if command == "routine add" {
             caller.listed(&actor)?;

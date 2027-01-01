@@ -14,8 +14,8 @@ use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
 use crate::{
-    ActionRun, Actor, AppAsset, AppBlock, AppCall, AppEntry, AppFiles, AppLease, BlockId, Changed,
-    Created, Mutation, Origin, PageId, agent_grant,
+    ActionRun, Actor, AppAsset, AppBlock, AppCall, AppEntry, AppFiles, AppLease, AppLoad, BlockId,
+    Changed, Created, Mutation, Origin, PageId, agent_grant,
 };
 
 const ENTRY: &str = "app.ts";
@@ -424,7 +424,12 @@ impl<S: Store> Workspace<S> {
         Ok(self.lease_action(&page, &id, &Self::app_call(call), action, args, None)?)
     }
 
-    pub fn lease_run(&mut self, actor: &Actor, args: &Value) -> Result<AppLease, Failure> {
+    fn called<T>(
+        &mut self,
+        actor: &Actor,
+        args: &Value,
+        work: impl FnOnce(&mut Self, &Call) -> Result<T, Failure>,
+    ) -> Result<T, Failure> {
         self.on_one_day(|w| {
             let reader = w.authority(actor)?;
             let call = Call {
@@ -433,7 +438,18 @@ impl<S: Store> Workspace<S> {
                 args,
                 changed: &mut Vec::new(),
             };
-            w.reading_as(&reader, |w| w.lease_called(&call))
+            w.reading_as(&reader, |w| work(w, &call))
+        })
+    }
+
+    pub fn lease_run(&mut self, actor: &Actor, args: &Value) -> Result<AppLease, Failure> {
+        self.called(actor, args, |w, call| w.lease_called(call))
+    }
+
+    pub fn app_to_list(&mut self, actor: &Actor, args: &Value) -> Result<Option<AppLoad>, Failure> {
+        self.called(actor, args, |w, call| {
+            let AppEntry { page, id, .. } = w.app_pick(call)?;
+            Ok(w.app_to_read(&page, &id)?)
         })
     }
 }

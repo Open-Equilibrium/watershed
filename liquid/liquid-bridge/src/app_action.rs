@@ -2,13 +2,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use liquid_app_runtime::{AppError, AppErrorKind, Host};
-use liquid_core::{ActionRun, AppLease, Error};
+use liquid_core::{ActionRun, AppLease, AppLoad, Error, OpenedApp};
 use liquid_storage::Watch;
 use serde_json::Value;
 
 use crate::message::message;
 use crate::stage::stale;
-use crate::state::{Inner, State, state_of};
+use crate::state::{Inner, State, open_state, state_of};
 
 const TRIES: usize = 3;
 const HOLDS: Duration = Duration::from_millis(20);
@@ -128,4 +128,15 @@ impl Host for Turn<'_> {
     fn waits(&mut self) {
         self.leave();
     }
+}
+
+pub(crate) fn load_ahead<E>(
+    shared: &Arc<Mutex<Inner>>,
+    app: impl FnOnce(&mut Inner) -> Result<Option<AppLoad>, E>,
+) -> Option<Arc<OpenedApp>> {
+    let load = app(&mut *open_state(shared).ok()?).ok()??;
+    let opened = Arc::new(load.run());
+    let mut inner = open_state(shared).ok()?;
+    inner.workspace.expect_app(&opened);
+    Some(opened)
 }
