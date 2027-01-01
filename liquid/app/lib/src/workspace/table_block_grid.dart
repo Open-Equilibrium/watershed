@@ -519,6 +519,8 @@ extension _TableBlockGrid on _TableBlockState {
         }
 
         Widget box(int index) => switch (over) {
+              height: 420,
+              width: 230,
           final over? => over(index, plain(index)),
           null => plain(index),
         };

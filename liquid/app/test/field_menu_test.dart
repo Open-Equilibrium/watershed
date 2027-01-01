@@ -63,6 +63,17 @@ void main() {
     );
   });
 
+  testWidgets('the kind button stays under the pointer', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tester.binding.setSurfaceSize(const Size(1400, 540));
+    await tester.pumpAndSettle();
+    await open(tester, 'Name');
+    final button = keyed('field kind');
+    final top = tester.getTopLeft(button);
+    await tap(tester, button);
+    expect(tester.getTopLeft(button), top);
+  });
+
   testWidgets('Tab and Enter open code languages', (tester) async {
     await pumpApp(
       tester,
