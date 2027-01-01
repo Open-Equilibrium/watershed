@@ -1251,6 +1251,8 @@ void main() {
     await walk(tester, [100, 200, 300, 400, 500, 600, 660]);
     kit.core.deferReads(.rows);
     await shifted(tester, .arrowDown);
+    await tester.pump(const Duration(seconds: 1));
+    expect(status(tester), contains('Selecting…'));
     kit.change(mutation(.removeRow, block: table(), row: kit.id('r0001')));
     await tester.pump();
     kit.core.resumeReads();

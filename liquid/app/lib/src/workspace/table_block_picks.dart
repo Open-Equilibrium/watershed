@@ -91,8 +91,15 @@ extension _TableBlockPicks on _TableBlockState {
       : _indexOf(line) ??
             await _rows.find((row) => rowKey(row) == line.split('#').first);
 
-  Future<void> _pickTo(int index, [RowPicture? seen]) async {
-    final picture = seen ?? _rows.picture(_lastRead);
+  Future<void> _pickTo(int index) {
+    final picture = _rows.picture(_lastRead);
+    final anchor = _picks.anchor;
+    return _state.inTurn('Selecting…', (_) async {
+      if (mounted && _picks.anchor == anchor) await _extendTo(index, picture);
+    });
+  }
+
+  Future<void> _extendTo(int index, RowPicture picture) async {
     final turn = _picks.begin();
     _reaching = index;
     try {
@@ -122,7 +129,11 @@ extension _TableBlockPicks on _TableBlockState {
     }
   }
 
-  Future<void> _reach(int by, {required bool far}) async {
+  Future<void> _reach(int by, {required bool far}) =>
+      _state.inTurn('Selecting…', (_) => _extendBy(by, far));
+
+  Future<void> _extendBy(int by, bool far) async {
+    if (!mounted || !_picks.active) return;
     final last = (_rows.count ?? 0) - 1;
     if (last < 0) return;
     final picture = _rows.picture(_lastRead);
@@ -139,7 +150,7 @@ extension _TableBlockPicks on _TableBlockState {
     }
     final to = far ? (by > 0 ? last : 0) : (at + by).clamp(0, last);
     _reveal(to, 0);
-    await _pickTo(to, picture);
+    await _extendTo(to, picture);
   }
 
   void _pickRange() {
