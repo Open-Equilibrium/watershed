@@ -567,6 +567,13 @@ impl<S: Store> Workspace<S> {
         if rows.is_empty() {
             return Ok(rows);
         }
+        let pages: HashSet<_> = rows
+            .iter()
+            .filter_map(|doc| match doc {
+                Document::Page(page) | Document::Comments(page) => Some(page.clone()),
+                _ => None,
+            })
+            .collect();
         let mut claimed = HashSet::new();
         for (id, _) in model::children(self.doc(&Document::Workspace)?, TABLES) {
             let other = BlockId::stored(&id);
@@ -577,12 +584,17 @@ impl<S: Store> Workspace<S> {
                 Err(Error::Document(_) | Error::NotFound) => return Ok(Vec::new()),
                 doc => doc?,
             };
-            for row in row_move::came_in(doc, &other) {
+            for (row, entry) in crate::database::any_rows(doc, &other) {
                 let page = page_of(doc, &other, &row);
-                if received.get(&(other.clone(), row.clone())) == Some(&page)
-                    && row_move::moved(doc, &other, &row).is_some_and(|m| m.closed.is_none())
-                    && crate::database::any_row(doc, &other, &row)
-                        .is_some_and(|entry| model::flag(doc, &entry, model::DELETED))
+                if !pages.contains(&page) || model::is_undone(doc, &entry) {
+                    continue;
+                }
+                let moved = row_move::moved(doc, &other, &row);
+                let left = model::flag(doc, &entry, model::DELETED)
+                    && moved.is_some_and(|moved| moved.closed.is_none());
+                if left
+                    && (row_move::kept(doc, &other, &row).is_none()
+                        || received.get(&(other.clone(), row)) == Some(&page))
                 {
                     continue;
                 }

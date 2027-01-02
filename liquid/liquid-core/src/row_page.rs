@@ -741,21 +741,22 @@ impl<S: Store> Workspace<S> {
         let retained = self.retained_row_pages(table)?;
         for row in rows {
             let doc = self.doc(&document)?;
-            let page = if let Some(moved) = row_move::moved(doc, table, &row) {
-                let Some(page) = moved.closed else { continue };
-                page
-            } else if let Some(kept) = row_move::kept(doc, table, &row) {
-                let page = kept.page.unwrap_or_else(|| id_of(table, &row));
-                if self.owns_arrival(table, &row)? {
-                    gone.received
-                        .extend(kept.from.into_iter().map(|from| (from, page.clone())));
-                } else if page != id_of(table, &row) {
-                    continue;
-                }
-                page
-            } else {
-                id_of(table, &row)
+            let own = id_of(table, &row);
+            let kept = row_move::kept(doc, table, &row).unwrap_or_default();
+            let arrived = kept.page.unwrap_or_else(|| own.clone());
+            let (page, holds) = match row_move::moved(doc, table, &row) {
+                Some(moved) => match moved.closed {
+                    Some(page) => (page, true),
+                    None => continue,
+                },
+                None => (arrived, self.owns_arrival(table, &row)?),
             };
+            if holds {
+                let from = kept.from.into_iter();
+                gone.received.extend(from.map(|from| (from, page.clone())));
+            } else if page != own {
+                continue;
+            }
             if retained.contains(&page) {
                 continue;
             }
