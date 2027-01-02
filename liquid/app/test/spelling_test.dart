@@ -228,6 +228,27 @@ void main() {
     await kit.workspace.drain();
     expect(kit.texts.single, 'Oh, We receive it now');
   }, variant: mac);
+  testWidgets('Linux sends a marked word with Ctrl+Enter', (tester) async {
+    String? sent;
+    await pumpApp(
+      tester,
+      Scaffold(
+        body: CommentField(
+          hint: 'Comment',
+          send: 'Send',
+          onSend: (text) {
+            sent = text;
+            return true;
+          },
+        ),
+      ),
+    );
+    await typeInto(tester, find.byType(TextField), 'recieve ');
+    await chord(tester, .controlLeft, .semicolon);
+    await chord(tester, .controlLeft, .enter);
+    expect(sent, 'recieve');
+  }, variant: TargetPlatformVariant.only(.linux));
+
   testWidgets('a comment can learn the next misspelling without sending', (
     tester,
   ) async {

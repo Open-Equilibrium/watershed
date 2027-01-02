@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_pages.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
@@ -35,6 +37,67 @@ void main() {
     tester.binding.focusManager.primaryFocus?.unfocus();
     await tester.pumpAndSettle();
   }
+
+  testWidgets('thread settings name and change the viewed host', (
+    tester,
+  ) async {
+    final here = FakeAgentHost();
+    final there = FakeAgentHost()
+      ..environment = 'studio'
+      ..hostName = 'Studio';
+    final state = SessionState(here);
+    await state.addHost('studio', there);
+    await state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1600, 1200),
+    );
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, keyed('settings threads'));
+    await tester.ensureVisible(keyed('keep-awake'));
+    await tap(tester, keyed('keep-awake'));
+    expect(
+      (here.hostSettingsValue.keepAwake, there.hostSettingsValue.keepAwake),
+      (true, false),
+    );
+    expectOne(
+      find.descendant(
+        of: find.byType(ThreadsPane),
+        matching: find.textContaining('Studio'),
+      ),
+    );
+  });
+
+  testWidgets('closed settings still report a refused edit', (tester) async {
+    final host = FakeAgentHost();
+    final state = SessionState(host);
+    final settings = ValueNotifier<SettingsSection?>(.threads);
+    await pumpApp(
+      tester,
+      AgentShell(state: state, settings: settings),
+      size: const Size(1600, 1200),
+    );
+    final gate = host.gates['updateHostSettings'] = Completer<void>();
+    host.failures['updateHostSettings'] = StateError('disk full');
+    await tester.enterText(keyed('add-project-base-directory'), '/work');
+    settings.value = null;
+    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
+    expect(state.notice.value?.text, contains('disk full'));
+  });
+
+  testWidgets('offline host settings lead to Agent hosts', (tester) async {
+    final state = SessionState(null)..failHost(null, 'offline');
+    final settings = ValueNotifier<SettingsSection?>(.labs);
+    await pumpApp(
+      tester,
+      AgentShell(state: state, settings: settings),
+      size: const Size(1600, 1200),
+    );
+    await tap(tester, find.widgetWithText(SecondaryButton, 'Agent hosts'));
+    expect(settings.value, SettingsSection.agentHosts);
+  });
 
   testWidgets('Licenses shows the notices of what the app ships', (
     tester,

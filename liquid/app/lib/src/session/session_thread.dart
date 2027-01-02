@@ -105,7 +105,9 @@ class ThreadSession._(
     } on Object catch (_) {}
   }
 
-  String? startAddress;
+  final startAt = ValueNotifier<String?>(null);
+  String? get startAddress => startAt.value;
+  set startAddress(String? address) => startAt.value = address;
   String? startEnvironment;
   final startRoot = ValueNotifier<String?>(null);
   final base = ValueNotifier<String?>(null);

@@ -490,6 +490,15 @@ extension SessionHosts on SessionState {
   }
 
   Future<void> removeHost(String? address) async {
+    if (address != null) {
+      for (final state in together) {
+        for (final draft in {...state._drafts, state._lastDraft}) {
+          if (draft.startAddress != address) continue;
+          state._setStartRoot(draft, null, null);
+          draft.startAddress = null;
+        }
+      }
+    }
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
     for (final environment in {

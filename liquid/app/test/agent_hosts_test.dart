@@ -106,6 +106,9 @@ class FakeLinks(
   final ValueNotifier<int> connections = ValueNotifier(0);
 
   @override
+  bool pairingRefused(String address) => false;
+
+  @override
   bool online(String? address) => reachable.contains(address);
 
   void reach(String? address) {
@@ -349,6 +352,55 @@ void main() {
     expectOne(find.textContaining('Could not pin Studio mini: '));
     expectNone(find.text('Pinned'));
   });
+
+  testWidgets(
+    'a refused pairing can be replaced without losing unsent messages',
+    (tester) async {
+      final state = SessionState(null);
+      FakeAgentHost studioHost() => FakeAgentHost()..environment = 'studio';
+      await state.addHost(remote, studioHost());
+      await state.openThread('thread-1', address: remote, root: acmeRoot);
+      final key = draftOfThread(state.thread.key);
+      state.composerDrafts.merge(key, 'Keep this');
+      state.failHost(
+        remote,
+        hostProblem(
+          remote,
+          "Meta-Harness at $remote no longer accepts this device's pairing; pair this device again.",
+        ),
+      );
+      final hosts = AgentHostsController(
+        settings: const AgentHostsSettings([miniActive], {}, {remote}),
+        bridge: bridge,
+        links: RustAgentHostLinks(
+          state,
+          const {},
+          open: (_) async => studioHost(),
+          machineOf: (_) async => 'server',
+        ),
+        save: (next) async => saved.add(next),
+        workspaces: () => (all: const [hiring], current: hiring),
+      );
+      addTearDown(hosts.dispose);
+      await show(tester, hosts);
+      await tap(tester, find.widgetWithText(GhostButton, 'Add agent host'));
+      final fields = find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(fields.first, remote);
+      await tester.enterText(fields.last, 'AAAA-AAAA');
+      await tap(tester, find.widgetWithText(PrimaryButton, 'Add agent host'));
+      expect(state.answers(remote), isTrue);
+      expect(hosts.value.hosts.single.active, isTrue);
+      expect(hosts.value.pinned, contains(remote));
+      expect(state.composerDrafts.holds(key), isTrue);
+      await expectLater(
+        hosts.pair(remote, 'AAAA-AAAA'),
+        throwsA(isA<AgentHostsError>()),
+      );
+    },
+  );
 
   testWidgets('adds a host from its address and pairing code, names the '
       'dialog fields, and says when nothing changed', (tester) async {
