@@ -378,6 +378,9 @@ fn an_agent_builds_nothing_on_a_table_its_role_cannot_read() {
     let (tasks, _) = table(&mut desk.w, &page, "Tasks");
     let boss = field(&mut desk.w, &tasks, "Boss", FieldKind::Link);
     set_field_link(&mut desk.w, &tasks, &boss, &pay);
+    let linked = Cell::Links(vec![row(&mut desk.w, &pay)]);
+    let filled = filled_row(&mut desk.w, &tasks, &boss, linked.clone());
+    let empty = row(&mut desk.w, &tasks);
     let cost = field(&mut desk.w, &tasks, "Cost", FieldKind::Formula);
     let formula = formula_change(&tasks, &cost, &format!("SUM({{{boss}}}.{{{rate}}})"));
     apply(&mut desk.w, formula).unwrap();
@@ -385,6 +388,15 @@ fn an_agent_builds_nothing_on_a_table_its_role_cannot_read() {
     let narrow = role(&mut desk.w, vec![grant], Sensitive::ALL.into());
     allow_role(&mut desk.w, narrow);
     let actions = desk.w.history(None, 100).unwrap().len();
+    for id in [filled, empty] {
+        let line = json!({"id": id, "cells": {"Boss": null}});
+        let args = json!({"table": "Tasks", "text": line.to_string()});
+        assert_eq!(desk.liq("row set", args).unwrap_err().code, "denied");
+    }
+    assert_eq!(
+        desk.w.rows(&tasks, &all()).unwrap().rows[0].cell(&boss),
+        Some(&linked)
+    );
     let formula = |formula: &str| json!({"table": "Tasks", "name": "F", "kind": "formula", "formula": formula});
     let view = json!({"page": page.to_string(), "table": "Tasks"});
     let shown = |key: &str, value: Value| {
