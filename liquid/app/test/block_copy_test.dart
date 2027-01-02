@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
@@ -55,6 +57,43 @@ void main() {
     copied = null;
     pageClipboard((value) => copied = value.text);
   });
+
+  for (final between in [false, true]) {
+    testWidgets('Delete checks the selected run, insertion inside $between', (
+      t,
+    ) async {
+      await kit.show(t, const [
+        TextPart('Plan'),
+        CodePart('x'),
+        TextPart('End'),
+      ]);
+      final ids = views().map((v) => v.id).toList();
+      await place(t, 0, (para: 0, offset: 4));
+      await chord(t, .shiftLeft, .arrowDown);
+      expect(kit.workspace.currentPage.value!.blockRange.value, (
+        anchor: ids.first,
+        extent: ids[1],
+      ));
+      final gate = kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.removeViews};
+      await key(t, .backspace);
+      expect(kit.workspace.currentPage.value!.blockRange.value, isNull);
+      final added = kit.change(
+        mutation(
+          .addSection,
+          page: kit.page,
+          after: between ? ids.first : ids.last,
+          text: 'New work',
+        ),
+      );
+      expect(views().map((v) => v.id), contains(added.view));
+      await letArrive(t, gate);
+      expect(
+        kit.texts,
+        between ? ['Plan', 'New work', 'End'] : ['End', 'New work'],
+      );
+    });
+  }
 
   testWidgets('⌘X leaves a Block range with a Table intact', (tester) async {
     await kit.show(tester, [

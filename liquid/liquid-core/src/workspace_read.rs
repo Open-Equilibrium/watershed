@@ -57,6 +57,15 @@ impl<S: Store> Workspace<S> {
         Ok(self.page(page)?.1.window(start, limit))
     }
 
+    pub fn view_run(
+        &mut self,
+        page: &PageId,
+        first: &ViewId,
+        last: &ViewId,
+    ) -> Result<Option<Vec<View>>, Error> {
+        Ok(self.page(page)?.1.run(first, last))
+    }
+
     pub fn view_texts(&mut self, page: &PageId) -> Result<Vec<(View, String)>, Error> {
         use crate::BlockKind;
         let (doc, order) = self.page(page)?;

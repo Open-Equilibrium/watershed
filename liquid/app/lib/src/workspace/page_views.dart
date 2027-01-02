@@ -293,9 +293,22 @@ class PageViews(final WorkspaceState state, final String page)
   Future<void> deleteRange() async {
     final ends = rangeEnds();
     if (ends == null) return;
+    final first = indexOf(ends.first)!;
+    final last = indexOf(ends.last)!;
+    final ids = [for (var i = first; i <= last; i++) ?peek(i)?.id];
     blockRange.value = null;
+    if (ids.length != last - first + 1) {
+      state.report('Select the Blocks again before deleting them.');
+      return;
+    }
     await write(
-      mutation(.removeViews, page: page, view: ends.first, lastView: ends.last),
+      mutation(
+        .removeViews,
+        page: page,
+        view: ends.first,
+        lastView: ends.last,
+        views: ids,
+      ),
       const [],
     );
   }

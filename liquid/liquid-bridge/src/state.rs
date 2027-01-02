@@ -458,6 +458,21 @@ impl LiquidWorkspace {
             return Err(Error::Refused(READ_ONLY.into()));
         }
         let mut inner = open_state(&self.inner).map_err(Error::Storage)?;
+        if let Mutation::RemoveViews { page, first, last } = &mutation
+            && let Some(asked) = asked.filter(|m| !m.views.is_empty())
+            && !inner
+                .workspace
+                .view_run(page, first, last)?
+                .is_some_and(|run| {
+                    run.iter()
+                        .map(|view| view.id.as_str())
+                        .eq(asked.views.iter().map(String::as_str))
+                })
+        {
+            return Err(Error::Refused(
+                "the selection changed. Select the Blocks again".into(),
+            ));
+        }
         if let Some(asked) = asked.filter(|m| m.version != 0) {
             let stale = || Error::Refused(BLOCK_CHANGED.into());
             let target = match &mutation {
