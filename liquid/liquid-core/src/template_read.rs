@@ -347,7 +347,8 @@ impl<S: Store> Workspace<S> {
                 rows: true,
             });
         }
-        let plan = Plan::alone(vec![page.clone()], with);
+        let mut plan = Plan::alone(vec![page.clone()], with);
+        plan.single_view = true;
         self.read_plan(&plan, vec![vec![view]], Threads::Kept, &[id])
     }
 
@@ -411,6 +412,9 @@ impl<S: Store> Workspace<S> {
             ..Group::default()
         };
         let mut names = Names::default();
+        if plan.single_view {
+            names.partial_page = Some(root.clone());
+        }
         for (page, id) in plan.pages.iter().zip(ids) {
             names.set(page.as_str(), id.as_str());
         }

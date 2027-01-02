@@ -78,7 +78,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   final _databases = <String, BridgeDatabase>{};
   final _reading = <String>{};
   final _follows = <String, StreamSubscription<BridgeChange>>{};
-  final _texts = <String, TextEditingController>{};
+  final _texts = <String, SetupText>{};
   final _onlyIf = <int, GlobalKey<ConditionsState>>{};
   final _saves = <Future<bool>>{};
   final _hostChoices = <String, HostChoices>{};
@@ -322,13 +322,17 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   final _onBlur = <String, VoidCallback>{};
 
   ValueChanged<bool> _saveOnBlur(String key, VoidCallback save) {
-    _onBlur[key] = save;
+    void commit() {
+      if (_texts[key]!.take(_state)) save();
+    }
+
+    _onBlur[key] = commit;
     return (focused) {
       _focused.remove(key)?.call();
       if (focused) {
         _focused[key] = _state.finishing.add(() => _onBlur[key]!());
       } else {
-        save();
+        commit();
       }
     };
   }
