@@ -21,6 +21,16 @@ void main() {
 
   Iterable<BridgeMutation> tiles() => kit.applied(.setTile);
 
+  testWidgets('Arrange starts on the first tile for keyboard users', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tabTo(tester, keyed('arrange'));
+    await key(tester, .enter);
+    await chord(tester, .altLeft, .arrowLeft);
+    expect(tiles(), isNotEmpty);
+  });
+
   for (final arranged in [false, true]) {
     testWidgets(
       'the click area below the Blocks is never empty, ${arranged ? 'on an arranged Page' : 'when the Page is taller than the window'}',

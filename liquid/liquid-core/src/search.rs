@@ -52,11 +52,17 @@ pub struct Hit {
 }
 
 pub fn search_words(query: &str) -> Vec<String> {
-    query
-        .split(|c: char| !c.is_alphanumeric())
-        .filter(|word| !word.is_empty())
-        .map(str::to_lowercase)
-        .collect()
+    let mut words = Vec::new();
+    let mut start = 0;
+    for (at, cluster) in query.grapheme_indices(true).chain([(query.len(), "")]) {
+        if !cluster.chars().any(char::is_alphanumeric) {
+            if at > start {
+                words.push(query[start..at].to_lowercase());
+            }
+            start = at + cluster.len();
+        }
+    }
+    words
 }
 
 pub(crate) fn matches(words: &[String], text: &str) -> bool {

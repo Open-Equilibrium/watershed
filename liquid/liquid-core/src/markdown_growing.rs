@@ -13,6 +13,7 @@ pub struct MarkdownPatch {
 }
 
 struct Part {
+    cells: usize,
     at: usize,
     items: usize,
 }
@@ -53,7 +54,7 @@ struct Definition {
 #[derive(Default)]
 struct Parsed {
     items: Vec<Item>,
-    blocks: Vec<(usize, usize)>,
+    blocks: Vec<(usize, usize, usize)>,
     named: Vec<(usize, usize)>,
 }
 
@@ -111,11 +112,14 @@ impl Labels {
 
 fn parse(
     text: &str,
+    cells: usize,
     labels: &mut Labels,
     define: impl FnOnce(&mut Labels, Vec<Definition>),
 ) -> Parsed {
     let mut parsed = Parsed::default();
     let mut reader = Reader::chat();
+    reader.tables.cells = cells;
+    let input = reader.prepare(text, options());
     let mut missing = Vec::new();
     let labels = RefCell::new(labels);
     let mut answer = |link: BrokenLink<'_>| {
@@ -125,7 +129,7 @@ fn parse(
         missing.push((link.span.start, label));
         known.then(|| (CowStr::from(""), CowStr::from("")))
     };
-    let events = Parser::new_with_broken_link_callback(text, options(), Some(&mut answer))
+    let events = Parser::new_with_broken_link_callback(&input, options(), Some(&mut answer))
         .into_offset_iter();
     let found = events.reference_definitions().iter();
     let found = found
@@ -143,7 +147,9 @@ fn parse(
         if let Event::End(_) = event {
             depth -= 1;
         } else if depth == 0 {
-            parsed.blocks.push((range.start, reader.items.len()));
+            parsed
+                .blocks
+                .push((range.start, reader.items.len(), reader.tables.cells));
         }
         if let Event::Start(_) = event {
             depth += 1;
@@ -254,6 +260,7 @@ impl GrowingMarkdown {
             self.items = all.len();
             self.parts.push(Part {
                 at: 0,
+                cells: 0,
                 items: all.len(),
             });
         }
@@ -263,6 +270,10 @@ impl GrowingMarkdown {
             removed: shown,
             items: all,
         }]
+    }
+
+    fn cells_before(&self, part: usize) -> usize {
+        self.parts[..part].last().map_or(0, |part| part.cells)
     }
 
     fn read_again(&mut self, changed: &[usize], closed: usize) -> Vec<MarkdownPatch> {
@@ -280,7 +291,12 @@ impl GrowingMarkdown {
             next = part + 1;
             let from = self.parts[part].at;
             let to = self.parts.get(next).map_or(self.cut, |next| next.at);
-            let parsed = parse(&self.text[from..to], &mut self.labels, |_, _| {});
+            let parsed = parse(
+                &self.text[from..to],
+                self.cells_before(part),
+                &mut self.labels,
+                |_, _| {},
+            );
             for (_, label) in parsed.named {
                 self.labels.all[label].parts.insert(part);
             }
@@ -301,19 +317,25 @@ impl GrowingMarkdown {
         let from = self.cut;
         let source = &self.text[from..];
         let mut changed = Vec::new();
-        let parsed = parse(source, &mut self.labels, |labels, found| {
-            changed = labels.define(found);
-        });
-        let ends: Vec<(usize, usize)> = parsed
+        let parsed = parse(
+            source,
+            self.cells_before(self.parts.len()),
+            &mut self.labels,
+            |labels, found| {
+                changed = labels.define(found);
+            },
+        );
+        let ends: Vec<_> = parsed
             .blocks
             .iter()
-            .filter_map(|(at, items)| Some((line_of(source, *at)?, *items)))
+            .filter_map(|(at, items, cells)| Some((line_of(source, *at)?, *items, *cells)))
             .collect();
         let first = self.parts.len();
         let (mut at, mut items) = (0, 0);
-        for (end, shown) in &ends {
+        for (end, shown, cells) in &ends {
             self.parts.push(Part {
                 at: from + at,
+                cells: *cells,
                 items: shown - items,
             });
             (at, items) = (*end, *shown);
@@ -323,7 +345,7 @@ impl GrowingMarkdown {
         self.tail = parsed.items[items..].to_vec();
         self.labels.open.retain(|(place, _)| *place >= at);
         for (at, label) in parsed.named {
-            let part = first + ends.partition_point(|(end, _)| *end <= at);
+            let part = first + ends.partition_point(|(end, _, _)| *end <= at);
             if part < self.parts.len() {
                 self.labels.all[label].parts.insert(part);
             }

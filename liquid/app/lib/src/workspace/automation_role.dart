@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../rust/api/automation.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -22,6 +23,7 @@ class AutomationRole(final WorkspaceState _state) extends ChangeNotifier {
   BridgeWorkspaceAutomation? _automation;
   var _reads = 0;
   bool known = false;
+  Object? failure;
   (String, String)? lacks;
 
   void follow(BridgeWorkspaceAutomation? automation) {
@@ -34,6 +36,7 @@ class AutomationRole(final WorkspaceState _state) extends ChangeNotifier {
     final read = ++_reads;
     final automation = _automation;
     known = false;
+    if (automation?.setup.trigger == null) failure = null;
     lacks = null;
     notifyListeners();
     if (automation == null || automation.setup.trigger == null) return;
@@ -42,11 +45,14 @@ class AutomationRole(final WorkspaceState _state) extends ChangeNotifier {
         automation: automation.id,
       );
       if (read != _reads) return;
+      failure = null;
       known = true;
       lacks = denial;
       notifyListeners();
-    } on Object {
-      return;
+    } on Object catch (error) {
+      if (read != _reads) return;
+      failure = error;
+      notifyListeners();
     }
   }
 
@@ -95,7 +101,11 @@ class const RunsAs({
               ),
           ],
         ),
-        if (role.known)
+        if (role.failure case final error?)
+          retryNotice('Liquid could not check this Role. $error', role._read)
+        else if (!role.known && automation.setup.trigger != null)
+          const Text('Checking permissions…')
+        else if (role.known)
           Row(
             mainAxisSize: .min,
             spacing: WsMetrics.space1,

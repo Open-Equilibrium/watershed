@@ -87,6 +87,7 @@ pub struct Workspace<S: Store> {
     pub(crate) stands_in: Option<Zone>,
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
+    pub(crate) last_access_decision: i64,
     pub(crate) writers: Vec<u32>,
     pub(crate) window: u32,
     pub(crate) checked: Option<crate::edit_guard::Checked>,
@@ -358,6 +359,7 @@ impl<S: Store> Workspace<S> {
             stands_in: None,
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
+            last_access_decision: crate::clock::now_ms(),
             writers: Vec::new(),
             window: 0,
             checked: None,
@@ -492,6 +494,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         self.changes += work.changes - base;
+        self.last_access_decision = self.last_access_decision.max(work.last_access_decision);
         self.writers.extend_from_slice(&work.writers[start..]);
         self.replica = work.replica.take();
         self.row_pages.clear();
@@ -513,6 +516,7 @@ impl<S: Store> Workspace<S> {
         self.typing = None;
         self.held = None;
         self.ended.clear();
+        self.last_access_decision = crate::clock::now_ms();
         self.turns.clear();
         self.joined.clear();
         self.reviewed = Reviewed::default();

@@ -1,4 +1,5 @@
 import '../format.dart' show plural;
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/history.dart';
 
 const _mostNamed = 20;
@@ -15,7 +16,7 @@ String? undoNotice(
       ? (0, 0, 0, 0)
       : (left.cells, left.texts, left.blocks, left.hidden);
   final gone = went ?? const [];
-  int leftOut(BridgeStaysWhy why) => stays
+  int leftOut(StaysWhy why) => stays
       .where((stay) => stay.why == why)
       .fold(0, (sum, stay) => sum + stay.count);
   final (moved, filled) = (leftOut(.moved), leftOut(.filled));

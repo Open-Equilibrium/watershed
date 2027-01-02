@@ -166,10 +166,12 @@ void main() {
   ) async {
     final asked = <String>[];
     late final String copy;
+    late final RandomAccessFile original;
     MediaPlatform.saveLocation = (name) async {
       asked.add(name);
-      copy = kit.core.path('copy.png');
-      File(copy).parent.createSync(recursive: true);
+      copy = kit.core.file('copy.png', [42]);
+      original = File(copy).openSync();
+      addTearDown(original.closeSync);
       return copy;
     };
     await saveInked(
@@ -183,9 +185,10 @@ void main() {
       () =>
           asked.isNotEmpty &&
           File(copy).existsSync() &&
-          File(copy).lengthSync() > 0,
+          File(copy).lengthSync() > 1,
     );
     expect(asked, ['Shelf.png']);
+    expect(original.readSync(2), [42]);
     final (size, pixel) = (await tester.runAsync(() async {
       final codec = await ui.instantiateImageCodec(
         await File(copy).readAsBytes(),

@@ -9,25 +9,22 @@ extension _BoardErase on BoardSurfaceState {
     final kept = <BridgeElement>[];
     var changed = false;
     for (final element in board.elements) {
-      if (element.id?.startsWith(pendingPrefix) ?? false) {
-        kept.add(element);
-        continue;
-      }
-      if ((tools.highlighterOnly && !isHighlight(element)) ||
+      if ((element.id?.startsWith(pendingPrefix) ?? false) ||
+          (!tools.wholeEraser &&
+              element.kind != .stroke &&
+              element.kind != .shape) ||
+          (tools.highlighterOnly && !isHighlight(element)) ||
           !touches(element, board.cache, at, radius)) {
         kept.add(element);
         continue;
       }
-      final partial =
-          !tools.wholeEraser &&
-          (element.kind == .stroke || element.kind == .shape);
-      final ink = partial ? _inked(element, at, radius) : element;
+      final ink = !tools.wholeEraser ? _inked(element, at, radius) : element;
       if (ink == null) {
         kept.add(element);
         continue;
       }
       changed = true;
-      if (!partial) {
+      if (tools.wholeEraser) {
         _taken(element);
         continue;
       }

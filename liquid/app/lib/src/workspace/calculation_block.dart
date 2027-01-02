@@ -378,9 +378,8 @@ class _LineState() extends State<_Line> with Owns {
       onSubmitted: () => heading ? null : _edit(),
       decoration: .collapsed(hintText: heading ? 'Heading' : 'Label'),
     );
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+    return ActionRegion(
+      onHover: (over) => setState(() => _hovered = over),
       child: Container(
         height: heading ? 28 : lineHeight,
         padding: .only(

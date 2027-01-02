@@ -7,9 +7,11 @@ import '../rust/api/section.dart' show BridgeMark;
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'cell_values.dart' show shownDays;
 import 'host_names.dart';
 import 'roles.dart' show otherAgents;
 import 'section/section_paragraph.dart' show markedStyle;
+import 'table_cells.dart' show daysLocale;
 import 'value_change.dart';
 import 'workspace_state.dart';
 
@@ -17,8 +19,8 @@ String dayOf(DateTime at, DateTime now) =>
     switch (calendarDay(now) - calendarDay(at)) {
       0 => 'Today',
       1 => 'Yesterday',
-      _ when at.year == now.year => DateFormat.MMMd('en_US').format(at),
-      _ => DateFormat.yMMMd('en_US').format(at),
+      _ when at.year == now.year => DateFormat.MMMd(daysLocale()).format(at),
+      _ => shownDays(daysLocale()).format(at),
     };
 
 String whenOf(int at) {

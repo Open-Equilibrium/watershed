@@ -24,7 +24,7 @@ const AT: &str = "at";
 const QUOTE: &str = "quote";
 const EDITED: &str = "edited";
 const ANSWERS: &str = "answers";
-const RESOLVED: &str = "resolved";
+pub(crate) const RESOLVED: &str = "resolved";
 const CLOSED: &str = "/resolved";
 const FOREIGN: &str = "Only who wrote a comment can change its text.";
 const BLANK: &str = "A comment needs a text.";
@@ -60,6 +60,18 @@ fn flag(doc: &AutoCommit, entry: &ObjId, key: &str) -> bool {
 
 pub(crate) fn is_resolved(doc: &AutoCommit, entry: &ObjId) -> bool {
     flag(doc, entry, RESOLVED)
+}
+
+pub(crate) fn later_reply(doc: &AutoCommit, top: &str, after: &[automerge::ChangeHash]) -> bool {
+    let Some(map) = model::child(doc, &ROOT, COMMENTS) else {
+        return false;
+    };
+    doc.map_range(&map, ..).any(|item| {
+        model::live_in(doc, &map, &item.key).is_some_and(|entry| {
+            model::string(doc, &entry, ANSWERS).as_deref() == Some(top)
+                && matches!(doc.get_at(&map, item.key.as_ref(), after), Ok(None))
+        })
+    })
 }
 
 fn text(doc: &AutoCommit, entry: &ObjId) -> Option<String> {

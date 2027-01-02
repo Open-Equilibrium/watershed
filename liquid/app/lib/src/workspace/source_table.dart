@@ -17,7 +17,7 @@ class const SourceTable({
   required final List<Widget> head,
   required final List<(String, String, String)> users,
   required final bool root,
-  required final ValueChanged<String> onPage,
+  required final ValueChanged<String>? onPage,
   required final ValueChanged<String> onOpenPage,
 }) extends StatelessWidget {
   @override
@@ -52,7 +52,8 @@ class const SourceTable({
         Row(
           spacing: WsMetrics.space3,
           children: [
-            _PagePicker(state: state, onPage: onPage),
+            if (onPage case final pick?)
+              _PagePicker(state: state, onPage: pick),
             Flexible(
               child: OneLine(
                 'Liquid reads this file and never writes it.',

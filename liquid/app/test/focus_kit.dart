@@ -79,10 +79,15 @@ Future<void> _pass(
 Future<void> answer(
   WidgetTester tester,
   String what,
-  bool Function() came,
-) async {
+  bool Function() came, {
+  bool render = true,
+}) async {
   await tester.runAsync(
-    () => _pass(came, const Duration(minutes: 1), tester.pump),
+    () => _pass(
+      came,
+      const Duration(minutes: 1),
+      render ? tester.pump : tester.idle,
+    ),
   );
   expect(came(), isTrue, reason: '$what did not come within a minute');
 }
@@ -112,6 +117,16 @@ Future<void> press(
   );
   if (card.evaluate().isNotEmpty) await tester.pump(answerStands);
   await tester.tap(finder, buttons: buttons);
+}
+
+Future<void> hoverTap(WidgetTester tester, Finder finder) async {
+  final mouse = await tester.createGesture(kind: .mouse);
+  await mouse.addPointer(location: tester.getCenter(finder));
+  await tester.pump();
+  await mouse.down(tester.getCenter(finder));
+  await mouse.up();
+  await mouse.removePointer();
+  await tester.pumpAndSettle();
 }
 
 Future<void> tap(

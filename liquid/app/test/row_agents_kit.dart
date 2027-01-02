@@ -13,7 +13,7 @@ import 'core_workspace.dart';
 
 const desk = 'env-desk';
 
-const builder = BridgeNamedAgent(id: 'agent-builder', name: 'Builder');
+const builder = NamedAgent(id: 'agent-builder', name: 'Builder');
 
 BridgeAssign assignOf({
   bool agent = false,

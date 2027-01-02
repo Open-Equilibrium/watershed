@@ -1,3 +1,6 @@
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'format.dart';
@@ -128,9 +131,16 @@ class const UiScale({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    if (scale == 1) return child;
+    final linux = defaultTargetPlatform == TargetPlatform.linux;
+    final system = linux ? MediaQuery.textScalerOf(context).scale(1) : 1.0;
+    if (!linux && scale == 1) return child;
     return LayoutBuilder(
       builder: (context, constraints) {
+        final room = min(
+          constraints.maxWidth / 400,
+          constraints.maxHeight / 360,
+        );
+        final scale = min(this.scale * system, max(this.scale, room));
         final size = Size(
           constraints.maxWidth / scale,
           constraints.maxHeight / scale,
@@ -144,6 +154,7 @@ class const UiScale({
             child: MediaQuery(
               data: media.copyWith(
                 size: size,
+                textScaler: linux ? TextScaler.noScaling : media.textScaler,
                 padding: media.padding / scale,
                 viewPadding: media.viewPadding / scale,
                 viewInsets: media.viewInsets / scale,

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../menu.dart';
 import '../session/session_state.dart';
+import '../shortcuts/keymap.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -126,6 +127,10 @@ class StartChoicesState() extends State<StartChoices> {
 
   KeyEventResult _key(KeyEvent event) {
     if (event is KeyUpEvent) return .ignored;
+    final keys = Keymap.of(context);
+    if (keys.pressed(event, .goBack) || keys.pressed(event, .goForward)) {
+      return .ignored;
+    }
     final forward = Directionality.of(context) == .ltr;
     final by = switch (event.logicalKey) {
       .arrowRight => forward ? 1 : -1,

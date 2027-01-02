@@ -43,10 +43,9 @@ class const AppPage({
   State<AppPage> createState() => _AppPageState();
 }
 
-class _AppPageState() extends State<AppPage> with Owns {
+class _AppPageState() extends State<AppPage> with Owns, AppSummary<AppPage> {
   late final AppView _app;
   late var _part = widget.review ? _Part.code : _Part.app;
-  BridgeApp? _summary;
   late bool _visited = !widget.review;
 
   AppEntry get _entry =>
@@ -68,18 +67,13 @@ class _AppPageState() extends State<AppPage> with Owns {
       follow(
         widget.state.workspace,
         BridgeResource(kind: .app, block: widget.block),
-      ).listen((_) => unawaited(_load())),
+      ).listen((_) => unawaited(loadSummary())),
     );
   }
 
-  Future<void> _load() async {
-    try {
-      final summary = await widget.state.appSummary(_entry, fresh: true);
-      if (mounted) setState(() => _summary = summary);
-    } on Object {
-      return;
-    }
-  }
+  @override
+  Future<(BridgeApp, bool?)> readSummary() async =>
+      (await widget.state.appSummary(_entry, fresh: true), null);
 
   (String, String) _places() {
     final area = widget.state.areas.value.byId(
@@ -94,8 +88,8 @@ class _AppPageState() extends State<AppPage> with Owns {
     final (area, page) = _places();
     final crumbs = [area, page, widget.title.isEmpty ? 'App' : widget.title];
     final muted = TextStyle(color: ws.textMuted);
-    final draft = _summary?.draft;
-    final versions = _summary?.versions ?? const <BridgeAppVersion>[];
+    final draft = summary?.draft;
+    final versions = summary?.versions ?? const <BridgeAppVersion>[];
     return Column(
       crossAxisAlignment: .stretch,
       children: [
@@ -146,6 +140,7 @@ class _AppPageState() extends State<AppPage> with Owns {
             ],
           ),
         ),
+        ?summaryWarning,
         if (draft case final draft?)
           Align(
             alignment: .topCenter,
@@ -166,7 +161,7 @@ class _AppPageState() extends State<AppPage> with Owns {
                   draft: draft,
                   next: nextAppVersion(versions),
                   onReview: () => setState(() => _part = _Part.code),
-                  onChanged: () => unawaited(_load()),
+                  onChanged: () => unawaited(loadSummary()),
                 ),
               ),
             ),
@@ -203,7 +198,7 @@ class _AppPageState() extends State<AppPage> with Owns {
                   state: widget.state,
                   page: widget.page,
                   block: widget.block,
-                  summary: _summary,
+                  summary: summary,
                   review: widget.review,
                 ),
                 _Part.versions => SingleChildScrollView(
@@ -227,7 +222,7 @@ class _AppPageState() extends State<AppPage> with Owns {
                             version: version.number,
                             id: version.action,
                             restore: true,
-                          ).then((_) => _load()),
+                          ).then((_) => loadSummary()),
                         ),
                       ),
                     ),

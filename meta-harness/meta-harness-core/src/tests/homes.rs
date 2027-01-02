@@ -119,6 +119,24 @@ fn t3_runs_claude_code_and_codex_in_the_homes_and_keeps_its_other_settings() {
 }
 
 #[test]
+fn explicit_false_keeps_implicit_skill_invocation_available() {
+    let dir = Dir::new();
+    let homes = Homes::under(&dir.join("meta"));
+    let mut restricted = Vec::new();
+    for value in [" false", "\n  false", " >-\n  false", " false\t# mine"] {
+        let md = format!(
+            "---\nname: ship\ndescription: Ships it.\ndisable-model-invocation:{value}\n---\n"
+        );
+        write(&homes, &skill("ship", &[("SKILL.md", &md)]), &dir);
+        let policy = homes.codex.join("skills/ship/agents/openai.yaml");
+        if policy.exists() {
+            restricted.push((value, read(&policy)));
+        }
+    }
+    assert!(restricted.is_empty(), "{restricted:?}");
+}
+
+#[test]
 fn only_codex_gets_a_file_that_keeps_a_skill_called_by_name_from_being_loaded() {
     let dir = Dir::new();
     let homes = Homes::under(&dir.join("meta"));
@@ -182,9 +200,27 @@ fn only_codex_gets_a_file_that_keeps_a_skill_called_by_name_from_being_loaded() 
                "policy": {"allow_implicit_invocation": false}})
     );
 
-    let agent = "---\nname: ship\ndisable-model-invocation: false\n---\n";
-    write(&homes, &skill("ship", &[("SKILL.md", agent)]), &dir);
-    assert!(!file(&homes.codex).exists());
+    for (value, restricted) in [
+        (">-\r\n  true", true),
+        ("\"yes\"", true),
+        ("false\r\ndisable-model-invocation: on", true),
+        ("true\r\ndisable-model-invocation: false", true),
+        ("", true),
+        ("unknown", true),
+        ("false\r\n  more", true),
+        ("false", false),
+        ("'No' # mine", false),
+        ("\"OFF\"", false),
+        ("n", false),
+        ("0", false),
+    ] {
+        let md = format!("---\r\nname: ship\r\n'disable-model-invocation': {value}\r\n---\r\n");
+        write(&homes, &skill("ship", &[("SKILL.md", &md)]), &dir);
+        assert_eq!(file(&homes.codex).exists(), restricted, "{value}");
+    }
+    let incomplete = "---\nname: ship\ndisable-model-invocation: true";
+    write(&homes, &skill("ship", &[("SKILL.md", incomplete)]), &dir);
+    assert_eq!(read(&file(&homes.codex)), alone);
     write(
         &homes,
         &skill("ship", &[("SKILL.md", by_name), ("agents", "a file")]),
@@ -459,6 +495,13 @@ fn text_written_into_the_global_instructions_is_kept_and_shown_until_someone_ans
     write(&homes, &Blocks::default(), &dir);
     assert!(!file.exists());
     assert_eq!(shown(&Blocks::default()).len(), 1);
+    let file = homes.codex.join("AGENTS.override.md");
+    put(&file, "local");
+    write(&homes, &blocks(), &dir);
+    assert!(!file.exists());
+    assert_eq!(texts(&homes.codex.join("kept")), ["local"]);
+    assert!(shown(&blocks()).iter().any(|change| matches!(change,
+        Change::Instruction { text: Some(text), .. } if text == "local")));
 }
 
 fn texts(root: &Path) -> Vec<String> {

@@ -134,6 +134,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
             _several(field, option, _heldBy(held, option.id))
           else
             MenuRow.custom(
+              label: titled(option.name),
               key: ValueKey('set value ${option.id}'),
               checked: held.same?.text == option.id,
               onTap: () => _set(field, textValue(.select, option.id)),
@@ -151,11 +152,14 @@ class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
       titled(option.name),
       on: !all,
     );
+    final label =
+        '${titled(option.name)}, on $held of ${plural(_count, 'row')}';
     return .custom(
+      label: label,
       key: ValueKey('set value ${option.id}'),
       leading: PickBox(
         ticked: all ? true : (held == 0 ? false : null),
-        label: '${titled(option.name)}, on $held of ${plural(_count, 'row')}',
+        label: label,
         onTap: take,
       ),
       onTap: take,

@@ -82,14 +82,20 @@ Future<int?> askManyFills(
     return ActionDialog(
       title: 'Let AI fill in ${plural(count, 'row')} at once?',
       actions: [
-        PrimaryButton(
-          label: 'Fill in the first ${LocalModelState.askAbove}',
-          onPressed: () => pick(LocalModelState.askAbove),
-        ),
-        SecondaryButton(
-          label: 'Fill in all $count',
-          onPressed: () => pick(count),
-        ),
+        if (count > LocalModelState.askAbove) ...[
+          PrimaryButton(
+            label: 'Fill in the first ${LocalModelState.askAbove}',
+            onPressed: () => pick(LocalModelState.askAbove),
+          ),
+          SecondaryButton(
+            label: 'Fill in all $count',
+            onPressed: () => pick(count),
+          ),
+        ] else
+          PrimaryButton(
+            label: 'Fill in ${plural(count, 'row')}',
+            onPressed: () => pick(count),
+          ),
       ],
       children: [
         Text(

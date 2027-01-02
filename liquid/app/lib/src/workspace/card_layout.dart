@@ -176,6 +176,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
   Widget focusable(
     BridgeRow row,
     Widget child, {
+    required String place,
     bool listed = false,
     String? card,
     String? note,
@@ -194,6 +195,7 @@ abstract class CardLayoutState<T extends CardLayout>() extends State<T> {
           container: true,
           button: true,
           selected: picked,
+          value: place,
           child: DecoratedBox(
             position: .foreground,
             decoration: BoxDecoration(

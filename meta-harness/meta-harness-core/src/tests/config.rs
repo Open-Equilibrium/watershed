@@ -632,3 +632,21 @@ fn an_oversize_skill_revision_never_enters_the_review_queue() {
     );
     assert!(fixture.store.pending().unwrap().is_empty());
 }
+
+#[test]
+fn pending_changes_survive_only_unrelated_edits() {
+    use super::capabilities::{approve, ok};
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    approve(store, vec![instruction("a", "first")]);
+    let restore = store.propose("cli", "back", Proposed::Restore(0)).unwrap();
+    let a = propose(store, vec![instruction("a", "pending")]);
+    let b = propose(store, vec![instruction("b", "pending")]);
+    approve(store, vec![instruction("a", "later")]);
+    let store = fixture.reopen();
+    store.approve("cli", b, ok).unwrap();
+    for pending in [a, restore] {
+        assert!(store.approve("cli", pending, ok).is_err());
+    }
+    assert_eq!(store.current().unwrap().blocks.instructions["a"], "later");
+}

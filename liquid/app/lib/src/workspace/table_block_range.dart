@@ -550,14 +550,20 @@ extension _TableBlockRange on _TableBlockState {
     }
   }
 
-  void _announceLater() {
+  void _announceLater({bool changed = false}) {
     _announcing?.cancel();
     if (!SemanticsBinding.instance.semanticsEnabled) return;
     _announcing = Timer(Duration(milliseconds: _range.several ? 600 : 150), () {
       final text = _cells.entered
           ? titled(_database?.name ?? widget.view.title)
           : _rangeName();
-      if (mounted && text != null) announce(context, text);
+      if (!mounted || text == null) return;
+      if (changed &&
+          (!_cells.cellsFocus.hasPrimaryFocus || text == _lastAnnouncement)) {
+        return;
+      }
+      _lastAnnouncement = text;
+      announce(context, text);
     });
   }
 
@@ -589,6 +595,12 @@ extension _TableBlockRange on _TableBlockState {
     return [
       if (!range.single)
         counted(range.height * range.width, 'cell')
+      else if (_cells.target case (
+        _,
+        BridgeField(kind: .checkbox),
+        final value,
+      ))
+        (value?.checked ?? false) ? 'checked' : 'unchecked'
       else if (_cells.target case (_, final field, final cell?)
           when cell.kind != .empty)
         _heldText(field, cell)

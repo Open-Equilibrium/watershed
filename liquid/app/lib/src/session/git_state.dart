@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../foreground_timer.dart';
 import '../rust/api/events.dart';
 import '../rust/api/git.dart';
 import '../rust/api/session.dart';
@@ -148,6 +149,7 @@ Duration pullRequestInterval(List<PullRequestCheck> checks) => Duration(
 
 class GitState(
   final GitBackend _git, {
+  final bool Function()? online,
   required final void Function(String title, String message) onError,
 }) {
   this {
@@ -173,7 +175,7 @@ class GitState(
     },
   );
   Timer? _resultTimer;
-  Timer? _pullTimer;
+  ForegroundTimer? _pullTimer;
   int _pullAttempt = 0;
   bool _pullProblemTold = false;
   BranchPullRequest? _followed;
@@ -223,10 +225,19 @@ class GitState(
 
   void _schedulePullRequest() {
     _pullTimer?.cancel();
-    if (_followed?.state != 'open' && pullRequest.value != null) return;
-    _pullTimer = Timer(
+    if (!pullRequest.watched ||
+        _followed?.state != 'open' && pullRequest.value != null) {
+      return;
+    }
+    _pullTimer = ForegroundTimer(
       pullRequestInterval(pullRequest.value?.checks ?? const []),
-      () => unawaited(readPullRequest()),
+      () {
+        if (online?.call() == false) {
+          _schedulePullRequest();
+        } else {
+          unawaited(readPullRequest());
+        }
+      },
     );
   }
 
@@ -388,6 +399,7 @@ class GitState(
   void dispose() {
     _resultTimer?.cancel();
     _pullTimer?.cancel();
+    _pullAttempt++;
     _followed = null;
     unawaited(_watch.cancel());
     _git.close();

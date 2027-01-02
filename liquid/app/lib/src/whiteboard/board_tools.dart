@@ -560,7 +560,7 @@ class const _Variants({
       mainAxisSize: .min,
       crossAxisAlignment: .start,
       children: [
-        Row(mainAxisSize: .min, children: choices),
+        Wrap(children: choices),
         if (footer case final footer?) ...[
           const SizedBox(height: WsMetrics.space3),
           footer,
@@ -648,11 +648,11 @@ class _InkPickerState() extends State<_InkPicker> with OwnsText {
         mainAxisSize: .min,
         crossAxisAlignment: .start,
         children: [
-          for (final row in [_customGrid.take(6), _customGrid.skip(6)])
-            Row(
-              mainAxisSize: .min,
+          SizedBox(
+            width: WsMetrics.sizeButton * 6,
+            child: Wrap(
               children: [
-                for (final hex in row)
+                for (final hex in _customGrid)
                   _Swatch(
                     key: ValueKey('grid $hex'),
                     label: hex,
@@ -661,6 +661,7 @@ class _InkPickerState() extends State<_InkPicker> with OwnsText {
                   ),
               ],
             ),
+          ),
           const SizedBox(height: WsMetrics.space3),
           SizedBox(
             width: WsMetrics.sizeButton * 6,

@@ -38,7 +38,11 @@ List<String> runResult(BridgeLastRun? last) => last == null
     ? const ['Never run']
     : [
         ranAt(
-          last.stopped == null ? 'Succeeded' : 'Failed',
+          last.reverted
+              ? 'Reverted'
+              : last.stopped == null
+              ? 'Succeeded'
+              : 'Failed',
           last.at.toInt() * 1000,
         ),
         last.stopped ?? capitalized(whatRan(last)),

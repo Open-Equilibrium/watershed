@@ -38,6 +38,7 @@ class const SelectPicker({
   final BridgeAiMark? mark,
   final VoidCallback? onClear,
   final List<String>? chosen,
+  final String? current,
 }) extends StatefulWidget {
   static const _filterHeight = 34.0;
   static const _labelHeight = 22.0;
@@ -192,6 +193,17 @@ class _SelectPickerState() extends State<SelectPicker> with Owns {
           Flexible(
             child: _keys.menu(
               (index, take) => .custom(
+                label: index < options.length
+                    ? [
+                        options[index].name,
+                        if (widget.current == options[index].id ||
+                            (widget.chosen?.contains(options[index].id) ??
+                                false))
+                          'selected',
+                      ].join(', ')
+                    : _clears
+                    ? 'Clear'
+                    : 'Create $_typed',
                 leading: widget.chosen == null || index >= options.length
                     ? null
                     : CellCheckbox(

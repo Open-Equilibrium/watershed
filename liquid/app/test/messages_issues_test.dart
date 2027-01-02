@@ -802,6 +802,32 @@ void main() {
     expectOne(find.text('New words.'));
   });
 
+  testWidgets('a failed internal note stays out of a customer reply', (
+    tester,
+  ) async {
+    final git = await openCrash(tester, detail: detailOf(audiences: true));
+    final posting = git.gates['commentOnIssue'] = Completer<void>();
+    git.failures['commentOnIssue'] = StateError('offline');
+    final field = keyed('issue comment');
+    await typeInto(tester, field, 'Private');
+    await tester.tap(find.text('Comment'));
+    await tester.pump();
+    await pickIn(tester, 'issue comment audience', ['Reply to customer']);
+    await typeInto(tester, field, 'Public');
+    posting.complete();
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(field).controller!.text, 'Public');
+    await pickIn(tester, 'issue comment audience', ['Internal note']);
+    expect(tester.widget<TextField>(field).controller!.text, 'Private');
+    await pickIn(tester, 'issue comment audience', ['Reply to customer']);
+    expect(tester.widget<TextField>(field).controller!.text, 'Public');
+    await tap(tester, find.text('Comment'));
+    expect(git.calls, contains('issue 7 comment Public to public'));
+    expect(tester.widget<TextField>(field).controller!.text, 'Private');
+    await tap(tester, find.text('Comment'));
+    expect(git.calls, contains('issue 7 comment Private to internal'));
+  });
+
   testWidgets('a refused comment comes back, also once its issue was closed, '
       'and older comments load while it is posting', (tester) async {
     final git = await openCrash(

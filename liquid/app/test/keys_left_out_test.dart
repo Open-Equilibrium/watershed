@@ -113,7 +113,7 @@ Future<void> _openField(WidgetTester tester) async {
     of: kit.inTable(find.text('Category')),
     matching: find.byType(Row),
   );
-  await tap(tester, inside(heading.first, _key('column menu')).first);
+  await hoverTap(tester, inside(heading.first, _key('column menu')).first);
 }
 
 final _leavesKeysOut = <String, _Open>{

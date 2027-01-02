@@ -166,10 +166,13 @@ impl Http {
             .send()
             .await
             .map_err(|e| format!("The attachment upload to T3 failed: {}", e.without_url()))?;
-        if response.status() == StatusCode::NO_CONTENT {
-            Ok(())
-        } else {
-            Err("T3 refused the attachment upload.".to_owned())
+        match response.status() {
+            StatusCode::NO_CONTENT => Ok(()),
+            StatusCode::PAYLOAD_TOO_LARGE => Err("The attachment is too large for T3.".to_owned()),
+            status if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS => {
+                Err("T3 could not take the attachment. Try again later.".to_owned())
+            }
+            _ => Err("T3 refused the attachment upload.".to_owned()),
         }
     }
 
@@ -426,7 +429,13 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let http = Http::new(&origin, numbered_sessions().1, || true).unwrap();
-        for (status, taken) in [("204 No Content", true), ("200 OK", false)] {
+        let mut refusals = std::collections::HashSet::new();
+        for (status, taken) in [
+            ("204 No Content", true),
+            ("200 OK", false),
+            ("413 Payload Too Large", false),
+            ("503 Service Unavailable", false),
+        ] {
             let server = async {
                 let (mut client, request) = asked(&listener).await;
                 let reply = format!("HTTP/1.1 {status}\r\nConnection: close\r\n\r\n");
@@ -438,6 +447,9 @@ mod tests {
             let ended = tokio::time::timeout(std::time::Duration::from_secs(10), both).await;
             let (reply, (_open, request)) = ended.expect("the upload ends with the answer");
             assert_eq!(reply.is_ok(), taken, "{status}");
+            if let Err(reason) = reply {
+                assert!(refusals.insert(reason));
+            }
             let request = request.to_lowercase();
             assert!(request.starts_with("post /api/attachments/upload/pass "));
             assert!(!request.contains("authorization"), "{request}");

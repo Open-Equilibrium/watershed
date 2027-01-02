@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/github.dart';
-import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/github_remote.dart';
@@ -54,7 +54,7 @@ class const RepositoryHost({
 }
 
 class const ProjectRepository(
-  final BridgeSourceRepository repository,
+  final SourceRepository repository,
   final List<RepositoryHost> hosts,
 ) {
   String get key => keyOf(repository);
@@ -148,7 +148,7 @@ class RepositoryAddModel({
     _changed();
   }
 
-  BridgeSourceRepository? get typed => repositoryOf(query);
+  SourceRepository? get typed => repositoryOf(query);
 
   bool get searching => _lookupToken != null;
 
@@ -184,10 +184,7 @@ class RepositoryAddModel({
       project.hosts.where((host) => host.signedIn).firstOrNull ??
       project.hosts.first;
 
-  String? readThroughFor(
-    BridgeSourceRepository repository,
-    String? environment,
-  ) {
+  String? readThroughFor(SourceRepository repository, String? environment) {
     final key = keyOf(repository);
     final project = projects.where((project) => project.key == key).firstOrNull;
     return project == null
@@ -335,7 +332,7 @@ class RepositoryAddModel({
 
   Future<void> _lookup(
     Object token,
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     RepositoryHost host,
   ) async {
     GitHubRepositoryLookup result;
@@ -431,7 +428,7 @@ class RepositoryAddModel({
     String key,
     String remote,
     String path,
-    BridgeSourceRepository name,
+    SourceRepository name,
     RepositoryHost host,
   ) async {
     try {

@@ -16,6 +16,7 @@ void main() {
     git = FakeGit(status: gitStatusOf(branch: 'feature', defaultBranch: false));
     git.refList = [
       refOf('main', isDefault: true),
+      refOf('upstream/main', remote: 'upstream'),
       refOf('feature', current: true),
       refOf('fix', worktree: '/worktrees/fix'),
       refOf('origin/fix', remote: 'origin'),
@@ -40,6 +41,17 @@ void main() {
 
   Future<void> openPicker(WidgetTester tester) =>
       tap(tester, find.byKey(const Key('branch-chevron')));
+
+  testWidgets('choosing upstream/main never silently switches to local main', (
+    tester,
+  ) async {
+    await pump(tester);
+    await openPicker(tester);
+    await tap(tester, find.text('upstream/main'));
+    expect(git.calls, isEmpty);
+    expect(session.calls, isEmpty);
+    expect(state.notice.value?.text, contains('upstream/main'));
+  });
 
   testWidgets('a remote ref switches to the local branch of its name, and a '
       'ref checked out in a worktree opens that worktree', (tester) async {

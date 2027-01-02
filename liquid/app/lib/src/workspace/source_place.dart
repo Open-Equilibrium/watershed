@@ -4,6 +4,7 @@ import 'package:flutter/widgets.dart';
 
 import '../controls.dart';
 import '../finishing.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/source.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
@@ -93,13 +94,20 @@ class SourcePlace({
   }
 
   Future<void> _followRename(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   ) async {
     final now = (await _reads.lookup(repository, environment)).repository;
     final to = now == null ? null : repositoryOf(now.nameWithOwner);
     if (_gone || now == null || !now.renamed || to == null) return;
     try {
+      if (keyOf(repository) != keyOf(to)) {
+        final old = await checkoutHostsOf(session, githubKeyOf(repository));
+        if (old.isNotEmpty || await _reads.checkout(to, environment) == null) {
+          return;
+        }
+      }
+      if (_gone) return;
       await state.workspace.followRepositoryRename(
         sourceId: _id,
         repositoryFrom: repository,
@@ -170,7 +178,7 @@ class SourcePlace({
   @override
   Future<String> add(
     String name,
-    BridgeSourceTabSetup setup, {
+    SourceTabSetup setup, {
     required String? after,
   }) async {
     final (:kept, :lost) = setupForSource(kind, setup);

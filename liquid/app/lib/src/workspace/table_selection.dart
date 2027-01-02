@@ -682,6 +682,11 @@ class CellSelection({
       return beforeFrame(edit, event);
     }
     if (_letters.takes(event)) return .skipRemainingHandlers;
+    if (event.logicalKey != .arrowLeft &&
+        event.logicalKey != .arrowRight &&
+        (pressed(event, .goBack) || pressed(event, .goForward))) {
+      return .ignored;
+    }
     if (rangeKeys?.call(event) case final done?) return done;
     if (event is KeyRepeatEvent &&
         (event.logicalKey == .enter || event.logicalKey == .numpadEnter)) {

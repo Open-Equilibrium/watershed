@@ -1,11 +1,8 @@
 part of 'session_state.dart';
 
-typedef _StartHost = ({String? address, String? environment});
-typedef _Tried = ({String thread, _StartHost at, List<Object?> sent});
-
 class _AlreadyStarted(
   final String thread,
-  final _StartHost at,
+  final StartHost at,
   final String root,
 ) implements Exception;
 
@@ -21,8 +18,16 @@ extension MultiModelSend on ThreadSession {
   static (String, String) _nameOf(BridgeModelChoice model) =>
       (model.instance, model.model);
 
-  _StartHost get _startHost =>
-      (address: startAddress, environment: environment);
+  StartHost get _startHost => (address: startAddress, environment: environment);
+
+  void _reserve(OutgoingMessage message) {
+    for (final model in models.value ?? const <BridgeModelChoice>[]) {
+      message.targets.putIfAbsent(
+        _nameOf(model),
+        () => (thread: newThreadId(), at: _startHost, sent: null),
+      );
+    }
+  }
 
   bool get takesSeveralModels =>
       draft &&
@@ -33,11 +38,14 @@ extension MultiModelSend on ThreadSession {
 
   Future<bool> _sendToEach(
     List<BridgeModelChoice> chosen,
-    String text, {
-    required List<BridgeAttachment> attachments,
-    required List<BridgeReviewComment> reviewComments,
-    required List<BridgeThreadReference> threads,
-  }) async {
+    OutgoingMessage message,
+  ) async {
+    final OutgoingMessage(
+      prompt: text,
+      :attachments,
+      :reviewComments,
+      :threads,
+    ) = message;
     final root = startRoot.value;
     final from = base.value;
     if (root == null || from == null) {
@@ -59,6 +67,7 @@ extension MultiModelSend on ThreadSession {
         return false;
       }
     }
+    _reserve(message);
     final picked = issue.value;
     final (:choice, :changes) = tools.given;
     final prompt = picked == null ? text : _issuePrompt(picked.detail, text);
@@ -80,6 +89,7 @@ extension MultiModelSend on ThreadSession {
     final failed = <BridgeModelChoice, Object>{};
     starting.value = true;
     try {
+      if (_projectChoice == .saved) await _state.newTarget(this);
       final to = hostToStart(startAddress);
       Future<void> startOn(BridgeModelChoice model) async {
         try {
@@ -89,11 +99,12 @@ extension MultiModelSend on ThreadSession {
             root,
             model,
             sent,
-            (thread) => to.start(
+            message,
+            (id) => to.start(
               root,
               prompt,
               model,
-              thread: thread,
+              thread: id,
               title: picked?.detail.summary.title,
               base: from,
               permissions: .fullAccess,
@@ -123,6 +134,9 @@ extension MultiModelSend on ThreadSession {
       for (final model in chosen)
         if (!failed.containsKey(model)) _nameOf(model),
     ];
+    for (final key in started) {
+      message.targets.remove(key);
+    }
     if (started.isNotEmpty) {
       _state.notify(
         .info,
@@ -178,10 +192,11 @@ extension MultiModelSend on ThreadSession {
 
   Future<String> _startOnce(
     HostBackend host,
-    _StartHost at,
+    StartHost at,
     String root,
     BridgeModelChoice model,
     List<Object?> shown,
+    OutgoingMessage message,
     Future<SessionBackend> Function(String thread) start,
   ) async {
     final key = _nameOf(model);
@@ -194,27 +209,31 @@ extension MultiModelSend on ThreadSession {
       null,
       ...shown,
     ];
-    final before = _tried[key];
-    final same = before == null || listEquals(before.sent, sent);
-    var thread = before?.thread ?? newThreadId();
-    if (before != null) {
+    final before = message.targets[key]!;
+    final previous = before.sent;
+    final same = previous == null || listEquals(previous, sent);
+    var thread = before.thread;
+    if (previous != null) {
       final there = before.at == at
           ? host
           : _state.liveHost(before.at.address, before.at.environment);
       final found = await _lookUp(there, thread, root);
       if (found.started case final started?) {
         started.close();
-        _tried.remove(key);
         if (same) return thread;
+        if (!message.retrying || previous.isNotEmpty) {
+          message.targets.remove(key);
+        }
         throw _AlreadyStarted(thread, before.at, found.root);
       }
       thread = before.at == at ? found.thread : newThreadId();
     }
-    _tried[key] = (
+    message.targets[key] = (
       thread: thread,
       at: at,
       sent: same || thread != before.thread ? sent : const [],
     );
+    await beforeDispatch(message, requireTargets: true);
     SessionBackend? opened;
     try {
       opened = await start(thread);
@@ -223,14 +242,13 @@ extension MultiModelSend on ThreadSession {
         opened = (await _lookUp(host, thread, root)).started;
       } on Object catch (_) {}
       if (opened == null) rethrow;
-      if (_tried[key]!.sent.isEmpty) {
+      if (message.targets[key]!.sent!.isEmpty) {
         opened.close();
-        _tried.remove(key);
+        message.targets.remove(key);
         throw _AlreadyStarted(thread, at, root);
       }
     }
     opened.close();
-    _tried.remove(key);
     return thread;
   }
 }

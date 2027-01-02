@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/widgets.dart';
 
-import '../rust/api/automation.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/comment.dart';
 import '../rust/api/replica.dart';
 import '../session/session_state.dart';
@@ -46,7 +46,7 @@ class KnownAgents(final LiquidWorkspace _workspace, final SessionState _session)
       hostName: _session.hostNameOf(null),
       agents: [
         for (final agent in agents)
-          if (agent.named) BridgeNamedAgent(id: agent.id, name: agent.name),
+          if (agent.named) NamedAgent(id: agent.id, name: agent.name),
       ],
     );
   }

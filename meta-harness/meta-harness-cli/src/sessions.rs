@@ -23,6 +23,19 @@ pub(crate) struct Refused {
     pub code: u8,
 }
 
+impl Refused {
+    pub fn uncertain(error: String, id: &str, check: &str) -> Self {
+        if remote::answer_lost(&error) {
+            Self {
+                text: format!("{error} Check {id} with {check} before trying again."),
+                code: UNCONFIRMED,
+            }
+        } else {
+            error.into()
+        }
+    }
+}
+
 impl From<String> for Refused {
     fn from(text: String) -> Self {
         Self { text, code: 1 }
@@ -109,7 +122,9 @@ async fn confirmed(
 ) -> Result<(), Refused> {
     let mut lost = None;
     match done {
-        Err(error) if error.contains("closed the connection") => lost = Some(error),
+        Err(error) if remote::answer_lost(&error) || error.contains("closed the connection") => {
+            lost = Some(error)
+        }
         done => done?,
     }
     for _ in 0..LOOKS {
@@ -558,12 +573,22 @@ mod tests {
             confirmed("t", Ok(()), async || Ok(false), now).await,
             confirmed("t", Ok(()), async || Err("No thread.".to_owned()), now).await,
             confirmed("t", Err(gone()), async || Ok(false), now).await,
+            confirmed("t", Err("T3 did not answer in time. The outcome is unknown. The call was not sent again.".to_owned()), async || Ok(true), now).await,
         ] {
             let unsure = unsure.unwrap_err();
             assert_eq!(unsure.code, 3);
             assert!(unsure.text.contains("meta sessions show t"), "{unsure:?}");
         }
         let cut = "T3 closed the connection before it answered; the call was not sent again";
+        for check in ["meta sessions show", "meta schedule list"] {
+            let lost = Refused::uncertain(cut.to_owned(), "item-42", check);
+            assert_eq!(lost.code, 3);
+            assert!(lost.text.contains("item-42"));
+            assert_eq!(
+                Refused::uncertain("No.".to_owned(), "item-42", check).code,
+                1
+            );
+        }
         let cut = confirmed("t", Err(cut.to_owned()), async || Ok(true), now).await;
         assert_eq!(cut.unwrap_err().code, 3);
         let refused = confirmed("t", Err("No.".to_owned()), async || Ok(true), now).await;

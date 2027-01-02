@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -6,8 +7,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../app_locale.dart' show formatLocale;
 import '../confirm.dart';
 import '../controls.dart';
+import '../reveal_file.dart';
 import '../save_location.dart';
 import '../ticked.dart';
 import '../held.dart';
@@ -40,74 +43,17 @@ abstract final class ExportPlatform() {
     String target,
     BridgeExport export,
     Future<bool> Function()? replace,
-  ) async {
-    final files = <({File file, String text, bool exists})>[];
-    for (final item in export.files) {
-      final file = File('$target/${item.path}');
-      final type = await FileSystemEntity.type(file.path, followLinks: false);
-      if (type != FileSystemEntityType.file &&
-          type != FileSystemEntityType.notFound) {
-        throw FileSystemException('Cannot replace this path', file.path);
-      }
-      files.add((
-        file: file,
-        text: item.text,
-        exists: type == FileSystemEntityType.file,
-      ));
-    }
-    if (replace != null &&
-        files.any((item) => item.exists) &&
-        !await replace()) {
-      return false;
-    }
-    for (final parent in files.map((item) => item.file.parent.path).toSet()) {
-      await Directory(parent).create(recursive: true);
-    }
-    final staged = <Directory>[];
-    var written = 0;
-    try {
-      for (final (:file, :text, :exists) in files) {
-        final dir = await file.parent.createTemp('.liquid-');
-        staged.add(dir);
-        await File('${dir.path}/new').writeAsString(text, flush: true);
-        if (exists) await file.copy('${dir.path}/old');
-      }
-      for (final item in files) {
-        await File('${staged[written].path}/new').rename(item.file.path);
-        written++;
-      }
-      return true;
-    } catch (_) {
-      while (written > 0) {
-        final (:file, :exists, text: _) = files[--written];
-        try {
-          if (exists) {
-            await File('${staged[written].path}/old').rename(file.path);
-          } else {
-            await file.delete();
-          }
-        } on FileSystemException {
-          staged.removeAt(written);
-        }
-      }
-      rethrow;
-    } finally {
-      for (final dir in staged) {
-        try {
-          await dir.delete(recursive: true);
-        } on FileSystemException {
-          continue;
-        }
-      }
-    }
-  }
+  ) => saveFiles(
+    {
+      for (final file in export.files)
+        '$target/${file.path}': () => utf8.encode(file.text),
+    },
+    folder: replace == null ? Directory(target).parent : Directory(target),
+    replace: replace,
+  );
 
-  static Future<void> Function(String path, String text) write =
-      (path, text) async {
-        final file = File(path);
-        await file.parent.create(recursive: true);
-        await file.writeAsString(text);
-      };
+  static Future<void> Function(String path, String text) write = (path, text) =>
+      saveBytes(path, utf8.encode(text));
 }
 
 IconData _icon(BridgeBlockKind kind) => switch (kind) {
@@ -177,6 +123,18 @@ Future<void> exportPage(
       await ExportPlatform.write(target, export.files.first.text);
     }
     state.inform('Exported “$named” as Markdown.');
+  } on IncompleteExport catch (failure) {
+    final copy = failure.changed.values.nonNulls.firstOrNull;
+    if (copy == null || !context.mounted) {
+      state.report('$failure');
+    } else if (await confirmAction(
+      context,
+      title: 'Some files could not be restored',
+      text: '$failure',
+      action: revealLabel,
+    )) {
+      await state.told(revealFile(copy));
+    }
   } on Object catch (error) {
     state.report('Liquid did not export this Page: $error');
   }
@@ -199,12 +157,10 @@ class _ExportDialogState() extends State<ExportDialog> with Holds {
   var _pdf = false;
   var _landscape = false;
   var _margin = PrintMargin.normal;
-  late bool _letter = const {
-    'US',
-    'CA',
-    'MX',
-    'PH',
-  }.contains(WidgetsBinding.instance.platformDispatcher.locale.countryCode);
+  late bool _letter = const {'US', 'CA', 'MX', 'PH'}.contains(
+    formatLocale('LC_PAPER')?.countryCode ??
+        WidgetsBinding.instance.platformDispatcher.locale.countryCode,
+  );
   bool get _prints => Platform.isMacOS || Platform.isLinux;
   late final _leftOut = hold('left out Blocks', _read);
 

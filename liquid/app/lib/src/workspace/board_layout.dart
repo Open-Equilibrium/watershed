@@ -389,6 +389,13 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
   Widget _card(BridgeRow row, _Cell cell, {required bool last}) {
     final data = widget.data;
     final card = _cardKey(row, cell);
+    String place(BridgeField field, BridgeGroup group) => groupName(
+      field,
+      group.value,
+      days: data.dayFormat,
+      numbers: data.numbers,
+      unit: groupUnitOf(widget.tab),
+    );
     final carried = (row: row, from: cell.at);
     final elsewhere = _elsewhere(row, cell);
     final many = _carriesPicked(row);
@@ -409,14 +416,14 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       onTap: () => _tapTicks ? _tick(row, cell, card) : showRow(card),
       onSecondaryTapUp: (details) =>
           unawaited(_cardMenu(row, cell, card, details.globalPosition)),
-      onLongPressStart: touchFirst && !_tapTicks
-          ? (details) =>
-                unawaited(_cardMenu(row, cell, card, details.globalPosition))
-          : null,
       child: focusable(
         row,
         reviewedCard(context, row.table ?? data.block, row.id, face()),
         card: card,
+        place: [
+          place(widget.group!, cell.group),
+          if (cell.sub case final sub?) place(widget.subGroup!, sub),
+        ].join(', '),
         note: elsewhere.isEmpty ? null : 'Also in ${elsewhere.join(', ')}',
         echoed: _focused == rowKey(row),
         picked: _pickedNow(row),
@@ -436,6 +443,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
       shown = withPopover(row, shown, key: ValueKey('open $card'));
     }
     return Padding(
+      key: ValueKey(card),
       padding: .only(bottom: last ? 0 : WsMetrics.space2),
       child: _target(
         cell,
@@ -928,10 +936,9 @@ class _LaneCellState() extends State<_LaneCell> {
   bool _focused = false;
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
+  Widget build(BuildContext context) => ActionRegion(
     opaque: false,
-    onEnter: (_) => setState(() => _hovered = true),
-    onExit: (_) => setState(() => _hovered = false),
+    onHover: (over) => setState(() => _hovered = over),
     child: Container(
       width: boardColumnWidth,
       margin: const .only(right: WsMetrics.space2),
@@ -945,8 +952,8 @@ class _LaneCellState() extends State<_LaneCell> {
             canRequestFocus: false,
             skipTraversal: true,
             onFocusChange: (focused) => setState(() => _focused = focused),
-            child: Opacity(
-              opacity: widget.shows || _hovered || _focused ? 1 : 0,
+            child: Revealed(
+              shown: widget.shows || _hovered || _focused,
               child: widget.foot,
             ),
           ),

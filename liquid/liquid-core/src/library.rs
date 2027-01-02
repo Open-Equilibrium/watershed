@@ -231,12 +231,21 @@ impl<S: Store> Workspace<S> {
                     return Err(Error::NoChange);
                 }
             }
+            Mutation::SetChart { page, block, .. } => {
+                let doc = self.doc(&Document::Page(page.clone()))?;
+                let setup = crate::chart::stored(doc, block).ok_or(Error::NotFound)?;
+                if setup != crate::ChartSetup::default() {
+                    return Err(Error::NoChange);
+                }
+            }
             Mutation::SetAutomationOn {
                 automation,
                 on: true,
             } => {
                 let stored = self.automation(automation)?;
-                if stored.setup.sets_to_work() && named != [crate::fingerprint(&stored)?] {
+                if (stored.setup.sets_to_work() || !named.is_empty())
+                    && named != [crate::fingerprint(&stored)?]
+                {
                     return Err(Error::NoChange);
                 }
             }

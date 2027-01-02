@@ -4,11 +4,13 @@ import 'package:liquid/src/capabilities/check.dart';
 import 'package:liquid/src/capabilities/code_editor.dart';
 import 'package:liquid/src/capabilities/tide_fix.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
+import 'package:liquid/src/session/agents_state.dart';
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'capabilities_kit.dart';
 import 'core_workspace.dart';
+import 'fake_backend.dart';
 import 'focus_kit.dart';
 
 const broken =
@@ -51,6 +53,11 @@ void main() {
     return marked.toString();
   }
 
+  final scout = HostAgent(
+    host: FakeAgentHost(),
+    address: null,
+    agent: agentOf('Scout', id: '36a4c724-681d-495c-91f7-1564990b5f25'),
+  );
   late CoreWorkspace core;
   late String file;
   late WorkspaceState state;
@@ -94,6 +101,7 @@ void main() {
                 code: file,
                 fileName: 'budget_check.py',
                 workspace: state,
+                agents: [scout],
                 askTide: (request) async => asked.add(request),
               ),
             ),
@@ -104,15 +112,25 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void changeByTide() {
-    core.allowAgent();
-    final read = core.agent('code read', {'code': file})! as Map;
+  void changeByTide([String? profile]) {
+    core.allowAgent(profile: profile);
+    final read =
+        core.agent('code read', {'code': file}, profile: profile)! as Map;
     core.agent('code set', {
       'code': file,
       'text': fixed,
       'version': read['version'],
-    });
+    }, profile: profile);
   }
+
+  testWidgets('code review identifies the author of the change', (
+    tester,
+  ) async {
+    await show(tester);
+    changeByTide(scout.agent.id);
+    await tester.pumpAndSettle();
+    expectOne(find.text(scout.name));
+  });
 
   testWidgets('Fix with Tide sends the error, the file and its text at once', (
     tester,

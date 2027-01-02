@@ -231,7 +231,11 @@ void main() {
       kit.core.person({
         'AddRow': {'block': habits.id, 'place': 'Last', 'cells': <Object>[]},
       });
+      kit.core.failures['app_drops'] = 'locked';
       await tap(tester, action.last);
+      expectOne(find.textContaining('locked'));
+      kit.core.failures.clear();
+      await tap(tester, find.text('Retry'));
       expect(kit.core.rowsOf(habits.id), hasLength(2));
       expectOne(mentioning(['drop', 'Habits', 'with its rows']));
       await tap(tester, action.last);
@@ -254,7 +258,7 @@ void main() {
     expect(find.text('Restore v1?'), findsOneWidget);
     expectOne(mentioning(['drop', 'Habits', 'with its rows']));
 
-    await tap(tester, find.text('Restore'));
+    await tap(tester, find.text('Restore').hitTestable());
     await tester.pumpAndSettle();
 
     final applied = kit.core.applied.last;
@@ -290,8 +294,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(kit.applied(.restoreAppVersion), isEmpty);
     final save = kit.core.gate = Completer<void>();
-    await tester.tap(find.text('Restore'));
-    await tester.tap(find.text('Restore'));
+    await tester.tap(find.text('Restore').hitTestable());
+    await tester.tap(find.text('Restore').hitTestable());
     unawaited(
       showDialog<void>(
         context: context,
@@ -305,7 +309,7 @@ void main() {
     expect(kit.applied(.restoreAppVersion).single.confirm, isFalse);
   });
 
-  testWidgets('a failed version preview closes without applying', (
+  testWidgets('a failed version preview can be cancelled without applying', (
     tester,
   ) async {
     final kit = await _openDraft(tester, connects: true);
@@ -313,6 +317,8 @@ void main() {
     await _hover(tester, 'First version');
     kit.core.failures['app_drops'] = 'read failed';
     await tap(tester, find.text('Restore'));
+    expectOne(find.text('Retry'));
+    await tap(tester, find.text('Cancel'));
     expectNone(find.text('Restore v1?'));
     expect(kit.applied(.restoreAppVersion), isEmpty);
   });

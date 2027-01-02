@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../session/turn_scope.dart';
 import '../rust/api/details.dart';
@@ -350,7 +351,7 @@ class _SessionCardState() extends State<SessionCard> {
         ),
     ];
 
-    return GestureDetector(
+    return MenuGesture(
       excludeFromSemantics: true,
       onSecondaryTapUp: (details) =>
           unawaited(_openMenu(details.globalPosition)),

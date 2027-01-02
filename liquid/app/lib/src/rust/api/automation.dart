@@ -13,7 +13,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 import 'session.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 bool unfinishedAutomation({
   required BridgeAutomationSetup setup,
@@ -29,7 +29,7 @@ int mostRowsTogether() =>
 class BridgeAssign {
   final String host;
   final String hostName;
-  final BridgeNamedAgent? agent;
+  final NamedAgent? agent;
   final BridgeNewThread? thread;
   final String task;
 
@@ -177,6 +177,7 @@ class BridgeFill {
 }
 
 class BridgeLastRun {
+  final bool reverted;
   final int at;
   final int set_;
   final int added;
@@ -192,6 +193,7 @@ class BridgeLastRun {
   final String? stopped;
 
   const BridgeLastRun({
+    this.reverted = false,
     required this.at,
     required this.set_,
     required this.added,
@@ -209,6 +211,7 @@ class BridgeLastRun {
 
   @override
   int get hashCode =>
+      reverted.hashCode ^
       at.hashCode ^
       set_.hashCode ^
       added.hashCode ^
@@ -228,6 +231,7 @@ class BridgeLastRun {
       identical(this, other) ||
       other is BridgeLastRun &&
           runtimeType == other.runtimeType &&
+          reverted == other.reverted &&
           at == other.at &&
           set_ == other.set_ &&
           added == other.added &&
@@ -265,24 +269,6 @@ class BridgeLeftRow {
           start == other.start &&
           title == other.title &&
           reason == other.reason;
-}
-
-class BridgeNamedAgent {
-  final String id;
-  final String name;
-
-  const BridgeNamedAgent({required this.id, required this.name});
-
-  @override
-  int get hashCode => id.hashCode ^ name.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeNamedAgent &&
-          runtimeType == other.runtimeType &&
-          id == other.id &&
-          name == other.name;
 }
 
 class BridgeNewThread {
@@ -866,7 +852,7 @@ class BridgeWorker {
   final String host;
   final String hostName;
   final String thread;
-  final BridgeNamedAgent? agent;
+  final NamedAgent? agent;
   final String assignment;
   final bool shared;
   final int rows;

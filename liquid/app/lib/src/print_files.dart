@@ -1,8 +1,6 @@
-import 'dart:ffi';
 import 'dart:io';
 
-import 'package:ffi/ffi.dart';
-
+import 'file_mode.dart';
 import 'random_hex.dart';
 
 class PrintFiles(final Directory folder) {
@@ -40,21 +38,9 @@ class PrintFiles(final Directory folder) {
     throw const FileSystemException('Invalid print folder.');
   }
 
-  static final _chmod = Platform.isMacOS
-      ? DynamicLibrary.process().lookupFunction<
-          Int Function(Pointer<Utf8>, Uint16),
-          int Function(Pointer<Utf8>, int)
-        >('chmod')
-      : DynamicLibrary.process().lookupFunction<
-          Int Function(Pointer<Utf8>, Uint32),
-          int Function(Pointer<Utf8>, int)
-        >('chmod');
-
   Future<void> _protect(FileSystemEntity item, int mode) async {
-    final code = using(
-      (arena) => _chmod(item.path.toNativeUtf8(allocator: arena), mode),
-    );
-    if (code != 0 || (await item.stat()).mode & 63 != 0) {
+    setFileMode(item, mode);
+    if ((await item.stat()).mode & 63 != 0) {
       throw const FileSystemException('Cannot protect the print copy.');
     }
   }

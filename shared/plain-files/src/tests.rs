@@ -45,3 +45,60 @@ fn a_folder_and_a_pipe_are_no_plain_files_and_a_link_is_followed_only_when_asked
     }
     std::fs::remove_dir_all(folder).unwrap();
 }
+
+#[test]
+fn a_save_keeps_another_writers_file() {
+    let dir = folder("save");
+    let path = dir.join("report");
+    for other in ["other", "another writer"] {
+        save(&path, |file| {
+            file.write_all(b"mine")?;
+            std::fs::write(&path, other)
+        })
+        .unwrap_err();
+        assert_eq!(std::fs::read(&path).unwrap(), other.as_bytes());
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(unix)]
+#[test]
+fn a_new_save_is_readable_like_any_other_file() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = folder("new-mode");
+    let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;
+    let (usual, linked, copied) = (dir.join("usual"), dir.join("linked"), dir.join("copied"));
+    std::fs::write(&usual, b"a").unwrap();
+    save(&linked, |file| file.write_all(b"a")).unwrap();
+    let refused = |_: &Path, _: &Path| Err(Error::from(std::io::ErrorKind::Unsupported));
+    save_with(&copied, |file| file.write_all(b"a"), refused).unwrap();
+    assert_eq!([mode(&linked), mode(&copied)], [mode(&usual); 2]);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn saving_without_links_still_requires_a_new_file() {
+    let dir = folder("no-links");
+    let path = dir.join("report");
+    let unreadable = File::create(dir.join("source")).unwrap();
+    copy_new(&path, b"partial".as_slice().chain(unreadable)).unwrap_err();
+    assert!(!path.exists());
+    std::fs::remove_file(dir.join("source")).unwrap();
+    let refused = |_: &Path, _: &Path| Err(Error::from(std::io::ErrorKind::Unsupported));
+    save_with(&path, |file| file.write_all(b"mine"), refused).unwrap();
+    assert_eq!(std::fs::read(&path).unwrap(), b"mine");
+    std::fs::remove_file(&path).unwrap();
+    save_with(
+        &path,
+        |file| {
+            file.write_all(b"mine")?;
+            std::fs::write(&path, b"other")
+        },
+        refused,
+    )
+    .unwrap_err();
+    assert_eq!(std::fs::read(&path).unwrap(), b"other");
+    assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    std::fs::remove_dir_all(dir).unwrap();
+}

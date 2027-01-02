@@ -44,6 +44,7 @@ void main() {
     final other = kit
         .change(mutation(.createPage, area: area, text: 'Other'))
         .page!;
+    kit.core.refuseNextQuery = .app;
     final extra = kit
         .change(
           mutation(
@@ -55,6 +56,7 @@ void main() {
         )
         .view!;
     await tester.pumpAndSettle();
+    await tap(tester, find.text('Retry'));
     await menu(tester, view.id);
     await tap(tester, inside(find.byType(Menu), find.text('Delete')));
     expect(await kit.workspace.workspace.trash(), isEmpty);

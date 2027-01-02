@@ -1,5 +1,5 @@
 use flutter_rust_bridge::frb;
-use liquid_core::{AddressKind, Applied, Error, FieldKind, Origin, Workspace};
+use liquid_core::{AddressKind, Applied, Clipboard, Error, FieldKind, Origin, Workspace};
 
 use super::database::{BridgeCell, BridgeFieldCell, BridgeNumberFormat};
 use super::joined::BridgeConversion;
@@ -50,13 +50,6 @@ pub struct BridgeRegion {
     pub currency: String,
     pub language: String,
     pub months: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeClipboard {
-    pub text: Option<String>,
-    pub html: Option<String>,
-    pub own: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -227,12 +220,12 @@ pub fn typed_date(
     region.typed_date(&text, held.as_deref(), moved.as_deref())
 }
 
-pub fn cells_for_table(clipboard: BridgeClipboard) -> Option<BridgeTableCells> {
-    liquid_core::cells_for_table(&clipboard.mirror()).map(BridgeTableCells)
+pub fn cells_for_table(clipboard: Clipboard) -> Option<BridgeTableCells> {
+    liquid_core::cells_for_table(&clipboard).map(BridgeTableCells)
 }
 
 pub fn paste_height(
-    clipboard: BridgeClipboard,
+    clipboard: Clipboard,
     plain: bool,
     fields: Vec<String>,
     height: i64,
@@ -240,7 +233,6 @@ pub fn paste_height(
 ) -> Result<i64, String> {
     let (height, width) = (units(height, "height")?, units(width, "width")?);
     clipboard
-        .mirror()
         .paste_height(plain, &fields, height, width)
         .map(Mirror::mirror)
         .map_err(message)
@@ -312,13 +304,12 @@ impl LiquidWorkspace {
         range: BridgeCellRange,
         names: Option<Vec<String>>,
         region: BridgeRegion,
-    ) -> Result<BridgeClipboard, String> {
+    ) -> Result<Clipboard, String> {
         let (picked, region) = (range.to_core()?, region.mirror());
         self.ask(|workspace| {
             range.check(workspace, None)?;
             workspace.copy_cells(&picked, names.as_deref(), &region)
         })
-        .map(Mirror::mirror)
     }
 
     pub fn clear_cells(&self, range: BridgeCellRange) -> Result<Option<BridgeApplied>, String> {
@@ -334,9 +325,9 @@ impl LiquidWorkspace {
         &self,
         range: BridgeCellRange,
         region: BridgeRegion,
-        copied: BridgeClipboard,
+        copied: Clipboard,
     ) -> Result<Option<BridgeApplied>, String> {
-        let (picked, region, copied) = (range.to_core()?, region.mirror(), copied.mirror());
+        let (picked, region) = (range.to_core()?, region.mirror());
         self.change_with(|workspace, owner| {
             range.check(workspace, None)?;
             let (actor, origin) = (owner.clone(), Origin::Ui);
@@ -369,14 +360,14 @@ impl LiquidWorkspace {
 
     pub fn paste_cells(
         &self,
-        clipboard: BridgeClipboard,
+        clipboard: Clipboard,
         target: BridgePasteTarget,
         region: BridgeRegion,
         answers: Option<BridgeAnswers>,
         plain: bool,
     ) -> Result<BridgePastedCells, String> {
         let paste = liquid_core::Paste {
-            clipboard: clipboard.mirror(),
+            clipboard,
             target: target.to_core()?,
             region: region.mirror(),
             answers: answers.map(|answers| answers.to_core()).transpose()?,

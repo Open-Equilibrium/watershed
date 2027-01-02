@@ -41,7 +41,7 @@ enum ShapeKind() {
 }
 
 class BoardTools() extends ChangeNotifier {
-  BoardTool _tool = .pen;
+  BoardTool _tool = .lasso;
   BoardTool get tool => _tool;
   set tool(BoardTool tool) => _set(() => _tool = tool);
 
@@ -203,6 +203,7 @@ class BoardController(final PageViews views, final BridgeView view)
     }
   }
 
+  int? editingPage;
   int _reads = 0;
   var _disposed = false;
 
@@ -221,11 +222,14 @@ class BoardController(final PageViews views, final BridgeView view)
     final buffer = await ImmutableBuffer.fromUint8List(
       await _state.workspace.readAttachment(attachment: media.attachment),
     );
-    final picture = await ImageDescriptor.encoded(buffer);
     try {
-      return await read(picture);
+      final picture = await ImageDescriptor.encoded(buffer);
+      try {
+        return await read(picture);
+      } finally {
+        picture.dispose();
+      }
     } finally {
-      picture.dispose();
       buffer.dispose();
     }
   }
@@ -267,10 +271,25 @@ class BoardController(final PageViews views, final BridgeView view)
         if (picture(source)) source,
     ]);
     final added = <BridgeElement>[];
-    for (final (index, file) in files.indexed) {
+    var place = BlockInsertion(views, view.id);
+    for (final file in files) {
       final natural = await _naturalSize(file);
-      final size = natural == null ? const Size(320, 240) : _fitted(natural);
-      final shift = 24.0 * index;
+      if (natural == null) {
+        try {
+          final added = await place.add(
+            .addMediaBlock,
+            text: file.name,
+            mediaType: file.mediaType,
+            attachment: file.attachment,
+          );
+          place = BlockInsertion(views, added.view);
+        } on Object catch (error) {
+          _state.report('Liquid did not add “${file.name}”: $error');
+        }
+        continue;
+      }
+      final size = _fitted(natural);
+      final shift = 24.0 * added.length;
       added.add(
         newElement(
           .image,
@@ -324,6 +343,10 @@ class BoardController(final PageViews views, final BridgeView view)
     try {
       final (start, count) = paged ? window : (0, 1);
       final board = await readDrawing(views, view, start, start + count);
+      final page = editingPage;
+      final editing = page != null && (page < start || page >= start + count)
+          ? await readDrawing(views, view, page, page + 1)
+          : null;
       if (_disposed || asked != _reads) return;
       final pending = views.pending(view.block) > 0;
       if (pending || sent != views.sent(view.block)) {
@@ -342,7 +365,11 @@ class BoardController(final PageViews views, final BridgeView view)
       }
       _followed.seen.shows(announced);
       removed = false;
-      _write([for (final element in board.elements) ?_onBoard(element)]);
+      _write([
+        for (final element in board.elements) ?_onBoard(element),
+        if (editing != null)
+          for (final element in editing.elements) ?_onBoard(element),
+      ]);
       style = board.style;
       loaded = true;
       selected = {
@@ -369,37 +396,6 @@ class BoardController(final PageViews views, final BridgeView view)
     List<String> remove = const [],
   }) async {
     if (add.isEmpty && change.isEmpty && remove.isEmpty) return;
-    if (paged) {
-      final moved = <BridgeElementChange>[];
-      for (final changed in change) {
-        final element = current(changed.id);
-        final center = Rect.fromLTWH(
-          changed.x,
-          changed.y,
-          changed.w,
-          changed.h,
-        ).center;
-        if (element != null &&
-            isStored(element) &&
-            _nearestPage(center) != element.docPage) {
-          moved.add(changed);
-        }
-      }
-      if (moved.isNotEmpty) {
-        final ids = {for (final changed in moved) changed.id};
-        final byId = {for (final element in elements) element.id: element};
-        add = [
-          ...add,
-          for (final changed in moved)
-            _fresh(_applied(byId[changed.id]!, changed)),
-        ];
-        change = [
-          for (final changed in change)
-            if (!ids.contains(changed.id)) changed,
-        ];
-        remove = [...remove, ...ids];
-      }
-    }
     final removed = remove.toSet();
     final changes = {for (final changed in change) changed.id: changed};
     final keepFrames =
@@ -410,6 +406,10 @@ class BoardController(final PageViews views, final BridgeView view)
               (c.x, c.y, c.w, c.h, c.rotation, c.binding) ==
                   (e.x, e.y, e.w, e.h, e.rotation, e.binding);
         });
+    final onPage = {
+      if (paged)
+        for (final changed in change) changed.id: _changeOnPage(changed),
+    };
     final pending = [for (final _ in add) '$pendingPrefix${_pending++}'];
     final fresh = {
       for (final (at, element) in add.indexed)
@@ -421,7 +421,7 @@ class BoardController(final PageViews views, final BridgeView view)
           piece
         else if (!removed.contains(element.id))
           if (changes[element.id] case final changed?)
-            _applied(element, changed)
+            _applied(element, changed, onPage[changed.id]?.docPage)
           else
             element,
       ...fresh.values,
@@ -436,7 +436,7 @@ class BoardController(final PageViews views, final BridgeView view)
         block: view.block,
         drawing: BridgeDrawingEdit(
           add: [for (final element in add) _onPage(element)],
-          change: [for (final changed in change) _changeOnPage(changed)],
+          change: paged ? onPage.values.toList() : change,
           remove: remove,
         ),
       ),
@@ -523,11 +523,12 @@ class BoardController(final PageViews views, final BridgeView view)
   }
 
   BridgeElementChange _changeOnPage(BridgeElementChange change) {
-    if (!paged) return change;
-    final element = current(change.id);
-    final page = element?.docPage ?? 0;
-    final at = page < sheets.length ? sheets[page].topLeft : Offset.zero;
+    final page = _nearestPage(
+      Rect.fromLTWH(change.x, change.y, change.w, change.h).center,
+    );
+    final at = sheets[page].topLeft;
     return BridgeElementChange(
+      docPage: page == current(change.id)?.docPage ? null : page,
       id: change.id,
       x: change.x - at.dx,
       y: change.y - at.dy,
@@ -542,8 +543,6 @@ class BoardController(final PageViews views, final BridgeView view)
     );
   }
 
-  static BridgeElement _fresh(BridgeElement element) => copyElement(element);
-
   static BridgeElement _moved(BridgeElement element, Offset by, int page) =>
       copyElement(
         element,
@@ -553,21 +552,25 @@ class BoardController(final PageViews views, final BridgeView view)
         docPage: page,
       );
 
-  static BridgeElement _applied(BridgeElement element, BridgeElementChange c) =>
-      copyElement(
-        element,
-        id: element.id,
-        x: c.x,
-        y: c.y,
-        w: c.w,
-        h: c.h,
-        rotation: c.rotation,
-        color: c.color,
-        width: c.width,
-        arrowhead: c.arrowhead,
-        text: c.text,
-        binding: c.binding,
-      );
+  static BridgeElement _applied(
+    BridgeElement element,
+    BridgeElementChange c,
+    int? page,
+  ) => copyElement(
+    element,
+    id: element.id,
+    docPage: page,
+    x: c.x,
+    y: c.y,
+    w: c.w,
+    h: c.h,
+    rotation: c.rotation,
+    color: c.color,
+    width: c.width,
+    arrowhead: c.arrowhead,
+    text: c.text,
+    binding: c.binding,
+  );
 
   Future<void> toggleStyle() async {
     final next = handDrawn ? DrawingStyle.clean : DrawingStyle.handDrawn;

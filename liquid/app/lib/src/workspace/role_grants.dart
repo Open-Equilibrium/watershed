@@ -92,7 +92,7 @@ class const _Grid({
   required final Map<(BridgeTargetKind, String?), _Target> targets,
   required final ValueChanged<List<BridgeGrant>> onChanged,
 }) extends StatelessWidget {
-  void _replace(int index, BridgeAllows allows, List<String>? actions) {
+  void _replace(int index, Allows allows, List<String>? actions) {
     final old = grants[index];
     onChanged(
       [...grants]

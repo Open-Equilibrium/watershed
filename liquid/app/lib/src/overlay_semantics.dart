@@ -6,10 +6,20 @@ import 'package:flutter/widgets.dart';
 
 import 'linux_scroll.dart';
 import 'linux_wheel.dart';
+import 'theme/glass.dart' show reduceMotion;
 
 class LiquidBinding()
     extends WidgetsFlutterBinding
-    with LinuxTouchpadReach, LinuxWheelGlide, OverlaySemantics;
+    with
+        LinuxTouchpadReach,
+        LinuxWheelGlide,
+        OverlaySemantics,
+        MotionPreference;
+
+mixin MotionPreference on WidgetsBinding {
+  @override
+  bool get disableAnimations => reduceMotion.value || super.disableAnimations;
+}
 
 mixin OverlaySemantics on RendererBinding {
   @override

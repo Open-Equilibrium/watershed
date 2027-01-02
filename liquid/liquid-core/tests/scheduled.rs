@@ -78,6 +78,36 @@ impl Due {
 }
 
 #[test]
+fn a_reverted_run_stays_listed_and_undo_restores_its_result() {
+    let mut it = Due::dated();
+    it.add(at(HOUR));
+    assert_eq!(it.runs(HOUR + 1), 1);
+    let actions = entries(&mut it.w).remove(0).actions;
+    let reverted = it.w.revert(&owner(), &actions).unwrap();
+    assert!(
+        reverted
+            .changed
+            .contains(&liquid_core::Changed::Automations)
+    );
+    let listed = it.w.automations().unwrap();
+    let last = listed[0].last.as_ref().unwrap();
+    assert_eq!(last.added, 1);
+    let undone = it.w.reverted_runs(&listed).unwrap();
+    assert!(undone.contains(last.run.as_ref().unwrap()));
+    let undo = it.w.undo(&owner()).unwrap().unwrap();
+    assert!(undo.changed.contains(&liquid_core::Changed::Automations));
+    assert!(it.w.reverted_runs(&listed).unwrap().is_empty());
+}
+
+#[test]
+fn switching_names_the_automation_in_history() {
+    let mut it = Due::dated();
+    assert!(entries(&mut it.w)[0].title.contains("Remind"));
+    it.switch(false);
+    assert!(entries(&mut it.w)[0].title.contains("Remind"));
+}
+
+#[test]
 fn one_history_entry_per_scheduled_run_keeps_row_authors_and_reverts_together() {
     let mut it = Due::dated();
     let by = field(&mut it.w, &it.log, "By", FieldKind::CreatedBy);
@@ -156,12 +186,19 @@ fn a_person_must_write_the_winning_date_even_after_sync_or_restart() {
     let copy = it.w.replace_store(MemoryStore::default());
     let mut other = Workspace::open(copy.clone()).unwrap();
     it.w.replace_store(copy);
-    for (i, expected) in [false, true, true, false, false].into_iter().enumerate() {
+    for (i, expected) in [false, true, true, false, false, true]
+        .into_iter()
+        .enumerate()
+    {
         let row = row(&mut other, &it.table);
         let write = |clock| cell_change(&it.table, &row, &it.due, at(clock));
         let minute = 10 + i as i64 * 5;
-        if i == 2 {
+        if i == 2 || i == 5 {
             apply(&mut other, write(minute)).unwrap();
+            if i == 5 {
+                apply(&mut other, write(minute + 50)).unwrap();
+                other.undo(&owner()).unwrap().unwrap();
+            }
         } else {
             apply_as(&mut other, &agent, write(minute)).unwrap();
             assert!(entries(&mut other)[0].quiet);
@@ -728,5 +765,66 @@ fn restored_steps_that_need_consent_stay_off_with_a_notice() {
                 .unwrap();
         assert!(!rule.on);
         assert!(restored.left.notices[0].contains("“Review” stays off"));
+    }
+}
+
+#[test]
+fn a_run_is_reverted_only_when_every_part_is_undone() {
+    for partial in [true, false] {
+        let mut it = Due::dated();
+        it.add(at(HOUR));
+        it.add(at(HOUR));
+        assert_eq!(it.runs(HOUR + 1), 2);
+        let actions = entries(&mut it.w).remove(0).actions;
+        assert_eq!(actions.len(), 2);
+        let listed = it.w.automations().unwrap();
+        let first = listed[0].last.as_ref().unwrap().run.clone().unwrap();
+        let chosen = if partial {
+            std::slice::from_ref(&first)
+        } else {
+            &actions
+        };
+        it.w.revert(&owner(), chosen).unwrap();
+        it.w = Workspace::open(it.w.into_store()).unwrap();
+        assert_eq!(
+            it.w.rows(&it.log, &all()).unwrap().count,
+            usize::from(partial)
+        );
+        assert_eq!(entries(&mut it.w)[1].undone, !partial);
+        let listed = it.w.automations().unwrap();
+        assert_eq!(listed[0].last.as_ref().unwrap().run.as_ref(), Some(&first));
+        assert_eq!(
+            it.w.reverted_runs(&listed).unwrap().contains(&first),
+            !partial
+        );
+    }
+}
+
+#[test]
+fn undoing_a_persons_date_restores_the_agent_as_writer() {
+    for identical in [true, false] {
+        let mut it = Due::dated();
+        let agent = scribe(&mut it.w, Template::CanEdit);
+        let one = row(&mut it.w, &it.table);
+        let date = at(HOUR);
+        let write = |value| cell_change(&it.table, &one, &it.due, value);
+        apply_as(&mut it.w, &agent, write(date.clone())).unwrap();
+        let value = if identical {
+            date.clone()
+        } else {
+            at(2 * HOUR)
+        };
+        let confirmed = apply(&mut it.w, write(value)).unwrap().action;
+        it.w.undo(&owner()).unwrap().unwrap();
+        assert_eq!(
+            it.w.undone(std::slice::from_ref(&confirmed)).unwrap(),
+            [confirmed]
+        );
+        it.w = Workspace::open(it.w.into_store()).unwrap();
+        assert_eq!(
+            it.w.rows(&it.table, &all()).unwrap().rows[0].cell(&it.due),
+            Some(&date)
+        );
+        assert_eq!(it.runs(HOUR + 1), 0);
     }
 }

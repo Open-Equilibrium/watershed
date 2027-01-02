@@ -14,7 +14,7 @@ export 'catalog.dart';
 
 Widget? _noPart(String _) => null;
 
-Widget? _noEditor(String _, String _) => null;
+Widget? _noEditor(String _, String _, List<HostAgent> _) => null;
 
 Widget? _nothing() => null;
 
@@ -34,7 +34,9 @@ class const CapabilitySeams({
   final Future<int?> Function(String setId) threadsWith = _noThreads,
   final Widget? Function() sidebarFoot = _nothing,
   final Widget? Function() firstOpen = _nothing,
-  final Widget? Function(String codeId, String fileName) codeEditor = _noEditor,
+  final Widget? Function(String codeId, String fileName, List<HostAgent> agents)
+      codeEditor =
+      _noEditor,
   final Widget? Function(String codeId) checkSlot = _noPart,
   final List<String> Function() hosts = _noHosts,
   final Widget? Function() hostLine = _nothing,

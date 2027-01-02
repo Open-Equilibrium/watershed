@@ -1,25 +1,18 @@
 use std::path::Path;
 
 use liquid_core::{
-    Column, Error, ListedFile, Shown, SourceEntry, SourceFile, SourceFileEntry, SourceFilter,
-    SourceKind, SourceList, SourceRepository, SourceTab, SourceTabSetup,
+    Column, Error, ListedFile, Shown, SourceEntry, SourceFile, SourceFileEntry, SourceKind,
+    SourceList, SourceRepository, SourceTab,
 };
 
-use super::{Mirror, mirrors, same_fields, same_kinds};
+use super::{Mirror, mirrors, same_kinds};
 use crate::api::source::{
     BridgeColumn, BridgeFileEntry, BridgeFileView, BridgeListedFile, BridgeRead, BridgeSource,
-    BridgeSourceFile, BridgeSourceFilter, BridgeSourceKind, BridgeSourceList,
-    BridgeSourceRepository, BridgeSourceTab, BridgeSourceTabSetup,
+    BridgeSourceFile, BridgeSourceKind, BridgeSourceList, BridgeSourceTab,
 };
 
 same_kinds! {
     BridgeSourceList = SourceList { PullRequests, Issues, Branches }
-}
-
-same_fields! {
-    BridgeSourceRepository = SourceRepository { owner, name }
-    BridgeSourceFilter = SourceFilter { field, value }
-    BridgeSourceTabSetup = SourceTabSetup { filters, sort, hidden, order }
 }
 
 mirrors! {
@@ -36,7 +29,7 @@ impl Mirror<BridgeSource> for SourceEntry {
             SourceKind::Folder => (BridgeSourceKind::Folder, None),
             SourceKind::Repository { owner, name } => (
                 BridgeSourceKind::Repository,
-                Some(BridgeSourceRepository { owner, name }),
+                Some(SourceRepository { owner, name }),
             ),
         };
         BridgeSource {

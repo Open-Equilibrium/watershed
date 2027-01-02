@@ -96,6 +96,18 @@ void main() {
     expectOne(inside(card('Groceries'), find.text('42.1')));
   });
 
+  testWidgets(
+    'a finger hold opens the Board card menu on a laptop',
+    variant: TargetPlatformVariant.only(.linux),
+    (tester) async {
+      await layout(.board, tester, rows);
+      await tester.longPress(card('Rent'));
+      await tester.pumpAndSettle();
+      expectOne(find.text('Open in new tab'));
+      expect(cellsSet(), isEmpty);
+    },
+  );
+
   testWidgets('drop below the last card of a short Board column', (
     tester,
   ) async {
@@ -371,6 +383,25 @@ void main() {
   Finder textIn(Finder area, String text) => inside(area, find.text(text));
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
+
+  testWidgets('the Board column is part of the spoken card', (tester) async {
+    await layout(.board, tester, rows);
+    await tabTo(tester, card('Groceries'));
+    expect(tester.getSemantics(find.text('Groceries')).value, contains('Food'));
+  });
+
+  testWidgets('the wide Calendar date is part of the spoken entry', (
+    tester,
+  ) async {
+    final date = day(0, 12);
+    await layout(.calendar, tester, [
+      expenseRow('r1', 'Lunch', date, 'food', 1, true),
+    ]);
+    expect(
+      tester.getSemantics(onDay(date, 'Lunch')).value,
+      allOf(contains('12'), contains(DateFormat.MMMM().format(now))),
+    );
+  });
 
   testWidgets('Calendar distinguishes equal clocks in different zones', (
     tester,

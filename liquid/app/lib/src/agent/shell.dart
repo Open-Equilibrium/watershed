@@ -418,6 +418,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         _notifications = ThreadNotifications(
           state,
           settings,
+          announce: (title) => announce(context, title),
           shown: .merge([state.open, _tabs, _settings, _page]),
           isShown: (listed) =>
               _threadShows() && state.isOpenThread(listed) ||

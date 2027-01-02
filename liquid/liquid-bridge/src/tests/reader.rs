@@ -79,3 +79,56 @@ fn a_reader_ends_with_its_workspace() {
     drop(space);
     assert!(reader.read().is_err());
 }
+
+#[test]
+fn a_new_section_only_needs_one_more_review_until_the_page_is_renamed() {
+    let space = Space::new("reader-review");
+    let reader = space.pending_reader();
+    for _ in 0..2 {
+        space.as_scribe(Mutation::AddSection {
+            page: space.page_id(),
+            id: None,
+            after: None,
+            text: "One".into(),
+        });
+        crate::api::reader::PENDING_READ.set(0);
+        assert_eq!(reader.read().unwrap().pending.len(), 1);
+        assert_eq!(crate::api::reader::PENDING_READ.get(), 1);
+    }
+    space.make(mutation!(RenamePage, page = &space.page, text = "Porto"));
+    assert_eq!(reader.read().unwrap().pending, space.to_review().unwrap());
+}
+
+#[test]
+fn a_row_title_refreshes_earlier_reviews() {
+    use crate::api::database::BridgeCellKind;
+    use liquid_core::{BlockId, RowId};
+    let space = Space::new("reader-row");
+    let table = space.table("Costs");
+    let field = super::database::first_field(&space, &table);
+    let row = space.row(&table);
+    let page = space
+        .with_core(|w| {
+            w.row_page(
+                &BlockId::parse(&table).unwrap(),
+                &RowId::parse(&row).unwrap(),
+            )
+            .unwrap()
+        })
+        .unwrap();
+    space.as_scribe(Mutation::AddSection {
+        page,
+        id: None,
+        after: None,
+        text: "One".into(),
+    });
+    let reader = space.pending_reader();
+    reader.read().unwrap();
+    space.fill(
+        &table,
+        &row,
+        &field,
+        super::space::written(BridgeCellKind::Text, "Travel"),
+    );
+    assert_eq!(reader.read().unwrap().pending, space.to_review().unwrap());
+}

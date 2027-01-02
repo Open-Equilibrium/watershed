@@ -27,6 +27,7 @@ void main() {
   final loaded = <Workspaces>[];
   Map<String, Object?>? model;
   final told = <String>[];
+  SettingsFile? sidebar;
 
   setUp(() async {
     CoreLibrary.instance;
@@ -34,6 +35,7 @@ void main() {
     opened = {};
     model = null;
     told.clear();
+    sidebar = null;
   });
   tearDown(() async {
     for (final workspaces in loaded) {
@@ -51,7 +53,10 @@ void main() {
     final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new)
       ..model = model;
     if (core.bridge.isDisposed) core.reopen();
-    final state = WorkspaceState(core.bridge);
+    final state = WorkspaceState(
+      core.bridge,
+      layout: path.endsWith('/Workspace') ? sidebar : null,
+    );
     state.open.value = await state.start();
     await pumpEventQueue();
     return (state: state, problem: null, unopened: null);
@@ -633,6 +638,68 @@ void main() {
     );
   }
 
+  testWidgets('a late read preserves both unsent Page comments', (
+    tester,
+  ) async {
+    final store = FakePrivateText();
+    var locked = false;
+    Future<Workspaces> restart() async {
+      final texts = PrivateText(() async {
+        if (locked) throw 'locked';
+        return store;
+      });
+      await texts.load();
+      return load(drafts: texts.pageDrafts);
+    }
+
+    var spaces = (await tester.runAsync(restart))!;
+    Future<void> write(String text, {String initial = ''}) async {
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: CommentBox(
+            state: spaces.current!,
+            draft: 'page',
+            hint: 'Comment',
+            send: 'Send',
+            onSend: (_) async => false,
+          ),
+        ),
+      );
+      final field = find.byType(TextField);
+      expect(textIn(tester, field).controller.text, initial);
+      await typeInto(tester, field, text);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+
+    Future<Workspaces> reopen() async {
+      await spaces.saved;
+      await spaces.current!.drain();
+      await close(spaces.current!);
+      return restart();
+    }
+
+    await write('Call Pat');
+    locked = true;
+    spaces = (await tester.runAsync(reopen))!;
+    expect(utf8.decode(store.files['page-comments']!), contains('Call Pat'));
+    await write('Book train');
+    locked = false;
+    await tester.runAsync(spaces.create);
+    expect(spaces.at, 1);
+    await tester.runAsync(() => spaces.switchTo(0));
+    spaces = (await tester.runAsync(reopen))!;
+    final drafts = spaces.current!.commentDrafts.values
+        .map((d) => d.text)
+        .join();
+    expect(drafts, contains('Book train'));
+    expect(drafts, contains('Call Pat'));
+    await write('', initial: 'Book train');
+    spaces = (await tester.runAsync(reopen))!;
+    await write('', initial: 'Call Pat');
+    await tester.runAsync(() => close(spaces.current!));
+  });
+
   testWidgets('comment drafts stay with their Workspace after a quit', (
     tester,
   ) async {
@@ -696,6 +763,19 @@ void main() {
       () => workspaces.deleteForGood(workspaces.trashed.single),
     );
     expect(store.files, isEmpty);
+  });
+
+  test('a saved sidebar collapse survives switching back and saving', () async {
+    sidebar = SettingsFile(File('${dir.path}/sidebar.json'));
+    final spaces = await load();
+    spaces.current!.unfolded['area'] = {'parent'};
+    spaces.current!.saveLayout();
+    await spaces.create();
+    await sidebar!.save({'unfolded': {}});
+    await spaces.switchTo(0);
+    spaces.current!.toggleFold('favorites');
+    await spaces.switchTo(1);
+    expect((await sidebar!.load())!['unfolded'], isEmpty);
   });
 
   test('switching opens the other, and a restart opens the last one', () async {

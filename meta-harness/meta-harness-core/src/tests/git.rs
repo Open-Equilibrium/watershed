@@ -496,3 +496,26 @@ async fn finishing_an_operation_commits_the_whole_index_without_a_pathspec() {
     assert_eq!(sent["commitMessage"], "Resolve");
     assert!(sent.get("filePaths").is_none());
 }
+
+#[tokio::test]
+async fn git_watch_follows_the_thread_into_its_worktree() {
+    use super::thread::{event, follow_answering, projection};
+    let initial = projection(json!({}));
+    let mut moved = initial["thread"].clone();
+    moved["worktreePath"] = json!("/wt");
+    let (fake, thread) = follow_answering(initial, 1, |tag, payload, id| {
+        if tag != "subscribeVcsStatus" {
+            return Vec::new();
+        }
+        let status = local(payload["cwd"].as_str().unwrap());
+        vec![chunk(id, vec![json!({"_tag":"snapshot", "local":status})])]
+    })
+    .await;
+    let mut statuses = thread.git().watch().await.unwrap();
+    assert_eq!(statuses.recv().await.unwrap().changes[0].path, "/repo");
+    fake.send_events(vec![event(2, "thread.updated", moved)]);
+    let next = within("status of the worktree", statuses.recv())
+        .await
+        .unwrap();
+    assert_eq!(next.changes[0].path, "/wt");
+}

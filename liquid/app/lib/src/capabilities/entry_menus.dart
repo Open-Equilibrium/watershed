@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../menu.dart';
 import '../rust/api/capability_sets.dart';
-import '../rust/third_party/liquid_core.dart';
+import '../rust/third_party/liquid_core.dart' hide Clipboard;
 import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -194,6 +194,7 @@ EntryMenu? cliMenu(
   return (choose) => [
     if (canMakeSkill(caps, cli))
       MenuRow.custom(
+        label: 'Make a skill with Tide',
         leading: Icon(
           LucideIcons.sparkles,
           size: WsMetrics.iconMd,

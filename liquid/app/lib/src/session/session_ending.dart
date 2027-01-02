@@ -2,6 +2,7 @@ part of 'session_state.dart';
 
 typedef ThreadAt = ({
   String? address,
+  String environment,
   String root,
   String thread,
   String title,
@@ -16,6 +17,7 @@ typedef ThreadQueues = ({List<ThreadQueue> read, List<UnreadThread> unread});
 extension ThreadsAt on ThreadSession {
   ThreadAt get place => (
     address: address,
+    environment: key.environment!,
     root: root!,
     thread: key.thread,
     title: sessionTitle.value ?? '',
@@ -101,9 +103,16 @@ class _Ended(final ThreadAt at) {
 
 extension SessionEnding on SessionState {
   List<ThreadAt> get reachingLostTools => [
-    for (final HostThread(:address, :root, :thread) in recent.value)
+    for (final HostThread(:address, :environment, :root, :thread)
+        in recent.value)
       if (thread.reachesLost && answers(address))
-        (address: address, root: root, thread: thread.id, title: thread.title),
+        (
+          address: address,
+          environment: environment,
+          root: root,
+          thread: thread.id,
+          title: thread.title,
+        ),
   ];
 
   Future<ThreadQueues> queuesOf(List<ThreadAt> places) async {
@@ -267,16 +276,18 @@ extension SessionEnding on SessionState {
     ThreadAt at,
     Future<T> Function(SessionBackend session) use,
   ) async {
+    final host = liveHost(at.address, at.environment);
     final shown = [
       for (final SessionState(:thread) in (main ?? this).together)
-        if (thread.key.thread == at.thread && thread.address == at.address)
+        if (thread.key == (environment: at.environment, thread: at.thread) &&
+            thread.address == at.address)
           ?thread._session,
     ].firstOrNull;
     if (shown != null) {
       final release = shown.hold();
       return use(shown).whenComplete(release);
     }
-    final opened = await _connected(at.address).open(at.root, at.thread);
+    final opened = await host.open(at.root, at.thread);
     return use(opened).whenComplete(opened.close);
   }
 }

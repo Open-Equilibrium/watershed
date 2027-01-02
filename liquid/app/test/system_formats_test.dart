@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/app_locale.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/history_words.dart';
 import 'package:liquid/src/workspace/region.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
+import 'package:liquid/src/workspace/writing_mentions.dart';
 
 import 'focus_kit.dart';
 
@@ -49,6 +52,10 @@ void main() {
     };
     expect(weekBeginsAfterMonday(const [Locale('en', 'US')]), 0);
     expect((daysLocale(context), numbersLocale(context)), ('en_GB', 'de'));
+    final date = DateTime(2020, 7, 23);
+    final shown = shownDays(daysLocale(context)).format(date);
+    expect(mentionDay(date), shown);
+    expect(dayOf(date, DateTime(2022)), shown);
     final region = regionIn(context);
     expect((region.dayFirst, region.decimal, region.group), (true, ',', '.'));
   });

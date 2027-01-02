@@ -483,27 +483,13 @@ impl GitCheckout {
         self.status.stop();
     }
 
-    pub fn search_entries(&self, query: String, limit: i64) -> Result<Vec<FileEntry>, String> {
-        run(self.git.search_entries(&query, unsigned(limit, 8))).map(Mirror::mirror)
-    }
-
-    pub fn refs(&self, query: String, cursor: i64, limit: i64) -> Result<BridgeRefs, String> {
-        run(self
-            .git
-            .refs(&query, unsigned(cursor, 0), unsigned(limit, 50)))
-        .map(Mirror::mirror)
-    }
-
-    pub fn remote_branches(
-        &self,
-        query: String,
-        cursor: i64,
-        limit: i64,
-    ) -> Result<BridgeRemoteBranches, String> {
-        run(self
-            .git
-            .remote_branches(&query, unsigned(cursor, 0), unsigned(limit, 50)))
-        .map(Mirror::mirror)
+    forward! { git;
+        search_entries(query: String, limit: i64) -> Vec<FileEntry>
+            = (&query, unsigned(limit, 8)) => Mirror::mirror;
+        refs(query: String, cursor: i64, limit: i64) -> BridgeRefs
+            = (&query, unsigned(cursor, 0), unsigned(limit, 50)) => Mirror::mirror;
+        remote_branches(query: String, cursor: i64, limit: i64) -> BridgeRemoteBranches
+            = (&query, unsigned(cursor, 0), unsigned(limit, 50)) => Mirror::mirror;
     }
 
     pub fn verified_branch_links(
@@ -517,16 +503,10 @@ impl GitCheckout {
         links
     }
 
-    pub fn switch(&self, name: String) -> Result<(), String> {
-        run(self.git.switch(&name))
-    }
-
-    pub fn create_branch(&self, name: String) -> Result<(), String> {
-        run(self.git.create_branch(&name))
-    }
-
-    pub fn init(&self) -> Result<(), String> {
-        run(self.git.init())
+    forward! { git;
+        switch(name: String) -> () = (&name);
+        create_branch(name: String) -> () = (&name);
+        init() -> () = ();
     }
 
     pub fn pull(&self) -> Result<Vec<String>, String> {
@@ -615,42 +595,17 @@ impl GitCheckout {
         .map(convert::file_patch)
     }
 
-    pub fn branch_commits(&self, base_ref: Option<String>) -> Result<BranchCommits, String> {
-        run(self.git.branch_commits(base_ref.as_deref())).map(Mirror::mirror)
-    }
-
-    pub fn pull_requests(
-        &self,
-        filter: BridgePullRequestFilter,
-    ) -> Result<BridgePullRequestListing, String> {
-        run(self.git.pull_requests(&filter.mirror())).map(Mirror::mirror)
-    }
-
-    pub fn issues(&self, query: BridgeIssueQuery) -> Result<BridgeIssueListing, String> {
-        run(self.git.issues(&query.mirror())).map(Mirror::mirror)
-    }
-
-    pub fn issue(&self, reference: IssueRef) -> Result<BridgeIssueDetail, String> {
-        run(self.git.issue(&reference.mirror())).map(Mirror::mirror)
-    }
-
-    pub fn issue_comments(
-        &self,
-        reference: IssueRef,
-        cursor: String,
-    ) -> Result<BridgeIssueCommentPage, String> {
-        run(self.git.issue_comments(&reference.mirror(), &cursor)).map(Mirror::mirror)
-    }
-
-    pub fn comment_on_issue(
-        &self,
-        reference: IssueRef,
-        body: String,
-        audience: Option<String>,
-    ) -> Result<(), String> {
-        run(self
-            .git
-            .comment_on_issue(&reference.mirror(), &body, audience.as_deref()))
+    forward! { git;
+        branch_commits(base_ref: Option<String>) -> BranchCommits
+            = (base_ref.as_deref()) => Mirror::mirror;
+        pull_requests(filter: BridgePullRequestFilter) -> BridgePullRequestListing
+            = (&filter.mirror()) => Mirror::mirror;
+        issues(query: BridgeIssueQuery) -> BridgeIssueListing = (&query.mirror()) => Mirror::mirror;
+        issue(reference: IssueRef) -> BridgeIssueDetail = (&reference.mirror()) => Mirror::mirror;
+        issue_comments(reference: IssueRef, cursor: String) -> BridgeIssueCommentPage
+            = (&reference.mirror(), &cursor) => Mirror::mirror;
+        comment_on_issue(reference: IssueRef, body: String, audience: Option<String>) -> ()
+            = (&reference.mirror(), &body, audience.as_deref());
     }
 
     pub fn react_to_issue(
@@ -665,43 +620,19 @@ impl GitCheckout {
             .react_to_issue(&reference.mirror(), subject.as_deref(), &content, reacted))
     }
 
-    pub fn issue_threads(&self, reference: IssueRef) -> Result<Vec<IssueThread>, String> {
-        run(self.git.issue_threads(&reference.mirror())).map(Mirror::mirror)
-    }
-
-    pub fn update_issue(&self, reference: IssueRef, edit: IssueEdit) -> Result<(), String> {
-        run(self.git.update_issue(&reference.mirror(), &edit.mirror()))
-    }
-
-    pub fn set_issue_state(&self, reference: IssueRef, state: String) -> Result<(), String> {
-        run(self.git.set_issue_state(&reference.mirror(), &state))
-    }
-
-    pub fn issue_candidates(
-        &self,
-        scope: IssueScope,
-        query: Option<String>,
-    ) -> Result<BridgeIssueCandidates, String> {
-        run(self.git.issue_candidates(&scope.mirror(), query.as_deref())).map(Mirror::mirror)
-    }
-
-    pub fn pull_request(&self, number: i64) -> Result<BridgePullRequestDetail, String> {
-        run(self.git.pull_request(count(number))).map(convert::pull_request_detail)
-    }
-
-    pub fn pull_request_files(
-        &self,
-        number: i64,
-        commit: Option<String>,
-    ) -> Result<BridgePullRequestDiff, String> {
-        run(self
-            .git
-            .pull_request_files(count(number), commit.as_deref()))
-        .map(Mirror::mirror)
-    }
-
-    pub fn pull_request_activity(&self, number: i64) -> Result<PullRequestActivity, String> {
-        run(self.git.pull_request_activity(count(number))).map(Mirror::mirror)
+    forward! { git;
+        issue_threads(reference: IssueRef) -> Vec<IssueThread>
+            = (&reference.mirror()) => Mirror::mirror;
+        update_issue(reference: IssueRef, edit: IssueEdit) -> ()
+            = (&reference.mirror(), &edit.mirror());
+        set_issue_state(reference: IssueRef, state: String) -> () = (&reference.mirror(), &state);
+        issue_candidates(scope: IssueScope, query: Option<String>) -> BridgeIssueCandidates
+            = (&scope.mirror(), query.as_deref()) => Mirror::mirror;
+        pull_request(number: i64) -> BridgePullRequestDetail
+            = (count(number)) => convert::pull_request_detail;
+        pull_request_files(number: i64, commit: Option<String>) -> BridgePullRequestDiff
+            = (count(number), commit.as_deref()) => Mirror::mirror;
+        pull_request_activity(number: i64) -> PullRequestActivity = (count(number)) => Mirror::mirror;
     }
 
     pub fn pull_request_artifacts(&self, at: ArtifactPage) -> Result<PullRequestArtifacts, String> {
@@ -730,12 +661,9 @@ impl GitCheckout {
         run(self.git.pull_request_sizes(&pulls)).map(Mirror::mirror)
     }
 
-    pub fn forget_pull_request(&self, number: i64) -> Result<(), String> {
-        run(self.git.forget_pull_request(count(number)))
-    }
-
-    pub fn update_pull_request(&self, number: i64, edit: PullRequestEdit) -> Result<(), String> {
-        run(self.git.update_pull_request(count(number), &edit.mirror()))
+    forward! { git;
+        forget_pull_request(number: i64) -> () = (count(number));
+        update_pull_request(number: i64, edit: PullRequestEdit) -> () = (count(number), &edit.mirror());
     }
 
     pub fn react_to_pull_request(
@@ -750,15 +678,9 @@ impl GitCheckout {
             .react_to_pull_request(count(number), subject.as_deref(), &content, reacted))
     }
 
-    pub fn reviewer_candidates(
-        &self,
-        number: i64,
-        query: Option<String>,
-    ) -> Result<BridgeReviewerCandidates, String> {
-        run(self
-            .git
-            .reviewer_candidates(count(number), query.as_deref()))
-        .map(Mirror::mirror)
+    forward! { git;
+        reviewer_candidates(number: i64, query: Option<String>) -> BridgeReviewerCandidates
+            = (count(number), query.as_deref()) => Mirror::mirror;
     }
 
     pub fn request_reviewers(
@@ -776,23 +698,11 @@ impl GitCheckout {
             .request_reviewers(count(number), &reviewers, requested))
     }
 
-    pub fn label_candidates(&self, number: i64) -> Result<BridgeLabelCandidates, String> {
-        run(self.git.label_candidates(count(number))).map(Mirror::mirror)
-    }
-
-    pub fn set_pull_request_labels(
-        &self,
-        number: i64,
-        labels: Vec<String>,
-        applied: bool,
-    ) -> Result<(), String> {
-        run(self
-            .git
-            .set_pull_request_labels(count(number), &labels, applied))
-    }
-
-    pub fn pull_request_stack(&self, number: i64) -> Result<Option<PullRequestStack>, String> {
-        run(self.git.pull_request_stack(count(number))).map(Mirror::mirror)
+    forward! { git;
+        label_candidates(number: i64) -> BridgeLabelCandidates = (count(number)) => Mirror::mirror;
+        set_pull_request_labels(number: i64, labels: Vec<String>, applied: bool) -> ()
+            = (count(number), &labels, applied);
+        pull_request_stack(number: i64) -> Option<PullRequestStack> = (count(number)) => Mirror::mirror;
     }
 
     pub fn submit_pull_request_review(
@@ -818,16 +728,9 @@ impl GitCheckout {
         Ok(threads.into_iter().map(convert::review_thread).collect())
     }
 
-    pub fn pull_request_thread_comments(
-        &self,
-        number: i64,
-        thread: String,
-        cursor: String,
-    ) -> Result<BridgeThreadPage, String> {
-        run(self
-            .git
-            .pull_request_thread_comments(count(number), &thread, &cursor))
-        .map(Mirror::mirror)
+    forward! { git;
+        pull_request_thread_comments(number: i64, thread: String, cursor: String) -> BridgeThreadPage
+            = (count(number), &thread, &cursor) => Mirror::mirror;
     }
 
     pub fn reply_to_pull_request_thread(
@@ -859,16 +762,10 @@ impl GitCheckout {
             .update_comment(count(number), &comment, &from_visible(&body)))
     }
 
-    pub fn review_guide(&self, number: i64) -> Result<BridgeReviewGuide, String> {
-        run(self.git.review_guide(count(number))).map(convert::review_guide)
-    }
-
-    pub fn generate_review_guide(&self, number: i64) -> Result<(), String> {
-        run(self.git.generate_review_guide(count(number)))
-    }
-
-    pub fn pull_request_viewed(&self, number: i64) -> Result<Vec<BridgeFileViewed>, String> {
-        run(self.git.pull_request_viewed(count(number))).map(Mirror::mirror)
+    forward! { git;
+        review_guide(number: i64) -> BridgeReviewGuide = (count(number)) => convert::review_guide;
+        generate_review_guide(number: i64) -> () = (count(number));
+        pull_request_viewed(number: i64) -> Vec<BridgeFileViewed> = (count(number)) => Mirror::mirror;
     }
 
     pub fn set_pull_request_viewed(
@@ -906,29 +803,13 @@ impl GitCheckout {
         run(self.git.run_pull_request_action(count(number), &action))
     }
 
-    pub fn pull_request_worktree(&self, url: String) -> Result<BridgeCheckedOut, String> {
-        run(self.git.pull_request_worktree(&url)).map(Mirror::mirror)
-    }
-
-    pub fn resolve_pull_request(&self, reference: String) -> Result<ResolvedPullRequest, String> {
-        run(self.git.resolve_pull_request(&reference)).map(Mirror::mirror)
-    }
-
-    pub fn check_out_pull_request(
-        &self,
-        reference: String,
-        worktree: bool,
-    ) -> Result<BridgeCheckedOut, String> {
-        run(self.git.check_out_pull_request(&reference, worktree)).map(Mirror::mirror)
-    }
-
-    pub fn publish(
-        &self,
-        provider: String,
-        repository: String,
-        public: bool,
-    ) -> Result<(), String> {
-        run(self.git.publish(&provider, &repository, public))
+    forward! { git;
+        pull_request_worktree(url: String) -> BridgeCheckedOut = (&url) => Mirror::mirror;
+        resolve_pull_request(reference: String) -> ResolvedPullRequest = (&reference) => Mirror::mirror;
+        check_out_pull_request(reference: String, worktree: bool) -> BridgeCheckedOut
+            = (&reference, worktree) => Mirror::mirror;
+        publish(provider: String, repository: String, public: bool) -> ()
+            = (&provider, &repository, public);
     }
 }
 

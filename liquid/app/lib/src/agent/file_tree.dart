@@ -196,10 +196,12 @@ class _FileTreeState() extends State<FileTree> with Owns {
   }
 
   Future<void> _menu(FileEntry entry, Offset at) async {
+    final session = widget.session;
+    final links = widget.links;
     final shell = await _shell;
-    final local = widget.links != null;
-    final editors = (await widget.links)?.editors ?? const <String>[];
-    if (!mounted) return;
+    final local = links != null;
+    final editors = (await links)?.editors ?? const <String>[];
+    if (!mounted || widget.session != session) return;
     final path = entry.path;
     final manager = editors.contains('file-manager');
     final others = [...editors.where((editor) => editor != 'file-manager')];
@@ -272,7 +274,7 @@ class _FileTreeState() extends State<FileTree> with Owns {
           ),
       ],
     );
-    chosen?.call();
+    if (mounted && widget.session == session) chosen?.call();
   }
 
   @override
@@ -334,6 +336,7 @@ class _FileTreeState() extends State<FileTree> with Owns {
               ]
             : [entry.path];
         return Draggable<FileMention>(
+          key: ValueKey((widget.session, entry.path)),
           affinity: .horizontal,
           data: FileMention(dragged.map(fileMention).join(' ')),
           onDragEnd: (_) => setState(_picked.clear),
@@ -348,7 +351,7 @@ class _FileTreeState() extends State<FileTree> with Owns {
               ),
             ),
           ),
-          child: GestureDetector(
+          child: MenuGesture(
             excludeFromSemantics: true,
             onSecondaryTapUp: (details) =>
                 unawaited(_menu(entry, details.globalPosition)),

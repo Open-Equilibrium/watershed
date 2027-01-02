@@ -143,6 +143,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
     super.initState();
     _text.addListener(_typed);
     listen(_state.rowPages, _redraw);
+    listen(_state.rowPages.tableChanges, _refresh);
     listen(_state.areas, _watchPages);
     _watchPages();
     unawaited(

@@ -1,6 +1,6 @@
-use liquid_core::{KnownAgents, LinkKind, PageId};
+use liquid_core::{KnownAgents, LinkKind, NamedAgent, PageId};
 
-use super::automation::{BridgeNamedAgent, BridgeWorker};
+use super::automation::BridgeWorker;
 use super::history::BridgeActor;
 use super::replica::LiquidWorkspace;
 use super::workspace::BridgeApplied;
@@ -15,7 +15,7 @@ const ELSEWHERE: &str = "only an agent on this computer can answer a comment";
 pub struct BridgeKnownAgents {
     pub host: String,
     pub host_name: String,
-    pub agents: Vec<BridgeNamedAgent>,
+    pub agents: Vec<NamedAgent>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +44,13 @@ pub struct BridgeComments {
 pub fn mentioned_names(text: String) -> Vec<String> {
     let names = liquid_core::mentioned_names(&text);
     names.into_iter().map(str::to_owned).collect()
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn comment_parts(text: String) -> Vec<(String, Option<String>, bool)> {
+    liquid_core::comment_parts(&text)
+        .map(|(shown, url, mention)| (shown.to_owned(), url.map(Into::into), mention))
+        .collect()
 }
 
 pub type BridgeCommentQuote = (String, String, Vec<(String, bool)>);

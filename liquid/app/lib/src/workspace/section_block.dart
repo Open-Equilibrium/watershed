@@ -1,8 +1,9 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart' show kPrimaryButton;
+import 'package:flutter/gestures.dart' show TapGestureRecognizer;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/semantics.dart' show SemanticsBinding;
 
 import '../after_build.dart';
 import '../editing/text_change.dart';
@@ -17,6 +18,7 @@ import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../text.dart' show messageOf;
 import '../theme/theme.dart';
+import '../told.dart';
 import '../theme/tokens.g.dart';
 import 'web/web_embed_view.dart';
 import 'web/web_engine.dart';
@@ -70,6 +72,7 @@ class SectionBlockState()
 
   String? _block;
   Caret? _wanted;
+  TapGestureRecognizer? _loadingTap;
   Offset? _loadingClick;
   String? _view;
   late bool _loaded = widget.view == null;
@@ -197,6 +200,7 @@ class SectionBlockState()
 
   @override
   void dispose() {
+    _loadingTap?.dispose();
     _pause?.cancel();
     _detach();
     _changes?.dispose();
@@ -212,7 +216,7 @@ class SectionBlockState()
   }
 
   void _report(Object error) {
-    if (mounted) _state.readFailed(error);
+    if (mounted) _state.readFailedFor(_block, error);
   }
 
   void _readied() {
@@ -249,7 +253,7 @@ class SectionBlockState()
     final List<BridgeParagraph> stored;
     try {
       stored = await _kept!();
-      _views.state.readSucceeded();
+      _views.state.readSucceeded(_block);
     } on Object catch (error) {
       _report(error);
       return;
@@ -1218,6 +1222,8 @@ class SectionBlockState()
   Object? _formulaOpening;
 
   void _forgetPending() {
+    _loadingTap?.dispose();
+    _loadingTap = null;
     _loadingClick = null;
     _formulaOpening = null;
     _valueAt = null;
@@ -1312,7 +1318,28 @@ class SectionBlockState()
     final style = model.paras[para].style;
     if (style == .todo || style == .done) {
       model.restyle(para, style == .done ? .todo : .done);
+      if (SemanticsBinding.instance.semanticsEnabled) {
+        announce(context, style == .done ? 'Unchecked' : 'Checked');
+      }
     }
+  }
+
+  void _press(PointerDownEvent event) {
+    final tap = TapGestureRecognizer()
+      ..onTapUp = (up) {
+        final active = editor;
+        if (active == null) {
+          _loadingClick = up.globalPosition;
+        } else {
+          active.placeAt(up.globalPosition);
+        }
+      }
+      ..addPointer(event);
+    scheduleMicrotask(() {
+      if (!mounted) return tap.dispose();
+      _loadingTap?.dispose();
+      _loadingTap = tap;
+    });
   }
 
   @override
@@ -1321,11 +1348,7 @@ class SectionBlockState()
     if (!_loaded) {
       return Listener(
         behavior: HitTestBehavior.opaque,
-        onPointerDown: (event) {
-          if (event.buttons == kPrimaryButton) {
-            scheduleMicrotask(() => _loadingClick = event.position);
-          }
-        },
+        onPointerDown: _press,
         child: const SizedBox(
           width: double.infinity,
           height: WsMetrics.lhProse,

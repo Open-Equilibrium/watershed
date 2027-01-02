@@ -221,7 +221,7 @@ void main() {
                 BridgeGrant(
                   kind: .page,
                   id: kit.page,
-                  allows: const BridgeAllows(
+                  allows: const Allows(
                     read: true,
                     comment: false,
                     propose: false,
@@ -335,12 +335,12 @@ void main() {
     expectOne(mentioning(['sensitive change', 'approval']));
     await tap(tester, find.byKey(const Key('sensitive deletion')));
     expect(lastRole(kit).sensitive, [
-      BridgeSensitive.permission,
-      BridgeSensitive.grant,
-      BridgeSensitive.automation,
+      Sensitive.permission,
+      Sensitive.grant,
+      Sensitive.automation,
     ]);
     await tap(tester, find.byKey(const Key('sensitive deletion')));
-    expect(lastRole(kit).sensitive, BridgeSensitive.values);
+    expect(lastRole(kit).sensitive, Sensitive.values);
   });
 
   testWidgets(

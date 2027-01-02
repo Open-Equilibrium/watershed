@@ -77,9 +77,8 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
     ),
   );
 
-  Widget _more(EntryMenu menu, bool shown) => Opacity(
-    opacity: shown ? 1 : 0,
-    alwaysIncludeSemantics: true,
+  Widget _more(EntryMenu menu, bool shown) => Revealed(
+    shown: shown,
     child: Focus(
       canRequestFocus: false,
       onFocusChange: (focused) => setState(() => _focused = focused),
@@ -170,10 +169,9 @@ class _CapabilitySideRowState() extends State<CapabilitySideRow> {
     final content = _content(context.ws);
     final menu = widget.menu;
     final node = widget.node;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
+    return ActionRegion(
+      onHover: (over) => setState(() => _hovered = over),
+      child: MenuGesture(
         excludeFromSemantics: true,
         onSecondaryTapUp: menu == null
             ? null

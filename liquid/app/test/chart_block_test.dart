@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/chart_block.dart';
 import 'package:liquid/src/workspace/chart_painter.dart';
 import 'package:liquid/src/workspace/condition_editor.dart';
 import 'package:liquid/src/workspace/time_chart.dart';
+import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
 import 'condition_kit.dart';
 import 'core_kit.dart';
@@ -93,16 +94,18 @@ void main() {
     await tester.pumpAndSettle(const Duration(milliseconds: 200));
   }
 
+  TimePlot plotOf(WidgetTester tester) => tester
+      .widgetList<CustomPaint>(find.byType(CustomPaint))
+      .map((paint) => paint.painter)
+      .whereType<TimeChartPainter>()
+      .single
+      .plot;
+
   Future<void> restOnToday(WidgetTester tester) async {
     final pointer = await tester.createGesture(kind: .mouse);
     await pointer.addPointer(location: .zero);
     addTearDown(pointer.removePointer);
-    final plot = tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((paint) => paint.painter)
-        .whereType<TimeChartPainter>()
-        .single
-        .plot;
+    final plot = plotOf(tester);
     final today = Offset(plot.x(plot.scale.last + 0.5), 60);
     await pointer.moveTo(tester.getTopLeft(find.byType(TimeChart)) + today);
     await told(tester);
@@ -124,6 +127,59 @@ void main() {
     );
     return moved;
   }
+
+  Future<void> showTime(WidgetTester tester) async {
+    await ofExpenses(tester);
+    await choose(tester, 'Value', 'Sum of Amount');
+    await choose(tester, 'Along', 'Time, one step per day');
+    await tap(tester, keyed('chart data').hitTestable());
+  }
+
+  for (final focused in ['none', 'chart']) {
+    testWidgets('Alt Left returns with focus on $focused', (tester) async {
+      await showTime(tester);
+      final area = kit.core.areas.single.id;
+      final other = kit.change(
+        mutation(.createPage, area: area, text: 'Other'),
+      );
+      kit.workspace.open.value = OpenPage(area, other.page!);
+      await tester.pumpAndSettle();
+      kit.workspace.open.value = OpenPage(area, kit.page);
+      await tester.pumpAndSettle();
+      await tabTo(tester, find.byType(TimeChart));
+      expectOne(tip);
+      if (focused == 'none') {
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pumpAndSettle();
+      }
+      await chord(tester, .altLeft, .arrowLeft);
+      expect(kit.workspace.open.value?.page, other.page);
+    }, variant: TargetPlatformVariant.only(.linux));
+  }
+
+  testWidgets('arrow keys show the tip and give a spoken intermediate value', (
+    tester,
+  ) async {
+    await showTime(tester);
+    for (var i = 0; i < 2; i++) {
+      kit.core.pass(const Duration(days: 1));
+      raise(5);
+      await tester.pumpAndSettle();
+    }
+    await tabTo(tester, find.byType(TimeChart));
+    expectOne(tip);
+    final heard = heardAnnouncements();
+    await key(tester, .arrowRight);
+    final scale = plotOf(tester).scale;
+    final step = scale.first + 1;
+    expect(step, lessThan(scale.last));
+    expect(
+      heard.single,
+      allOf(contains(scale.long(step)), contains(scale.said(step))),
+    );
+    await key(tester, .tab);
+    expectNone(tip);
+  });
 
   testWidgets('/chart adds a Chart; its panel picks the data', (tester) async {
     await kit.show(tester, [TablePart(expenses), const TextPart('')]);

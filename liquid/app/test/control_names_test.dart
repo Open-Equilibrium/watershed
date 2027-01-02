@@ -178,7 +178,11 @@ void main() {
               label: 'More',
               submenu: [MenuRow(label: 'Inner')],
             ),
-            MenuRow.custom(child: const Text('Own'), onTap: () {}),
+            MenuRow.custom(
+              label: 'Own',
+              child: const Text('Own'),
+              onTap: () {},
+            ),
             const MenuRow(label: 'Told'),
           ],
         ),

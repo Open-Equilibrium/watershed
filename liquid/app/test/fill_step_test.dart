@@ -194,6 +194,19 @@ void main() {
     expect(_kept(kit).setup.outside, true);
   }, variant: _mac);
 
+  testWidgets('a failed Role check can be retried before switching on', (
+    tester,
+  ) async {
+    final kit = await _show(tester);
+    kit.core.failures['automation_denial'] = 'offline';
+    await _edit(tester, kit, sorting(kit));
+    expect(tester.widget<Switch>(_switch).onChanged, isNull);
+    kit.core.failures.clear();
+    await tester.ensureVisible(find.text('Retry'));
+    await tap(tester, find.text('Retry'));
+    expect(tester.widget<Switch>(_switch).onChanged, isNotNull);
+  }, variant: _mac);
+
   for (final ticks in [false, true]) {
     testWidgets('switching on ${ticks ? 'with rows from outside ' : ''}'
         'counts only for the setup shown', (tester) async {
@@ -220,7 +233,12 @@ void main() {
       if (ticks) {
         await tap(tester, find.text('Agents may work on rows from outside'));
       }
+      if (!ticks) kit.core.refuseNextQuery = .database;
       await tap(tester, find.text('Switch on'));
+      if (!ticks) {
+        expect(_kept(kit).on_, false);
+        await tap(tester, find.text('Retry'));
+      }
       expect(_kept(kit).on_, false);
       expect(_kept(kit).setup.outside, false);
       expectOne(find.textContaining('a new thread on Build server'));

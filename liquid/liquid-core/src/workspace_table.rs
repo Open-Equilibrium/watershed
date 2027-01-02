@@ -475,10 +475,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(Vec<Document>, Vec<Changed>), Error> {
         let fields = database::read(doc, table)?.map_or_else(Vec::new, |read| read.fields);
         let (touched, changed) = connection::connect(self, connection::of_table(table, &fields))?;
-        let targets: Vec<BlockId> = fields
-            .iter()
-            .filter_map(|field| field.link.clone())
-            .collect();
+        let targets = link_index::targets(doc, table)?;
         link_index::relink(self.doc(&Document::Workspace)?, table, &targets)?;
         Ok((touched, changed))
     }

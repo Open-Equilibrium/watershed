@@ -1,7 +1,7 @@
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, Weak};
 
-use liquid_core::{AreaId, BlockId, PageId};
+use liquid_core::{AreaId, BlockId, PageId, ReviewCursor};
 
 use super::history::BridgePending;
 use super::replica::LiquidWorkspace;
@@ -26,11 +26,11 @@ pub struct BridgePart {
 enum Given {
     Pages(AreaId, Kept<BridgePage>),
     Section(PageId, BlockId, Kept<BridgeParagraph>),
-    Pending(Kept<BridgePending>),
+    Pending(Kept<BridgePending>, ReviewCursor),
 }
 
 pub(crate) struct Kept<T> {
-    given: Vec<T>,
+    given: VecDeque<T>,
     rest: Option<Rest<T>>,
 }
 
@@ -75,9 +75,15 @@ impl BridgeReader {
                 })?;
                 BridgePart { paragraphs, ..part }
             }
-            Given::Pending(kept) => {
-                let (part, pending) = kept.part(changes, || {
-                    Ok(workspace.to_review().map_err(message)?.mirror())
+            Given::Pending(kept, cursor) => {
+                let (part, pending) = kept.read_part(changes, |interrupted| {
+                    if interrupted {
+                        *cursor = ReviewCursor::default();
+                    }
+                    let (prepend, items) = workspace.reviews_since(cursor).map_err(message)?;
+                    #[cfg(test)]
+                    PENDING_READ.set(items.len());
+                    Ok((prepend, items.mirror()))
                 })?;
                 BridgePart { pending, ..part }
             }
@@ -101,7 +107,7 @@ impl LiquidWorkspace {
 
     #[flutter_rust_bridge::frb(sync)]
     pub fn pending_reader(&self) -> BridgeReader {
-        self.reader(Given::Pending(Kept::default()))
+        self.reader(Given::Pending(Kept::default(), ReviewCursor::default()))
     }
 
     fn reader(&self, given: Given) -> BridgeReader {
@@ -119,7 +125,7 @@ fn same<'a, T: PartialEq + 'a>(pairs: impl Iterator<Item = (&'a T, &'a T)>) -> u
 impl<T> Default for Kept<T> {
     fn default() -> Self {
         Self {
-            given: Vec::new(),
+            given: VecDeque::new(),
             rest: None,
         }
     }
@@ -131,15 +137,35 @@ impl<T: Clone + PartialEq> Kept<T> {
         changes: u64,
         read: impl FnOnce() -> Result<Vec<T>, String>,
     ) -> Result<(BridgePart, Vec<T>), String> {
-        let rest = self.rest.take().filter(|rest| rest.changes == changes);
-        let (at, removed, mut items) = match rest {
-            Some(rest) => (rest.at, 0, rest.items),
-            None => self.changed(read()?),
+        self.read_part(changes, |_| Ok((false, read()?)))
+    }
+
+    fn read_part(
+        &mut self,
+        changes: u64,
+        read: impl FnOnce(bool) -> Result<(bool, Vec<T>), String>,
+    ) -> Result<(BridgePart, Vec<T>), String> {
+        let (at, removed, mut items) = match self.rest.take() {
+            Some(rest) if rest.changes == changes => (rest.at, 0, rest.items),
+            rest => match read(rest.is_some())? {
+                (true, added) => (0, 0, added.into()),
+                (false, now) => self.changed(now),
+            },
         };
         let part: Vec<T> = items
             .drain(..items.len().min(MAX_WINDOW as usize))
             .collect();
-        drop(self.given.splice(at..at + removed, part.iter().cloned()));
+        if at == 0 {
+            self.given.drain(..removed);
+            for item in part.iter().rev() {
+                self.given.push_front(item.clone());
+            }
+        } else {
+            let tail = self.given.split_off(at + removed);
+            self.given.truncate(at);
+            self.given.extend(part.iter().cloned());
+            self.given.extend(tail);
+        }
         let more = !items.is_empty();
         self.rest = more.then(|| Rest {
             changes,
@@ -158,8 +184,13 @@ impl<T: Clone + PartialEq> Kept<T> {
     fn changed(&self, mut now: Vec<T>) -> (usize, usize, VecDeque<T>) {
         let given = &self.given;
         let at = same(given.iter().zip(&now));
-        let end = same(given[at..].iter().rev().zip(now[at..].iter().rev()));
+        let end = same(given.range(at..).rev().zip(now[at..].iter().rev()));
         now.truncate(now.len() - end);
         (at, given.len() - end - at, now.split_off(at).into())
     }
+}
+
+#[cfg(test)]
+thread_local! {
+    pub(crate) static PENDING_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }

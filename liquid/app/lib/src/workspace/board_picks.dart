@@ -122,10 +122,11 @@ extension _BoardPicks on _BoardLayoutState {
   }
 
   Widget _pickable(BridgeRow row, _Cell cell, String card, Widget shown) =>
-      MouseRegion(
-        onEnter: (_) => _hovered.value = card,
-        onExit: (_) {
-          if (_hovered.value == card) _hovered.value = null;
+      ActionRegion(
+        onHover: (over) {
+          if (over || _hovered.value == card) {
+            _hovered.value = over ? card : null;
+          }
         },
         child: Stack(
           children: [

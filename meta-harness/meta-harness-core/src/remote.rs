@@ -28,6 +28,7 @@ mod device_calls;
 mod handles;
 pub(crate) mod traffic;
 
+pub use crate::t3::fresh_id;
 pub use device_calls::{DeviceLine, DeviceReader, DeviceWriter};
 pub use handles::{Git, Project, Thread};
 use traffic::{Counted, Heard, Line};

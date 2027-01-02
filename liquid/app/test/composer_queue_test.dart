@@ -11,11 +11,13 @@ import 'package:liquid/src/rust/api/attachments.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/api/thread.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/media_block.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
+import 'fake_private_text.dart';
 import 'focus_kit.dart';
 import 'scheduled_tasks_kit.dart';
 
@@ -70,6 +72,7 @@ void main() {
     WidgetTester tester,
     List<BridgeTurn> queued, {
     void Function(FakeAgentHost host)? prepare,
+    PrivateText? texts,
   }) => showChat(
     tester,
     transcript: [userMessage(1, 'Run the build')],
@@ -79,11 +82,79 @@ void main() {
       threadOf('thread-2', title: 'Add tests'),
     ],
     prepare: prepare,
+    privateText: texts,
   );
 
   Future<void> stash(ChatBench chat) => chat.press(.keyS);
 
   final edit = find.byTooltip('Edit in the composer');
+
+  testWidgets('selecting another queued item preserves unsaved typing', (
+    tester,
+  ) async {
+    final chat = await show(tester, [
+      _queued(2, 'First'),
+      _queued(3, 'Second'),
+    ]);
+    await chat.type('Afterwards');
+    await tap(tester, edit.first);
+    await chat.type('Revised first');
+    await tap(tester, edit.last);
+    expect(chat.draft.text, 'Second');
+    await tap(tester, edit.first);
+    expect(chat.draft.text, 'Revised first');
+    await tap(tester, find.text('Cancel'));
+    expect(chat.draft.text, 'Afterwards');
+  });
+
+  testWidgets('restart keeps each revision with its queued turn', (
+    tester,
+  ) async {
+    final store = FakePrivateText();
+    Future<ChatBench> start(String second) async {
+      final texts = PrivateText(() async => store);
+      final chat = await show(tester, [
+        _queued(2, 'First'),
+        _queued(3, second),
+      ], texts: texts);
+      await texts.load();
+      await tester.pumpAndSettle();
+      return chat;
+    }
+
+    final before = await start('Second');
+    await before.type('Parent only');
+    await tap(tester, edit.first);
+    await before.type('/side Research');
+    await tap(tester, edit.last);
+    await before.type('Revised second');
+    await before.state.dispose();
+    final after = await start('Revised remotely');
+    expect(after.draft.text, 'Parent only');
+    await tap(tester, edit.first);
+    expect(after.draft.text, '/side Research');
+    await tap(tester, edit.last);
+    expect(after.draft.text, 'Revised second');
+    await keyAndPump(tester, .enter);
+    expect(after.actions, isEmpty);
+    await tap(tester, find.text('Cancel'));
+    expect(after.draft.text, 'Parent only');
+  });
+
+  testWidgets('a known remote revision is not silently overwritten', (
+    tester,
+  ) async {
+    final chat = await show(tester, [_queued(2, 'First')]);
+    await tap(tester, edit);
+    await chat.type('Local revision');
+    await chat.setTurns([runningTurn(1), _queued(2, 'Remote revision')]);
+    expect(chat.state.thread.queued.value.single.prompt, 'Remote revision');
+    await tester.sendKeyEvent(.enter);
+    await tester.pumpAndSettle();
+    expect(chat.actions, isNot(contains('edit 2 Local revision')));
+    expect(chat.draft.text, 'Local revision');
+    expect(chat.state.notice.value, isNotNull);
+  });
 
   testWidgets('a failed queue save keeps the edit open for retry', (
     tester,
@@ -206,7 +277,12 @@ void main() {
         expect(chat.draft.text, isEmpty);
         expect(chat.state.composerDrafts.attachments.idle, isTrue);
         await chat.open('thread-1', session);
-        expect(chat.draft.text, 'Look\n\nNext');
+        expect(chat.draft.text, 'Next');
+        expect(chat.state.composerDrafts.attachments.idle, isTrue);
+        await chat.submit();
+        expect(chat.actions.last, 'send Next');
+        await tap(tester, edit);
+        expect(chat.draft.text, 'Look');
         final files = chat.state.composerDrafts.attachments;
         expect(files.ready.single.name, 'a.png');
         expect(files.imageOf(files.items.single), _png.bytes);

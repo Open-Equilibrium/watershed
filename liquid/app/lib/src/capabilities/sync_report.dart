@@ -1,3 +1,6 @@
+import 'dart:collection';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 
 import '../format.dart';
@@ -73,6 +76,7 @@ class const HostQuestion({
 });
 
 typedef HostFailure = ({
+  bool placing,
   String? address,
   String name,
   DateTime at,
@@ -305,6 +309,37 @@ List<String> deletedValues(BridgeBlockReport report) => [
 bool sameReport(BridgeBlockReport a, BridgeBlockReport b) =>
     sameVersion(hostVersion(a), hostVersion(b)) &&
     listEquals(deletedValues(a), deletedValues(b));
+
+bool storedVersion(CapabilityBlock block, Object? stored, Object? sent) {
+  if (sameVersion(stored, sent)) return true;
+  if (block.kind != .mcpServer || stored is! String || sent is! String) {
+    return false;
+  }
+  String canonical(String text) => jsonEncode(
+    jsonDecode(
+      text,
+      reviver: (key, value) {
+        if (value is! Map<String, Object?>) return value;
+        if (key == null) {
+          value.removeWhere(
+            (key, value) =>
+                value == null ||
+                key == 'args' && value is List && value.isEmpty ||
+                (key == 'env' || key == 'headers') &&
+                    value is Map &&
+                    value.isEmpty,
+          );
+        }
+        return SplayTreeMap<String, Object?>.of(value);
+      },
+    ),
+  );
+  try {
+    return canonical(stored) == canonical(sent);
+  } on FormatException {
+    return false;
+  }
+}
 
 bool sameVersion(Object? a, Object? b) => switch ((a, b)) {
   (final Map<String, String> a, final Map<String, String> b) => mapEquals(a, b),

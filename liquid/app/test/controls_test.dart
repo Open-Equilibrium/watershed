@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +90,101 @@ void main() {
       await key(tester, .enter);
       expect(picked, 'Second');
       expect(heard, ['Options']);
+    },
+  );
+
+  testWidgets(
+    'finger hold opens the menu without stealing taps, drags or selection',
+    variant: linux,
+    (tester) async {
+      final events = <String>[];
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: ListView(
+            children: [
+              TapButton(
+                onTap: () => events.add('tap'),
+                onSecondaryTapUp: (_) => events.add('menu'),
+                child: Column(
+                  children: [
+                    const Text('Row'),
+                    GestureDetector(
+                      onLongPress: () => events.add('select'),
+                      child: const Text('Text'),
+                    ),
+                    GestureDetector(
+                      onHorizontalDragStart: (_) => events.add('drag'),
+                      child: const Text('Drag'),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 1500),
+            ],
+          ),
+        ),
+      );
+      final row = find.text('Row');
+      await tester.tap(row);
+      await tester.longPress(find.text('Text'));
+      await tester.drag(find.text('Drag'), const Offset(100, 0));
+      await tester.longPress(row, kind: PointerDeviceKind.mouse);
+      await tester.longPress(row);
+      await tester.drag(row, const Offset(0, -120));
+      await tester.pump();
+      expect(
+        tester.state<ScrollableState>(find.byType(Scrollable)).position.pixels,
+        greaterThan(0),
+      );
+      expect(events, ['tap', 'select', 'drag', 'tap', 'menu']);
+    },
+  );
+
+  testWidgets(
+    'a finger tap reveals message actions until the pointer moves elsewhere',
+    variant: linux,
+    (tester) async {
+      var pressed = false;
+      await pumpApp(
+        tester,
+        Scaffold(
+          body: HoverActions(
+            end: false,
+            message: const Text('Draft'),
+            actions: [
+              GhostButton(label: 'Revise', onPressed: () => pressed = true),
+            ],
+          ),
+        ),
+      );
+      final action = find.text('Revise');
+      await tester.tapAt(tester.getCenter(action));
+      expect(pressed, isFalse);
+      await tester.tapAt(const Offset(500, 300));
+      await tester.pump();
+      expectNone(action.hitTestable());
+      await tester.tap(find.text('Draft'));
+      await tester.pump();
+      expectOne(action.hitTestable());
+      await tester.tap(action);
+      expect(pressed, isTrue);
+      final mouse = await tester.createGesture(kind: .mouse);
+      await mouse.addPointer(location: const Offset(500, 300));
+      await mouse.moveTo(const Offset(510, 300));
+      await tester.pump();
+      expectNone(action.hitTestable());
+      final draft = tester.getCenter(find.text('Draft'));
+      await mouse.moveTo(draft);
+      await tester.pump();
+      expectOne(action.hitTestable());
+      await tester.tapAt(const Offset(500, 300));
+      await tester.pump();
+      expectNone(action.hitTestable());
+      await mouse.moveTo(draft + const Offset(1, 0));
+      await tester.pump();
+      expectOne(action.hitTestable());
+      await mouse.removePointer();
     },
   );
 

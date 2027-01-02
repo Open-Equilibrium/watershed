@@ -39,6 +39,7 @@ pub(crate) struct Tools {
 #[derive(Debug, Default, Clone)]
 pub(crate) struct Outcome {
     asked: u64,
+    retry: bool,
     pub failure: Option<String>,
     pub homes: Option<String>,
     pub refused: BTreeMap<String, String>,
@@ -69,6 +70,7 @@ impl Tools {
         {
             let mut outcome = lock(&self.outcome);
             outcome.asked += 1;
+            outcome.retry = true;
             outcome.failure = Some(WAITING.to_owned());
         }
         self.look(store, homes, t3).await
@@ -98,24 +100,22 @@ impl Tools {
     pub async fn look(&self, store: &Store, homes: &Homes, t3: &Client) -> Outcome {
         let _serial = self.serial.lock().await;
         let mut pushed = self.outcome();
-        let asked = pushed.failure.is_some();
         match read_settings(store, t3).await {
             Ok(settings) => {
                 let placed = self.place_homes(store, homes, t3, &settings).await;
                 pushed.homes = placed.err();
                 pushed.skills = homes.refused_skills();
-                if asked {
-                    match place(store, t3, &settings).await {
-                        Ok(refused) => {
-                            pushed.failure = None;
-                            pushed.refused = refused;
-                        }
-                        Err(error) => pushed.failure = Some(error),
+                match place(store, t3, &settings, !pushed.retry).await {
+                    Ok(refused) => {
+                        pushed.retry = false;
+                        pushed.failure = None;
+                        pushed.refused = refused;
                     }
+                    Err(error) => pushed.failure = Some(error),
                 }
             }
             Err(error) => {
-                pushed.failure = asked.then(|| error.clone());
+                pushed.failure = pushed.failure.map(|_| error.clone());
                 pushed.homes = Some(error);
             }
         }
@@ -123,7 +123,8 @@ impl Tools {
         outcome.homes = pushed.homes.clone();
         outcome.refused = pushed.refused.clone();
         outcome.skills = pushed.skills.clone();
-        if pushed.failure.is_some() || outcome.asked == pushed.asked {
+        if outcome.asked == pushed.asked {
+            outcome.retry = pushed.retry;
             outcome.failure = pushed.failure.clone();
         }
         pushed
@@ -265,7 +266,7 @@ pub(crate) async fn set_value(
     let mut held = read_settings(store, t3).await?;
     let mut catalog = store.catalog()?;
     if catalog.values.renamed().next().is_some() {
-        place(store, t3, &held).await.map_err(|_| {
+        place(store, t3, &held, false).await.map_err(|_| {
             "T3 has not finished an MCP server rename. Retry after it completes.".to_owned()
         })?;
         held = read_settings(store, t3).await?;
@@ -312,12 +313,17 @@ async fn place(
     store: &Store,
     t3: &Client,
     settings: &Value,
+    missing_only: bool,
 ) -> Result<BTreeMap<String, String>, String> {
     if !settings["mcpServers"].is_object() {
         return Err(UNAVAILABLE.to_owned());
     }
     let mut catalog = store.catalog()?;
-    let placement = catalog.placed_in(settings);
+    let before = missing_only.then(|| catalog.managed.clone());
+    let placement = catalog.placement(settings, missing_only);
+    if placement.patch.is_empty() && before.as_ref() == Some(&catalog.managed) {
+        return Ok(placement.refused);
+    }
     if let Some(reason) = catalog
         .values
         .renamed()
@@ -431,10 +437,10 @@ impl Shared {
     }
 
     async fn look_at_tools(&self) {
-        let landed = self.tools.outcome().failure.is_none();
+        let before = self.tools.outcome();
         let client = &self.host.client;
-        self.tools.look(&self.store, &self.homes, client).await;
-        if !landed {
+        let after = self.tools.look(&self.store, &self.homes, client).await;
+        if before.failure.is_some() || before.refused != after.refused {
             self.thread_sets.wake();
         }
     }

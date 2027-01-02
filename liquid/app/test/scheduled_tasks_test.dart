@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/card_automations.dart' show scheduleLabel;
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/rust/api/database.dart' show deviceZone;
 import 'package:liquid/src/rust/api/details.dart';
@@ -63,6 +64,15 @@ final _triage = scheduledTaskOf(
 );
 
 void main() {
+  test('schedule labels count distinct days and handle invalid values', () {
+    String label(List<int> days) =>
+        scheduleLabel(scheduleAt('07:30', days), null);
+    expect(label([1, 1, 1, 1, 1]), label([1]));
+    expect(label([5, 3, 1, 4, 2]), label([1, 2, 3, 4, 5]));
+    expect(label([6, 0, 1, 2, 3, 4, 5]), label([]));
+    expect(label([7]), isNot(label([])));
+  });
+
   late FakeAgentHost mac;
   late FakeAgentHost mini;
   late SessionState state;
@@ -196,6 +206,29 @@ void main() {
       DateTime.parse(mini.taskEdits.single.schedule!.runAt!),
       DateTime.utc(2027, 7, 15, 13),
     );
+  });
+
+  testWidgets('invalid days stay untouched until a new day is selected', (
+    tester,
+  ) async {
+    await show(tester, [
+      scheduledTaskOf(
+        'a',
+        'Morning',
+        schedule: scheduleAt('07:30', [0, 1, 2, 3, 4, 5, 7]),
+      ),
+    ]);
+    await actOn(tester, 'Morning', 'Open');
+    await tester.enterText(
+      find.byKey(const Key('routine-prompt')),
+      'Read more.',
+    );
+    await tap(tester, find.text('Save'));
+    expect(mac.taskEdits.single.schedule, isNull);
+    await actOn(tester, 'Morning', 'Open');
+    await tap(tester, find.text('Sun'));
+    await tap(tester, find.text('Save'));
+    expect(mac.taskEdits.last.schedule!.weekdays, [0]);
   });
 
   testWidgets('editing starts from what the task holds and sends only what the '

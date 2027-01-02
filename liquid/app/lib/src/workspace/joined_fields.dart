@@ -585,10 +585,10 @@ class _ConversionBoxState() extends State<_ConversionBox> {
       final told = await widget.data
           .table(_table)
           .conversion(_field.id, widget.to.kind, several: widget.several);
-      state.readSucceeded();
+      state.readSucceeded(_field);
       if (mounted) setState(() => _told = told);
     } on Object catch (error) {
-      state.readFailed(error);
+      state.readFailedFor(_field, error);
     }
   }
 

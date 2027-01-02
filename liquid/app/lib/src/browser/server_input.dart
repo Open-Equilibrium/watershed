@@ -27,6 +27,7 @@ const _named = <int, (String, int)>{
   0x37: ('Period', 190),
   0x38: ('Slash', 191),
   0x39: ('CapsLock', 20),
+  0x49: ('Insert', 45),
   0x4a: ('Home', 36),
   0x4b: ('PageUp', 33),
   0x4c: ('Delete', 46),
@@ -46,20 +47,30 @@ const _named = <int, (String, int)>{
   0xe7: ('MetaRight', 93),
 };
 
-const _typed = {
-  'Space',
-  'Minus',
-  'Equal',
-  'BracketLeft',
-  'BracketRight',
-  'Backslash',
-  'Semicolon',
-  'Quote',
-  'Backquote',
-  'Comma',
-  'Period',
-  'Slash',
+const _pad = {
+  0x54: ('NumpadDivide', '/', 111),
+  0x55: ('NumpadMultiply', '*', 106),
+  0x56: ('NumpadSubtract', '-', 109),
+  0x57: ('NumpadAdd', '+', 107),
+  0x58: ('NumpadEnter', 'Enter', 13),
+  0x63: ('NumpadDecimal', '.', 110),
+  0x67: ('NumpadEqual', '=', 187),
+  0x85: ('NumpadComma', ',', 108),
 };
+
+const _navigation = <(LogicalKeyboardKey, int)>[
+  (.end, 0x4d),
+  (.arrowDown, 0x51),
+  (.pageDown, 0x4e),
+  (.arrowLeft, 0x50),
+  (.clear, 0),
+  (.arrowRight, 0x4f),
+  (.home, 0x4a),
+  (.arrowUp, 0x52),
+  (.pageUp, 0x4b),
+  (.insert, 0x49),
+  (.delete, 0x4c),
+];
 
 const _keys = <String, String>{
   'ControlLeft': 'Control',
@@ -73,8 +84,7 @@ const _keys = <String, String>{
   'Space': ' ',
 };
 
-(String, int)? _code(PhysicalKeyboardKey key) {
-  final usage = key.usbHidUsage & 0xffff;
+(String, int)? _code(int usage) {
   if (usage >= 0x04 && usage <= 0x1d) {
     final letter = String.fromCharCode(0x41 + usage - 0x04);
     return ('Key$letter', letter.codeUnitAt(0));
@@ -90,32 +100,64 @@ const _keys = <String, String>{
   return _named[usage];
 }
 
+(String, String, int) _key(KeyEvent event, int modifiers, bool linux) {
+  final usage = event.physicalKey.usbHidUsage & 0xffff;
+  final logical = event.logicalKey;
+  final character = printableCharacter(event.character)
+      ? event.character
+      : null;
+  if (usage >= 0x59 && usage <= 0x63) {
+    final digit = (usage - 0x58) % 10;
+    final code = usage == 0x63 ? 'NumpadDecimal' : 'Numpad$digit';
+    final (navKey, navUsage) = _navigation[usage - 0x59];
+    if (logical == navKey || linux && character == null) {
+      final (key, number) = _named[navUsage] ?? ('Clear', 12);
+      return (code, key, number);
+    }
+    if (usage != 0x63) return (code, character ?? '$digit', 96 + digit);
+  }
+  if (_pad[usage] case final pad?) return (pad.$1, character ?? pad.$2, pad.$3);
+  final (code, fallback) = _code(usage) ?? ('', 0);
+  final id = logical.keyId;
+  final letter = id >= 97 && id <= 122;
+  final keyCode = letter
+      ? id - 32
+      : id >= 48 && id <= 57
+      ? id
+      : fallback;
+  final key =
+      _keys[code] ??
+      character ??
+      switch (usage) {
+        _ when letter && modifiers & 8 == 0 => String.fromCharCode(id),
+        >= 0x2d && <= 0x38 => logical.keyLabel,
+        _ when _named.containsKey(usage) => code,
+        _ => logical.keyLabel,
+      };
+  return (code, key, keyCode);
+}
+
 bool printableCharacter(String? character) =>
     character != null &&
     character.runes.length == 1 &&
     character.codeUnitAt(0) >= 0x20 &&
     character.codeUnitAt(0) != 0x7f;
 
-Map<String, Object?>? keyMessage(KeyEvent event, {required int modifiers}) {
+Map<String, Object?>? keyMessage(
+  KeyEvent event, {
+  required int modifiers,
+  bool linux = false,
+}) {
   final action = event is KeyUpEvent ? 'up' : 'down';
-  final (code, keyCode) = _code(event.physicalKey) ?? ('', 0);
-  final character = event.character;
-  final printable = printableCharacter(character);
-  final key = switch (_keys[code]) {
-    final String named => named,
-    _ when printable => character!,
-    _ when _named.containsValue((code, keyCode)) && !_typed.contains(code) =>
-      code,
-    _ => event.logicalKey.keyLabel,
-  };
+  final (code, key, keyCode) = _key(event, modifiers, linux);
   if (key.isEmpty) return null;
   final command = modifiers & 6 != 0;
   final text = command || action == 'up'
       ? null
       : key == 'Enter'
       ? '\r'
-      : printable
-      ? character
+      : printableCharacter(event.character)
+      ? event.character
       : null;
   return {
     'type': 'key',

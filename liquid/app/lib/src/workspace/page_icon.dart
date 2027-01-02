@@ -285,7 +285,9 @@ class _TitleIconButtonState() extends State<TitleIconButton> {
       anchor: (toggle, open) => widget.icon.isEmpty
           ? AnimatedOpacity(
               opacity: widget.shown || _focused || open ? 1 : 0,
-              duration: WsMetrics.motionFast,
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? .zero
+                  : WsMetrics.motionFast,
               child: TextButton.icon(
                 key: const Key('add page icon'),
                 onPressed: toggle,

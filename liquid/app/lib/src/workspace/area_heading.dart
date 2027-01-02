@@ -69,6 +69,10 @@ class _AreaHeadingState() extends State<AreaHeading> with Owns {
 
   KeyEventResult _headingKey(KeyEvent event) {
     if (event is! KeyDownEvent) return .ignored;
+    final keys = Keymap.of(context);
+    if (keys.pressed(event, .goBack) || keys.pressed(event, .goForward)) {
+      return .ignored;
+    }
     final shift = HardwareKeyboard.instance.isShiftPressed;
     final VoidCallback? run = switch (event.logicalKey) {
       .enter || .numpadEnter || .space => _fold,
@@ -147,10 +151,9 @@ class _AreaHeadingState() extends State<AreaHeading> with Owns {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
-      child: GestureDetector(
+    return ActionRegion(
+      onHover: (over) => setState(() => _hovered = over),
+      child: MenuGesture(
         behavior: .opaque,
         excludeFromSemantics: true,
         onSecondaryTapUp: _editing

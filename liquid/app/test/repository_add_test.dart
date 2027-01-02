@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -198,7 +199,7 @@ void main() {
     await showShell(tester, session);
     kit.core.addRepository(
       area(),
-      const BridgeSourceRepository(owner: 'Acme', name: 'API'),
+      const SourceRepository(owner: 'Acme', name: 'API'),
     );
     await settle(tester);
     await openDialog(tester);

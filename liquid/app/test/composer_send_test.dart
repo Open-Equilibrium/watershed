@@ -258,6 +258,23 @@ void main() {
     expect(chat.state.composerDrafts.composer.text, 'Then test it');
   });
 
+  testWidgets('a failed retry cannot forget an earlier uncertain delivery', (
+    tester,
+  ) async {
+    final chat = await showChat(tester);
+    final session = chat.session;
+    session.sendError = 'The host closed before it answered.';
+    await chat.submit('Publish the report');
+    session.sendError = 'The host is busy.';
+    await chat.submit();
+    expect(chat.draft.text, 'Publish the report');
+    session.sendError = null;
+    await chat.submit();
+    final [original, refused, retried] = session.sendIds;
+    expect(refused, original);
+    expect(retried, original);
+  });
+
   testWidgets('a message is sent anew after its unconfirmed draft was cleared '
       'or changed', (tester) async {
     final chat = await showChat(tester);

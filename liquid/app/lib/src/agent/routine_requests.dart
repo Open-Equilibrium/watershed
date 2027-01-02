@@ -394,10 +394,12 @@ class RoutineRequests(
   Future<bool> _reread() async {
     try {
       await _workspace.agentWork.readRoutines();
-      if (!_closed) _workspace.readSucceeded();
+      if (!_closed) _workspace.readSucceeded(_workspace.agentWork.routines);
       return true;
     } on Object catch (error) {
-      if (!_closed) _workspace.readFailed(error);
+      if (!_closed) {
+        _workspace.readFailedFor(_workspace.agentWork.routines, error);
+      }
       return false;
     }
   }

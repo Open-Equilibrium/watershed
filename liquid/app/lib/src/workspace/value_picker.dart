@@ -75,6 +75,7 @@ class const ValuePicker({
       onKeys: onKeys,
     ),
     .select => SelectPicker(
+      current: data.shown(row, field.id)?.text,
       field: field,
       mark: mark,
       text: text,

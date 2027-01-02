@@ -199,6 +199,7 @@ pub struct Element {
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ElementChange {
+    pub doc_page: Option<u32>,
     pub id: ElementId,
     pub frame: Frame,
     pub color: InkColor,
@@ -334,6 +335,7 @@ impl<S: crate::Store> crate::Workspace<S> {
             let id = change.id.as_str();
             let obj = model::live_in(doc, &elements, id).ok_or(Error::NotFound)?;
             let stored = Stored::read(doc, id.to_owned(), obj);
+            change.doc_page = None;
             change.frame = stored.frame().ok_or(Error::WrongKind)?;
             change.binding = stored.binding();
         }
@@ -413,6 +415,21 @@ pub(crate) fn read(
     }))
 }
 
+pub(crate) fn removed_elements(
+    doc: &AutoCommit,
+    block: &BlockId,
+    ids: &[ElementId],
+) -> Result<impl PartialEq + use<>, Error> {
+    let (entry, _) = holder(doc, block)?;
+    let elements = model::child(doc, &entry, ELEMENTS).ok_or(Error::NotFound)?;
+    ids.iter()
+        .map(|id| {
+            let obj = model::live_in(doc, &elements, id.as_str()).ok_or(Error::NotFound)?;
+            crate::patch::contents(doc, &obj)
+        })
+        .collect::<Result<Vec<_>, _>>()
+}
+
 pub(crate) fn edit(
     doc: &mut AutoCommit,
     block: &BlockId,
@@ -421,15 +438,16 @@ pub(crate) fn edit(
     remove: &[ElementId],
 ) -> Result<Vec<ElementId>, Error> {
     let (_, paged) = holder(doc, block)?;
+    let last = if paged { MAX_DOC_PAGES - 1 } else { 0 };
     for element in add {
         check(element)?;
-        let last = if paged { MAX_DOC_PAGES - 1 } else { 0 };
         if element.doc_page > last {
             return Err(Error::WrongKind);
         }
     }
     for changed in change {
-        if !changed.frame.valid()
+        if changed.doc_page.is_some_and(|page| page > last)
+            || !changed.frame.valid()
             || changed
                 .text
                 .as_ref()
@@ -482,6 +500,9 @@ pub(crate) fn edit(
             return Err(Error::WrongKind);
         }
         let obj = stored.obj.clone();
+        if let Some(page) = changed.doc_page {
+            doc.put(&obj, DOC_PAGE, u64::from(page))?;
+        }
         put_frame(doc, &obj, &changed.frame)?;
         doc.put(&obj, COLOR, changed.color.name())?;
         doc.put(&obj, WIDTH, u64::from(changed.width))?;
@@ -493,7 +514,10 @@ pub(crate) fn edit(
         }
         put_binding(doc, &obj, &changed.binding)?;
     }
-    if change.iter().any(|changed| changed.text.is_some()) {
+    if change
+        .iter()
+        .any(|changed| changed.text.is_some() || changed.doc_page.is_some())
+    {
         (pages, all) = tally(Stored::every(doc, &elements).map(|s| s.held()));
     }
     for element in add {

@@ -138,3 +138,81 @@ fn a_growing_reply_shows_after_every_piece_what_a_whole_read_shows() {
         }
     }
 }
+
+#[test]
+fn repeated_marks_keep_the_text_and_outer_style() {
+    let source = format!("{}x{} end", "**a ".repeat(240), " b**".repeat(240));
+    let mut growing = GrowingMarkdown::default();
+    let mut shown = Vec::new();
+    for piece in [&source[..960], &source[960..]] {
+        apply(&mut shown, growing.add(piece));
+    }
+    assert_eq!(shown, chat_blocks(&source));
+    let [Item::Line(line)] = shown.as_slice() else {
+        panic!()
+    };
+    assert_eq!(line.text(), source.replace("**", ""));
+    assert_eq!(line.runs.iter().map(|(_, m)| m.len()).max(), Some(1));
+    assert_eq!(line.runs.len(), 2);
+}
+
+#[test]
+fn deep_containers_keep_the_source() {
+    for prefix in ["> ", "- "] {
+        let source = format!("{}notes", prefix.repeat(100));
+        assert!(matches!(&chat_blocks(&source)[..], [Item::Line(line)] if line.text() == source));
+    }
+}
+
+#[test]
+fn tables_share_a_cell_limit_including_padding() {
+    let table = |rows| {
+        format!(
+            "{}\n{}\n{}",
+            "|h".repeat(32),
+            "|-".repeat(32),
+            "|x\n".repeat(rows)
+        )
+    };
+    let tabs = format!("|a|b|\n|-|-|\n|left{}right|c|", "\t".repeat(4096));
+    assert!(matches!(&chat_blocks(&tabs)[..], [Item::Line(line)] if line.text() == tabs));
+    let large = table(127);
+    let over = table(128);
+    let cells = |items: &[Item]| {
+        items
+            .iter()
+            .map(|item| match item {
+                Item::Table(rows) => rows.iter().map(Vec::len).sum::<usize>(),
+                _ => 0,
+            })
+            .sum::<usize>()
+    };
+    assert_eq!(cells(&chat_blocks(&large)), 4096);
+    let mut growing = GrowingMarkdown::default();
+    let mut shown = Vec::new();
+    let mut source = String::new();
+    for piece in [&large, "\nnext\n\n", &table(2)] {
+        source.push_str(piece);
+        apply(&mut shown, growing.add(piece));
+        assert_eq!(shown, chat_blocks(&source));
+    }
+    assert_eq!(cells(&shown), 4096);
+    let items = chat_blocks(&over);
+    assert!(matches!(&items[..], [Item::Line(line)] if line.text() == over.trim_end()));
+    for ours in [true, false] {
+        assert!(crate::markdown::paste(&over, ours).len() > 128);
+    }
+}
+
+#[test]
+fn over_budget_tables_in_lists_keep_their_source() {
+    let source = format!(
+        "- {}\n  {}\n{}",
+        "|h".repeat(32),
+        "|-".repeat(32),
+        "  |x\n".repeat(128)
+    );
+    assert!(
+        matches!(&chat_blocks(&source)[..], [Item::Line(line)] if line.text() == source.trim_end())
+    );
+}

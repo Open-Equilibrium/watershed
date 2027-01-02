@@ -247,9 +247,8 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
       for (final field in widget.data.database.fields)
         if (_totalOf(field) != null || field.id == _formula?.id) field,
     ];
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+    return ActionRegion(
+      onHover: (over) => setState(() => _hovered = over),
       child: Column(
         crossAxisAlignment: .start,
         mainAxisSize: .min,
@@ -269,29 +268,22 @@ class _ColumnHeadState() extends State<ColumnHead> with TabName<ColumnHead> {
 class const _HeadButton({
   required final bool shown,
   required final VoidCallback onTap,
-}) extends StatefulWidget {
+}) extends StatelessWidget {
   @override
-  State<_HeadButton> createState() => _HeadButtonState();
-}
-
-class _HeadButtonState() extends State<_HeadButton> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) => InkButton(
-    key: const Key('board column menu'),
-    label: 'Column menu',
-    borderRadius: .circular(WsMetrics.radius),
-    onFocusChange: (focused) => setState(() => _focused = focused),
-    onTap: widget.onTap,
-    child: SizedBox.square(
-      dimension: 24,
-      child: Icon(
-        LucideIcons.ellipsis,
-        size: 14,
-        color: widget.shown || _focused
-            ? context.ws.textMuted
-            : const Color(0x00000000),
+  Widget build(BuildContext context) => Revealed(
+    shown: shown,
+    child: InkButton(
+      key: const Key('board column menu'),
+      label: 'Column menu',
+      borderRadius: .circular(WsMetrics.radius),
+      onTap: onTap,
+      child: SizedBox.square(
+        dimension: 24,
+        child: Icon(
+          LucideIcons.ellipsis,
+          size: 14,
+          color: context.ws.textMuted,
+        ),
       ),
     ),
   );

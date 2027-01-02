@@ -195,6 +195,7 @@ class BridgeElement {
 }
 
 class BridgeElementChange {
+  final int? docPage;
   final String id;
   final double x;
   final double y;
@@ -208,6 +209,7 @@ class BridgeElementChange {
   final BridgeBinding binding;
 
   const BridgeElementChange({
+    this.docPage,
     required this.id,
     required this.x,
     required this.y,
@@ -223,6 +225,7 @@ class BridgeElementChange {
 
   @override
   int get hashCode =>
+      docPage.hashCode ^
       id.hashCode ^
       x.hashCode ^
       y.hashCode ^
@@ -240,6 +243,7 @@ class BridgeElementChange {
       identical(this, other) ||
       other is BridgeElementChange &&
           runtimeType == other.runtimeType &&
+          docPage == other.docPage &&
           id == other.id &&
           x == other.x &&
           y == other.y &&

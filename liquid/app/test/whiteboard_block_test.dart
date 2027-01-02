@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +14,7 @@ import 'package:liquid/src/whiteboard/board.dart';
 import 'package:liquid/src/whiteboard/board_controller.dart';
 import 'package:liquid/src/whiteboard/ink_geometry.dart';
 import 'package:liquid/src/whiteboard/ink_text.dart';
+import 'package:liquid/src/workspace/media_block.dart';
 import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/whiteboard_block.dart';
 
@@ -116,6 +118,175 @@ void main() {
 
   Future<void> tapKey(WidgetTester tester, String label) =>
       tap(tester, find.byKey(Key(label)));
+
+  testWidgets('a full screen drop places the picture at the pointer', (
+    t,
+  ) async {
+    await showFocused(t);
+    await hover(t);
+    await tapKey(t, 'whiteboard full screen');
+    final zone = inside(
+      keyed('whiteboard full'),
+      find.byWidgetPredicate((w) => w is DropTarget && w.enable),
+    );
+    expectOne(zone);
+    final file = File(kit.core.file('stamp.png'))
+      ..writeAsBytesSync(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAACgAAAAeCAIAAADRv8uKAAAAK0lEQVR4nO3NMQ0AAAgDsMlBNnKQhQw4mvRvputExGKxWCwWi8VisVj8N158a1NqSEcsCQAAAABJRU5ErkJggg==',
+        ),
+      );
+    const at = Offset(110, 120);
+    final expected = kit.boardOf(t).toBoard(at);
+    t.widget<DropTarget>(zone).onDragDone!(
+      DropDoneDetails(
+        files: [DropItemFile(file.path)],
+        localPosition: at,
+        globalPosition: t.getTopLeft(zone) + at,
+      ),
+    );
+    await answer(t, 'The image', () => stored().isNotEmpty);
+    expect(frameOf(stored().single).topLeft, expected);
+  });
+
+  testWidgets('an unreadable image stays available as a file', (t) async {
+    await showFocused(t);
+    unawaited(
+      kit.boardOf(t).placeFiles([
+        MediaSource.bytes('Broken.png', Uint8List.fromList([1])),
+      ], Offset.zero),
+    );
+    await answer(
+      t,
+      'The file',
+      () => stored().isNotEmpty || kinds().length > 1,
+    );
+    expect(stored(), isEmpty);
+    expect(kinds().last, BridgeBlockKind.media);
+  });
+
+  testWidgets('clicking above a label reopens it', (t) async {
+    await showFocused(t, [
+      box(const Rect.fromLTWH(100, 100, 200, 150), InkName.yellow),
+    ]);
+    boardTools.tool = .text;
+    await clickAt(t, const Offset(180, 150));
+    await t.enterText(keyed('whiteboard text'), 'Start');
+    await focus(t);
+    boardTools.tool = .text;
+    await clickAt(t, const Offset(180, 110));
+    expect(
+      t.widget<TextField>(keyed('whiteboard text')).controller!.text,
+      'Start',
+    );
+  });
+
+  Future<void> fullNote(WidgetTester t, String text) async {
+    await focus(t);
+    await hover(t);
+    await tapKey(t, 'whiteboard full screen');
+    boardTools.tool = .note;
+    final canvas = inside(keyed('whiteboard full'), keyed('whiteboard canvas'));
+    await t.tapAt(t.getTopLeft(canvas) + const Offset(140, 180));
+    await t.pumpAndSettle();
+    await t.enterText(keyed('whiteboard text'), text);
+  }
+
+  testWidgets(
+    'Done saves a full length note and holds oversized text through Escape and quit',
+    (t) async {
+      await kit.show(t, const [WhiteboardPart()]);
+      final text = 'n' * 10000;
+      await fullNote(t, '${text}x');
+      await tapKey(t, 'whiteboard done');
+      expectOne(keyed('whiteboard full'));
+      await key(t, .escape);
+      final field = keyed('whiteboard text');
+      final editor = t.widget<TextField>(field);
+      expect(editor.controller!.text, '${text}x');
+      expect(editor.focusNode!.hasFocus, isTrue);
+      expect(await kit.workspace.mayClose(() {}), isFalse);
+      await t.enterText(field, text);
+      await tapKey(t, 'whiteboard done');
+      expectNone(keyed('whiteboard full'));
+      expect(stored().single.text, text);
+    },
+  );
+
+  for (final close in [true, false]) {
+    testWidgets(
+      'oversized text can be recovered after ${close ? 'closing the tab' : 'changing Pages'}',
+      (t) async {
+        final page = CoreKit(statusBar: true);
+        await page.show(t, const [WhiteboardPart()]);
+        final text = 'n' * 10001;
+        await fullNote(t, text);
+        if (close) {
+          await chord(t, .metaLeft, .keyW);
+        } else {
+          page.workspace.newPage(page.core.areas.single.id);
+          await t.pumpAndSettle();
+        }
+        expectNone(keyed('whiteboard text'));
+        String? copied;
+        final write = writeClipboard;
+        addTearDown(() => writeClipboard = write);
+        writeClipboard = (value) async {
+          copied = value;
+        };
+        await tap(t, find.text('Copy text'));
+        expect(copied, text);
+      },
+    );
+  }
+
+  testWidgets('an oversized note remains editable', (t) async {
+    final page = CoreKit(statusBar: true);
+    await page.show(t, const [WhiteboardPart()]);
+    await focus(t);
+    boardTools.tool = .note;
+    await clickAt(t, const Offset(100, 100));
+    final text = 'a' * 10001;
+    await t.enterText(keyed('whiteboard text'), text);
+    await focus(t);
+    expect(
+      t.widget<TextField>(keyed('whiteboard text')).controller!.text,
+      text,
+    );
+    expect(find.textContaining('10,000'), findsOneWidget);
+    await t.enterText(keyed('whiteboard text'), 'Corrected');
+    await focus(t);
+    expect(
+      page.applied(.editDrawing).single.drawing!.add.single.text,
+      'Corrected',
+    );
+  });
+
+  testWidgets('partial erasing leaves the note under a stroke', (t) async {
+    await showFocused(t, [
+      newElement(
+        .note,
+        frame: const Rect.fromLTWH(150, 50, 100, 100),
+        color: InkName.yellow,
+        width: 1,
+      ),
+      stroke(across(100)),
+    ]);
+    await key(t, .keyE);
+    await draw(t, [const Offset(200, 80), const Offset(200, 120)]);
+    expect(lastEdit().remove, [kit.id('element 1')]);
+  });
+
+  testWidgets('a closed loop keeps the pen used to draw it', (t) async {
+    await showFocused(t);
+    await draw(t, [
+      for (var step = 0; step <= 24; step++)
+        const Offset(200, 220) + .fromDirection(step * math.pi / 12, 50),
+    ]);
+    await key(t, .keyM);
+    await t.pumpAndSettle();
+    expect(stored().single.pen, Pen.fountain);
+  });
 
   testWidgets('a custom pen keeps its ink and width across tool changes', (
     tester,

@@ -2,15 +2,15 @@ use super::space::{Space, query, region};
 use super::typing::each_ends_typing;
 use super::workspace::typed;
 use crate::api::cells::{
-    BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgeClipboard, BridgePasteAnswer,
-    BridgePasteAnswerKind, BridgePasteMisfit, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable,
-    BridgeTypedCell, cells_for_table,
+    BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgePasteAnswer, BridgePasteAnswerKind,
+    BridgePasteMisfit, BridgePasteTarget, BridgeRangeRow, BridgeRangeTable, BridgeTypedCell,
+    cells_for_table,
 };
 use crate::given::given;
-use liquid_core::{AddressKind, FieldKind, RevertKind};
+use liquid_core::{AddressKind, Clipboard, FieldKind, RevertKind};
 
-fn copied(text: &str) -> BridgeClipboard {
-    BridgeClipboard {
+fn copied(text: &str) -> Clipboard {
+    Clipboard {
         text: Some(text.into()),
         html: None,
         own: None,

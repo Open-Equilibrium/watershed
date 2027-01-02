@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../agent_hosts/agent_hosts.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/replica.dart';
+import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/workspace_state.dart';
@@ -147,33 +148,36 @@ class ConnectedCapabilities({
         (server != null && versions.of(server)?.args != null ? 1 : 0);
   }
 
-  Widget _editor(String code, String fileName) => switch (_server(code)) {
-    final server? => ServerEditor(
-      key: ValueKey('server $code'),
-      caps: state,
-      server: server,
-      versions: versions,
-      checks: checks,
-      unkept: unkept,
-      values: values,
-      json: _codeEditor(code, fileName),
-    ),
-    null => _codeEditor(code, fileName),
-  };
+  Widget _editor(String code, String fileName, List<HostAgent> agents) =>
+      switch (_server(code)) {
+        final server? => ServerEditor(
+          key: ValueKey('server $code'),
+          caps: state,
+          server: server,
+          versions: versions,
+          checks: checks,
+          unkept: unkept,
+          values: values,
+          json: _codeEditor(code, fileName, agents),
+        ),
+        null => _codeEditor(code, fileName, agents),
+      };
 
-  Widget _codeEditor(String code, String fileName) => CodeEditor(
-    key: ValueKey('code $code'),
-    documents: WorkspaceCodeDocuments(api),
-    checks: checks,
-    code: code,
-    fileName: fileName,
-    mcpServer: state.find(code)?.kind == .mcpServer,
-    values: values,
-    statusNotice: state.statusNotice,
-    workspace: workspace,
-    askTide: workspace.askTide,
-    revision: state.find(code)?.edited?.at,
-  );
+  Widget _codeEditor(String code, String fileName, List<HostAgent> agents) =>
+      CodeEditor(
+        key: ValueKey('code $code'),
+        documents: WorkspaceCodeDocuments(api),
+        checks: checks,
+        code: code,
+        agents: agents,
+        fileName: fileName,
+        mcpServer: state.find(code)?.kind == .mcpServer,
+        values: values,
+        statusNotice: state.statusNotice,
+        workspace: workspace,
+        askTide: workspace.askTide,
+        revision: state.find(code)?.edited?.at,
+      );
 
   void dispose() {
     state.tree.removeListener(sync.edited);

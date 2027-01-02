@@ -5,6 +5,7 @@ import 'package:liquid/src/links/thread_link.dart';
 
 import 'comments_kit.dart';
 import 'core_kit.dart';
+import 'focus_kit.dart' show hoverTap;
 
 final _write = find.byKey(const Key('write comment'));
 
@@ -26,8 +27,7 @@ String _shown(WidgetTester tester, String key) =>
     tester.widget<Text>(find.byKey(Key(key))).data!;
 
 Future<void> _choose(WidgetTester tester, String id, String entry) async {
-  await tester.tap(find.byKey(ValueKey('comment menu $id')));
-  await tester.pumpAndSettle();
+  await hoverTap(tester, find.byKey(ValueKey('comment menu $id')));
   await tester.tap(find.byKey(Key(entry)));
   await tester.pumpAndSettle();
 }
@@ -119,8 +119,7 @@ void main() {
       final first = kit.comment(page, 'First');
       kit.comment(page, 'Second');
       await kit.openRow(tester, 't1');
-      await tester.tap(find.byKey(ValueKey('answer comment $first')));
-      await tester.pumpAndSettle();
+      await hoverTap(tester, find.byKey(ValueKey('answer comment $first')));
       final box = find.byKey(ValueKey('answer $first'));
       expect(
         tester.getTopLeft(box).dy,
@@ -132,8 +131,7 @@ void main() {
       expect(answer.dy, lessThan(tester.getTopLeft(find.text('Second')).dy));
       expect(answer.dx, greaterThan(tester.getTopLeft(find.text('First')).dx));
 
-      await tester.tap(find.byKey(ValueKey('resolve comment $first')));
-      await tester.pumpAndSettle();
+      await hoverTap(tester, find.byKey(ValueKey('resolve comment $first')));
       expect(find.text('First'), findsNothing);
       expect(find.text('Answer to the first'), findsNothing);
       expect(_shown(tester, 'open comments'), '1');
@@ -141,8 +139,7 @@ void main() {
       await tester.tap(find.text('1 resolved'));
       await tester.pumpAndSettle();
       expect(find.text('Answer to the first'), findsOneWidget);
-      await tester.tap(find.byKey(ValueKey('resolve comment $first')));
-      await tester.pumpAndSettle();
+      await hoverTap(tester, find.byKey(ValueKey('resolve comment $first')));
       expect(_shown(tester, 'open comments'), '3');
       expect(find.textContaining('resolved'), findsNothing);
     },
@@ -157,8 +154,7 @@ void main() {
     final asked = kit.comment(page, 'Which separator?');
     kit.core.allowAgent();
     await kit.openRow(tester, 't1');
-    await tester.tap(find.byKey(ValueKey('answer comment $asked')));
-    await tester.pumpAndSettle();
+    await hoverTap(tester, find.byKey(ValueKey('answer comment $asked')));
     final box = find.byKey(ValueKey('answer $asked'));
     await tester.enterText(_inBox(box), 'Answer in progress');
     kit.core.agent('comment resolve', {'comment': asked});
@@ -178,8 +174,7 @@ void main() {
     final page = kit.pageOf('t1');
     final asked = kit.comment(page, 'Which separator?');
     await kit.openRow(tester, 't1');
-    await tester.tap(find.byKey(ValueKey('answer comment $asked')));
-    await tester.pumpAndSettle();
+    await hoverTap(tester, find.byKey(ValueKey('answer comment $asked')));
     final field = find.descendant(
       of: find.byKey(ValueKey('answer $asked')),
       matching: find.byType(EditableText),
@@ -222,8 +217,7 @@ void main() {
     expect(find.text('Mine, now better'), findsOneWidget);
     expect(find.textContaining('edited'), findsOneWidget);
 
-    await tester.tap(find.byKey(ValueKey('comment menu $theirs')));
-    await tester.pumpAndSettle();
+    await hoverTap(tester, find.byKey(ValueKey('comment menu $theirs')));
     expect(find.byKey(const Key('edit comment')), findsNothing);
     await tester.tap(find.byKey(const Key('delete comment')));
     await tester.pumpAndSettle();
@@ -336,8 +330,7 @@ void main() {
     final page = kit.pageOf('t1');
     final done = kit.comment(page, 'Done');
     await kit.openRow(tester, 't1');
-    await tester.tap(find.byKey(ValueKey('resolve comment $done')));
-    await tester.pumpAndSettle();
+    await hoverTap(tester, find.byKey(ValueKey('resolve comment $done')));
     expect(find.text('Comments'), findsNothing);
     await openComments(tester);
     await tester.tap(find.text('1 resolved'), kind: PointerDeviceKind.mouse);

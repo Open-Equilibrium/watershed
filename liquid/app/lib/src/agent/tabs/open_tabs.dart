@@ -44,6 +44,7 @@ class OpenTabs({
 }) extends ChangeNotifier {
   this {
     _restore();
+    workspace?.rowPages.hide(workspace!.keptTabs);
     _listen(workspace?.open);
     _listen(workspace?.areas);
     _listen(workspace?.tables);
@@ -461,6 +462,14 @@ class OpenTabs({
   }
 
   void _label() {
+    workspace?.rowPages.show(this, {
+      for (final tab in [..._tabs, for (final (tab, _) in _closed) tab])
+        for (final visit in [tab, ...tab.back, ...tab.forward])
+          if (visit.place case PagePlace(
+            open: OpenPage(rowOf: _?, :final page),
+          ))
+            page,
+    });
     for (final tab in _tabs) {
       tab.label =
           TabLabel.of(tab.place, session: session, workspace: workspace) ??
@@ -609,6 +618,7 @@ class OpenTabs({
           if (tab.back.isNotEmpty || tab.forward.isNotEmpty)
             MapEntry(tab.place.id, (tab.back, tab.forward)),
       ]);
+    workspace?.rowPages.hide(this);
     _disposed = true;
     for (final listenable in _listened) {
       listenable.removeListener(_touch);

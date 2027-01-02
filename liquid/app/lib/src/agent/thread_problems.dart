@@ -26,6 +26,8 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Owns {
   late final _dismissed = widget.state.dismissedProblems;
   late var _run = _thread.status.value;
   var _refreshing = false;
+  int _reads = 0;
+  bool _stale = false;
 
   @override
   void initState() {
@@ -58,13 +60,18 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Owns {
   }
 
   Future<void> _read() async {
+    final read = ++_reads;
     try {
       await widget.state.providerStatuses.ask(
         _thread.viewAddress,
         (host) => host.providerStatuses(),
-        (_) {},
+        (_) {
+          if (read == _reads) _stale = false;
+        },
       );
-    } on Object catch (_) {}
+    } on Object {
+      if (read == _reads) _stale = true;
+    }
     if (mounted) _rebuild();
   }
 
@@ -182,6 +189,9 @@ class _ThreadProblemsState() extends State<ThreadProblems> with Owns {
       icon: LucideIcons.info,
       iconColor: problem.warning ? ws.warning : ws.danger,
       title: problem.title,
+      description: _stale
+          ? 'Liquid could not check this provider. This status may be out of date.'
+          : null,
       below: _FoldedText(problem.message),
       actions: [
         Semantics(

@@ -180,9 +180,8 @@ extension _TableBlockTitle on _TableBlockState {
 
   Widget _titleRow(BridgeDatabase? database, double width) {
     final ws = context.ws;
-    return MouseRegion(
-      onEnter: (_) => _point(() => _hovered = true),
-      onExit: (_) => _point(() => _hovered = false),
+    return ActionRegion(
+      onHover: (over) => _point(() => _hovered = over),
       child: SizedBox(
         height: 32,
         child: Row(

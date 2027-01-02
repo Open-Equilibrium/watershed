@@ -853,12 +853,14 @@ fn a_decomposed_word_at_a_chunk_border_is_found() {
     let p = page(&mut db);
     let mut missed = Vec::new();
     let words = [
+        "Mu\u{308}ller",
         "pru\u{308}fungsordnung",
         "re\u{301}sume\u{301}",
         "don't_stop",
         "a.bakery@example.com",
     ];
     let asks = [
+        "Mu\u{308}ller",
         "prüfungsordnung",
         "résumé",
         "don't_stop",

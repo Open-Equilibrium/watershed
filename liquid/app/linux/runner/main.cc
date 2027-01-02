@@ -6,6 +6,7 @@
 
 #include "flutter/generated_plugin_registrant.h"
 #include "opening.h"
+#include "session.h"
 #include "web.h"
 #include "window_size.h"
 
@@ -288,6 +289,7 @@ int main(int argc, char** argv) {
   }
   g_autoptr(GtkApplication) application =
       gtk_application_new(APPLICATION_ID, G_APPLICATION_HANDLES_COMMAND_LINE);
+  save_on_exit(application);
   g_type_class_ref(GTK_TYPE_IM_CONTEXT);
   g_signal_add_emission_hook(g_signal_lookup("preedit-changed", GTK_TYPE_IM_CONTEXT), 0,
                              before_preedit, nullptr, nullptr);

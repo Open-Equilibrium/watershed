@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/private_text.dart';
@@ -13,6 +14,13 @@ class FakePrivateText([Map<String, List<int>>? files])
   final changed = <String>{};
   final failures = <String, Object>{};
   final gates = <String, Completer<void>>{};
+
+  void changeDraft(void Function(Map<String, dynamic>) change) {
+    const name = 'composer-drafts';
+    final data = jsonDecode(utf8.decode(files[name]!));
+    change(data['drafts'].single);
+    files[name] = utf8.encode(jsonEncode(data));
+  }
 
   void _refuse(String call) {
     if (failures[call] case final failure?) throw failure;

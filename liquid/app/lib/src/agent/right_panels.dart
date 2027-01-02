@@ -11,7 +11,7 @@ import '../downloads_folder.dart';
 import '../diff/diff_view.dart';
 import '../diff/diff_settings.dart';
 import '../rust/api/browser.dart' show BridgeServerBrowserTab;
-import '../rust/third_party/liquid_core.dart';
+import '../rust/third_party/liquid_core.dart' hide Clipboard;
 import '../rust/third_party/meta_harness_core.dart';
 import '../menu.dart';
 import '../session/backend.dart';

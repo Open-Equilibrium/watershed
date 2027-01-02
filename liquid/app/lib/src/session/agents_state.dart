@@ -10,6 +10,7 @@ import '../rust/third_party/meta_harness_core.dart';
 import 'arrived_routines.dart';
 import 'backend.dart';
 import 'host_answers.dart';
+import 'outgoing_message.dart';
 import 'session_state.dart';
 
 @immutable
@@ -173,57 +174,87 @@ class AgentsState(final SessionState _state) {
       return main.agents.compose();
     }
     if (composing.value) return;
-    _back = _state.thread.session == null ? null : _state.thread.key;
+    _back = _state.thread.key;
     _state.newSession(agent: true);
     composing.value = true;
+    final drafts = _state.composerDrafts;
+    if (drafts.waiting.firstOrNull case final message?) drafts.recover(message);
   }
 
   Future<void> leaveCompose() async {
     final back = _back;
     _back = null;
     composing.value = false;
-    if (back != null) {
-      await _state.openSource(back.thread, environment: back.environment!);
+    if (back == null || _state.showDraft(back)) return;
+    if (back.environment case final environment?) {
+      await _state.openSource(back.thread, environment: environment);
     }
   }
 
-  Future<bool> start(ThreadSession draft, String request) async {
+  Future<bool> start(
+    ThreadSession draft,
+    String request, {
+    OutgoingMessage? message,
+  }) async {
     final model = draft.model.value;
     if (model == null) {
       _state.notify(.error, 'No model is available.');
       return false;
     }
     final project = draft.startRoot.value != null;
-    draft.newAgent = true;
     draft.sessionTitle.value = 'New agent';
-    composing.value = false;
     draft.starting.value = true;
     _creating = true;
     try {
       final host = draft.hostToStart(draft.startHostAddress);
-      final listed = draft.startAttempted
-          ? await _listedAgent(host, draft.key.thread)
-          : null;
+      final drafts = _state.composerDrafts;
+      final choice = draft.tools.given.choice;
+      BridgeAgent? listed;
+      if (message != null && message.creation != null) {
+        try {
+          listed = await _listedAgent(host, draft.key.thread);
+        } on Object {
+          _state.notify(
+            .warning,
+            'Liquid could not check whether the agent was created. Try again when the host is available.',
+          );
+          return false;
+        }
+        drafts.checkedCreation(message.creation!.at, listed: listed != null);
+        if (listed == null) {
+          message.unknown = false;
+        } else if (!message.unknown) {
+          message.id = null;
+        }
+      }
       final BridgeAgent agent;
       if (listed != null) {
         agent = listed;
       } else {
         final target = await _state.newTarget(draft);
         _state.rekeyDraft(draft, _state.environmentOf(draft.startHostAddress));
-        draft.startAttempted = true;
         try {
+          if (message != null) {
+            await draft.beforeDispatch(message, agentSet: choice);
+            message.unknown = true;
+          }
+          if (identical(_state.thread, draft)) composing.value = false;
           agent = await host.agentStart(
             target.root,
             model,
             .fullAccess,
             request,
             thread: draft.key.thread,
-            choice: draft.tools.given.choice,
+            choice: choice,
           );
         } on Object {
           if (!project) await _state.discardFolder(target.root);
           rethrow;
         }
+      }
+      if (message != null) {
+        drafts.setCreation(message, null);
+        if (listed == null || message.unknown) drafts.finished(message, true);
       }
       _state.markStarted(draft);
       unawaited(_state.loadThreadsOf(draft.startHostAddress));
@@ -271,25 +302,38 @@ class AgentsState(final SessionState _state) {
     await thread.readAgentChanges();
   }
 
-  Future<bool> mention(ThreadSession thread, String text) async {
-    final found = _mentioned(thread, text);
-    final id = thread.session?.id;
+  Future<bool> mention(ThreadSession thread, OutgoingMessage message) async {
+    final session = thread.session;
     final root = thread.root;
-    if (found == null || id == null || root == null) return false;
-    final (hosted, said) = found;
+    if (session == null || root == null) return false;
+    final hosted = on(thread.host, (agent) => agent.id == message.recipient);
+    if (hosted == null || hosted.agent.threads.contains(session.id)) {
+      _state.notify(
+        .warning,
+        'The original agent is no longer available. Edit your message to choose another recipient.',
+      );
+      return false;
+    }
     return _state.act(() async {
-      await hosted.host.agentMention(root, hosted.agent.id, id, said);
-      await Future.wait([
-        for (final view in _state.viewsOf(thread)) view.readAgentMentions(),
-      ]);
+      try {
+        await hosted.host.agentMention(
+          root,
+          hosted.agent.id,
+          session.id,
+          _body(message.prompt),
+        );
+      } on Object catch (error) {
+        if (session.outcomeUnknown(error)) message.unknown = true;
+        rethrow;
+      }
     }, 'send the message to ${hosted.name}');
   }
 
-  (HostAgent, String)? _mentioned(ThreadSession thread, String text) {
-    final said = text.substring(text.indexOf(RegExp(r'\s|$'))).trim();
-    final hosted = said.isEmpty ? null : addressed(thread, text);
-    return hosted == null ? null : (hosted, said);
-  }
+  String _body(String text) =>
+      text.substring(text.indexOf(RegExp(r'\s|$'))).trim();
+
+  HostAgent? mentioned(ThreadSession thread, String text) =>
+      _body(text).isEmpty ? null : addressed(thread, text);
 
   HostAgent? addressed(ThreadSession thread, String text) {
     final id = thread.session?.id;
@@ -298,9 +342,6 @@ class AgentsState(final SessionState _state) {
     final hosted = on(thread.host, (agent) => agent.name == name);
     return hosted == null || hosted.agent.threads.contains(id) ? null : hosted;
   }
-
-  bool isMention(ThreadSession thread, String text) =>
-      _mentioned(thread, text) != null;
 
   Future<void> goOnWithout(HostAgent hosted, String host, String job) =>
       _state.act(() async {

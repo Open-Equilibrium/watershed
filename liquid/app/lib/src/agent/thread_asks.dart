@@ -27,7 +27,7 @@ extension AskingThread on ThreadSession {
 bool _answers(ThreadSession thread) =>
     thread.session != null &&
     !thread.readOnly &&
-    thread.handoff.value == null &&
+    !thread.leaving &&
     !(thread.listed?.thread.signals.providerSubagent ?? false);
 
 BridgeRequest? questionOf(ThreadSession thread) => thread.requests.value

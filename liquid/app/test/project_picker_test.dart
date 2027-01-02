@@ -127,13 +127,13 @@ void main() {
       await show(tester, state);
 
       await chooseNewThread(tester, 'New thread');
-      await tester.tap(
+      await hoverTap(
+        tester,
         find.descendant(
           of: find.byKey(Key('project ${project.path}')),
           matching: find.byTooltip('More actions'),
         ),
       );
-      await tester.pumpAndSettle();
       await tester.tap(find.text('Remove project'));
       await tester.pumpAndSettle();
 

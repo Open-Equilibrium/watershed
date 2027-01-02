@@ -20,6 +20,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'card_automations.dart';
 import 'dialog_field.dart';
+import 'schedule_days.dart';
 import 'task_setup_fields.dart';
 import 'webhook_fields.dart';
 import 'webhook_signature.dart';
@@ -30,8 +31,6 @@ enum Runs() {
   once,
   webhook,
 }
-
-const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 Future<void> showAddRoutine(
   BuildContext context,
@@ -86,7 +85,7 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
       text: widget.runs == .webhook ? defaultWebhookPrompt : '',
     ),
   );
-  final _weekdays = <int>{1, 2, 3, 4, 5};
+  var _weekdays = weekdays.toSet();
   String? _problem;
   final _problemKey = GlobalKey();
   String? _webhook;
@@ -136,10 +135,7 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
       case .fixedTime:
         _runs = Runs.atTime;
         _time.text = schedule.timeOfDay ?? '';
-        final days = [for (final day in schedule.weekdays) day.toInt()];
-        _weekdays
-          ..clear()
-          ..addAll(days.isEmpty ? const [0, 1, 2, 3, 4, 5, 6] : days);
+        _weekdays = decodeDays(schedule.weekdays);
       case .once:
         _runs = Runs.once;
         if (_zone case final zone?) {
@@ -193,13 +189,11 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
           _problem = 'The time is HH:MM, such as 07:30.';
           return null;
         }
-        return of(
-          .fixedTime,
-          time: time,
-          weekdays: _weekdays.length == 7
-              ? const []
-              : (_weekdays.toList()..sort()),
-        );
+        if (_weekdays.isEmpty) {
+          _problem = 'Choose at least one day.';
+          return null;
+        }
+        return of(.fixedTime, time: time, weekdays: encodeDays(_weekdays));
       case Runs.once:
         final zone = _zone;
         if (zone == null) {
@@ -410,14 +404,14 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
                 Wrap(
                   spacing: WsMetrics.space1,
                   children: [
-                    for (final (index, day) in _days.indexed)
+                    for (final MapEntry(key: weekday, value: day)
+                        in dayNames.entries)
                       FilterChip(
                         label: Text(day),
-                        selected: _weekdays.contains((index + 1) % 7),
+                        selected: _weekdays.contains(weekday),
                         showCheckmark: false,
                         visualDensity: .compact,
                         onSelected: (on) => setState(() {
-                          final weekday = (index + 1) % 7;
                           if (on) {
                             _weekdays.add(weekday);
                           } else if (_weekdays.length > 1) {

@@ -6,27 +6,44 @@ extension SessionLifecycle on SessionState {
   ThreadSession _newDraft({
     required String? address,
     required String? environment,
-    required String? root,
+    required _StartProject project,
     String? base,
     bool newWorktree = true,
+    bool newAgent = false,
     ThreadKey? key,
   }) {
     final next = ThreadSession._(
       this,
       key ??
           (
-            environment: root == null ? null : environment,
+            environment: project.root == null ? null : environment,
             thread: newThreadId(),
           ),
       null,
       null,
       draft: true,
+      newAgent: newAgent,
     );
     next.startAddress = address;
     next.startEnvironment = environment;
-    next.startRoot.value = root;
+    next._projectChoice = project.choice;
+    next.startRoot.value = project.root;
     next.base.value = next._usualBase = base;
     next.newWorktree.value = newWorktree;
+    if ((main ?? this)._unsent case final unsent?) {
+      for (final setting in <Listenable>[
+        next.startRoot,
+        next.base,
+        next.newWorktree,
+        next.worktree,
+        next.model,
+        next.models,
+        next.fallback,
+        next.tools,
+      ]) {
+        setting.addListener(unsent.changed);
+      }
+    }
     _drafts.add(next);
     return next;
   }
@@ -99,17 +116,18 @@ extension SessionLifecycle on SessionState {
     final previous = from ?? thread;
     final source = previous.draft ? previous : _startDraft;
     final chosen = start?.root;
-    final root = start == null
-        ? source.startRoot.value
-        : chosen == null || isNoProjectRoot(chosen)
-        ? null
-        : chosen;
+    final _StartProject project = start == null
+        ? source._inheritedProject
+        : (
+            root: chosen == null || isNoProjectRoot(chosen) ? null : chosen,
+            choice: .chosen,
+          );
     final address = start == null
         ? source.startAddress
-        : chosen != null && root == null
+        : chosen != null && project.root == null
         ? null
         : start.address;
-    final home = root == null
+    final home = project.root == null
         ? environmentOf(null)
         : environment ??
               (start == null
@@ -120,7 +138,7 @@ extension SessionLifecycle on SessionState {
         : _unsentDraft(
             address,
             home,
-            root,
+            project,
             agent: agent,
             builtIn: builtIn,
             on: on,
@@ -131,9 +149,10 @@ extension SessionLifecycle on SessionState {
       final left = !previous.draft;
       final carried = previous.wantedModel;
       final next = _newDraft(
+        newAgent: agent,
         address: address,
         environment: home,
-        root: root,
+        project: project,
         base: start == null && source._startsAsUsual ? source.base.value : null,
         newWorktree: !source._startsAsUsual || source.newWorktree.value,
       );
@@ -184,18 +203,31 @@ extension SessionLifecycle on SessionState {
   ThreadSession? _unsentDraft(
     String? address,
     String? environment,
-    String? root, {
+    _StartProject project, {
     required bool agent,
     required bool builtIn,
     StartBranch? on,
   }) {
+    if (agent) {
+      final saved = _drafts.where((draft) => draft.newAgent).lastOrNull;
+      if (saved == null || saved.starting.value || saved.preparing.value) {
+        return null;
+      }
+      final same = saved.hasStart(address, environment, project.root);
+      if (same && project.choice == .chosen && saved._projectChoice == .saved) {
+        saved._projectChoice = .chosen;
+      }
+      return same || composerDrafts.holds(newAgentDraft) ? saved : null;
+    }
     final matching = [
       for (final draft in _drafts)
         if (!draft.starting.value &&
             !draft.preparing.value &&
-            (agent || !draft.newAgent) &&
+            !draft.newAgent &&
             draft.builtIn == builtIn &&
-            draft.hasStart(address, environment, root) &&
+            (project.choice == .chosen ||
+                draft._projectChoice == project.choice) &&
+            draft.hasStart(address, environment, project.root) &&
             _matches(draft, on))
           draft,
     ];
@@ -205,125 +237,206 @@ extension SessionLifecycle on SessionState {
         matching.firstOrNull;
   }
 
-  Map<BlockPlace, DraftKey> get _unsentBlocks => {
-    ...blockDrafts,
+  bool hasBlockDraft(BlockPlace at) => _blockDrafts.containsKey(at);
+
+  void openBlockDraft(BlockPlace at) {
+    block = at;
+    final saved = main!._blockDrafts.remove(at);
+    openDraft(saved == null ? thread : _restoreStart(saved.key, saved.start));
+  }
+
+  Map<DraftKey, ({BlockPlace? at, SavedDraft start})> _starts(
+    Set<DraftKey> keys,
+  ) => {
+    for (final draft in _drafts)
+      if (draft._draftKey case final key when keys.contains(key))
+        key: (at: null, start: _startOf(draft)),
+    for (final entry in _blockDrafts.entries)
+      draftOfThread(entry.value.key): (at: entry.key, start: entry.value.start),
     for (final beside in _beside)
       if (beside.block case final at? when beside.thread.draft)
-        at: draftOfThread(beside.thread.key),
+        draftOfThread(beside.thread.key): (
+          at: at,
+          start: _startOf(beside.thread),
+        ),
   };
 
   void forgetEnvironment(String environment) {
-    final local = {
-      for (final draft in _drafts) draftOfThread(draft.key),
-      ..._unsentBlocks.values,
-    };
-    for (final key in composerDrafts.unsent.keys) {
-      if (key.environment == environment && !local.contains(key)) {
+    final keys = composerDrafts.unsent.keys.toSet();
+    final starts = _starts(keys);
+    for (final key in keys) {
+      if (key.environment == environment && !starts.containsKey(key)) {
         composerDrafts.drop(key);
       }
     }
   }
 
   List<SavedDraft> _unsentEntries() {
-    final starts = {
-      for (final draft in _drafts)
-        if (!draft.newAgent) draftOfThread(draft.key): draft,
-    };
-    final blocks = {
-      for (final MapEntry(key: at, value: key) in _unsentBlocks.entries)
-        key: at,
-    };
     final unsent = composerDrafts.unsent;
+    for (final state in together) {
+      final shown = state.thread;
+      if (shown.draft) continue;
+      final message = unsent[draftOfThread(shown.key)];
+      if (message != null && message.text.trimLeft().startsWith('@')) {
+        shown._planRoute(message, message.quote ?? message.text.trim());
+      }
+    }
+    for (final draft in _drafts) {
+      final current = unsent[draftOfThread(draft.key)];
+      if (current != null && !current.empty) draft._reserve(current);
+    }
+    final starts = _starts(unsent.keys.toSet());
     return [
-      for (final key in {...starts.keys, ...unsent.keys})
-        if ((unsent[key], starts[key], blocks[key])
-            case (final content?, final start, final at)
-            when start != null ||
-                at != null ||
-                key.newAgent ||
-                key.environment != null)
+      for (final MapEntry(:key, value: content) in unsent.entries)
+        if (starts[key] case final draft
+            when draft != null || key.newAgent || key.environment != null)
           {
             'environment': key.environment,
             'thread': key.thread,
             'newAgent': key.newAgent,
-            'text': content.text,
-            if (composerDrafts.unconfirmed[key]
-                case (:final id, content: [final text])
-                when text == content.text.trim())
-              'retry': id,
-            'files': content.files,
-            if (at != null) 'block': {'page': at.page, 'id': at.block},
-            if (start != null)
-              'start': {
-                'address': start.startAddress,
-                'environment': start.startEnvironment,
-                'root': start.startRoot.value,
-                'worktree': start.worktree.value,
-                'base': start.base.value,
-                'usual': start._startsAsUsual,
-                'newWorktree': start.newWorktree.value,
-                'builtIn': start.builtIn,
-                'attempted': start.startAttempted,
-              },
+            ...content.toJson(),
+            if (composerDrafts.revisions(key) case final edits
+                when edits.isNotEmpty)
+              'edits': edits.toList(),
+            if (composerDrafts.pending(key) case final pending
+                when pending.isNotEmpty)
+              'pending': [for (final message in pending) message.toJson()],
+            if (draft?.at case final at?)
+              'block': {'page': at.page, 'id': at.block},
+            'start': ?draft?.start,
           },
     ];
   }
 
+  SavedDraft _startOf(ThreadSession start) => {
+    if (start._projectChoice == .required) 'choose': true,
+    'address': start.startAddress,
+    'environment': start.startEnvironment,
+    'root': start.startRoot.value,
+    if (start.wantedModel case final model?) 'model': modelChoiceJson(model),
+    if (start._modelPicked) 'picked': true,
+    if (start.models.value case final models?)
+      'models': models.map(modelChoiceJson).toList(),
+    'worktree': start.worktree.value,
+    'base': start.base.value,
+    'usual': start._startsAsUsual,
+    'newWorktree': start.newWorktree.value,
+    'builtIn': start.builtIn,
+    'tools': start.tools._save(),
+  };
+
   void _restoreUnsent(List<SavedDraft> saved) {
-    final current = composerDrafts.unsent;
     for (final entry in saved) {
       var key = (
         environment: entry['environment'] as String?,
         thread: entry['thread'] as String?,
         newAgent: entry['newAgent'] == true,
       );
-      if (current.containsKey(key)) continue;
-      if ((key.thread, entry['start']) case (
-        final thread?,
-        final Map<String, Object?> start,
-      )) {
-        _restoreStart((environment: key.environment, thread: thread), start);
-      }
-      if (entry['block'] case {
-        'page': final String page,
-        'id': final String block,
-      }) {
-        final at = (page: page, block: block);
-        final shown = _beside
-            .where((beside) => beside.block == at && beside.thread.draft)
-            .firstOrNull;
-        if (shown == null) {
-          blockDrafts[at] = key;
-        } else {
-          key = draftOfThread(shown.thread.key);
-          if (current.containsKey(key)) continue;
+      final start = entry['start'];
+      if (key.newAgent && start is SavedDraft) {
+        if (!_drafts.any((draft) => draft.newAgent)) {
+          _restoreStart(null, start);
+        }
+      } else if (key.thread case final thread?) {
+        final id = (environment: key.environment, thread: thread);
+        if (entry['block'] case {'page': String page, 'id': String block}) {
+          final at = (page: page, block: block);
+          final live = _beside
+              .where(
+                (s) =>
+                    s.block == at && s.thread.draft && !s.composerDrafts.idle,
+              )
+              .firstOrNull;
+          if (live != null) {
+            live.thread._projectChoice = .required;
+            key = draftOfThread(live.thread.key);
+          } else if (_blockDrafts[at] case final previous?) {
+            previous.start['choose'] = true;
+            key = draftOfThread(previous.key);
+          } else {
+            _blockDrafts[at] = (
+              key: id,
+              start: start is SavedDraft ? start : {},
+            );
+          }
+        } else if (entry.containsKey('start')) {
+          _restoreStart(id, start is SavedDraft ? start : {});
         }
       }
-      final text = entry['text'] as String? ?? '';
-      if (entry['retry'] case final String id) {
-        composerDrafts.unconfirmed[key] = (content: [text.trim()], id: id);
+      final current = OutgoingMessage.restore(key, entry);
+      if (!current.empty) composerDrafts.restoreUnsent(current);
+      for (final item
+          in (entry['pending'] as List?)?.whereType<SavedDraft>() ??
+              const <SavedDraft>[]) {
+        composerDrafts.restoreUnsent(OutgoingMessage.restore(key, item));
       }
-      composerDrafts.restoreUnsent(key, text, [
-        ...?(entry['files'] as List<Object?>?)?.whereType<String>(),
-      ]);
+      if (entry['edits'] case final List edits) {
+        composerDrafts.restoreRevisions(key, edits);
+        for (final view in together) {
+          final shown = view.thread;
+          if (shown.session != null && draftOfThread(shown.key) == key) {
+            composerDrafts.queuedTurns(
+              key,
+              shown.queued.value.map((t) => t.number),
+            );
+            break;
+          }
+        }
+      }
     }
+    if (_blockDrafts.isNotEmpty) blocksRestored.value = true;
   }
 
-  void _restoreStart(ThreadKey key, Map<String, Object?> start) {
-    final base = start['base'] as String?;
-    final draft = _newDraft(
-      address: start['address'] as String?,
-      environment: start['environment'] as String?,
-      root: start['root'] as String?,
-      base: base,
-      newWorktree: start['newWorktree'] == true,
+  ThreadSession _restoreStart(ThreadKey? key, Map<String, Object?> start) {
+    final home = key?.environment;
+    if (start
+        case {
+          'address': String? address,
+          'environment': String? environment,
+          'root': String? root,
+          'base': String? base,
+          'worktree': String? worktree,
+          'newWorktree': bool newWorktree,
+        }
+        when (home == null || home == environment) &&
+            (root == null ? home == null : environment != null)) {
+      final draft = _newDraft(
+        address: address,
+        environment: home ?? environment,
+        project: (
+          root: root,
+          choice: start['choose'] == true
+              ? .required
+              : root == null
+              ? .chosen
+              : .saved,
+        ),
+        base: base,
+        newWorktree: newWorktree,
+        key: key,
+        newAgent: key == null,
+      );
+      draft.tools._restorePick(start['tools']);
+      draft
+        .._modelPicked = start['picked'] == true
+        ..model.value = readModelChoice(start['model'])
+        ..worktree.value = worktree
+        ..builtIn = start['builtIn'] == true
+        ..startAttempted = key != null;
+      if (start['models'] case final List<Object?> models) {
+        final choices = models.map(readModelChoice).nonNulls.toList();
+        if (choices.isNotEmpty) draft.chooseModels(choices);
+      }
+      if (start['usual'] != true) draft._usualBase = null;
+      return draft;
+    }
+    return _newDraft(
+      address: null,
+      environment: home,
+      project: (root: null, choice: .required),
       key: key,
-    );
-    draft
-      ..worktree.value = start['worktree'] as String?
-      ..builtIn = start['builtIn'] == true
-      ..startAttempted = start['attempted'] == true;
-    if (start['usual'] != true) draft._usualBase = null;
+      newAgent: key == null,
+    )..tools._restorePick(null);
   }
 
   bool showDraft(ThreadKey key) {
@@ -446,7 +559,7 @@ extension SessionLifecycle on SessionState {
     _current = next;
     open.value = next.key;
     current.value = next;
-    _syncDraftKey();
+    composerDrafts.moveTo(next._draftKey);
     _updateSessionProblem();
   }
 

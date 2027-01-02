@@ -97,7 +97,7 @@ void main() {
   });
 
   testWidgets('a comment saved after its chip left the draft is dropped, and '
-      'one saved after a failed send restored the draft lands on its chip', (
+      'a later chip keeps its comment separate from a failed send', (
     tester,
   ) async {
     var chat = await cite(tester, comment: true);
@@ -120,14 +120,17 @@ void main() {
     await save(tester, 'Why not a channel?');
     expect(
       chat.draft.text,
-      'Why slow?  \n\n'
-      '${assistantCitationLink(_quote.withComment('Why not a channel?'))}',
+      assistantCitationLink(_quote.withComment('Why not a channel?')),
     );
 
     final commented = chat.draft.text;
     chat.session.sendError = null;
     await chat.submit();
     expect(chat.actions.last, 'send $commented');
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    expect(chat.draft.text, 'Why slow?  ');
+    await chat.submit();
+    expect(chat.actions.last, 'send Why slow?');
   });
 
   testWidgets('the label of a chip opens its source thread, in the composer '
@@ -171,9 +174,8 @@ void main() {
       ],
     );
     Future<void> reply() =>
-        tap(tester, find.byTooltip('Reply to this response'));
+        hoverTap(tester, find.byTooltip('Reply to this response'));
     await chat.type('Why?');
-    await chat.hover(find.text('Then retry.', findRichText: true));
     await reply();
     expectTexts(['Replying to', 'Use the cache.Then retry.']);
     expect((chat.draft.text, chat.composerFocused), ('Why?', true));

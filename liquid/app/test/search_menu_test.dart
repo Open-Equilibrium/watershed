@@ -46,22 +46,47 @@ void main() {
   Found among(List<MenuRow> rows, String typed) => Found(
     [
       for (final row in rows)
-        if (row.label!.contains(typed)) row,
+        if (row.label.contains(typed)) row,
     ],
     heading: 'Known',
     first: [row('None')],
     last: [row('Add…')],
   );
 
+  testWidgets('a press cannot choose a replacement search result', (
+    tester,
+  ) async {
+    await show(
+      tester,
+      (typed) => Found([row(typed.isEmpty ? 'Apple' : 'Pear')]),
+    );
+    final press = await tester.startGesture(
+      tester.getCenter(find.text('Apple')),
+    );
+    await type(tester, 'pea');
+    expectOne(find.text('Pear'));
+    await press.up();
+    await tester.pumpAndSettle();
+    expect(taken, isEmpty);
+  });
+
   testWidgets(
     'Linux hears a note once and each row the arrows choose once',
     variant: TargetPlatformVariant.only(.linux),
     (tester) async {
       final heard = heardAnnouncements();
-      final rows = [row('Apple'), row('Pear')];
+      final rows = [row('Apple', checked: true), row('Pear')];
       await show(tester, (_) => Found(rows, note: 'Limited'));
+      expect(
+        heard,
+        unorderedEquals([
+          'Limited',
+          allOf(contains('Apple'), contains('selected')),
+        ]),
+      );
+      heard.clear();
       await type(tester, 'p');
-      expect(heard, ['Limited']);
+      expect(heard.single, contains('Apple'));
       heard.clear();
       await key(tester, .arrowDown);
       expect(heard, ['Pear']);
@@ -69,7 +94,7 @@ void main() {
       await pumpApp(tester, Scaffold(body: Menu(entries: rows)));
       await key(tester, .arrowDown);
       await key(tester, .arrowDown);
-      expect(heard, ['Apple', 'Pear']);
+      expect(heard, [contains('Apple'), 'Pear']);
     },
   );
 

@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../random_hex.dart';
 import '../pasted_html.dart' show maxPageHtml;
-import '../rust/api/cells.dart';
+import '../rust/third_party/liquid_core.dart' as core;
 import 'language_picker.dart';
 
 typedef PageCopy = ({String text, String id, int? change});
@@ -87,7 +87,7 @@ Future<PageCopy?> writePageCopy(String text) async {
   }
 }
 
-Future<void> Function(BridgeClipboard copied) writeCells = (copied) async {
+Future<void> Function(core.Clipboard copied) writeCells = (copied) async {
   try {
     await writeRichClipboard(
       text: copied.text,
@@ -99,7 +99,7 @@ Future<void> Function(BridgeClipboard copied) writeCells = (copied) async {
   }
 };
 
-BridgeClipboard cellsOf(Pasted pasted, {bool plain = false}) => BridgeClipboard(
+core.Clipboard cellsOf(Pasted pasted, {bool plain = false}) => core.Clipboard(
   text: pasted.text,
   html: plain ? null : pasted.html,
   own: pasted.cells,

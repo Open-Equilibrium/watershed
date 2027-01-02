@@ -33,7 +33,7 @@ use serde_json::Value;
 
 pub(crate) const SAFE_INTEGER_MAX: u64 = (1 << 53) - 1;
 
-pub(crate) fn fresh_id(prefix: &str) -> String {
+pub fn fresh_id(prefix: &str) -> String {
     let mut bytes = [0u8; 12];
     getrandom::fill(&mut bytes).expect("the operating system provides random bytes");
     format!("{prefix}-{}", crate::util::hex(&bytes))

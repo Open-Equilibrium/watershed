@@ -90,6 +90,13 @@ fn stored(doc: &AutoCommit, block: &BlockId) -> Option<Vec<Stored>> {
     )
 }
 
+pub(crate) fn line_setup(doc: &AutoCommit, block: &BlockId, id: &LineId) -> Option<LineSetup> {
+    stored(doc, block)?
+        .into_iter()
+        .find(|line| line.id == id.as_str())
+        .map(|line| line.setup)
+}
+
 fn check(setup: &LineSetup) -> Result<(), Error> {
     if setup.label.chars().count() > MAX_LABEL {
         return Err(Error::TooLong);

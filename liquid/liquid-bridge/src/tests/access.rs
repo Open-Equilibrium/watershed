@@ -1,5 +1,6 @@
 use liquid_core::{
-    AgentProfileId, BlockId, Capability, Error, FieldKind, MovedSince, Mutation, Place, Since,
+    AgentProfileId, Allows, BlockId, Capability, Error, FieldKind, MovedSince, Mutation, Place,
+    Sensitive, Since, Template,
 };
 
 use super::automation::{step, when};
@@ -10,15 +11,12 @@ use crate::api::history::{
     BridgeActor, BridgeActorKind, BridgeEntry, BridgeEntryQuery, BridgeLeft, BridgeRestoring,
     BridgeReviewMarkKind,
 };
-use crate::api::role::{
-    BridgeAgentRole, BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind,
-    BridgeTemplate,
-};
+use crate::api::role::{BridgeAgentRole, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{
     BridgeAgentGrant, BridgeGrantState, BridgeProposal, BridgeResource, BridgeResourceKind,
 };
 
-const READ: BridgeAllows = BridgeAllows {
+const READ: Allows = Allows {
     read: true,
     comment: false,
     propose: false,
@@ -27,12 +25,12 @@ const READ: BridgeAllows = BridgeAllows {
     manage: false,
 };
 
-pub(super) const EDIT: BridgeAllows = BridgeAllows {
+pub(super) const EDIT: Allows = Allows {
     apply: true,
     ..READ
 };
 
-fn grant(kind: BridgeTargetKind, id: &str, allows: BridgeAllows) -> BridgeGrant {
+fn grant(kind: BridgeTargetKind, id: &str, allows: Allows) -> BridgeGrant {
     BridgeGrant {
         kind,
         id: Some(id.into()),
@@ -41,16 +39,16 @@ fn grant(kind: BridgeTargetKind, id: &str, allows: BridgeAllows) -> BridgeGrant 
     }
 }
 
-pub(super) fn every_kind() -> Vec<BridgeSensitive> {
+pub(super) fn every_kind() -> Vec<Sensitive> {
     vec![
-        BridgeSensitive::Deletion,
-        BridgeSensitive::Permission,
-        BridgeSensitive::Grant,
-        BridgeSensitive::Automation,
+        Sensitive::Deletion,
+        Sensitive::Permission,
+        Sensitive::Grant,
+        Sensitive::Automation,
     ]
 }
 
-pub(super) fn setup(sensitive: Vec<BridgeSensitive>, grants: Vec<BridgeGrant>) -> BridgeRoleSetup {
+pub(super) fn setup(sensitive: Vec<Sensitive>, grants: Vec<BridgeGrant>) -> BridgeRoleSetup {
     BridgeRoleSetup {
         name: "Budget editor".into(),
         sensitive,
@@ -58,7 +56,7 @@ pub(super) fn setup(sensitive: Vec<BridgeSensitive>, grants: Vec<BridgeGrant>) -
     }
 }
 
-fn template(space: &Space, wanted: BridgeTemplate) -> String {
+fn template(space: &Space, wanted: Template) -> String {
     let mut roles = space.find(query!(Roles)).roles.into_iter();
     let role = roles.find(|role| role.template == Some(wanted));
     role.unwrap().id
@@ -88,11 +86,11 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
     assert_eq!(
         templates,
         [
-            Some(BridgeTemplate::CanManage),
-            Some(BridgeTemplate::CanEdit),
-            Some(BridgeTemplate::CanSuggest),
-            Some(BridgeTemplate::CanComment),
-            Some(BridgeTemplate::CanView),
+            Some(Template::CanManage),
+            Some(Template::CanEdit),
+            Some(Template::CanSuggest),
+            Some(Template::CanComment),
+            Some(Template::CanView),
             None
         ]
     );
@@ -152,7 +150,7 @@ fn a_role_keeps_its_grants_and_protection_refuses_the_run_of_an_automation() {
 fn a_role_that_reads_and_comments_adds_a_comment_and_changes_nothing_else() {
     let space = Space::new("commenter");
     let table = space.table("Tickets");
-    let comments = BridgeAllows {
+    let comments = Allows {
         comment: true,
         ..READ
     };
@@ -193,7 +191,7 @@ fn a_role_that_reads_and_comments_adds_a_comment_and_changes_nothing_else() {
 #[test]
 fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
     let space = Space::new("proposals");
-    let edit = template(&space, BridgeTemplate::CanEdit);
+    let edit = template(&space, Template::CanEdit);
     space.make(mutation!(SetAgentRole, agent = "scribe", role = &edit));
     let role = |agent: &str| BridgeAgentRole {
         agent: agent.into(),
@@ -209,7 +207,7 @@ fn an_agent_change_waits_as_a_proposal_until_a_person_decides() {
     });
     let waiting = proposals(&space).remove(0);
     assert_eq!(waiting.thread.as_deref(), Some("thread-scribe"));
-    assert_eq!(waiting.sensitive, Some(BridgeSensitive::Deletion));
+    assert_eq!(waiting.sensitive, Some(Sensitive::Deletion));
     let deletion = |title: &str| title.contains("Deleted") && title.contains("Porto");
     assert!(deletion(&waiting.description));
     let agent = &waiting.actor;
@@ -317,10 +315,10 @@ fn an_agent_thread_asks_and_the_person_allows_denies_or_revokes_it() {
     let space = Space::new("grant-bridge");
     let profile = AgentProfileId::new("scribe");
     let [edit, suggest, comment, view] = [
-        BridgeTemplate::CanEdit,
-        BridgeTemplate::CanSuggest,
-        BridgeTemplate::CanComment,
-        BridgeTemplate::CanView,
+        Template::CanEdit,
+        Template::CanSuggest,
+        Template::CanComment,
+        Template::CanView,
     ]
     .map(|known| template(&space, known));
     let offered = vec![edit.clone(), suggest, comment, view];
@@ -611,4 +609,42 @@ fn what_went_with_a_revert_is_told_and_comes_back_with_undo() {
         (kept(), space.to_review().unwrap().len()),
         ((2, Some(3.)), 2)
     );
+}
+
+#[test]
+fn only_a_newer_listing_of_the_same_host_ends_requests_and_denials() {
+    use liquid_core::Lister;
+    let space = Space::new("grant-listed");
+    for thread in ["asking", "gone", "live"] {
+        space
+            .with_core(|w| {
+                w.agent_actor("desk", thread, None, &mut vec![])
+                    .unwrap_err()
+            })
+            .unwrap();
+        if thread != "asking" {
+            space
+                .deny_agent_grant("desk".into(), thread.into())
+                .unwrap();
+        }
+    }
+    space
+        .with_core(|w| {
+            let mut end = |at, host| {
+                w.end_ended_agent_grants(at, Lister::Here(host), &["live".into()])
+                    .unwrap()
+            };
+            assert!(end(0, "desk").is_empty());
+            assert!(end(i64::MAX, "away").is_empty());
+            let mut gone = end(i64::MAX, "desk");
+            gone.sort();
+            assert_eq!(gone, ["asking", "gone"]);
+            assert_eq!(
+                w.agent_actor("desk", "live", None, &mut vec![])
+                    .unwrap_err()
+                    .code,
+                "denied"
+            );
+        })
+        .unwrap();
 }

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/git.dart';
-import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/device_views.dart';
@@ -238,19 +238,19 @@ void main() {
   test('a View copied to a Source leaves out what stays on this device', () {
     final (kept: copied, :lost) = setupForSource(
       .pullRequests,
-      const BridgeSourceTabSetup(
+      const SourceTabSetup(
         filters: [
-          BridgeSourceFilter(field: 'state', value: 'closed'),
-          BridgeSourceFilter(field: 'query', value: 'secret project'),
-          BridgeSourceFilter(field: 'hidden', value: 'project-1'),
-          BridgeSourceFilter(field: 'group', value: 'none'),
+          SourceFilter(field: 'state', value: 'closed'),
+          SourceFilter(field: 'query', value: 'secret project'),
+          SourceFilter(field: 'hidden', value: 'project-1'),
+          SourceFilter(field: 'group', value: 'none'),
         ],
         hidden: [],
         order: [],
       ),
     );
     expect(copied.filters, const [
-      BridgeSourceFilter(field: 'state', value: 'closed'),
+      SourceFilter(field: 'state', value: 'closed'),
     ]);
     expect(lost, {'search', 'hidden projects', 'group'});
   });

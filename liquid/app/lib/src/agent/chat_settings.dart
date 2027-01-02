@@ -50,7 +50,7 @@ class const ChatSettings({
     toolCalls: .values.asNameMap()[json['toolCalls']] ?? .showAll,
     followUp: .values.asNameMap()[json['followUp']] ?? .steer,
     autoShowFloatingPreview: json['autoShowFloatingPreview'] != false,
-    newThreadModel: _choiceOf(json['newThreadModel']),
+    newThreadModel: readModelChoice(json['newThreadModel']),
     lastMergeMethod: switch (json['lastMergeMethod']) {
       final String method => method,
       _ => null,
@@ -109,7 +109,8 @@ class const ChatSettings({
     'toolCalls': toolCalls.name,
     'followUp': followUp.name,
     'autoShowFloatingPreview': autoShowFloatingPreview,
-    if (newThreadModel case final choice?) 'newThreadModel': _jsonOf(choice),
+    if (newThreadModel case final choice?)
+      'newThreadModel': modelChoiceJson(choice),
     'lastMergeMethod': ?lastMergeMethod,
     'openAtLastMessage': openAtLastMessage,
     'richTextComposer': richTextComposer,
@@ -122,7 +123,7 @@ class const ChatSettings({
   };
 }
 
-Map<String, Object?> _jsonOf(BridgeModelChoice choice) => {
+Map<String, Object?> modelChoiceJson(BridgeModelChoice choice) => {
   'instance': choice.instance,
   'model': choice.model,
   'optionIds': choice.optionIds,
@@ -130,7 +131,7 @@ Map<String, Object?> _jsonOf(BridgeModelChoice choice) => {
   'toggleIds': choice.toggleIds,
 };
 
-BridgeModelChoice? _choiceOf(Object? json) {
+BridgeModelChoice? readModelChoice(Object? json) {
   if (json is! Map<String, Object?>) return null;
   final instance = json['instance'];
   final model = json['model'];

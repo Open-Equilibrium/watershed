@@ -1,7 +1,7 @@
-use liquid_core::{Mutation, PageId};
+use liquid_core::{Mutation, NamedAgent, PageId};
 
 use super::space::{Space, all_of, mutation, query};
-use crate::api::automation::{BridgeNamedAgent, BridgeStartState};
+use crate::api::automation::BridgeStartState;
 use crate::api::comment::BridgeKnownAgents;
 use crate::api::history::BridgeActorKind;
 use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind};
@@ -97,7 +97,7 @@ fn an_agent_named_in_a_comment_is_asked_only_on_this_computer() {
     let of = |host: &str| BridgeKnownAgents {
         host: host.into(),
         host_name: "This Mac".into(),
-        agents: vec![BridgeNamedAgent {
+        agents: vec![NamedAgent {
             id: "builder".into(),
             name: "Builder".into(),
         }],

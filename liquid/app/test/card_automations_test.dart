@@ -44,6 +44,15 @@ BridgeAutomation taskOf({
 );
 
 void main() {
+  testWidgets('a failed run has a visible and spoken status', (tester) async {
+    await pumpCard(
+      tester,
+      session: FakeSession()..automationList = [taskOf(lastRun: .failed)],
+    );
+    expect(find.textContaining('Failed'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('Failed')), findsOneWidget);
+  });
+
   test('one-time schedules that differ never look the same', () {
     Duration berlin(DateTime at) =>
         Duration(hours: at.isBefore(DateTime.utc(2030, 10, 27, 1)) ? 2 : 1);

@@ -310,6 +310,7 @@ pub(crate) fn take_back(
     let start = doc.get_heads();
     let mut taken = Taken::default();
     let mut left = Left {
+        runs: undone.runs.clone(),
         redirects: undone
             .redirects
             .iter()
@@ -420,7 +421,9 @@ pub(crate) fn take_back(
         .left
         .notices
         .extend(left.notices.into_iter().map(String::from));
-    taken.noted.extend(plan.recorded.then(|| document.clone()));
+    taken
+        .noted
+        .extend((plan.recorded || left.last_run).then(|| document.clone()));
     taken.edited = edited(document, &plan);
     let (pending, mut copies) = (doc.pending_ops(), Made::default());
     plan.write(doc, &mut copies)?;
@@ -495,6 +498,8 @@ struct Left {
     ends: bool,
     notices: BTreeSet<&'static str>,
     roles_stay: bool,
+    runs: HashSet<crate::ActionId>,
+    last_run: bool,
     lifts: bool,
     cells: BTreeMap<Cell, bool>,
     shown_again: HashSet<(ObjId, String)>,
@@ -754,6 +759,14 @@ impl Inverse {
                 if idle.contains(&under(&found.path, key)) {
                     continue;
                 }
+                if key == crate::comment::RESOLVED
+                    && since.held(id, key).is_none()
+                    && let [Step::Key(map), Step::Key(top)] = found.path.as_slice()
+                    && map == crate::comment::COMMENTS
+                    && crate::comment::later_reply(doc, top, &after)
+                {
+                    continue;
+                }
                 let made = since.held(id, key);
                 let was = (!found.made)
                     .then(|| left.prior(then, id, &found.path, key))
@@ -835,12 +848,21 @@ impl Inverse {
                 if !found.made && was.as_ref() == made.0 && !unchanged {
                     continue;
                 }
+                if is_last_run(&found.path, key) {
+                    if !unchanged {
+                        continue;
+                    }
+                    if let Some(Held::Scalar(ScalarValue::Str(text))) = made.0
+                        && let Ok(last) = serde_json::from_str::<crate::LastRun>(text)
+                        && last.run.is_some_and(|id| left.runs.contains(&id))
+                    {
+                        left.last_run = true;
+                        continue;
+                    }
+                }
                 let newer_draft =
                     is_draft(&found.path) && app_draft::other_begun_since(doc, key, &after);
                 if !unchanged {
-                    if is_last_run(&found.path, key) {
-                        continue;
-                    }
                     let returned = (was.as_ref(), Some(&before[..]));
                     let returned = (open(&was) && open(&now) && beside_cell(key).is_some())
                         || alike(doc, returned, (now.as_ref(), None))?;

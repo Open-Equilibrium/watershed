@@ -1,19 +1,19 @@
 use liquid_core::{
     Access, Assign, Assignee, Attention, Automation, AutomationSetup, AutomationStep, CellChange,
-    CellInput, ChangeRows, FieldId, Fill, LastRun, LeftRow, ModelPick, NamedAgent, NewThread,
-    Order, OrderRow, PlannedRow, PlannedStep, Ran, SharedThreads, Start, StartFor, StartState,
-    Step, TestPlan, ThreadPermissions, Trigger, Worker,
+    CellInput, ChangeRows, FieldId, Fill, LastRun, LeftRow, ModelPick, NewThread, Order, OrderRow,
+    PlannedRow, PlannedStep, Ran, SharedThreads, Start, StartFor, StartState, Step, TestPlan,
+    ThreadPermissions, Trigger, Worker,
 };
 
 use super::database::filters;
-use super::{Mirror, mirrors, same_fields, same_kinds};
+use super::{Mirror, mirrors, same_kinds};
 use crate::api::automation::{
     BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
-    BridgeFill, BridgeLastRun, BridgeLeftRow, BridgeNamedAgent, BridgeNewThread, BridgeOrder,
-    BridgeOrderRow, BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeRepeat,
-    BridgeSharedThreads, BridgeStart, BridgeStartComment, BridgeStartRow, BridgeStartState,
-    BridgeStep, BridgeStepCell, BridgeStepKind, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind,
-    BridgeWorker, BridgeWorkspaceAutomation,
+    BridgeFill, BridgeLastRun, BridgeLeftRow, BridgeNewThread, BridgeOrder, BridgeOrderRow,
+    BridgePlannedRow, BridgePlannedStep, BridgeRan, BridgeRepeat, BridgeSharedThreads, BridgeStart,
+    BridgeStartComment, BridgeStartRow, BridgeStartState, BridgeStep, BridgeStepCell,
+    BridgeStepKind, BridgeTestPlan, BridgeTrigger, BridgeTriggerKind, BridgeWorker,
+    BridgeWorkspaceAutomation,
 };
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
 use crate::given::{each, each_given, given, needed};
@@ -30,7 +30,7 @@ mirrors! {
     }
     (last: LastRun) -> BridgeLastRun {
         at, set, added, pages, notified, kept, assigned, skipped, filled, unsure, changed,
-        threads,
+        threads, reverted: false,
         stopped: None,
     }
     (step: PlannedStep) -> BridgePlannedStep { what, skipped, waits, fields, rows, more }
@@ -93,10 +93,6 @@ mirrors! {
         together: start.together,
         gathers: start.gathers,
     }
-}
-
-same_fields! {
-    BridgeNamedAgent = NamedAgent { id, name }
 }
 
 same_kinds! {

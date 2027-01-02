@@ -216,25 +216,30 @@ void main() {
 
   for (final readable in [true, false]) {
     testWidgets('a worktree without a base keeps the draft until the checkout '
-        'is ${readable ? 'chosen' : 'all there is'}', (tester) async {
+        'is chosen after a ${readable ? 'successful' : 'failed'} read', (
+      tester,
+    ) async {
       final reading = Completer<void>();
       final chat = await show(tester, reading: reading);
       final thread = chat.state.thread;
       thread.base.value = null;
       await chat.enter('Fix login');
       expect(chat.draft.text, 'Fix login');
+      expect(project.startThreads, isEmpty);
       if (readable) {
         reading.complete();
-        await tester.pumpAndSettle();
-        await chat.enter('Fix login');
-        expect(chat.draft.text, 'Fix login');
-        expectOne(find.byTooltip('Choose a base branch for the new worktree'));
-        expect(project.startThreads, isEmpty);
-        thread.newWorktree.value = false;
       } else {
-        expect(project.startThreads, isEmpty);
         reading.completeError(StateError('unreadable'));
       }
+      await tester.pumpAndSettle();
+      await chat.enter('Fix login');
+      expect(chat.draft.text, 'Fix login');
+      expect(project.startThreads, isEmpty);
+      expect(chat.submitButton.disabledReason, isNotNull);
+      if (readable) {
+        expectOne(find.byTooltip('Choose a base branch for the new worktree'));
+      }
+      thread.newWorktree.value = false;
       await tester.pumpAndSettle();
       await chat.submit();
       expect(
@@ -277,6 +282,33 @@ void main() {
         ]);
         expectNone(find.text(_csvRow));
       }
+    });
+
+    testWidgets('a pending issue stays on its original host', (tester) async {
+      final chat = await show(tester, assigned: [csvExport]);
+      final studio = FakeAgentHost()
+        ..providerList = project.providerList
+        ..environment = 'studio-env'
+        ..gitBackend.current = gitStatusOf(repository: true);
+      await chat.state.addHost('studio', studio);
+      final git = project.gitBackend
+        ..issueDetails['97'] = detailOf(
+          summary: csvExport,
+          body: 'Local issue details',
+        );
+      final late = git.gates['issue'] = Completer<void>();
+      await tap(tester, find.text('From issue'));
+      await tap(tester, find.text(_csvRow));
+      expect(git.gates, isNot(contains('issue')));
+      await chat.state.startOn('studio');
+      chat.state.chooseStartRoot(acmeRoot);
+      await tester.pumpAndSettle();
+      expect(chat.state.thread.startEnvironment, 'studio-env');
+      late.complete();
+      await tester.pumpAndSettle();
+      await chat.submit('Fix the build');
+      expect(studio.startThreads, hasLength(1));
+      expect(studio.calls.join(' '), isNot(contains('Local issue details')));
     });
 
     testWidgets('drops a late pick for a newer one and for a thread that '

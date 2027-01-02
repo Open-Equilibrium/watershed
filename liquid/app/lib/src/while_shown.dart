@@ -19,7 +19,7 @@ mixin OnScreen<T extends StatefulWidget> on State<T> {
       place._show(
         WidgetsBinding.instance.framesEnabled &&
             switch (box) {
-              RenderBox() => sights.shows(box, minimum: 1),
+              RenderBox() => sights.shows(box, minimum: place.minimumVisible),
               RenderSliver() => box.geometry?.visible ?? false,
               _ => false,
             },
@@ -28,6 +28,7 @@ mixin OnScreen<T extends StatefulWidget> on State<T> {
     WidgetsBinding.instance.addPostFrameCallback(_check);
   }
 
+  double get minimumVisible => 1;
   bool? _shown;
   void showing(bool shown);
 

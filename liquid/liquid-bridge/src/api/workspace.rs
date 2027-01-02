@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 use liquid_core::{
     AddressKind, AppAction, AppConnection, AppEntry, BlockTurn, Conversation, ConversationThread,
-    DrawingStyle, Embed, FieldKind, LineSetup, LostValue, Tile,
+    DrawingStyle, Embed, FieldKind, LineSetup, LostValue, Sensitive, Tile,
 };
 
 use super::automation::{BridgeAutomationSetup, BridgeRan, BridgeWorkspaceAutomation};
@@ -19,9 +19,7 @@ use super::history::BridgeActor;
 use super::joined::{BridgeConversion, BridgeJoinedTables};
 use super::media::BridgeMedia;
 use super::moving::BridgeFieldMove;
-use super::role::{
-    BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup, BridgeSensitive,
-};
+use super::role::{BridgeAgentRole, BridgeRole, BridgeRoleAllows, BridgeRoleSetup};
 use super::section::{BridgeParagraph, BridgeSectionEdit};
 
 pub const MAX_WINDOW: i64 = 500;
@@ -410,7 +408,7 @@ pub struct BridgeProposal {
     pub actor: BridgeActor,
     pub host: Option<String>,
     pub thread: Option<String>,
-    pub sensitive: Option<BridgeSensitive>,
+    pub sensitive: Option<Sensitive>,
     pub moves: bool,
     pub at: i64,
     pub description: String,

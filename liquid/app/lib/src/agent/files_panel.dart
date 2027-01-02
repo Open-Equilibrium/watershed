@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 
 import '../controls.dart';
 import '../diff/file_comparison.dart';
+import '../downloads_folder.dart';
 import '../editing/line_history.dart';
 import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -445,7 +446,12 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
     }
   }
 
-  void _choose(SessionBackend from, String path, bool keep) {
+  void _choose(
+    SessionBackend from,
+    String path,
+    FileContents? compared, {
+    required bool keep,
+  }) {
     final files = widget.files;
     if (!files._choosing.add(path)) return;
     _flush();
@@ -453,14 +459,23 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
     setState(() {});
     files._writes = files._writes.then<void>((_) async {
       try {
-        if (keep && files._conflicts[path] == null) {
-          final latest = await from.readFile(path);
-          if (latest != null) {
-            files._conflicts[path] = latest;
-            return;
+        if (keep) {
+          if (compared == null) {
+            final latest = await from.readFile(path);
+            if (latest != null) {
+              files._conflicts[path] = latest;
+              return;
+            }
           }
+          final result = await _saveText(
+            files,
+            from,
+            path,
+            files.edits[path]!.text,
+            compared?.text,
+          );
+          if (result == .changed) return;
         }
-        if (keep) await from.writeFile(path, files.edits[path]!.text);
         files.edits.remove(path);
         files._conflicts.remove(path);
       } on Object {
@@ -503,13 +518,41 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
 
   Future<void> _save(String path) async {
     try {
-      final where = await widget.session.saveFile(path);
+      final files = widget.files;
+      final edit = files.edits[path];
+      final draft = path == files.path && (_unsaved.value || edit != null)
+          ? _editor?.text() ?? edit?.text
+          : edit?.text;
+      final where = draft == null
+          ? await widget.session.saveFile(path)
+          : await bytesToDownloads(path.split('/').last, utf8.encode(draft));
       if (mounted) widget.onSaved(where);
     } on Object catch (error) {
       if (mounted) {
         widget.onError('Could not save $path: $error');
       }
     }
+  }
+
+  Future<FileWrite> _saveText(
+    FilesController files,
+    SessionBackend session,
+    String path,
+    String text,
+    String? expected,
+  ) async {
+    try {
+      await session.writeFile(path, text, expected: expected);
+    } on Object {
+      final disk = await session.readFile(path);
+      if (disk?.text == expected && !(disk?.truncated ?? false)) rethrow;
+      if (disk?.text != text || disk!.truncated) {
+        if (files.edits.containsKey(path)) files._conflicts[path] = disk;
+        return .changed;
+      }
+    }
+    files._written[path] = text;
+    return .saved;
   }
 
   Future<FileWrite> _write(
@@ -526,20 +569,7 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
       try {
         final text = change(expected);
         if (text == null) return .failed;
-        try {
-          await session.writeFile(path, text, expected: expected);
-        } on Object {
-          final disk = await session.readFile(path);
-          if (disk?.text == expected && !disk!.truncated) rethrow;
-          if (disk?.text != text || disk!.truncated) {
-            if (files.edits.containsKey(path)) {
-              files._conflicts[path] = disk;
-            }
-            return .changed;
-          }
-        }
-        files._written[path] = text;
-        return .saved;
+        return await _saveText(files, session, path, text, expected);
       } on Object {
         tell(
           mounted && identical(session, widget.session)
@@ -873,11 +903,14 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
               if (disk == null || comparing) ...[
                 SecondaryButton(
                   label: 'Discard mine',
-                  onPressed: () => _choose(from, path, false),
+                  onPressed: () => _choose(from, path, disk, keep: false),
                 ),
                 PrimaryButton(
                   label: 'Keep mine',
-                  onPressed: () => _choose(from, path, true),
+                  onPressed: disk != null && (disk.truncated || disk.readOnly)
+                      ? null
+                      : () => _choose(from, path, disk, keep: true),
+                  disabledReason: 'This file is read-only or too large to compare in full. Use Save file to keep your text.',
                 ),
               ] else
                 PrimaryButton(

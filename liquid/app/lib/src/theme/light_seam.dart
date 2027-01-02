@@ -41,6 +41,7 @@ class _LightSeamState() extends State<LightSeam> implements SeamPlace {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) _stop();
     if (_shown) return;
     _shown = true;
     if (widget.change != null) widget.lights.show(this);

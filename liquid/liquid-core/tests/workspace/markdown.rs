@@ -87,6 +87,40 @@ fn imported_pages_follow_the_ones_under_the_same_parent_in_the_order_of_their_pa
 }
 
 #[test]
+fn a_large_table_round_trips_through_a_page_but_shows_as_source_in_chat() {
+    let (mut w, area, _) = private_page("Trip");
+    let mut text = format!("{}\n{}\n", "|h".repeat(10), "|-".repeat(10));
+    for n in 1..=500 {
+        text.push_str(&format!("|row {n}\n"));
+    }
+    let page = import(&mut w, &area, &[("Plan.md", &text)]);
+    assert_eq!(kinds(&mut w, &page), [BlockKind::Database]);
+    let rows = exported_table(&mut w, &page);
+    assert_eq!(rows.len(), 501);
+    for (n, row) in rows.iter().enumerate().skip(1) {
+        assert_eq!(row.len(), 10);
+        assert_eq!(row[0], format!("row {n}"));
+    }
+    let chat = liquid_core::chat_blocks(&text);
+    assert!(matches!(&chat[..], [MarkdownItem::Line(line)] if line.text() == text.trim_end()));
+}
+
+#[test]
+fn a_table_over_the_import_limits_keeps_its_source() {
+    let (mut w, area, _) = private_page("Trip");
+    for (width, limit) in [
+        (2, liquid_core::MAX_IMPORTED_ROWS),
+        (32, liquid_core::MAX_IMPORTED_CELLS / 32),
+    ] {
+        let header = format!("{}\n{}\n", "|h".repeat(width), "|-".repeat(width));
+        let text = header + &"|x\n".repeat(limit + 1);
+        let page = import(&mut w, &area, &[("Plan.md", &text)]);
+        assert_eq!(texts(&mut w, &page).concat().join("\n"), text.trim_end());
+        delete_page(&mut w, &page);
+    }
+}
+
+#[test]
 fn an_imported_table_announces_each_change_to_it() {
     let mut workspace = workspace();
     let import = Mutation::ImportMarkdown {

@@ -79,17 +79,19 @@ class _CommentFieldState() extends State<CommentField> {
       final draft = _draft!;
       if (_text.text == draft.text) return;
       if (_text.text.isEmpty || _text.text == widget.initial) {
-        _drop();
+        _drop(_text.text);
       } else {
-        drafts[name] = draft;
+        draft.keep(drafts, name);
+        draft.write(_text.text);
       }
-      draft.write(_text.text);
     }
   }
 
-  void _drop() {
-    if (_target case (final drafts, final name) when drafts[name] == _draft) {
-      drafts.remove(name);
+  void _drop([String? cleared]) {
+    if (_target case (final drafts, final name)) {
+      final draft = _draft!;
+      final next = draft.drop(drafts, name) ?? cleared;
+      if (next != null) draft.write(next);
     }
   }
 
@@ -105,8 +107,7 @@ class _CommentFieldState() extends State<CommentField> {
     final revision = draft?.revision;
     final sent = await widget.onSend(said);
     if (sent && draft != null && draft.revision == revision) {
-      _drop();
-      draft.write('');
+      _drop('');
     }
     if (!mounted) return;
     setState(() => _busy = false);

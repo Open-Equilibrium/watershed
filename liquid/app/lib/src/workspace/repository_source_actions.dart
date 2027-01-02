@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../pasted_keys/key_pastes.dart';
-import '../rust/api/source.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/github_remote.dart';
 import '../session/session_state.dart';
@@ -27,7 +27,7 @@ Future<void> changeRepositoryOf(
     source: open.source,
   );
   unawaited(model.load());
-  final repository = await showDialog<BridgeSourceRepository>(
+  final repository = await showDialog<SourceRepository>(
     context: context,
     builder: (_) => _ChangeRepositoryDialog(model: model),
   );
@@ -114,7 +114,7 @@ class _ChangeRepositoryDialogState()
     if (mounted) setState(() {});
   }
 
-  BridgeSourceRepository? get _chosen {
+  SourceRepository? get _chosen {
     final model = widget.model;
     final found = model.found?.repository;
     final name = found == null ? null : repositoryOf(found.nameWithOwner);

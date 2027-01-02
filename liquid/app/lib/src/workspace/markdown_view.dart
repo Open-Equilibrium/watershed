@@ -575,6 +575,9 @@ class _MarkdownViewState() extends State<MarkdownView> with Owns {
     );
     Widget marker(Widget child) => SizedBox(width: 24, child: child);
     text = switch (paragraph.style) {
+      .heading1 ||
+      .heading2 ||
+      .heading3 => Semantics(container: true, header: true, child: text),
       .bullet || .numbered => Row(
         crossAxisAlignment: .start,
         children: [

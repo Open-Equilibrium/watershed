@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show SocketException;
 import 'dart:typed_data';
 
 import '../agent_hosts/host_capabilities.dart';
@@ -528,12 +529,21 @@ class HostBackend(AgentHost host) implements HostCapabilities {
     String name,
     String mimeType,
     Uint8List bytes,
-  ) => _host.uploadAttachment(
-    kind: kind,
-    name: name,
-    mimeType: mimeType,
-    bytes: bytes,
-  );
+  ) async {
+    try {
+      return await _host.uploadAttachment(
+        kind: kind,
+        name: name,
+        mimeType: mimeType,
+        bytes: bytes,
+      );
+    } on Object catch (error) {
+      if (callUnanswered(error: '$error')) {
+        throw const SocketException('Host unavailable');
+      }
+      rethrow;
+    }
+  }
 
   Future<void> discardAttachment(String id) => _host.discardAttachment(id: id);
   Future<String?> storePastedKey(String thread, String value) =>

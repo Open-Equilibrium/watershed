@@ -669,6 +669,27 @@ impl Triggered {
 }
 
 impl<S: Store> Workspace<S> {
+    pub fn reverted_runs(&mut self, rules: &[Automation]) -> Result<HashSet<ActionId>, Error> {
+        let runs: Vec<_> = rules
+            .iter()
+            .filter_map(|item| item.last.as_ref()?.run.clone())
+            .collect();
+        if runs.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let targeting = self.store.targeting(&runs)?;
+        let undone = crate::revision::undone(&targeting);
+        let mut reverted: HashSet<_> = runs.into_iter().filter(|id| undone.contains(id)).collect();
+        for part in &targeting {
+            if !undone.contains(&part.id)
+                && let Some(run) = crate::run_history::run_of(part)
+            {
+                reverted.remove(run);
+            }
+        }
+        Ok(reverted)
+    }
+
     pub fn automations(&mut self) -> Result<Vec<Automation>, Error> {
         let mut listed = read(self.doc(&Document::Workspace)?);
         for automation in &mut listed {

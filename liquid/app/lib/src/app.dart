@@ -21,9 +21,22 @@ import 'settings_page.dart';
 import 'shortcuts/shortcut_store.dart';
 import 'app_locale.dart';
 import 'theme/theme.dart';
+import 'theme/glass.dart' show reduceMotion;
 import 'workspace/workspace_state.dart';
 import 'workspace/workspaces.dart';
 import 'owns.dart';
+
+Widget _motion(BuildContext context, Widget? child) => ValueListenableBuilder(
+  valueListenable: reduceMotion,
+  child: child,
+  builder: (context, still, child) {
+    final media = MediaQuery.of(context);
+    return MediaQuery(
+      data: still ? media.copyWith(disableAnimations: true) : media,
+      child: child!,
+    );
+  },
+);
 
 class const OpeningLiquid(
   final Appearance chosen, {
@@ -36,6 +49,7 @@ class const OpeningLiquid(
     theme: liquidTheme(.light, chosen.look),
     darkTheme: liquidTheme(.dark, chosen.look),
     themeMode: chosen.theme.mode,
+    builder: _motion,
     home: Scaffold(
       body: Center(
         child: problem != null
@@ -101,7 +115,7 @@ class _LiquidAppState() extends State<LiquidApp> with Owns {
             appearance: chosen,
             child: UiScale(
               scale: chosen.textSize.scale,
-              child: SystemKeys(child: child!),
+              child: _motion(context, SystemKeys(child: child!)),
             ),
           ),
           home: ListenableBuilder(

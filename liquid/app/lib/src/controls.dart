@@ -376,7 +376,144 @@ class const InkButton({
   );
 }
 
+class MenuGesture({
+  super.key,
+  super.behavior,
+  super.excludeFromSemantics,
+  super.supportedDevices,
+  super.onTap,
+  super.onDoubleTap,
+  super.onTertiaryTapUp,
+  super.onSecondaryTap,
+  super.onSecondaryTapUp,
+  super.onLongPress,
+  super.onLongPressStart,
+  super.onHorizontalDragStart,
+  super.onHorizontalDragUpdate,
+  super.onHorizontalDragEnd,
+  super.onHorizontalDragCancel,
+  super.child,
+  final VoidCallback? onTouchHold,
+}) extends GestureDetector {
+  @override
+  Widget build(BuildContext context) {
+    final body = super.build(context);
+    if (onLongPress != null ||
+        onLongPressStart != null ||
+        onTouchHold == null &&
+            onSecondaryTap == null &&
+            onSecondaryTapUp == null) {
+      return body;
+    }
+    return RawGestureDetector(
+      excludeFromSemantics: true,
+      gestures: {
+        LongPressGestureRecognizer:
+            GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
+              () =>
+                  LongPressGestureRecognizer(supportedDevices: const {.touch}),
+              (hold) => hold.onLongPressStart = (details) {
+                if (onTouchHold case final run?) return run();
+                onSecondaryTapUp?.call(
+                  TapUpDetails(
+                    kind: .touch,
+                    globalPosition: details.globalPosition,
+                    localPosition: details.localPosition,
+                  ),
+                );
+                onSecondaryTap?.call();
+              },
+            ),
+      },
+      child: body,
+    );
+  }
+}
+
+class const ActionRegion({
+  super.key,
+  required final ValueChanged<bool> onHover,
+  required final Widget child,
+  final HitTestBehavior hitTestBehavior = .opaque,
+  final bool opaque = true,
+}) extends StatefulWidget {
+  @override
+  State<ActionRegion> createState() => _ActionRegionState();
+}
+
+class _ActionRegionState() extends State<ActionRegion> {
+  PointerDownEvent? _down;
+  PointerDeviceKind? _source;
+  int? _inside;
+
+  void _outside(PointerEvent event) {
+    if (event.kind == .touch) {
+      if (event is PointerUpEvent && event.pointer != _inside) _show(null);
+    } else if (_source == .touch &&
+        (event is PointerHoverEvent || event is PointerDownEvent)) {
+      _show(null);
+    }
+  }
+
+  void _show(PointerDeviceKind? source) {
+    if (!mounted) return;
+    final wasShown = _source != null;
+    _source = source;
+    if (wasShown == (source != null)) return;
+    final router = GestureBinding.instance.pointerRouter;
+    if (wasShown) {
+      router.removeGlobalRoute(_outside);
+    } else {
+      router.addGlobalRoute(_outside);
+    }
+    widget.onHover(!wasShown);
+  }
+
+  @override
+  void dispose() {
+    if (_source != null) {
+      GestureBinding.instance.pointerRouter.removeGlobalRoute(_outside);
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+    opaque: widget.opaque,
+    hitTestBehavior: widget.hitTestBehavior,
+    onEnter: (event) => _show(event.kind),
+    onHover: (event) => _show(event.kind),
+    onExit: (_) {
+      if (_source != .touch) _show(null);
+    },
+    child: Listener(
+      behavior: widget.hitTestBehavior,
+      onPointerDown: (event) => _down = event.kind == .touch ? event : null,
+      onPointerCancel: (_) => _down = null,
+      onPointerMove: (event) {
+        final down = _down;
+        if (down != null &&
+            (event.position - down.position).distance > kTouchSlop) {
+          _down = null;
+        }
+      },
+      onPointerUp: (event) {
+        final down = _down;
+        _inside = event.pointer;
+        _down = null;
+        if (event.pointer != down?.pointer ||
+            event.timeStamp - down!.timeStamp >= kLongPressTimeout) {
+          return;
+        }
+        _show(.touch);
+      },
+      child: widget.child,
+    ),
+  );
+}
+
 class TapButton({
+  super.onTouchHold,
   super.key,
   super.behavior = .opaque,
   super.excludeFromSemantics,
@@ -392,7 +529,7 @@ class TapButton({
   final bool button = true,
   final bool focusable = true,
   final FocusNode? focusNode,
-}) extends GestureDetector {
+}) extends MenuGesture {
   @override
   Widget? get child => switch (super.child) {
     final child? when focusable => _Ringed(roundedShape, child),
@@ -975,6 +1112,12 @@ class _LoadingRowState() extends State<LoadingRow> {
     );
   }
 }
+
+Widget retryNotice(String text, VoidCallback retry) => WarningNotice(
+  text,
+  danger: true,
+  actions: [SecondaryButton(label: 'Retry', onPressed: retry)],
+);
 
 class const WarningNotice(
   final String text, {

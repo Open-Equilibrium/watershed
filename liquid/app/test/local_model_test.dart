@@ -40,6 +40,47 @@ List<(int, int)> _confirmed(CoreKit kit) => [
 ];
 
 void main() {
+  testWidgets('failed activation opens the Automation already created', (
+    tester,
+  ) async {
+    final kit = await _open(tester);
+    String? opened;
+    kit.workspace.showAutomation = ([id]) => opened = id;
+    kit.core.refuseKinds = {.setAutomationOn};
+    final setup = sorting(kit);
+    final made = await kit.workspace.localModel.setUp(
+      table: kit.table,
+      name: setup.name,
+      fill: fillOf(setup)!,
+      everyNew: true,
+    );
+    final saved = kit.core.ask(.automations).automations.single;
+    expect((opened, made, saved.on_), (saved.id, saved.id, false));
+  });
+
+  testWidgets('a failed Fill decline still asks after the group shrinks', (
+    tester,
+  ) async {
+    final kit = await _open(tester);
+    await _add(tester, kit, 6);
+    final local = kit.workspace.localModel;
+    final rows = local.asking.value!.rows;
+    kit.core.failures['confirm_asks'] = 'disk full';
+    local.asking.value!.answer(0);
+    await tester.pump();
+    expect(local.asking.value, isNull);
+    expect(_confirmed(kit), [(0, 6)]);
+    kit.core.failures.remove('confirm_asks');
+    final other = asked('other');
+    kit.core.answers['asks'] = [...rows.skip(1), other];
+    await local.readAsks();
+    await tester.pump(LocalModelState.burst);
+    await tester.pump(LocalModelState.burst);
+    expect(_confirmed(kit), [(0, 6), (1, 0)]);
+    expect(kit.core.called('confirm_asks').last['confirmed'], [other.id]);
+    expect(local.asking.value!.rows, rows.skip(1));
+  });
+
   testWidgets('a few new rows are filled in without asking', (tester) async {
     final kit = await _open(tester);
     await _add(tester, kit, 2);

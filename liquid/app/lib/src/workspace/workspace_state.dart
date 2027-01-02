@@ -51,6 +51,23 @@ import 'unsaved_pages.dart';
 import 'workspace_templates.dart';
 import 'new_day.dart';
 
+class _ReadProblem()
+    extends ChangeNotifier
+    implements ValueListenable<String?> {
+  Object? _owner;
+  @override
+  String? value;
+
+  void show(Map<Object?, String> failures) {
+    final owner = failures.keys.lastOrNull;
+    final message = failures.values.lastOrNull;
+    if (owner == _owner && message == value) return;
+    _owner = owner;
+    value = message;
+    notifyListeners();
+  }
+}
+
 const window = 500;
 
 const _seenChanges = 'seen changes';
@@ -276,7 +293,8 @@ typedef CopiedView = ({
   List<BridgeTab> tabs,
 });
 
-typedef CopiedBlock = ({PageCopy copy, String page, String view, int version});
+typedef BlockSource = ({String view, int version, String name});
+typedef CopiedBlock = ({PageCopy copy, String page, List<BlockSource> blocks});
 
 bool unreported(Object _) => false;
 
@@ -408,8 +426,15 @@ class WorkspaceState(
   final folded = ValueNotifier<Set<String>>(const {});
   final unfolded = <String, Set<String>>{};
 
+  bool _layoutLoaded = false;
+
+  void restoreUnfolded(Map<String, Set<String>>? previous) {
+    if (!_layoutLoaded && previous != null) unfolded.addAll(previous);
+  }
+
   Future<void> _loadLayout() async {
     final json = await layout?.load();
+    _layoutLoaded = json != null;
     if (json?['unfolded'] case final Map<String, Object?> areas) {
       for (final area in areas.entries) {
         if (area.value case final List<Object?> branches) {
@@ -503,6 +528,12 @@ class WorkspaceState(
 
   final reviews = ValueNotifier<List<BridgePending>>(const []);
 
+  final _pageCounts = <String, int>{};
+  final _tableCounts = <String, int>{};
+
+  int reviewCount(String id, {required bool table}) =>
+      (table ? _tableCounts : _pageCounts)[id] ?? 0;
+
   late final _pending = KeptRead(
     workspace.pendingReader(),
     (part) => part.pending,
@@ -510,7 +541,18 @@ class WorkspaceState(
 
   Future<void> _readReviews() async {
     final read = await _pending();
-    if (!_disposed) reviews.value = [...read];
+    if (_disposed) return;
+    _pageCounts.clear();
+    _tableCounts.clear();
+    for (final item in read) {
+      for (final page in item.pages) {
+        _pageCounts[page] = (_pageCounts[page] ?? 0) + 1;
+      }
+      for (final table in item.tables) {
+        _tableCounts[table] = (_tableCounts[table] ?? 0) + 1;
+      }
+    }
+    reviews.value = identical(read, reviews.value) ? [...read] : read;
   }
 
   Future<void> keep(List<String> actions) => track(_keep(actions));
@@ -836,7 +878,7 @@ class WorkspaceState(
     }
   }
 
-  Future<Map<String, BridgeAllows>> allowsOn(String table) async {
+  Future<Map<String, Allows>> allowsOn(String table) async {
     final answer = await read(query(.allows, block: table));
     return {for (final kept in answer.allows) kept.role: kept.allows};
   }
@@ -1055,6 +1097,7 @@ class WorkspaceState(
     while (utf8.encode(value()).length > _filesBytes) {
       files.removeLast();
     }
+    if (listEquals(files, recentFiles)) return;
     recentFiles = files;
     _remember(_filesKey, value());
   }
@@ -1102,25 +1145,31 @@ class WorkspaceState(
   }
 
   void _opened() {
+    if (_failures.isNotEmpty) {
+      _failures.removeWhere((resource, _) => resource is! Reread);
+      _problem.show(_failures);
+    }
     clearViewStatus();
     _wanted = null;
     _followMoved();
     final page = open.value?.page;
-    if (open.value case OpenPage(rowOf: final table?, :final row?)) {
-      _recentRows[page!] = (table: table, row: row);
-    }
     if (open.value?.table != null ||
         page == null ||
         page.isEmpty ||
         unsaved.holds(page)) {
       return;
     }
+    if (open.value case OpenPage(rowOf: final table?, :final row?)) {
+      _recentRows[page] = (table: table, row: row);
+    }
     visited(page);
   }
 
   void visited(String page) {
     if (recent.value.firstOrNull == page) return;
-    recent.value = _latest(page, recent.value);
+    final next = _latest(page, recent.value);
+    _recentRows.removeWhere((id, _) => !next.contains(id));
+    recent.value = next;
     _remember(
       'recent',
       [
@@ -1156,7 +1205,8 @@ class WorkspaceState(
 
   Future<void> Function(String request)? askTide;
 
-  final problem = ValueNotifier<String?>(null);
+  final _problem = _ReadProblem();
+  ValueListenable<String?> get problem => _problem;
 
   final _places = <String, Map<String, BridgePlacement>>{};
 
@@ -1171,7 +1221,8 @@ class WorkspaceState(
     final names = <String>[];
     final seen = <String>{table.id};
     while (place?.row != null) {
-      final row = place!.row!;
+      final row = rowPages[place!.row!.page];
+      if (row == null) break;
       final owner = tables.value.byId(row.table);
       if (owner == null || !seen.add(owner.id)) break;
       names.addAll([titled(row.title), titled(owner.name)]);
@@ -1268,7 +1319,7 @@ class WorkspaceState(
   Future<void> addRepositories(
     String area, {
     String? parent,
-    required List<BridgeSourceRepository> repositories,
+    required List<SourceRepository> repositories,
     required List<String> hosts,
     bool Function()? here,
   }) async {
@@ -1533,7 +1584,7 @@ class WorkspaceState(
 
   Future<bool> changeRepository(
     String source,
-    BridgeSourceRepository repository,
+    SourceRepository repository,
   ) async {
     try {
       await workspace.changeRepository(
@@ -1710,11 +1761,28 @@ class WorkspaceState(
     }
   }
 
-  void readFailed(Object error) => _show(
-    'Liquid could not read the Workspace, so what shows may be out of date: $error',
-  );
+  final _failures = <Object?, String>{};
 
-  void readSucceeded() => _show(null);
+  VoidCallback? get retryRead => switch (_failures.keys.lastOrNull) {
+    final Reread read => () => unawaited(_guarded(read)),
+    _ => null,
+  };
+
+  void readFailed(Object error) => readFailedFor(null, error);
+
+  void readFailedFor(Object? resource, Object error) {
+    if (_disposed) return;
+    _failures.remove(resource);
+    _failures[resource] =
+        'Liquid could not read the Workspace, so what shows may be out of date: $error';
+    _problem.show(_failures);
+  }
+
+  void readSucceeded(Object? resource) {
+    if (!_disposed && _failures.remove(resource) != null) {
+      _problem.show(_failures);
+    }
+  }
 
   late final newDay = NewDay(
     () => unawaited(workspace.dayBegan().onError(_missedDay)),
@@ -1732,7 +1800,7 @@ class WorkspaceState(
 
   Future<BridgeAnswer> read(BridgeQuery asked) async {
     final answer = await workspace.query(query: asked);
-    readSucceeded();
+    readSucceeded(asked);
     pendingValues.read(answer);
     return answer;
   }
@@ -1764,11 +1832,6 @@ class WorkspaceState(
     return found;
   }
 
-  void _show(String? read) {
-    if (_disposed) return;
-    problem.value = read;
-  }
-
   Future<void> get settled => Future.wait([?input, _applied]);
 
   Future<BridgeApplied> apply(
@@ -1783,7 +1846,18 @@ class WorkspaceState(
         unsaved.store(page).then((_) {}, onError: (_) => stored = false),
       );
     }
-    Future<BridgeApplied> write() => _applyIn(change);
+    Future<BridgeApplied> write() {
+      if (change.kind != .setAutomationOn || !change.on_) {
+        return _applyIn(change);
+      }
+      return workspace.automationDenial(automation: change.automation!).then((
+        denial,
+      ) {
+        if (denial != null) throw 'The Role does not allow every step.';
+        return _applyIn(change);
+      });
+    }
+
     return (inTurn
             ? write()
             : _enter(
@@ -1793,7 +1867,6 @@ class WorkspaceState(
               ))
         .then(
           (applied) {
-            _show(null);
             ran(applied.ran);
             return applied;
           },
@@ -2254,7 +2327,9 @@ class WorkspaceState(
 
   Future<void> readPages(String area) {
     _treeStale.add(area);
-    return _treeReads[area]?.call() ?? Future.value();
+    final reread = _treeReads[area];
+    if (reread == null) return Future.value();
+    return reread().then((_) => readSucceeded(reread));
   }
 
   void followArea(String area) {
@@ -2275,8 +2350,9 @@ class WorkspaceState(
   Future<void> _guarded(Reread reread) async {
     try {
       await reread();
+      readSucceeded(reread);
     } on Object catch (error) {
-      readFailed(error);
+      readFailedFor(reread, error);
     }
   }
 
@@ -2336,7 +2412,7 @@ class WorkspaceState(
 
   Future<void> _readPages(String area) async {
     final since = _stamp;
-    if (!_treeStale.remove(area)) {
+    if (!_treeStale.remove(area) && !_failures.containsKey(_treeReads[area])) {
       for (final page in _renamedPages.remove(area) ?? const <String>{}) {
         final answer = await this.read(query(.pages, area: area, page: page));
         if (_disposed) return;
@@ -2359,7 +2435,6 @@ class WorkspaceState(
       },
     );
     final read = await kept();
-    readSucceeded();
     final places = <String, BridgePlacement>{};
     var start = 0;
     while (true) {
@@ -2368,7 +2443,6 @@ class WorkspaceState(
       );
       for (final place in answer.library_) {
         places[place.id] = place;
-        if (place.row case final row?) rowPages.learn(row);
       }
       start += answer.library_.length;
       if (start >= answer.count || answer.library_.isEmpty) break;
@@ -2376,6 +2450,9 @@ class WorkspaceState(
     final placed = await workspace.sources(area: area);
     if (_disposed) return;
     _places[area] = places;
+    final rows = [for (final place in places.values) ?place.row];
+    rowPages.show(area, {for (final row in rows) row.page});
+    rows.forEach(rowPages.learn);
     _trees[area]!.value = [
       for (final page in read) _heldTitle(area, page, since),
     ];
@@ -2396,7 +2473,7 @@ class WorkspaceState(
   }
 
   final finishing = Finishing();
-  var commentDrafts = <String, CommentDraft>{};
+  var commentDrafts = <Object, CommentDraft>{};
 
   bool get quitting => _quitting;
   bool _quitting = false;
@@ -2557,7 +2634,7 @@ class WorkspaceState(
     favorites.dispose();
     folded.dispose();
     open.dispose();
-    problem.dispose();
+    _problem.dispose();
     for (final tree in _trees.values) {
       tree.dispose();
     }

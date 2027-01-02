@@ -1,12 +1,4 @@
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct BridgeAllows {
-    pub read: bool,
-    pub comment: bool,
-    pub propose: bool,
-    pub apply: bool,
-    pub approve: bool,
-    pub manage: bool,
-}
+use liquid_core::{Allows, Sensitive, Template};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BridgeTargetKind {
@@ -18,19 +10,11 @@ pub enum BridgeTargetKind {
     App,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeSensitive {
-    Deletion,
-    Permission,
-    Grant,
-    Automation,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeGrant {
     pub kind: BridgeTargetKind,
     pub id: Option<String>,
-    pub allows: BridgeAllows,
+    pub allows: Allows,
     pub actions: Option<Vec<String>>,
 }
 
@@ -38,29 +22,20 @@ pub struct BridgeGrant {
 pub struct BridgeRoleSetup {
     pub name: String,
     pub grants: Vec<BridgeGrant>,
-    pub sensitive: Vec<BridgeSensitive>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeTemplate {
-    CanManage,
-    CanEdit,
-    CanComment,
-    CanView,
-    CanSuggest,
+    pub sensitive: Vec<Sensitive>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRole {
     pub id: String,
     pub setup: BridgeRoleSetup,
-    pub template: Option<BridgeTemplate>,
+    pub template: Option<Template>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeRoleAllows {
     pub role: String,
-    pub allows: BridgeAllows,
+    pub allows: Allows,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

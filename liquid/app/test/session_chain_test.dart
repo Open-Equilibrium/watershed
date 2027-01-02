@@ -88,6 +88,7 @@ List<Object?> _shown(ThreadSession thread) => [
 ];
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('two clients show what T3 holds, whatever happens during their '
       'reads', () async {
     final folder = Directory.systemTemp.createTempSync('chain');

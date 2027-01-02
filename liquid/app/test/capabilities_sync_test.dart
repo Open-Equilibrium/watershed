@@ -136,6 +136,32 @@ void main() {
     sync = null;
   });
 
+  testWidgets(
+    'a stored change clears once providers take it without retrying a refused write',
+    (tester) async {
+      links.hosts[null]!.writeError = 'full';
+      final remote = links.hosts[laptop]!
+        ..placementError = 'busy'
+        ..readBack = {github: '{ "command": "gh", "args": [], "env": {} }'};
+      final s = await opened(tester);
+      expect(remote.blocks[codeReview], 'Review');
+      expect(
+        s.failures.where((failure) => failure.placing).single.address,
+        laptop,
+      );
+      expect(
+        s.failures.where((failure) => !failure.placing).single.address,
+        isNull,
+      );
+      remote.placementError = null;
+      links.hosts[null]!.writeError = null;
+      await tester.pump(const Duration(minutes: 1));
+      await settle(tester);
+      expect(s.failures.single.address, isNull);
+      expect(links.hosts[null]!.blocks, isEmpty);
+    },
+  );
+
   testWidgets('offline instruction deletion remains pending', (tester) async {
     final s = await opened(tester);
     final remote = links.hosts[laptop]!;

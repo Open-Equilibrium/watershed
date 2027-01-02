@@ -42,10 +42,10 @@ impl AddressKind {
 }
 
 pub(crate) fn on_the_web(text: &str) -> Option<&str> {
-    let (scheme, rest) = text.split_once("://")?;
-    let mut web = ["https", "http"].into_iter();
-    web.any(|it| scheme.eq_ignore_ascii_case(it))
-        .then_some(rest)
+    ["https://", "http://"].into_iter().find_map(|scheme| {
+        let (prefix, rest) = text.split_at_checked(scheme.len())?;
+        prefix.eq_ignore_ascii_case(scheme).then_some(rest)
+    })
 }
 
 pub(crate) fn is_web_address(text: &str) -> bool {

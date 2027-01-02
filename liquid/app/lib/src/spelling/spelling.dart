@@ -363,6 +363,7 @@ class SpellingState() extends State<Spelling> {
       (choose) => [
         for (final item in items.take(items.length - 1))
           MenuRow.custom(
+            label: item.label!,
             child: Text(
               item.label!,
               style: uiStyle(context.ws.text, FontWeight.w600),

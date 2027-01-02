@@ -432,9 +432,7 @@ impl Caller<'_> {
                     )
                 })?;
                 inner.know_this_computer()?;
-                if let Some(listing) = threads::listing() {
-                    inner.end_unlisted(&listing, Lister::Here(&listing.host))?;
-                }
+                inner.end_unlisted_here()?;
                 let profile = threads::profile_of(folder, thread);
                 if waits == Some(Waits::Proposal) {
                     let known = &mut inner.workspace;

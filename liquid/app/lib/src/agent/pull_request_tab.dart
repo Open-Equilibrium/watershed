@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../controls.dart';
 import '../diff/diff_settings.dart';
+import '../foreground_timer.dart';
 import '../format.dart';
 import '../rust/api/git.dart';
 import '../rust/third_party/meta_harness_core.dart' as core;
@@ -121,7 +122,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
     ),
   );
   late final _composer = own(FocusNode(debugLabel: 'Pull request composer'));
-  Timer? _follow;
+  ForegroundTimer? _follow;
   BridgePullRequestDetail? _newer;
   String? _shownHead;
   var _stack = const StackRead.of(null);
@@ -190,15 +191,12 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
     _follow?.cancel();
     final detail = _detail;
     if (widget.project == null || detail?.state != 'open') return;
-    _follow = Timer(pullRequestInterval(detail!.checks), () async {
-      final shown = WidgetsBinding.instance.lifecycleState;
-      if (shown == null || shown == AppLifecycleState.resumed) {
-        try {
-          final newer = await widget.git.pullRequest(widget.pr.number);
-          if (mounted) setState(() => _newer = newer);
-        } on Object {
-          if (!mounted) return;
-        }
+    _follow = ForegroundTimer(pullRequestInterval(detail!.checks), () async {
+      try {
+        final newer = await widget.git.pullRequest(widget.pr.number);
+        if (mounted) setState(() => _newer = newer);
+      } on Object {
+        if (!mounted) return;
       }
       if (mounted) _followHead();
     });

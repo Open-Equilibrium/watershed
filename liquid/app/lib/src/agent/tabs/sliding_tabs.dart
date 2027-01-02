@@ -358,7 +358,7 @@ class _TabState() extends State<_Tab> {
                 onInvoke: (_) => widget.onSelect(),
               ),
             },
-            child: GestureDetector(
+            child: MenuGesture(
               behavior: .opaque,
               excludeFromSemantics: true,
               supportedDevices: const {.mouse, .touch, .stylus},

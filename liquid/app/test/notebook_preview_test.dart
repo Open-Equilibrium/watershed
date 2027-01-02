@@ -166,6 +166,21 @@ void main() {
     ]);
   });
 
+  test('spaced HTML attributes keep the same image and cell', () {
+    final gap = ' ' * 16000;
+    final data = 'data:image/png;base64,${base64Encode(png)}';
+    final html = '<td rowspan="2"$gap><img src=$gap"$gap$data"></td>';
+    expect(htmlImagesValid(html), isTrue);
+    expect(
+      htmlImagesValid(html.replaceFirst(data, 'data:image/png;base64,AAAA')),
+      isFalse,
+    );
+    expect(
+      sanitizeNotebookHtml(html),
+      '<td rowspan="2"><img src="$data"></td>',
+    );
+  });
+
   test('HTML outputs keep only T3\'s allowed tags and attributes', () {
     expect(
       sanitizeNotebookHtml(

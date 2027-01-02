@@ -3,13 +3,6 @@ part of 'session_state.dart';
 const newSideChat = 'Side chat';
 const newSubagent = 'Subagent';
 
-typedef SideMessage = ({
-  String text,
-  List<BridgeAttachment> attachments,
-  List<BridgeReviewComment> reviewComments,
-  List<BridgeThreadReference> threads,
-});
-
 abstract interface class SideChats() {
   void openSideChat(ThreadKey of, String thread, {bool subagent = false});
   void openLinkedThread(ThreadKey of, String environment, String thread);
@@ -102,7 +95,33 @@ extension SideChatActions on ThreadSession {
         : 'Side chats cannot start side chats.';
   }
 
-  Future<bool> startSideChat({String draft = '', SideMessage? message}) async {
+  Future<_Delivery> _checkSide(SendAttempt at, String prompt) async {
+    if (at.parent == null) return .unknown;
+    try {
+      final original = _state._in(at.environment);
+      final listed = await _listedOn(original, at.thread);
+      if (listed == null || listed.thread.signals.sideChatOf != at.parent) {
+        return .unknown;
+      }
+      final opened = await original.open(listed.root, at.thread);
+      final first = (await opened.turns().whenComplete(opened.close))
+          .firstOrNull;
+      final here = at.environment == key.environment && at.parent == key.thread;
+      if (first == null && here) return .retry;
+      if (first?.prompt != prompt) return .unknown;
+      if (here && !_left) {
+        (_state.main ?? _state).sideChats?.openSideChat(key, at.thread);
+      }
+      return .sent;
+    } on Object {
+      return .unknown;
+    }
+  }
+
+  Future<bool> startSideChat({
+    String draft = '',
+    OutgoingMessage? message,
+  }) async {
     final main = _state.main ?? _state;
     final session = _session;
     final sides = main.sideChats;
@@ -113,7 +132,14 @@ extension SideChatActions on ThreadSession {
     }
     if (startingSideChat.value) return false;
     startingSideChat.value = true;
-    final side = (environment: key.environment, thread: newThreadId());
+    final previous = message?.attempt?.thread;
+    final side = (
+      environment: key.environment,
+      thread:
+          previous ??
+          message?.id?.replaceFirst('msg-', 'thread-') ??
+          newThreadId(),
+    );
     main.startingSideChats.value = {
       ...main.startingSideChats.value,
       side.thread,
@@ -142,20 +168,37 @@ extension SideChatActions on ThreadSession {
             ? 'You left the thread before it began.'
             : 'This thread needs Full Access.';
       }
-      await session.sideChat(side.thread);
+      if (message != null) await beforeDispatch(message, side: side.thread);
+      if (message?.unknown != true) {
+        final listed = previous == null
+            ? main._listedAt(side)?.thread
+            : (await _listedOn(host!, previous))?.thread;
+        if (listed == null) {
+          await session.sideChat(side.thread);
+        } else if (listed.signals.sideChatOf != key.thread) {
+          throw 'This side chat no longer belongs to the thread.';
+        }
+      }
       forked = true;
-      if (message != null) await _askAside(side.thread, message);
+      if (message != null) {
+        await _askAside(message, side.thread);
+        main.composerDrafts.finished(message, true);
+      }
       await main.loadThreadsOf(address);
     } on Object catch (error) {
       sides.dropSideChat(key, side.thread);
-      main.composerDrafts.drop(draftOfThread(side));
+      if (!forked && session.outcomeUnknown(error)) message?.unknown = true;
+      final keep = message?.unknown ?? false;
+      if (!keep) main.composerDrafts.drop(draftOfThread(side));
       _state.notify(
         .error,
         forked
             ? 'Could not send the side chat message: $error'
             : 'Could not start a side chat: $error',
       );
-      if (forked) unawaited(main._deleteUnused(host!, address, root!, side));
+      if (forked && !keep) {
+        unawaited(main._deleteUnused(host!, address, root!, side));
+      }
       return false;
     } finally {
       startingSideChat.value = false;
@@ -171,20 +214,14 @@ extension SideChatActions on ThreadSession {
     return true;
   }
 
-  Future<void> _askAside(String side, SideMessage message) async {
+  Future<void> _askAside(OutgoingMessage message, String side) async {
     if (_modelChange case final change?) await change;
     final opened = await host!.open(root!, side);
     try {
       if (await opened.permissions() != .fullAccess) {
         throw 'This side chat needs Full Access.';
       }
-      await opened.send(
-        message.text,
-        steer: false,
-        attachments: message.attachments,
-        reviewComments: message.reviewComments,
-        threads: message.threads,
-      );
+      await _dispatch(opened, message);
     } finally {
       opened.close();
     }

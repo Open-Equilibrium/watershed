@@ -4,15 +4,15 @@ use super::typing::Failing;
 use crate::api::several_rows::BridgeRowsPress;
 use crate::mirror::Mirror;
 use crate::replica_store::Fails;
-use liquid_core::{Attention, Dependent, FieldKind, KeptKind, Store, Write};
+use liquid_core::{Attention, Dependent, FieldKind, KeptKind, NamedAgent, Store, Write};
 
 use super::space::{
     Space, all_of, cell, every_entry, filter, links_to, mutation, number, query, written,
 };
 use crate::api::automation::{
     BridgeAssign, BridgeAttention, BridgeAttentionKind, BridgeAutomationSetup, BridgeCellChange,
-    BridgeNamedAgent, BridgeNewThread, BridgeRepeat, BridgeStartState, BridgeStep, BridgeStepCell,
-    BridgeStepKind, BridgeThreadPlace, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
+    BridgeNewThread, BridgeRepeat, BridgeStartState, BridgeStep, BridgeStepCell, BridgeStepKind,
+    BridgeThreadPlace, BridgeTrigger, BridgeTriggerKind, BridgeWorkspaceAutomation,
 };
 use crate::api::database::{BridgeCellKind, BridgeMatch};
 use crate::api::session::{BridgeModelChoice, BridgePermissions};
@@ -564,7 +564,7 @@ fn a_step_for_an_agent_and_a_new_thread_at_once_says_what_is_wrong() {
     let space = Space::new("both");
     let table = space.table("Tickets");
     let assign = BridgeAssign {
-        agent: Some(BridgeNamedAgent {
+        agent: Some(NamedAgent {
             id: "builder".into(),
             name: "Builder".into(),
         }),

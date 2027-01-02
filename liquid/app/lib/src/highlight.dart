@@ -74,6 +74,18 @@ class CodeLexer._(
         multiLine: true,
         caseSensitive: !caseless,
       ),
+      _state = RegExp(
+        [
+          for (final span in _spans) '(${RegExp.escape(span.open)})',
+          for (final (source, tone) in _rules)
+            if (tone == CodeTone.comment)
+              '($source)'
+            else if (source == _double)
+              r'("(?:[^"\\]|\\[\s\S])*"?)'
+            else if (source == _single)
+              r"('(?:[^'\\]|\\[\s\S])*'?)",
+        ].join('|'),
+      ),
       _ends = [
         for (final (:close, :escapes, open: _, tone: _) in _spans)
           RegExp('${escapes ? r'\\.|' : ''}(${RegExp.escape(close)})'),
@@ -84,6 +96,7 @@ class CodeLexer._(
   static CodeLexer? of(String language) => _lexers[language];
 
   final RegExp _pattern;
+  final RegExp _state;
   final List<RegExp> _ends;
 
   int after(String line, int open) =>
@@ -92,7 +105,10 @@ class CodeLexer._(
       : this.line(line, open).open;
 
   ({List<CodeRun> runs, int open}) line(String line, int open) {
+    final colour = line.length <= 1024;
     final runs = <CodeRun>[];
+    if (!colour && _spans.isEmpty) return (runs: runs, open: none);
+    final pattern = colour ? _pattern : _state;
     var at = 0;
     var from = 0;
     while (true) {
@@ -102,7 +118,7 @@ class CodeLexer._(
             .where((match) => match.group(1) != null)
             .firstOrNull
             ?.end;
-        if (line.length > from) {
+        if (colour && line.length > from) {
           runs.add((
             start: from,
             end: end ?? line.length,
@@ -113,7 +129,7 @@ class CodeLexer._(
         open = none;
         at = end;
       }
-      for (final match in _pattern.allMatches(line, at)) {
+      for (final match in pattern.allMatches(line, at)) {
         var group = 0;
         while (match.group(group + 1) == null) {
           group++;
@@ -124,7 +140,7 @@ class CodeLexer._(
           at = match.end;
           break;
         }
-        if (match.end == match.start) continue;
+        if (!colour || match.end == match.start) continue;
         runs.add((
           start: match.start,
           end: match.end,
@@ -169,7 +185,7 @@ final _lexers = <String, CodeLexer>{
     [
       (_double, .string),
       (_single, .string),
-      (r'[^\s{};/][^{};\n]*?(?=\s*\{)', .keyword),
+      (r'[^\s{};/][^{};\n]*?(?=\{)', .keyword),
       (r'[\w-]+(?=\s*:)', .string),
       (r'#[0-9a-fA-F]{3,8}\b|-?\b\d+(?:\.\d+)?[a-zA-Z%]*', .number),
     ],
@@ -336,8 +352,8 @@ TextSpan highlight(BuildContext context, String code, {String language = ''}) =>
   final tokens = <CodeRun>[];
   if (lexer != null) {
     var from = 0;
+    var continues = false;
     for (final line in code.split('\n')) {
-      final continues = open != CodeLexer.none && tokens.isNotEmpty;
       final read = lexer.line(line, open);
       for (final (index, run) in read.runs.indexed) {
         tokens.add((
@@ -349,6 +365,9 @@ TextSpan highlight(BuildContext context, String code, {String language = ''}) =>
         ));
       }
       open = read.open;
+      continues =
+          open != CodeLexer.none &&
+          (read.runs.isNotEmpty || (continues && line.isEmpty));
       from += line.length + 1;
     }
   }

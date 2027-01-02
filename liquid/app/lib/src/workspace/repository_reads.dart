@@ -1,7 +1,7 @@
 import '../agent/checkout_pull_request.dart' show StartPlace;
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/github.dart';
 import '../rust/api/session.dart';
-import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -20,19 +20,19 @@ abstract interface class RepositoryReads() {
   String hostName(String? environment);
 
   Future<RepositoryCheckout?> checkout(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   );
 
   Future<GitHubRepositoryLookup> lookup(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   );
 
   Future<BridgeGitHubStatus> githubStatus(String? environment);
 
   Future<List<BridgeHostThread>> threads(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   );
 }
@@ -65,7 +65,7 @@ class SessionRepositoryReads(final SessionState _session)
 
   @override
   Future<RepositoryCheckout?> checkout(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   ) async {
     final host = _host(environment);
@@ -76,7 +76,7 @@ class SessionRepositoryReads(final SessionState _session)
 
   @override
   Future<GitHubRepositoryLookup> lookup(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   ) async {
     final host = _host(environment);
@@ -103,7 +103,7 @@ class SessionRepositoryReads(final SessionState _session)
 
   @override
   Future<List<BridgeHostThread>> threads(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   ) async {
     final host = _host(environment);

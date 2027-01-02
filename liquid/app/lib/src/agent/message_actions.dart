@@ -24,9 +24,8 @@ class _HoverActionsState() extends State<HoverActions> {
   bool _hovered = false;
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => setState(() => _hovered = true),
-    onExit: (_) => setState(() => _hovered = false),
+  Widget build(BuildContext context) => ActionRegion(
+    onHover: (over) => setState(() => _hovered = over),
     child: Column(
       crossAxisAlignment: widget.end ? .end : .start,
       children: [

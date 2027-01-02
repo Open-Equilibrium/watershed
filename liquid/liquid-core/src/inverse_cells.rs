@@ -15,6 +15,7 @@ use crate::{Error, FieldKind, OptionId, Outside, RowId, model, patch};
 
 #[derive(Default)]
 pub(crate) struct Undone {
+    pub(crate) runs: HashSet<crate::ActionId>,
     pub(crate) after: HashSet<ChangeHash>,
     pub(crate) redirects: HashMap<ChangeHash, ChangeHash>,
     pub(crate) merge_edits: HashSet<ChangeHash>,
@@ -351,6 +352,24 @@ impl Spot {
         aside.retain(|key, value| held(doc, &self.row, key, None) != *value);
         if plan.restores && !(aside.is_empty() && cells.is_empty()) {
             cells.extend(shown.iter().map(|put| (put.key.clone(), Some(put))));
+        }
+        if !plan.restores
+            && let Some(put) = first
+            && model::string(doc, &self.entry, model::KIND).as_deref()
+                == Some(FieldKind::Date.word())
+        {
+            let field = crate::FieldId::stored(&self.field);
+            let person = |by| crate::due::written_by_person(doc, &self.row, &field, by).is_some();
+            let restored = person(put.by);
+            let current = doc.get(&self.cells, &self.field).ok().flatten();
+            let by = current.and_then(|(_, id)| doc.hash_for_opid(&id));
+            if cells.contains_key(&self.field) || by.is_some_and(person) != restored {
+                cells.insert(self.field.clone(), Some(put));
+                aside.insert(
+                    crate::due::carried_key(&field),
+                    Some(Held::Scalar(restored.into())),
+                );
+            }
         }
         match cells.is_empty() && aside.is_empty() {
             true => plan.recorded = true,

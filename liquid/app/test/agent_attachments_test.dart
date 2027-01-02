@@ -117,17 +117,30 @@ void main() {
       'a failed upload blocks the send until it is retried or removed',
       () async {
         final model = attachments();
-        uploadError = StateError('offline');
+        uploadError = const SocketException('private detail');
         await model.add(Future.value([file('notes.txt', 3)]), 'host-a');
         await pumpEventQueue();
         expect(model.failed, isTrue);
         expect(model.ready, isEmpty);
 
+        final reasons = {model.items.single.reason};
+        for (final cause in [
+          'T3 refused the attachment upload.',
+          'The attachment is too large for T3.',
+          'T3 could not take the attachment. Try again later.',
+          'private detail',
+        ]) {
+          uploadError = cause;
+          await model.retry(model.items.single.key);
+          reasons.add(model.items.single.reason);
+        }
+        expect(reasons, hasLength(5));
+        expect(reasons.join(), isNot(contains('private detail')));
         uploadError = null;
         await model.retry(model.items.single.key);
         await pumpEventQueue();
         expect(model.failed, isFalse);
-        expect(model.ready.map((attachment) => attachment.id), ['att-2']);
+        expect(model.ready.map((attachment) => attachment.id), ['att-6']);
       },
     );
 

@@ -775,6 +775,29 @@ void main() {
     semantics.dispose();
   });
 
+  testWidgets('a checkbox change is spoken once after the selection rests', (
+    tester,
+  ) async {
+    await show(tester);
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .arrowDown);
+    await key(tester, .arrowRight);
+    await key(tester, .arrowRight);
+    await tester.pump(const Duration(seconds: 1));
+    final heard = heardAnnouncements();
+    await key(tester, .space);
+    await tester.pump(const Duration(seconds: 1));
+    expect(
+      heard.single,
+      allOf(
+        contains('Paid'),
+        contains('Aster'),
+        contains('checked'),
+        isNot(contains('unchecked')),
+      ),
+    );
+  });
+
   testWidgets('a screen reader hears a range once it rests', (tester) async {
     final semantics = tester.ensureSemantics();
     final heard = heardAnnouncements();
@@ -1108,22 +1131,29 @@ void main() {
     expect(kit.core.rowsOf(table()).first.outside, isNotNull);
   });
 
-  testWidgets('Clear in the touch bar empties every held cell', (tester) async {
-    await show(tester);
-    await tester.longPressAt(at(tester, 0, 0));
-    await tester.pumpAndSettle();
-    final finger = await tester.startGesture(
-      tester.getCenter(find.byKey(const Key('fill handle'))),
-    );
-    await finger.moveTo(at(tester, 1, 1) - const Offset(0, 4));
-    await tester.pump();
-    await finger.moveTo(at(tester, 1, 1));
-    await tester.pumpAndSettle();
-    await finger.up();
-    await tester.pumpAndSettle();
-    await tap(tester, find.text('Clear'));
-    expect(stored().take(2).map((row) => row.take(2).join(' ')), [' ', ' ']);
-  });
+  testWidgets(
+    'Clear in the touch bar empties every held cell',
+    variant: TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.linux,
+    }),
+    (tester) async {
+      await show(tester);
+      await tester.longPressAt(at(tester, 0, 0));
+      await tester.pumpAndSettle();
+      final finger = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('fill handle'))),
+      );
+      await finger.moveTo(at(tester, 1, 1) - const Offset(0, 4));
+      await tester.pump();
+      await finger.moveTo(at(tester, 1, 1));
+      await tester.pumpAndSettle();
+      await finger.up();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Clear'));
+      expect(stored().take(2).map((row) => row.take(2).join(' ')), [' ', ' ']);
+    },
+  );
 
   testWidgets('a paste pressed while a copy runs waits for it', (tester) async {
     await show(tester);

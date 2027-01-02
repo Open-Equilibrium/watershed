@@ -83,13 +83,13 @@ class const HeadingButton({
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
-    return ChromeButton(
-      label: tooltip,
-      tooltip: tooltip,
-      onPressed: onPressed ?? () {},
-      builder: (context, hovered, focused) => Opacity(
-        opacity: shown || focused ? 1 : 0,
-        child: FocusRing(
+    return Revealed(
+      shown: shown,
+      child: ChromeButton(
+        label: tooltip,
+        tooltip: tooltip,
+        onPressed: onPressed ?? () {},
+        builder: (context, hovered, focused) => FocusRing(
           shown: focused,
           shape: const CircleBorder(),
           child: Container(

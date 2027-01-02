@@ -35,10 +35,10 @@ const capabilities = [
 const otherAgents = 'other-agents';
 
 const sensitiveNames = {
-  BridgeSensitive.deletion: 'Deleting and losing values',
-  BridgeSensitive.permission: 'Permissions',
-  BridgeSensitive.grant: 'Grants',
-  BridgeSensitive.automation: 'Automations',
+  Sensitive.deletion: 'Deleting and losing values',
+  Sensitive.permission: 'Permissions',
+  Sensitive.grant: 'Grants',
+  Sensitive.automation: 'Automations',
 };
 
 bool pageProtected(WorkspaceState state, String page) =>
@@ -86,7 +86,7 @@ String agentRoleOf(WorkspaceState state, String agent) =>
         ?.role ??
     canEditRole(state);
 
-bool allowed(BridgeAllows allows, String capability) => switch (capability) {
+bool allowed(Allows allows, String capability) => switch (capability) {
   'Read' => allows.read,
   'Comment' => allows.comment,
   'Propose' => allows.propose,
@@ -95,17 +95,16 @@ bool allowed(BridgeAllows allows, String capability) => switch (capability) {
   _ => allows.manage,
 };
 
-BridgeAllows allowing(BridgeAllows allows, String capability, bool on) =>
-    BridgeAllows(
-      read: capability == 'Read' ? on : allows.read,
-      comment: capability == 'Comment' ? on : allows.comment,
-      propose: capability == 'Propose' ? on : allows.propose,
-      apply: capability == 'Apply' ? on : allows.apply,
-      approve: capability == 'Approve' ? on : allows.approve,
-      manage: capability == 'Manage' ? on : allows.manage,
-    );
+Allows allowing(Allows allows, String capability, bool on) => Allows(
+  read: capability == 'Read' ? on : allows.read,
+  comment: capability == 'Comment' ? on : allows.comment,
+  propose: capability == 'Propose' ? on : allows.propose,
+  apply: capability == 'Apply' ? on : allows.apply,
+  approve: capability == 'Approve' ? on : allows.approve,
+  manage: capability == 'Manage' ? on : allows.manage,
+);
 
-String allowsText(BridgeAllows allows) {
+String allowsText(Allows allows) {
   final listed = [
     for (final capability in capabilities)
       if (allowed(allows, capability)) capability,
@@ -113,7 +112,7 @@ String allowsText(BridgeAllows allows) {
   return listed.isEmpty ? 'nothing' : listed.join(', ');
 }
 
-const _read = BridgeAllows(
+const _read = Allows(
   read: true,
   comment: false,
   propose: false,
@@ -153,7 +152,7 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
     BridgeRoleSetup latest, {
     String? name,
     List<BridgeGrant>? grants,
-    List<BridgeSensitive>? sensitive,
+    List<Sensitive>? sensitive,
   }) {
     final setup = BridgeRoleSetup(
       name: name ?? latest.name,
@@ -197,7 +196,7 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
           roleSetup: const BridgeRoleSetup(
             name: 'New Role',
             grants: [],
-            sensitive: BridgeSensitive.values,
+            sensitive: Sensitive.values,
           ),
         ),
       );
@@ -356,11 +355,11 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
 
     void setGrants(List<BridgeGrant> grants) =>
         _write(role, latest, grants: grants);
-    void setSensitive(BridgeSensitive kind, bool on) => _write(
+    void setSensitive(Sensitive kind, bool on) => _write(
       role,
       latest,
       sensitive: [
-        for (final each in BridgeSensitive.values)
+        for (final each in Sensitive.values)
           if (each == kind ? on : latest.sensitive.contains(each)) each,
       ],
     );
@@ -463,7 +462,7 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
                     spacing: WsMetrics.space4,
                     runSpacing: WsMetrics.space2,
                     children: [
-                      for (final kind in BridgeSensitive.values)
+                      for (final kind in Sensitive.values)
                         Ticked(
                           key: Key('sensitive ${kind.name}'),
                           on: latest.sensitive.contains(kind),
@@ -627,7 +626,7 @@ Future<void> protectTable(
 Widget _protectDialog(
   String name,
   List<BridgeRole> roles,
-  Map<String, BridgeAllows> allows,
+  Map<String, Allows> allows,
   Set<String> kept,
 ) => FormDialog<List<String>>(
   title: 'Protect “$name”?',

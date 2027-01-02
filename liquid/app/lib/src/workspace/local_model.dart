@@ -67,6 +67,7 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
   List<OpenRow> _open = const [];
   final _counted = <String, ({int done, int total})>{};
   final _settling = <String>{};
+  final _unsaved = <String>{};
   Timer? _collect;
   var _stops = 0;
   Future<void>? _work;
@@ -126,8 +127,10 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
     _count(waiting);
     _waiting = waiting;
     _open = open;
-    _settling.retainAll([for (final row in _unconfirmed) row.id]);
-    if (_unconfirmed.any((row) => !_settling.contains(row.id))) {
+    final ids = {for (final row in _unconfirmed) row.id};
+    _settling.retainAll(ids);
+    _unsaved.retainAll(ids);
+    if (ids.length > _settling.length) {
       _collect?.cancel();
       _collect = Timer(burst, _confirm);
     }
@@ -197,7 +200,8 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
     }
     final few = <BridgeWaiting>[];
     for (final rows in groups.values) {
-      if (rows.length > askAbove) {
+      if (rows.length > askAbove ||
+          rows.any((row) => _unsaved.contains(row.id))) {
         asking.value ??= ManyFills(rows, (count) => _answered(rows, count));
       } else {
         few.addAll(rows);
@@ -231,7 +235,9 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
       );
     } on Object catch (error) {
       if (_disposed) return;
-      _settling.removeAll([...confirmed, ...declined]);
+      final ids = [...confirmed, ...declined];
+      _settling.removeAll(ids);
+      if (declined.isNotEmpty) _unsaved.addAll(ids);
       _state.report('Liquid did not save this: $error');
     }
   }
@@ -334,20 +340,31 @@ class LocalModelState(final WorkspaceState _state) extends ChangeNotifier {
         mutation(.createAutomation, automationSetup: setup),
       );
       id = made.automation!;
-      if (!start) return id;
-      if (everyNew) {
+    } on Object {
+      return null;
+    }
+    if (!start) return id;
+    if (everyNew) {
+      try {
         final now = await _state.automationNow(id);
-        await _state.apply(
+        if (!sameContent(now.setup, setup)) throw 'The setup changed.';
+        final switched = await _state.apply(
           mutation(
             .setAutomationOn,
             automation: id,
             on: true,
-            named: [if (sameContent(now.setup, setup)) now.mark],
+            named: [now.mark],
           ),
+          shouldReport: unreported,
         );
+        if (switched.action.isEmpty) throw 'The setup changed.';
+      } on Object catch (error) {
+        _state.report(
+          'Liquid created “$name” but could not switch it on. $error',
+        );
+        _state.showAutomation?.call(id);
+        return id;
       }
-    } on Object {
-      return null;
     }
     if (emptyNow) await fillEmptyRows(id);
     if (!(_model?.ready ?? false)) await load();

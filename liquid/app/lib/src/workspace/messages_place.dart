@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../agent/page_notice.dart';
 import '../controls.dart';
 import '../format.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/github.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
@@ -345,7 +346,7 @@ class MessagesPlace({
   @override
   Future<String> add(
     String name,
-    BridgeSourceTabSetup setup, {
+    SourceTabSetup setup, {
     required String? after,
   }) async {
     await device.add(name, setup);

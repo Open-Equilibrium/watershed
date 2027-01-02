@@ -848,7 +848,14 @@ impl<S: Store> Workspace<S> {
         known: &mut Known,
     ) -> String {
         known.counts = *reader == Permission::Owner;
-        let title = self.nameless_title(operation, known);
+        let title = match operation {
+            Operation::Mutation(Mutation::SetAutomationOn { automation, on }) => {
+                let name = ToldName::Automation(automation.clone()).later();
+                let state = if *on { "on" } else { "off" };
+                format!("Turned {name} {state}")
+            }
+            _ => self.nameless_title(operation, known),
+        };
         self.names_told(reader, &title, titles, known)
     }
 
@@ -856,8 +863,12 @@ impl<S: Store> Workspace<S> {
         let page = |page: &PageId| ToldName::Page(page.clone()).later();
         let table = |table: &BlockId| ToldName::Table(table.clone()).later();
         match operation {
-            Operation::Proposed { description, .. } => format!("Proposed: {description}"),
-            Operation::Denied { description, .. } => format!("Denied: {description}"),
+            Operation::Proposed { description, .. } => {
+                format!("Proposed: {}", crate::proposal::shown(description))
+            }
+            Operation::Denied { description, .. } => {
+                format!("Denied: {}", crate::proposal::shown(description))
+            }
             Operation::CreateWorkspace => "Created the Workspace".into(),
             Operation::Keep { kept } => match kept.len() {
                 1 => "Kept 1 change".into(),

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -282,7 +283,7 @@ void main() {
     void bindTo(String name) => list.bind(
       RepositoryScope(
         reads,
-        BridgeSourceRepository(owner: 'acme', name: name),
+        SourceRepository(owner: 'acme', name: name),
         'env-mac',
       ),
       onNotFound: () {},

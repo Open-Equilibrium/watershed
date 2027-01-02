@@ -52,6 +52,17 @@ void main() {
       ),
     ],
   );
+  testWidgets(
+    'a finger hold on the Table header opens the field menu',
+    variant: TargetPlatformVariant.only(.linux),
+    (tester) async {
+      await kit.show(tester, [gross]);
+      await tester.longPress(header('Gross'));
+      await tester.pumpAndSettle();
+      expectOne(menu);
+    },
+  );
+
   for (final reopen in [false, true]) {
     testWidgets(
       'a held field formula keeps a newer expression, reopen=$reopen',

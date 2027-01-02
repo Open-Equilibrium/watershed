@@ -54,6 +54,21 @@ void main() {
           for (final link in held.value.links) kit.nameOf(link.id)!,
   ];
 
+  testWidgets('a custom option reached by arrow is spoken once', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await tap(tester, cellOf('r1', 'category'));
+    await key(tester, .enter);
+    final heard = heardAnnouncements();
+    await key(tester, .arrowDown);
+    expect(heard, ['Home']);
+    heard.clear();
+    await key(tester, .enter);
+    await tester.pump(const Duration(seconds: 1));
+    expect(heard.single, allOf(contains('Home'), contains('Category')));
+  });
+
   testWidgets('typing filters links and Enter and Tab return to the grid', (
     tester,
   ) async {

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,6 +20,7 @@ import 'package:liquid/src/rust/api/timeline.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/workspace/document_find.dart';
@@ -29,6 +31,7 @@ import 'package:liquid/src/workspace/workspace_state.dart';
 import 'chat_kit.dart';
 import 'core_workspace.dart';
 import 'fake_backend.dart';
+import 'fake_private_text.dart';
 import 'focus_kit.dart';
 import 'pasted_keys_kit.dart';
 import 'thread_browser_test.dart' show linkTo;
@@ -56,6 +59,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
   }
 
   final FakeAgentHost host;
+  bool quit = false;
   final core = CoreWorkspace();
   late final SessionState session;
   late final WorkspaceState workspace;
@@ -79,6 +83,7 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
 
   Future<void> show(
     List<ConversationThread?> conversations, {
+    PrivateText? texts,
     bool connected = true,
     String? text,
     bool capabilities = false,
@@ -88,7 +93,9 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
     if (read != null) ChatMarkdown.read = read;
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    session = SessionState(connected ? host : null)..chooseStartRoot(acmeRoot);
+    session = SessionState(connected ? host : null, privateText: texts)
+      ..chooseStartRoot(acmeRoot);
+    await texts?.load();
     workspace = WorkspaceState(core.bridge);
     workspace.open.value = await workspace.start();
     page = workspace.open.value!.page;
@@ -122,8 +129,11 @@ class _Kit(final WidgetTester tester, {FakeAgentHost? host}) {
       ),
     );
     await tester.pumpAndSettle();
-    addTearDown(workspace.dispose);
-    addTearDown(session.dispose);
+    addTearDown(() async {
+      if (quit) return;
+      await session.dispose();
+      await workspace.dispose();
+    });
   }
 
   String blockAt(int index) => core.viewsOf(page)[index].block;
@@ -144,6 +154,171 @@ Finder composerIn(Finder tile) =>
     find.descendant(of: tile, matching: find.byKey(const Key('composer')));
 
 void main() {
+  Future<FakeAgentHost> restart(
+    _Kit kit,
+    FakePrivateText store,
+    String root, {
+    bool lateLoad = false,
+    String? typed,
+    void Function(Map<String, dynamic>)? change,
+  }) async {
+    final tester = kit.tester;
+    AppExitResponse? exit;
+    unawaited(
+      tester.binding.handleRequestAppExit().then((result) => exit = result),
+    );
+    await answer(tester, 'Quit', () => exit != null, render: false);
+    expect(exit, AppExitResponse.exit);
+    kit.quit = true;
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+    if (change != null) store.changeDraft(change);
+    final texts = PrivateText(() async => store);
+    final host = FakeAgentHost()
+      ..threadList = kit.host.threadList
+      ..projectList = [acmeGitProject];
+    final next = SessionState(host, privateText: texts)..chooseStartRoot(root);
+    addTearDown(next.dispose);
+    if (!lateLoad) await texts.load();
+    final workspace = WorkspaceState(kit.core.bridge);
+    addTearDown(workspace.dispose);
+    workspace.open.value = await workspace.start();
+    workspace.open.value = OpenPage(kit.area, kit.page);
+    await showAlone(tester, AgentShell(state: next, workspace: workspace));
+    if (lateLoad) {
+      await tester.pumpAndSettle();
+      if (typed != null) await writeIn(tester, composerIn(tiles), typed);
+      await texts.load();
+    }
+    expect(next.unsentDrafts, isEmpty);
+    await tester.pumpAndSettle();
+    if (typed == null) {
+      expect(next.composerDrafts.unsent.values.single.text, 'New task');
+    }
+    return host;
+  }
+
+  testWidgets('a pending first message returns to its Block on quit', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    final store = FakePrivateText();
+    await kit.show([null], texts: PrivateText(() async => store));
+    await writeIn(tester, composerIn(tiles), 'New task');
+    kit.host.gates['start'] = Completer<void>();
+    await tester.tap(composerIn(tiles));
+    await keyAndPump(tester, .enter);
+    expect(kit.host.startThreads, hasLength(1));
+    await restart(kit, store, acmeRoot);
+    expect(textIn(tester, composerIn(tiles)).controller.text, 'New task');
+  });
+
+  testWidgets('new conversation draft stays over the earlier thread', (
+    tester,
+  ) async {
+    final kit = _Kit(tester)..on('thread-1', title: 'Fix login', messages: 1);
+    final store = FakePrivateText();
+    await kit.show([
+      conversationAt('thread-1', 'Fix login'),
+    ], texts: PrivateText(() async => store));
+    final views = kit.workspace.currentPage.value!;
+    views.blockRows[views.at(0)!.id]!().whereType<MenuRow>().first.onTap!();
+    await tester.pumpAndSettle();
+    await tap(tester, find.byKey(const ValueKey('conversation new')));
+    tester
+        .widget<ChatView>(inside(tiles, find.byType(ChatView)))
+        .state
+        .chooseStartRoot(null);
+    await tester.pumpAndSettle();
+    await writeIn(tester, composerIn(tiles), 'New task');
+    await restart(kit, store, acmeRoot, lateLoad: true);
+    expect(textIn(tester, composerIn(tiles)).controller.text, 'New task');
+  });
+
+  testWidgets('a fresh Block cannot inherit a removed Chat project', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    await kit.show([null]);
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+    await kit.session.addProject(acmeRoot);
+    kit.session.composerDrafts.replace('Saved in Chat');
+    await kit.session.removeProject(acmeRoot);
+    kit.reopen();
+    await tester.pumpAndSettle();
+    await writeIn(tester, composerIn(tiles), 'Separate work');
+    await keyAndPump(tester, .enter);
+    expect(kit.host.startRoots, isEmpty);
+    expect(textIn(tester, composerIn(tiles)).controller.text, 'Separate work');
+  });
+
+  testWidgets('a new conversation keeps its project with its draft', (
+    tester,
+  ) async {
+    final kit = _Kit(tester);
+    final store = FakePrivateText();
+    await kit.show([null], texts: PrivateText(() async => store));
+    SessionState beside() =>
+        tester.widget<ChatView>(inside(tiles, find.byType(ChatView))).state;
+    expect(beside().startRoot.value, acmeRoot);
+    await writeIn(tester, composerIn(tiles), 'New task');
+    final host = await restart(kit, store, '/work/web');
+    expect(textIn(tester, composerIn(tiles)).controller.text, 'New task');
+    expect(beside().startRoot.value, acmeRoot);
+    await tester.tap(composerIn(tiles));
+    await keyAndPump(tester, .enter);
+    expect(host.startRoots, [acmeRoot]);
+  });
+
+  for (final damaged in [false, true]) {
+    testWidgets(
+      'a Block keeps text with a missing or damaged start ($damaged)',
+      (tester) async {
+        final kit = _Kit(tester);
+        final store = FakePrivateText();
+        await kit.show([null], texts: PrivateText(() async => store));
+        await writeIn(tester, composerIn(tiles), 'New task');
+        final host = await restart(
+          kit,
+          store,
+          '/work/web',
+          change: (entry) {
+            if (damaged) {
+              entry['start'] = {'root': 7};
+            } else {
+              entry.remove('start');
+            }
+          },
+        );
+        expect(textIn(tester, composerIn(tiles)).controller.text, 'New task');
+        await tester.tap(composerIn(tiles));
+        await keyAndPump(tester, .enter);
+        expect(host.startRoots, isEmpty);
+      },
+    );
+  }
+
+  testWidgets('late Block text waits for an empty composer', (tester) async {
+    final kit = _Kit(tester);
+    final store = FakePrivateText();
+    await kit.show([null], texts: PrivateText(() async => store));
+    await writeIn(tester, composerIn(tiles), 'New task');
+    final host = await restart(
+      kit,
+      store,
+      '/work/web',
+      lateLoad: true,
+      typed: 'Another task',
+    );
+    expect(textIn(tester, composerIn(tiles)).controller.text, 'Another task');
+    await typeInto(tester, composerIn(tiles), '');
+    await tap(tester, inside(tiles, find.byTooltip('Edit in the composer')));
+    expect(textIn(tester, composerIn(tiles)).controller.text, 'New task');
+    await keyAndPump(tester, .enter);
+    expect(host.startRoots, isEmpty);
+  });
+
   testWidgets('only a visible conversation records a visit', (tester) async {
     final kit = _Kit(tester);
     final first = kit.on('thread-1');

@@ -78,7 +78,7 @@ void main() {
   ) async {
     final host = SetsHost();
     await showThread(tester, host, open: null);
-    await tap(tester, find.byKey(const Key('new-agent')));
+    await hoverTap(tester, find.byKey(const Key('new-agent')));
     await tap(tester, picker);
     expectNone(find.text('Adjust for this thread…'));
     await tap(tester, row('Hiring'));

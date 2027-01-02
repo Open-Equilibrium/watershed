@@ -31,22 +31,36 @@ class GitPages(final SessionState _state) {
   }
 
   Future<Map<String, String>> remotesOf(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? address,
   ) async {
-    final wanted = keyOf(repository);
-    return {
-      for (final project
-          in await _state._agents[address]?.gitProjects() ??
-              const <HostProject>[])
+    final host = _state._agents[address];
+    if (host == null) return {};
+    final projects = await host.gitProjects();
+    Map<String, String> matching(String wanted) => {
+      for (final project in projects)
         if (githubRemoteOf(project.remoteUrl) case final remote?
             when keyOf(remote) == wanted)
           project.root: project.remoteUrl!,
     };
+    final direct = matching(keyOf(repository));
+    if (direct.isNotEmpty || projects.isEmpty) return direct;
+    try {
+      final lookup = await host.lookupGithubRepository(
+        '${repository.owner}/${repository.name}',
+      );
+      if (lookup.repository case GitHubRepository(
+        renamed: true,
+        :final nameWithOwner,
+      )) {
+        return matching(nameWithOwner.toLowerCase());
+      }
+    } on Object catch (_) {}
+    return direct;
   }
 
   Future<RepositoryCheckout?> repository(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? address,
   ) async {
     final environment = _state.environmentOf(address);
@@ -238,6 +252,11 @@ extension SessionHosts on SessionState {
         draft.providers.value = listed;
         draft.favorites.value = starred;
         draft.model.value ??= startModel(listed);
+        if (draft.startRoot.value case final root?
+            when draft.draft && draft._projectChoice == .saved) {
+          if (!await draft._listedStart(view, root) || draft != thread) return;
+          draft._setGit(view.listedGit(root));
+        }
         await _standIn(draft, view);
       }
       final git = draft.git.value;
@@ -395,8 +414,9 @@ extension SessionHosts on SessionState {
 
   void _hostAnswers(String? address, HostBackend host, String environment) {
     for (final draft in _drafts) {
-      if (draft.startHostAddress == address) {
-        draft.startEnvironment ??= environment;
+      if (draft.startHostAddress == address && draft.startEnvironment == null) {
+        draft.startEnvironment = environment;
+        (main ?? this)._unsent?.changed();
       }
     }
     _checkoutIfIdle(address);
@@ -552,11 +572,12 @@ extension SessionHosts on SessionState {
       chooseStartRoot(null);
     }
     draft.startAddress = address;
+    (main ?? this)._unsent?.changed();
     draft.startEnvironment =
         environmentOf(draft.startHostAddress) ?? draft.startEnvironment;
     draft.worktree.value = null;
     draft.base.value = null;
-    draft.issue.value = null;
+    draft._clearIssue();
     if (thread.draft) {
       thread._startWith(null);
       _showStartCheckout();
@@ -579,7 +600,9 @@ extension SessionHosts on SessionState {
     final root = thread.startRoot.value;
     final host = thread.viewHost;
     thread._setGit(
-      root == null || host == null ? .unanswered() : host.git(root),
+      root == null || host == null || thread._projectChoice != .chosen
+          ? .unanswered()
+          : host.git(root),
     );
   }
 

@@ -116,9 +116,7 @@ void main() {
       expect(opened, ['dial tel:+4930901820']);
 
       final field = around(shown, find.byType(AddressView));
-      await tester.tapAt(
-        tester.getRect(field).centerRight - const Offset(6, 0),
-      );
+      await tester.tapAt(tester.getCenter(field));
       await tester.pumpAndSettle();
       expect(opened, hasLength(1));
       expectNone(shown);

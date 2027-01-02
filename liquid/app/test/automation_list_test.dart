@@ -3,6 +3,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
 import 'package:liquid/src/controls.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/agents.dart';
 import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
@@ -133,7 +134,7 @@ void main() {
             assign: BridgeAssign(
               host: fakeEnvironment,
               hostName: 'Mac Mini',
-              agent: BridgeNamedAgent(id: 'agent-news-bot', name: 'news-bot'),
+              agent: NamedAgent(id: 'agent-news-bot', name: 'news-bot'),
               task: 'Check it.',
             ),
           ),

@@ -15,6 +15,48 @@ const _watershedProject = HostProject(
 );
 
 void main() {
+  testWidgets('a renamed Source still lists through the old clone', (
+    tester,
+  ) async {
+    final git = FakeGit()..listed = [prOf(212, 'Fix login timeout')];
+    final host = FakeAgentHost(git: git)
+      ..gitProjectList = [_watershedProject]
+      ..lookups['Open-Equilibrium/watershed'] = const GitHubRepositoryLookup(
+        repository: GitHubRepository(
+          nameWithOwner: 'Open-Equilibrium/tools',
+          url: 'https://github.com/Open-Equilibrium/tools',
+          sshUrl: 'git@github.com:Open-Equilibrium/tools.git',
+          renamed: true,
+        ),
+      );
+    final session = SessionState(host);
+    addTearDown(session.dispose);
+    const address = 'ws://build.local:3774';
+    final updated = FakeAgentHost()
+      ..environment = 'env-build'
+      ..lookups.addAll(host.lookups)
+      ..gitProjectList = const [
+        HostProject(
+          root: '/work/tools',
+          title: 'tools',
+          remoteUrl: 'git@github.com:Open-Equilibrium/tools.git',
+        ),
+      ];
+    await session.addHost(address, updated);
+    final core = CoreRepository();
+    final workspace = WorkspaceState(core.bridge);
+    addTearDown(workspace.dispose);
+    await mountRepositoryList(tester, workspace, core.page(), session: session);
+    expect(host.calls, contains('lookup Open-Equilibrium/watershed'));
+    expectTexts(['Fix login timeout']);
+    final source = core.sourcesOf(core.area).single;
+    final checkout = await session.repositoryPages.repository(
+      source.repository!,
+      address,
+    );
+    expect(checkout?.root, '/work/tools');
+  });
+
   testWidgets('a Source reads from the agent host of its Read through host', (
     tester,
   ) async {

@@ -15,10 +15,14 @@ extension SessionHandoff on SessionState {
   }
 
   Future<void> openHandoffTarget(BridgeHandoff move) async {
-    if (main case final main?) {
-      main.showThread?.call();
-      return main.openHandoffTarget(move);
-    }
+    final from = thread.handoff.value == move
+        ? draftOfThread(thread.key)
+        : null;
+    main?.showThread?.call();
+    await (main ?? this)._openHandoffTarget(move, from);
+  }
+
+  Future<void> _openHandoffTarget(BridgeHandoff move, DraftKey? from) async {
     final threadId = move.threadId;
     if (threadId == null) return;
     final session = ThreadSession._(
@@ -42,7 +46,10 @@ extension SessionHandoff on SessionState {
         );
       }
       session.locate(host, found.address, root);
-      await session.attach(await host.open(root, threadId));
+      if (await session.attach(await host.open(root, threadId)) &&
+          from != null) {
+        composerDrafts.handoff(from, draftOfThread(session.key));
+      }
     } on Object catch (error) {
       session._failOpen(error);
     }
@@ -50,6 +57,11 @@ extension SessionHandoff on SessionState {
 }
 
 extension ThreadHandoff on ThreadSession {
+  bool get leaving => switch (handoff.value?.state) {
+    .departing || .departed => true,
+    .pending || .failed || null => false,
+  };
+
   Future<void> cancelHandoff() => _state.act(
     () => _onHost((host, root, id) => host.handoffCancel(root, id)),
     'keep the thread here',

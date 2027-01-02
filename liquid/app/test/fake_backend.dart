@@ -252,6 +252,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   bool get refuses => closed;
 
   List<BridgeAgent> agentList = [];
+  final agentChoices = <BridgeSetChoice>[];
   final agentStartThreads = <String>[];
   List<BridgeAgentChange> changeList = [];
   List<BridgeMention> mentionList = [];
@@ -630,11 +631,14 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   }
 
   final projectGits = <String, FakeGit>{};
+  final gitRoots = <String>[];
   final listedRemotes = <String, String?>{};
 
   @override
-  GitBackend git(String root) =>
-      (projectGits[root] ?? gitBackend)._openIn(this);
+  GitBackend git(String root) {
+    gitRoots.add(root);
+    return (projectGits[root] ?? gitBackend)._openIn(this);
+  }
 
   @override
   GitBackend listedGit(String root, {String? remote}) {
@@ -1378,6 +1382,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
     required String thread,
     BridgeSetChoice choice = defaultSet,
   }) async {
+    agentChoices.add(choice);
     agentStartThreads.add(thread);
     await hook('agentStart');
     calls.add('agent start $request');

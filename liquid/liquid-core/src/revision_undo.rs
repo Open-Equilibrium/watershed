@@ -930,7 +930,7 @@ impl<S: Store> Workspace<S> {
         let is_kept = taken.changed || !taken.noted.is_empty();
         let tables = stepped.iter().filter(|on| is_kept && is_table(on));
         let recorded = Recorded {
-            noted: tables.cloned().collect(),
+            noted: tables.cloned().chain(taken.noted).collect(),
             edited: taken.edited,
             ..Recorded::default()
         };
@@ -1600,6 +1600,12 @@ impl<S: Store> Workspace<S> {
             };
             let doc = self.doc(document)?;
             let changes = loaded_changes(doc, &oldest_first(actions.iter(), document))?;
+            if *document == Document::Workspace
+                && changes.iter().any(Change::is_empty)
+                && actions.iter().any(|a| reverted_by(a).is_some())
+            {
+                all.noted.push(document.clone());
+            }
             if let Document::Table(table) = document {
                 gone.extend(row_move::left_alone(doc, table, &changes));
             }
@@ -1625,11 +1631,18 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
-            let undone = if merging || matches!(document, Document::Table(_)) {
+            let mut undone = if merging || matches!(document, Document::Table(_)) {
                 past.undone(document, actions)
             } else {
                 Undone::default()
             };
+            if *document == Document::Workspace {
+                undone.runs = actions
+                    .iter()
+                    .filter(|a| run_of(a) == Some(&a.id))
+                    .map(|a| a.id.clone())
+                    .collect();
+            }
             let taken = inverse::take_back(
                 doc,
                 (document, &gone),
@@ -1673,12 +1686,41 @@ impl<S: Store> Workspace<S> {
 
     fn relink(&mut self, before: &[BlockId], touched: &mut Vec<Document>) -> Result<(), Error> {
         let before: HashSet<BlockId> = before.iter().cloned().collect();
-        let after = self.every_table()?.into_iter().map(|table| table.id);
-        let mut turned = &before ^ &after.collect();
-        turned.extend(touched.iter().filter_map(|document| match document {
-            Document::Table(table) => Some(table.clone()),
-            _ => None,
-        }));
+        let after: HashSet<_> = self
+            .every_table()?
+            .into_iter()
+            .map(|table| table.id)
+            .collect();
+        let tables: HashSet<_> = touched
+            .iter()
+            .filter_map(|document| match document {
+                Document::Table(table) => Some(table.clone()),
+                _ => None,
+            })
+            .collect();
+        let mut turned = &before ^ &after;
+        let mut copies: HashSet<_> = after.difference(&before).cloned().collect();
+        if tables.len() > 1 {
+            let workspace = self.doc(&Document::Workspace)?;
+            copies.extend(
+                tables
+                    .iter()
+                    .flat_map(|table| crate::link_index::linkers(workspace, table)),
+            );
+        }
+        for copy in copies.intersection(&after) {
+            let restored = !before.contains(copy);
+            if !self
+                .refresh_copied_links(copy, |table| restored || tables.contains(table))?
+                .is_empty()
+            {
+                let document = Document::Table(copy.clone());
+                self.reread(&document, None)?;
+                touched.push(document);
+                turned.insert(copy.clone());
+            }
+        }
+        turned.extend(tables);
         for table in turned {
             self.relink_table(&table)?;
         }

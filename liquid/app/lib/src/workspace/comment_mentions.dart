@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../agent/composer_trigger.dart';
 import '../agent/mention_menu.dart';
 import '../owns.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/comment.dart';
 import '../theme/theme.dart';
@@ -47,7 +48,7 @@ class _MentionFieldState() extends State<MentionField> with Owns {
       if (wanted != null)
         for (final agent
             in widget.state.rowAgents?.known.value?.agents ??
-                const <BridgeNamedAgent>[])
+                const <NamedAgent>[])
           if (matchesMention(wanted, agent.name))
             (
               name: agent.name,
@@ -105,9 +106,8 @@ class _MentionFieldState() extends State<MentionField> with Owns {
   );
 }
 
-final _links = RegExp(
-  r'\[([^\]\n]+)\]\(([^\s)]+)\)|liquid://(?:page/[\w-]+(?:/[\w-]+)?|date/\d{4}-\d\d-\d\d)|https?://[^\s<>]+|@[\p{L}\p{M}\p{N}_-]+',
-  unicode: true,
+final _references = RegExp(
+  r'liquid://(?:page/[\w-]+(?:/[\w-]+)?|date/\d{4}-\d\d-\d\d)',
 );
 
 Widget commentText(
@@ -116,65 +116,64 @@ Widget commentText(
   String text,
   TextStyle style,
 ) {
-  final names = mentionedNames(text: text);
   final parts = <InlineSpan>[];
-  var at = 0;
   final ink = style.copyWith(color: context.ws.accent);
-  for (final match in _links.allMatches(text)) {
-    final url = match[2] ?? match[0]!;
-    if (url.startsWith('@') && !names.contains(url.substring(1))) continue;
-    if (at < match.start) {
-      parts.add(TextSpan(text: text.substring(at, match.start)));
-    }
-    at = match.end;
+  void link(String url, String? label) {
     final reference = liquidReference(url);
     final day = url.startsWith('liquid://date/')
         ? DateTime.tryParse(url.substring(14))
         : null;
-    if (url.startsWith('@')) {
-      parts.add(TextSpan(text: url, style: ink));
+    final target = reference != null
+        ? 'page:${reference.page}'
+        : day != null
+        ? 'date:${url.substring(14)}'
+        : null;
+    final child = label == null && target != null
+        ? MentionChip(state, target, style)
+        : Text(label ?? url, style: ink);
+    parts.add(
+      WidgetSpan(
+        alignment: PlaceholderAlignment.middle,
+        child: day != null
+            ? child
+            : InkWell(
+                onTap: () async {
+                  if (reference case (:final page, :final block?)) {
+                    await state.openPassage(page, block, comment: false);
+                  } else if (reference != null) {
+                    await state.openPageById(reference.page);
+                  } else {
+                    await Links.open(url);
+                  }
+                },
+                child: child,
+              ),
+      ),
+    );
+  }
+
+  for (final (shown, url, mention) in commentParts(text: text)) {
+    if (url != null) {
+      link(url, shown);
+    } else if (mention) {
+      parts.add(TextSpan(text: shown, style: ink));
     } else {
-      final label = match[1];
-      final target = reference != null
-          ? 'page:${reference.page}'
-          : day != null
-          ? 'date:${url.substring(14)}'
-          : null;
-      final child = label == null && target != null
-          ? MentionChip(state, target, style)
-          : Text(label ?? url, style: ink);
-      parts.add(
-        WidgetSpan(
-          alignment: PlaceholderAlignment.middle,
-          child: day != null
-              ? child
-              : InkWell(
-                  onTap: () async {
-                    if (reference case (:final page, :final block?)) {
-                      await state.openPassage(page, block, comment: false);
-                    } else if (reference != null) {
-                      await state.openPageById(reference.page);
-                    } else {
-                      await Links.open(url);
-                    }
-                  },
-                  child: child,
-                ),
-        ),
-      );
+      var at = 0;
+      for (final match in _references.allMatches(shown)) {
+        parts.add(TextSpan(text: shown.substring(at, match.start)));
+        link(match[0]!, null);
+        at = match.end;
+      }
+      parts.add(TextSpan(text: shown.substring(at)));
     }
   }
-  if (parts.isEmpty) return SelectableText(text, style: style);
+  if (parts.length <= 1 &&
+      (parts.isEmpty ||
+          parts.single is TextSpan && parts.single.style == null)) {
+    return SelectableText(text, style: style);
+  }
   return SelectionArea(
-    child: Text.rich(
-      TextSpan(
-        children: [
-          ...parts,
-          TextSpan(text: text.substring(at)),
-        ],
-      ),
-      style: style,
-    ),
+    child: Text.rich(TextSpan(children: parts), style: style),
   );
 }
 

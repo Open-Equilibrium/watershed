@@ -22,6 +22,7 @@ pub struct SourceFileEntry {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct FolderEntries {
+    pub incomplete: bool,
     pub entries: Vec<SourceFileEntry>,
     pub ignored: Vec<SourceFileEntry>,
 }
@@ -73,7 +74,7 @@ pub(crate) struct FileStamp {
 
 impl FileStamp {
     pub(crate) fn of(path: &Path) -> Result<Self, Error> {
-        let metadata = std::fs::metadata(path).map_err(missing)?;
+        let metadata = std::fs::metadata(path).map_err(file_error)?;
         if !metadata.is_file() {
             return Err(Error::WrongKind);
         }
@@ -260,14 +261,17 @@ fn modified(metadata: &std::fs::Metadata) -> Option<i64> {
     i64::try_from(since.as_millis()).ok()
 }
 
-fn missing(_: std::io::Error) -> Error {
-    Error::NotFound
+fn file_error(error: std::io::Error) -> Error {
+    match error.kind() {
+        std::io::ErrorKind::NotFound | std::io::ErrorKind::NotADirectory => Error::NotFound,
+        _ => Error::Storage(error.to_string()),
+    }
 }
 
 pub(crate) fn read_capped(path: &Path) -> Result<Vec<u8>, Error> {
-    let file = plain_files::read(path, Link::Follow).map_err(missing)?;
+    let file = plain_files::read(path, Link::Follow).map_err(file_error)?;
     plain_files::capped(file.ok_or(Error::WrongKind)?, MAX_SOURCE_FILE)
-        .map_err(missing)?
+        .map_err(file_error)?
         .ok_or(Error::TooLarge)
 }
 
@@ -303,8 +307,8 @@ fn within(root: &Path, inside: &str) -> Result<(PathBuf, Rules), Error> {
     if !relative.components().all(plain) {
         return Err(Error::NotFound);
     }
-    let base = root.canonicalize().map_err(missing)?;
-    let path = base.join(relative).canonicalize().map_err(missing)?;
+    let base = root.canonicalize().map_err(file_error)?;
+    let path = base.join(relative).canonicalize().map_err(file_error)?;
     let resolved = path.strip_prefix(&base).map_err(|_| Error::NotFound)?;
     let rules = Rules::along(&base, resolved)?;
     if resolved != relative {
@@ -316,12 +320,15 @@ fn within(root: &Path, inside: &str) -> Result<(PathBuf, Rules), Error> {
 pub fn list_source(root: &Path, inside: &str) -> Result<FolderEntries, Error> {
     let (folder, rules) = within(root, inside)?;
     let mut listed = FolderEntries::default();
-    for item in std::fs::read_dir(&folder).map_err(missing)? {
-        let Ok(item) = item else { continue };
-        let name = item.file_name().to_string_lossy().into_owned();
-        let Ok(metadata) = item.metadata() else {
-            continue;
+    for item in std::fs::read_dir(&folder).map_err(file_error)? {
+        let (metadata, item) = match item.and_then(|item| Ok((item.metadata()?, item))) {
+            Ok(read) => read,
+            Err(error) => {
+                listed.incomplete |= error.kind() != std::io::ErrorKind::NotFound;
+                continue;
+            }
         };
+        let name = item.file_name().to_string_lossy().into_owned();
         let ignored = name != ".git" && rules.leave_out(&item.path(), metadata.is_dir());
         if name.starts_with('.') && !ignored {
             continue;
@@ -346,7 +353,7 @@ pub fn list_source(root: &Path, inside: &str) -> Result<FolderEntries, Error> {
 
 pub fn read_source(root: &Path, inside: &str) -> Result<SourceFile, Error> {
     let (path, _) = within(root, inside)?;
-    let metadata = std::fs::metadata(&path).map_err(missing)?;
+    let metadata = std::fs::metadata(&path).map_err(file_error)?;
     if !metadata.is_file() {
         return Err(Error::WrongKind);
     }

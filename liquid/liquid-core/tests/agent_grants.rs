@@ -312,12 +312,16 @@ fn a_grant_counts_only_on_the_agent_host_it_was_given_on() {
             ("laptop", "t", GrantState::Requested),
         ]
     );
-    assert!(
+    assert_eq!(
         w.end_ended_agent_grants(i64::MAX, Lister::Here("laptop"), &[])
-            .unwrap()
-            .is_empty(),
-        "a listing of one host ends no grant of another"
+            .unwrap(),
+        ["t"]
     );
+    let grants = w.agent_grants().unwrap();
+    assert!(grants.iter().all(|grant| match grant.host.as_str() {
+        "desk" => grant.state == GrantState::Allowed,
+        _ => grant.state == GrantState::Revoked,
+    }));
     apply(
         &mut w,
         Mutation::DenyAgentGrant {

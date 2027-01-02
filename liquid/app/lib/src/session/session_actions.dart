@@ -1,6 +1,7 @@
 part of 'session_state.dart';
 
 const _atOnce = 8;
+const _chooseProject = 'Choose a project again before sending this draft.';
 const _mentionsTakeNoAttachments =
     'Attachments do not go to another agent yet. Remove them to send.';
 const _mentionsTakeNoThreads =
@@ -58,11 +59,25 @@ extension SessionActions on SessionState {
   }
 
   Future<void> removeProject(String root) async {
-    for (final state in (main ?? this).together) {
-      if (state.startAddress == null && state.startRoot.value == root) {
-        state.chooseStartRoot(null);
+    final owner = main ?? this;
+    for (final saved in owner._blockDrafts.values) {
+      if (saved.start['address'] == null && saved.start['root'] == root) {
+        saved.start['choose'] = true;
       }
     }
+    for (final state in owner.together) {
+      for (final draft in state._drafts) {
+        if (draft.startAddress != null || draft.startRoot.value != root) {
+          continue;
+        }
+        if (state.composerDrafts.holds(draft._draftKey)) {
+          draft._projectChoice = .required;
+        } else if (draft == state._startDraft) {
+          state.chooseStartRoot(null);
+        }
+      }
+    }
+    owner._unsent?.changed();
     await act(() => projects.remove(root), 'remove the project');
   }
 
@@ -74,6 +89,8 @@ extension SessionActions on SessionState {
 
   void _setStartRoot(ThreadSession draft, String? root, String? environment) {
     final before = (draft.startHostAddress, draft.startEnvironment);
+    draft._projectChoice = .chosen;
+    (main ?? this)._unsent?.changed();
     if (root == null) draft.startAddress = null;
     draft.startRoot.value = root;
     final at = draft.startHostAddress;
@@ -88,7 +105,7 @@ extension SessionActions on SessionState {
     }
     draft.base.value = null;
     draft.worktree.value = null;
-    draft.issue.value = null;
+    draft._clearIssue();
     if (draft.draft) {
       rekeyDraft(draft, root == null ? null : draft.startEnvironment);
       if (identical(draft, thread)) _showStartCheckout();
@@ -105,7 +122,14 @@ extension SessionActions on SessionState {
     ThreadSession draft,
   ) async {
     final root = draft.startRoot.value;
-    if (root != null) return (address: draft.startAddress, root: root);
+    if (root != null) {
+      final address = draft.startAddress;
+      if (draft._projectChoice == .saved &&
+          !await draft._listedStart(draft.hostToStart(address), root)) {
+        throw _chooseProject;
+      }
+      return (address: address, root: root);
+    }
     if (draft.startAddress case final address?) {
       throw StateError(
         'Choose a project on ${hostNameOf(address)}, or No project to run on '
@@ -439,6 +463,12 @@ extension SessionActions on SessionState {
   }
 }
 
+enum _Delivery() {
+  sent,
+  retry,
+  unknown,
+}
+
 extension ThreadActions on ThreadSession {
   SessionBackend get _open =>
       _session ?? (throw StateError('This thread is no longer open.'));
@@ -522,27 +552,39 @@ extension ThreadActions on ThreadSession {
     );
   }
 
-  bool get _startsAgent =>
-      newAgent ||
-      _state.agents.composing.value && identical(this, _state.thread);
-
   String? get worktreeRefusal {
     final git = this.git.value;
     if (!draft ||
-        _startsAgent ||
+        newAgent ||
+        _projectChoice == .required ||
         startRoot.value == null ||
         !newWorktree.value ||
         base.value != null) {
       return null;
     }
-    if (git.gitThread) return 'Choose a base branch for the new worktree';
-    return git.status.value == null && git.problem.value == null
-        ? 'Reading the branches of the project…'
-        : null;
+    if (git.problem.value != null) {
+      return 'Could not check the project for a new worktree. Try again.';
+    }
+    if (git.status.value == null) return 'Reading the branches of the project…';
+    return git.gitThread ? 'Choose a base branch for the new worktree' : null;
+  }
+
+  void _planRoute(OutgoingMessage message, String text, {bool aside = false}) {
+    if (message.route != null) return;
+    if (aside) {
+      message.route = .side;
+      return;
+    }
+    if (!draft) {
+      message.recipient = _state.agents.mentioned(this, text)?.agent.id;
+    }
+    message.route = message.recipient == null ? .thread : .mention;
   }
 
   Future<bool> send(
     String text, {
+    ComposerDrafts? from,
+    bool aside = false,
     bool steer = false,
     List<BridgeAttachment> attachments = const [],
     List<BridgeReviewComment> reviewComments = const [],
@@ -552,46 +594,57 @@ extension ThreadActions on ThreadSession {
     bool compact = false,
     void Function()? openFailed,
   }) async {
-    sending.value++;
-    try {
-      return await _send(
-        text,
-        steer: steer,
-        attachments: attachments,
-        reviewComments: reviewComments,
-        threads: threads,
-        decline: decline,
-        fresh: fresh,
-        compact: compact,
-        openFailed: openFailed,
-      );
-    } finally {
-      sending.value--;
+    final drafts = _state.composerDrafts;
+    if (newAgent && _state.agents.creating) return false;
+    final message = OutgoingMessage(
+      from?.key ?? _draftKey,
+      from?.composer.text ?? text,
+      prompt: text,
+      reply: from?.reply,
+      attachments: attachments,
+      reviewComments: reviewComments,
+      threads: threads,
+    );
+    drafts.sending(message);
+    _planRoute(message, text, aside: aside);
+    if (message.route == .thread) {
+      message.fresh = fresh;
+      message.compact = compact;
+      message.keepHistory = from != null && intent.keepHistory;
     }
-  }
-
-  Future<bool> _send(
-    String text, {
-    required bool steer,
-    required List<BridgeAttachment> attachments,
-    required List<BridgeReviewComment> reviewComments,
-    required List<BridgeThreadReference> threads,
-    required List<BridgeRequest> decline,
-    required bool fresh,
-    required bool compact,
-    required void Function()? openFailed,
-  }) async {
+    if (from != null) {
+      if (message.fresh) intent.keepSession();
+      if (message.route == .thread) intent.keepHistory = false;
+      from.takeSent();
+    }
+    sending.value++;
     SessionBackend? session;
     void Function()? release;
+    var sent = false;
     try {
+      if (message.unknown || message.creation != null) {
+        switch (await _checkDelivery(message)) {
+          case .sent:
+            return sent = true;
+          case .unknown:
+            _state.notify(
+              .warning,
+              'Liquid could not verify delivery. Check the original request before sending a new one.',
+            );
+            return false;
+          case .retry:
+            break;
+        }
+      }
+      if (message.route == .side) {
+        return sent = await startSideChat(message: message);
+      }
       if (!draft) {
         session = _session;
         if (session == null) return false;
         _mustAnswer();
-        final unconfirmed = _state.composerDrafts.unconfirmed;
-        final before = unconfirmed[draftOfThread(key)];
         release = session.hold();
-        final mention = _state.agents.isMention(this, text);
+        final mention = message.route == .mention;
         if (!await _canContinue(session, away: true)) return _unsent();
         if (mention &&
             _state._agentRefuses(attachments, reviewComments, threads)) {
@@ -610,7 +663,24 @@ extension ThreadActions on ThreadSession {
           if (_left) return _unsent();
         }
         if (mention) {
-          return _left ? _unsent() : await _state.agents.mention(this, text);
+          if (message.unknown && !message.warned) {
+            message.warned = true;
+            _state.notify(
+              .warning,
+              'This message may have arrived. Press Send again to send another copy.',
+            );
+            return false;
+          }
+          message.warned = false;
+          await beforeDispatch(message);
+          if (_left || !identical(session, _session)) return _unsent();
+          if (!await _state.agents.mention(this, message)) return false;
+          drafts.finished(message, true);
+          final refresh = Future.wait([
+            for (final view in _state.viewsOf(this)) view.readAgentMentions(),
+          ]);
+          if (from == null) await refresh;
+          return sent = true;
         }
         if (_modelChange case final change? when !await change) {
           return _unsent();
@@ -619,25 +689,10 @@ extension ThreadActions on ThreadSession {
           return _unsent();
         }
         _mustAnswer();
-        final content = [text, ...attachments, ...reviewComments, ...threads];
-        final id = listEquals(before?.content, content)
-            ? before!.id
-            : 'msg-${randomHex(12)}';
-        unconfirmed.remove(draftOfThread(key));
         try {
-          await session.send(
-            text,
-            id: id,
-            steer: steer,
-            attachments: attachments,
-            reviewComments: reviewComments,
-            threads: threads,
-            fresh: fresh,
-            compact: compact,
-          );
+          await _dispatch(session, message, steer: steer && !message.fresh);
         } on Object catch (error) {
           if (!session.outcomeUnknown(error)) rethrow;
-          unconfirmed[draftOfThread(key)] = (content: content, id: id);
           _state.notify(
             .warning,
             'Liquid could not confirm whether the message arrived. Sending it '
@@ -647,14 +702,19 @@ extension ThreadActions on ThreadSession {
           );
           return false;
         }
-        return true;
+        return sent = true;
       }
       if (starting.value || preparing.value) return false;
-      if (_startsAgent) {
-        if (_state._agentRefuses(attachments, reviewComments, threads)) {
+      if (_projectChoice == .required) {
+        _state.notify(.warning, _chooseProject);
+        return false;
+      }
+      if (newAgent || _state.agents.composing.value) {
+        if (_state._agentRefuses(attachments, reviewComments, threads) ||
+            !newAgent) {
           return false;
         }
-        return await _state.agents.start(this, text);
+        return sent = await _state.agents.start(this, text, message: message);
       }
       final chosen = model.value;
       if (chosen == null) {
@@ -662,13 +722,7 @@ extension ThreadActions on ThreadSession {
         return false;
       }
       if (models.value case final several?) {
-        return await _sendToEach(
-          several,
-          text,
-          attachments: attachments,
-          reviewComments: reviewComments,
-          threads: threads,
-        );
+        return sent = await _sendToEach(several, message);
       }
       if (worktreeRefusal case final refusal?) {
         _state.notify(.warning, refusal);
@@ -691,9 +745,9 @@ extension ThreadActions on ThreadSession {
         try {
           host = this.host = hostToStart(address);
           _state.rekeyDraft(this, _state.environmentOf(address));
-          if (_tried[MultiModelSend._nameOf(chosen)] case final tried?
+          if (message.targets[MultiModelSend._nameOf(chosen)] case final tried?
               when tried.at == _startHost) {
-            _tried.remove(MultiModelSend._nameOf(chosen));
+            message.targets.remove(MultiModelSend._nameOf(chosen));
             _state.rekeyDraft(this, key.environment, thread: tried.thread);
             startAttempted = true;
           }
@@ -709,6 +763,7 @@ extension ThreadActions on ThreadSession {
             next = started;
           } else {
             startAttempted = true;
+            await beforeDispatch(message);
             next = await host.start(
               root!,
               picked == null ? text : _issuePrompt(picked.detail, text),
@@ -735,6 +790,7 @@ extension ThreadActions on ThreadSession {
           }
           rethrow;
         }
+        if (!resumed) _state.composerDrafts.finished(message, true);
         _state.markStarted(this);
         issue.value = null;
         if (picked != null) {
@@ -751,7 +807,7 @@ extension ThreadActions on ThreadSession {
       } finally {
         starting.value = false;
       }
-      return !resumed;
+      return sent = !resumed;
     } on Object catch (error) {
       _state.notify(
         .error,
@@ -764,6 +820,89 @@ extension ThreadActions on ThreadSession {
       return false;
     } finally {
       release?.call();
+      drafts.finished(
+        message,
+        sent,
+        owner: from == null ? null : _draftKey,
+        wait: newAgent && message.unknown && !_state.agents.composing.value,
+      );
+      sending.value--;
+    }
+  }
+
+  Future<_Delivery> _checkDelivery(OutgoingMessage message) async {
+    if (message.unverifiable) return .unknown;
+    if (message.targets.isNotEmpty) return .retry;
+    final at = message.creation?.at ?? message.attempt;
+    if (at == null) return .unknown;
+    if (message.route == .side) return _checkSide(at, message.prompt);
+    if (at.parent != null || at.environment != environment) return .unknown;
+    if (newAgent) {
+      _state.rekeyDraft(this, at.environment, thread: at.thread);
+    }
+    return at.thread == key.thread ? .retry : .unknown;
+  }
+
+  Future<void> beforeDispatch(
+    OutgoingMessage message, {
+    bool requireTargets = false,
+    String? side,
+    BridgeSetChoice? agentSet,
+  }) async {
+    if (!requireTargets) {
+      final environment = key.environment;
+      if (environment == null) throw 'The destination host is unknown.';
+      final at = (
+        environment: environment,
+        thread: side ?? key.thread,
+        parent: side == null ? null : key.thread,
+      );
+      if (agentSet == null) {
+        message.attempt = at;
+      } else {
+        _state.composerDrafts.setCreation(message, AgentCreation(at, agentSet));
+      }
+    }
+    message.dispatching = true;
+    final drafts = (_state.main ?? _state)._unsent;
+    if (drafts != null) {
+      drafts.changed();
+      await drafts.tried.timeout(quitWait, onTimeout: () {});
+      if ((requireTargets ||
+              side != null ||
+              message.key.newAgent ||
+              message.route == .mention) &&
+          !drafts.remembers(message.toJson())) {
+        throw 'Liquid could not save the destination. Try sending again.';
+      }
+    }
+    if (message.cancelled) throw 'The message was not sent.';
+  }
+
+  Future<void> _dispatch(
+    SessionBackend session,
+    OutgoingMessage message, {
+    bool steer = false,
+  }) async {
+    if (!message.dispatching) {
+      await beforeDispatch(message);
+    } else if (message.cancelled) {
+      throw 'The message was not sent.';
+    }
+    try {
+      await session.send(
+        message.prompt,
+        id: message.id,
+        steer: steer,
+        attachments: message.attachments,
+        reviewComments: message.reviewComments,
+        threads: message.threads,
+        fresh: message.fresh,
+        compact: message.compact,
+      );
+    } on Object catch (error) {
+      if (session.outcomeUnknown(error)) message.unknown = true;
+      rethrow;
     }
   }
 
@@ -790,6 +929,7 @@ extension ThreadActions on ThreadSession {
     final root = startRoot.value;
     if (!_picking || root == null) return;
     final pick = ++_issuePicks;
+    final host = viewHost;
     final git = this.git.value.backend;
     final BridgeRefs refs;
     final String? defaultName;
@@ -805,7 +945,14 @@ extension ThreadActions on ThreadSession {
       _state.notify(.error, 'Could not read the issue: $error');
       return;
     }
-    if (pick != _issuePicks || !_picking || startRoot.value != root) return;
+    if (pick != _issuePicks ||
+        !_picking ||
+        startRoot.value != root ||
+        host == null ||
+        !identical(host, viewHost) ||
+        !identical(git, this.git.value.backend)) {
+      return;
+    }
     final names = {
       for (final ref in refs.refs)
         ref.remote == null
@@ -840,11 +987,15 @@ extension ThreadActions on ThreadSession {
     'link the issue',
   );
 
-  void dropIssue() {
+  void _clearIssue() {
     _issuePicks++;
-    final picked = issue.value;
-    if (picked == null) return;
     issue.value = null;
+  }
+
+  void dropIssue() {
+    final picked = issue.value;
+    _clearIssue();
+    if (picked == null) return;
     newWorktree.value = picked.before.newWorktree;
     base.value = picked.before.base;
   }
@@ -1070,11 +1221,9 @@ extension ThreadActions on ThreadSession {
           original = message();
         }
         final files = original?.facts.value.files ?? const <BridgeAttachment>[];
-        final finish = files.isEmpty
-            ? null
-            : drafts.reserveFiles(target, files);
+        final finish = drafts.reserveRewind(target, files);
         final bytes = <Uint8List>[];
-        var keep = false;
+        String? recovered;
         try {
           for (final file in files) {
             final asset = await session.attachmentMedia(file);
@@ -1100,13 +1249,10 @@ extension ThreadActions on ThreadSession {
               'The host did not confirm the rewind. Check the chat before sending again.',
             );
           }
-          keep = true;
-          if (text.isNotEmpty && text != attachmentOnlyPrompt) {
-            drafts.merge(target, text);
-          }
+          recovered = text;
           return confirmed;
         } finally {
-          finish?.call(keep ? bytes : null);
+          finish(recovered, bytes);
         }
       }, 'revert') ??
       false;
@@ -1149,7 +1295,8 @@ extension ThreadActions on ThreadSession {
         final several = models.value;
         _startWith(next);
         _modelPicked = true;
-        models.value = several == null ? null : [next, ...several.skip(1)];
+        (_state.main ?? _state)._unsent?.changed();
+        if (several != null) chooseModels([next, ...several.skip(1)]);
       }
       return;
     }

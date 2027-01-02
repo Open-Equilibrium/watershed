@@ -116,10 +116,9 @@ class RowMenuState() extends State<RowMenu> {
         const SingleActivator(.contextMenu): openBelow,
         const SingleActivator(.f10, shift: true): openBelow,
       },
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
-        child: GestureDetector(
+      child: ActionRegion(
+        onHover: (over) => setState(() => _hovered = over),
+        child: MenuGesture(
           excludeFromSemantics: true,
           onSecondaryTapUp: (details) => _open(details.globalPosition),
           child: widget.builder(context, _menu(shown), shown),
@@ -128,9 +127,8 @@ class RowMenuState() extends State<RowMenu> {
     );
   }
 
-  Widget _menu(bool shown) => Opacity(
-    opacity: shown ? 1 : 0,
-    alwaysIncludeSemantics: true,
+  Widget _menu(bool shown) => Revealed(
+    shown: shown,
     child: Focus(
       canRequestFocus: false,
       onFocusChange: (focused) => setState(() => _focused = focused),

@@ -177,11 +177,8 @@ class _HoverRegionState() extends State<HoverRegion> {
   }
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
-    onEnter: (_) => _hover(true),
-    onExit: (_) => _hover(false),
-    child: widget.child,
-  );
+  Widget build(BuildContext context) =>
+      ActionRegion(onHover: (over) => _hover(over), child: widget.child);
 }
 
 class RowHandles({

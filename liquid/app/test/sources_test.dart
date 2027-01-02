@@ -7,7 +7,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/sidebar.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/reveal_file.dart';
+import 'package:liquid/src/rust/api/source.dart';
 import 'package:liquid/src/rust/api/chart.dart';
 import 'package:liquid/src/workspace/explorer.dart';
 import 'package:liquid/src/workspace/source_page.dart';
@@ -81,6 +83,16 @@ void main() {
     await tester.tap(inSidebar('long.txt'));
     await settle(tester);
     expectOne(inSource(find.text('number 1')));
+    kit.core.failures['source_path'] = 'locked';
+    await tap(tester, find.text('Reload'));
+    await kit.workspace.read(query(.tables));
+    await settle(tester);
+    expectOne(inSource(find.byType(WarningNotice)));
+    expectOne(inSource(find.text('number 1')));
+    kit.core.failures.clear();
+    await tap(tester, find.text('Reload'));
+    expectNone(inSource(find.byType(WarningNotice)));
+
     final built = inSource(find.textContaining('number '));
     expect(built.evaluate().length, lessThan(300));
     final region = tester.state<SelectableRegionState>(
@@ -138,11 +150,15 @@ void main() {
     await settle(tester);
     expectOne(inSource(find.text('-950.00')));
 
+    kit.core.refuseKinds = {.setChart};
     await tester.tap(find.text('Use in a Block…'));
     await settle(tester);
     await tester.tap(find.byKey(ValueKey('use in ${kit.page}')));
     await settle(tester);
-    final setChart = kit.applied(.setChart).last;
+    kit.core.refuseKinds.clear();
+    await tap(tester, inSource(find.text('Retry')));
+    expect(kit.applied(.addChartBlock), hasLength(1));
+    final setChart = kit.applied(.setChart).single;
     final source = kit.core.sourcesOf(area()).single.id;
     final columns = kit.core
         .now((bridge) => bridge.sourceFile(sourceId: source, inside: ''))
@@ -175,6 +191,23 @@ void main() {
     await tester.tap(inSidebar('docs'));
     await settle(tester);
     expectOne(inSource(find.byKey(const Key('source listing'))));
+
+    final entry = kit.core.sourcesOf(area()).single;
+    final folder = await kit.workspace.workspace.sourceFolder(
+      sourceId: entry.id,
+      inside: '',
+    );
+    kit.core.answers['source_folder'] = BridgeFolder(
+      read: .unreadable,
+      entries: folder.entries,
+      ignored: folder.ignored,
+    );
+    await tap(tester, find.text('Reload'));
+    expectOne(inSource(find.byType(WarningNotice)));
+    expectOne(inSource(find.text('packing-list.md')));
+    kit.core.answers.clear();
+    await tap(tester, find.text('Reload'));
+    expectNone(inSource(find.byType(WarningNotice)));
 
     await tester.tap(find.byKey(const Key('source disclosure')).first);
     await settle(tester);
@@ -292,6 +325,15 @@ void main() {
     File(gone).deleteSync();
     await tester.tap(inSidebar('gone.csv'));
     await settle(tester);
+    if (!Platform.isWindows) {
+      Link(gone).createSync(gone);
+      await tap(tester, find.text('Reload'));
+      expectNone(find.byKey(const Key('source missing')));
+      expectOne(inSource(find.byType(WarningNotice)));
+      Link(gone).deleteSync();
+      await tap(tester, find.text('Reload'));
+      expectNone(inSource(find.byType(WarningNotice)));
+    }
     expectOne(find.byKey(const Key('source missing')));
 
     final moved = write('schema.sql', 'select 1;');

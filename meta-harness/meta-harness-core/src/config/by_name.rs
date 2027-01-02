@@ -16,20 +16,66 @@ pub(super) fn codex_file(files: &BTreeMap<String, String>) -> Option<(&str, Stri
     Some((path, merged(&files[path])))
 }
 
-pub(super) fn front_matter<'a>(skill_md: &'a str, key: &str) -> Option<&'a str> {
-    let lines = skill_md.strip_prefix("---")?.lines().skip(1);
-    lines
+fn lines(skill_md: &str) -> impl Iterator<Item = &str> {
+    skill_md
+        .strip_prefix("---")
+        .unwrap_or_default()
+        .lines()
+        .skip(1)
         .take_while(|line| line.trim_end() != "---")
+}
+
+pub(super) fn front_matter<'a>(skill_md: &'a str, key: &str) -> Option<&'a str> {
+    lines(skill_md)
         .filter_map(entry)
         .find_map(|(found, value)| (found == key).then_some(value))
 }
 
 fn by_name(skill_md: &str) -> bool {
-    front_matter(skill_md, "disable-model-invocation").is_some_and(|value| {
-        let value = value.split(" #").next().unwrap_or_default().trim();
-        let value = value.trim_matches(['"', '\'']).to_ascii_lowercase();
-        ["true", "yes", "on", "y", "1"].contains(&value.as_str())
+    let lines: Vec<&str> = lines(skill_md).collect();
+    lines.iter().enumerate().any(|(at, line)| {
+        entry(line).is_some_and(|(key, value)| {
+            let more = lines[at + 1..].iter().copied();
+            key == "disable-model-invocation"
+                && !clearly_false(
+                    value,
+                    more.take_while(|line| {
+                        line.trim().is_empty() || line.starts_with(char::is_whitespace)
+                    }),
+                )
+        })
     })
+}
+
+fn clearly_false<'a>(value: &'a str, more: impl Iterator<Item = &'a str>) -> bool {
+    let plain = without_comment(value);
+    let text = if [">", ">-", ">+", "|", "|-", "|+"].contains(&plain) {
+        joined(more.map(str::trim))
+    } else {
+        joined(std::iter::once(plain).chain(more.map(without_comment)))
+    };
+    let value = ['"', '\'']
+        .into_iter()
+        .find_map(|quote| text.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(&text);
+    ["false", "no", "off", "n", "0"]
+        .iter()
+        .any(|word| value.eq_ignore_ascii_case(word))
+}
+
+fn joined<'a>(parts: impl Iterator<Item = &'a str>) -> String {
+    let parts: Vec<&str> = parts.filter(|part| !part.is_empty()).collect();
+    parts.join(" ")
+}
+
+fn without_comment(text: &str) -> &str {
+    let mut before = ' ';
+    let comment = text.char_indices().find(|&(_, found)| {
+        let starts = found == '#' && before.is_whitespace();
+        before = found;
+        starts
+    });
+    text[..comment.map_or(text.len(), |(at, _)| at)].trim()
 }
 
 fn entry(line: &str) -> Option<(&str, &str)> {

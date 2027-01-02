@@ -85,7 +85,7 @@ extension _AssignEditing on _AutomationEditorState {
           Token(
             name: 'assign to $index',
             label: switch (assign.agent) {
-              BridgeNamedAgent(id: '') => 'Choose an agent',
+              NamedAgent(id: '') => 'Choose an agent',
               final agent? => agent.name,
               null => 'a new thread',
             },
@@ -105,7 +105,7 @@ extension _AssignEditing on _AutomationEditorState {
                     (now) => BridgeAssign(
                       host: host.environment,
                       hostName: host.name,
-                      agent: BridgeNamedAgent(id: agent.id, name: agent.title),
+                      agent: NamedAgent(id: agent.id, name: agent.title),
                       task: now.task,
                     ),
                   ),

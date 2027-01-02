@@ -43,8 +43,29 @@ void main() {
   }
 
   Future<void> add(WidgetTester tester) async {
-    await tap(tester, inside(heading, find.byTooltip('Add to Area')));
+    await hoverTap(tester, inside(heading, find.byTooltip('Add to Area')));
     await tap(tester, find.byKey(const Key('new page')));
+  }
+
+  for (final sidebar in [false, true]) {
+    testWidgets(
+      'Alt Left leaves the new Page from ${sidebar ? 'the Area' : 'Start with'}',
+      (t) async {
+        await show(t);
+        final other = kit.change(mutation(.createPage, area: area(), text: ''));
+        kit.workspace.open.value = OpenPage(area(), other.page!, fresh: true);
+        await t.pumpAndSettle();
+        if (sidebar) {
+          await tabTo(t, heading);
+        } else {
+          await key(t, .tab);
+          expect(onChoice('From template…'), isTrue);
+        }
+        await chord(t, .altLeft, .arrowLeft);
+        expect(kit.workspace.open.value?.page, kit.page);
+      },
+      variant: TargetPlatformVariant.only(.linux),
+    );
   }
 
   testWidgets('a nested Page keeps its parent in a narrow header', (

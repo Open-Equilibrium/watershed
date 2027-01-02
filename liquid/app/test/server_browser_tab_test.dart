@@ -2,13 +2,17 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/server_browser_tab.dart';
+import 'package:liquid/src/agent/thread_undo_keys.dart';
 import 'package:liquid/src/browser/browser_files.dart';
 import 'package:liquid/src/rust/api/browser.dart';
+import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/session/thread_undo.dart';
 
 import 'fake_backend.dart';
 import 'focus_kit.dart';
@@ -55,27 +59,38 @@ void main() {
     );
   }
 
-  Future<void> show(WidgetTester tester, BridgeServerBrowserTab tab) async {
+  Future<void> show(
+    WidgetTester tester,
+    BridgeServerBrowserTab tab, {
+    ThreadUndo? undo,
+  }) async {
     session = FakeSession();
     errors = [];
     told = [];
     popups = [];
     opened = [];
     await prepareFrame(tester);
+    final page = ServerBrowserTab(
+      session: session,
+      tab: tab,
+      servers: ValueNotifier(const []),
+      onError: errors.add,
+      onInfo: told.add,
+      onPopup: popups.add,
+      opener: (url) => url.host == 'localhost' ? null : () => opened.add(url),
+      decode: (_) async => image!.clone(),
+    );
     await pumpApp(
       tester,
       Scaffold(
-        body: ServerBrowserTab(
-          session: session,
-          tab: tab,
-          servers: ValueNotifier(const []),
-          onError: errors.add,
-          onInfo: told.add,
-          onPopup: popups.add,
-          opener: (url) =>
-              url.host == 'localhost' ? null : () => opened.add(url),
-          decode: (_) async => image!.clone(),
-        ),
+        body: undo == null
+            ? page
+            : ThreadUndoKeys(
+                undo: undo,
+                paged: () => false,
+                edits: null,
+                child: page,
+              ),
       ),
       size: const Size(1000, 800),
     );
@@ -157,6 +172,38 @@ void main() {
       {'type': 'text', 'text': 'é'},
     ]);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets(
+    'page undo stays on the page',
+    (tester) async {
+      final state = SessionState(null);
+      addTearDown(state.dispose);
+      final undo = state.threadUndo;
+      await show(tester, browserTabOf('t1', url: 'https://a.dev/'), undo: undo);
+      await hear(tester, [message(control('you'))]);
+      await tester.tap(find.byKey(const Key('server browser frame')));
+      undo.offer(.archive, 'other', () async => null);
+      final linux = defaultTargetPlatform == TargetPlatform.linux;
+      await chord(tester, linux ? .controlLeft : .metaLeft, .keyZ);
+      expect(
+        session.browserInputs.where((input) => input['code'] == 'KeyZ'),
+        hasLength(2),
+      );
+      expect(undo.offered, isTrue);
+      undo.expire();
+      if (linux) {
+        await tester.sendKeyEvent(.numpad1, character: '');
+        expect(
+          session.browserInputs.where((input) => input['key'] == 'End'),
+          hasLength(2),
+        );
+      }
+    },
+    variant: TargetPlatformVariant({
+      TargetPlatform.linux,
+      TargetPlatform.macOS,
+    }),
+  );
 
   testWidgets('typing on the page sends keys while the person has control', (
     tester,

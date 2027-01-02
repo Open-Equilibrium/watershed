@@ -71,7 +71,8 @@ usage: meta <command>
         [--project PATH] [--worktree BASE [--branch NAME]] [--title TEXT] [--detach]
                             start a thread in this folder's project and follow it: replies go to
                             standard output, the rest to standard error; exits 0 when it is done,
-                            1 when it fails or is stopped and 2 when it waits for you; Ctrl-C and
+                            1 when it fails or is stopped, 2 when it waits for you and 3 when
+                            the start is unconfirmed. Ctrl-C and
                             --detach leave it running; MESSAGE - reads standard input
   attach THREAD             follow a thread from its latest turn on, with the exits of run
   sessions list [--project PATH]
@@ -93,7 +94,7 @@ usage: meta <command>
   schedule edit TASK        change what the options of add name, and nothing else; --at keeps the
                             days and --days the time
   schedule pause | resume | run | remove TASK
-                            run starts it now
+                            run starts it now. Add and run exit 3 if unconfirmed
   price list                print this host's own model prices and mappings as JSON
   price set MODEL --input USD --output USD [--cache-read USD] [--cache-write USD]
                             set what a million tokens of a model cost; 0 is free, and a cache
@@ -150,7 +151,24 @@ fn main() -> ExitCode {
 }
 
 async fn run(args: &[&str]) -> Result<ExitCode, sessions::Refused> {
-    if matches!(args, [] | ["help" | "--help" | "-h"]) {
+    if matches!(
+        args,
+        [] | ["help" | "--help" | "-h"]
+            | [_, "--help"]
+            | [
+                "config"
+                    | "remote"
+                    | "host"
+                    | "agent"
+                    | "sessions"
+                    | "schedule"
+                    | "price"
+                    | "service",
+                _,
+                "--help"
+            ]
+            | ["config", "mcp", _, "--help"]
+    ) {
         println!("{USAGE}");
         return Ok(ExitCode::SUCCESS);
     }

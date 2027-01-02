@@ -65,6 +65,32 @@ void main() {
     }
   });
 
+  testWidgets('printing many row Pages retains every title and field', (
+    tester,
+  ) async {
+    const count = 33;
+    final kit = CoreKit();
+    await kit.show(tester, [TablePart(List.generate(count, namedRow))]);
+    final table = kit.blockAt(0);
+    for (var i = 0; i < count; i++) {
+      final row = kit.core
+          .ask(.rowPage, block: table, row: kit.id('r$i'))
+          .rowPage!;
+      kit.change(mutation(.addSection, page: row.page, text: 'Notes for $i'));
+    }
+    await tester.pumpAndSettle();
+    final html = await tester.runAsync(
+      () => PrintPage(
+        kit.workspace,
+        NumberFormat.decimalPattern('en_US'),
+        'en_US',
+      ).render(kit.page, const PrintSettings(), subpages: true),
+    );
+    for (final tag in ['Notes for ', '<h1>Row ', '<b>Amount</b>']) {
+      expect(tag.allMatches(html!), hasLength(count), reason: tag);
+    }
+  });
+
   testWidgets('hidden Board columns exclude nested row Pages', (tester) async {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);

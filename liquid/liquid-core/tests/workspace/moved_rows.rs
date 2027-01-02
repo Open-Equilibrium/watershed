@@ -213,6 +213,95 @@ fn an_open_page_hears_that_a_chart_on_it_counts_for_another_table() {
 }
 
 #[test]
+fn a_copied_table_keeps_links_to_rows_that_moved_out() {
+    let mut s = support();
+    let link = linking(&mut s.w, &s.tickets, "Requires", &s.tickets);
+    let draft = named(&mut s.w, &s.tickets, "Draft");
+    let send = named(&mut s.w, &s.tickets, "Send");
+    set_cell(
+        &mut s.w,
+        &s.tickets,
+        &send,
+        &link,
+        Cell::Links(vec![draft.clone()]),
+    );
+    let moved = move_rows(
+        &mut s.w,
+        &s.tickets,
+        &[draft],
+        &s.requests,
+        vec![(link.clone(), FieldMove::LeaveOut)],
+    );
+    let (copy, _) = block(&mut s.w, duplicate_table(&s.page, &s.tickets, "Copy"));
+    let rows = s.w.rows(&copy, &all()).unwrap().rows;
+    assert_eq!(rows[0].links[0].1[0].name, "Draft");
+    let page = s.w.row_page(&s.requests, &moved[0]).unwrap();
+    let field = title(&mut s.w, &s.requests);
+    set_cell(
+        &mut s.w,
+        &s.requests,
+        &moved[0],
+        &field,
+        Cell::Text("Published".into()),
+    );
+    s.w = Workspace::open(s.w.into_store()).unwrap();
+    assert!(s.w.search("Draft", Found::Row, 10).unwrap().is_empty());
+    let (next, _) = table(&mut s.w, &s.page, "Next");
+    let (last, _) = table(&mut s.w, &s.page, "Last");
+    let mut filled = all();
+    filled.filters.push(filter(&link, Match::NotEmpty));
+    let check = |w: &mut Workspace, at: &BlockId| {
+        assert_eq!(w.search("Published", Found::Row, 10).unwrap().len(), 3);
+        assert_eq!(
+            w.linked_from(&Permission::Owner, &page, 0, 10)
+                .unwrap()
+                .count,
+            2
+        );
+        for source in [&s.tickets, &copy] {
+            let rows = w.rows(source, &filled).unwrap();
+            assert_eq!(rows.count, 1);
+            let links = &rows.rows[0].links[0].1;
+            assert_eq!(links.len(), 1);
+            assert_eq!(links[0].name, "Published");
+            assert_eq!(links[0].moved.as_ref(), Some(at));
+            let place = w.place_of_row(source, &links[0].id).unwrap().unwrap();
+            assert_eq!(&place.table, at);
+            assert_eq!(place.page, page);
+        }
+    };
+    check(&mut s.w, &s.requests);
+    let there = move_rows(&mut s.w, &s.requests, &moved, &next, vec![]);
+    check(&mut s.w, &next);
+    move_rows(&mut s.w, &next, &there, &last, vec![]);
+    check(&mut s.w, &last);
+    undone(&mut s.w);
+    check(&mut s.w, &next);
+    let actor = scribe(&mut s.w, Template::CanView);
+    for other in [&s.tickets, &next] {
+        let grants = [&copy, other].map(|table| grant(Target::Table(table.clone()), READ));
+        let read = role(&mut s.w, grants.to_vec(), vec![]);
+        set_agent_role(&mut s.w, read.clone());
+        let back =
+            s.w.linked_from(&Permission::Role(read), &page, 0, 10)
+                .unwrap();
+        let visible = other == &next;
+        assert_eq!(back.count, usize::from(visible));
+        if visible {
+            assert_eq!(back.links[0].id, copy.to_string());
+        }
+        let args = serde_json::json!({"table": copy.to_string()});
+        let (shown, _) = s.w.cli(actor.clone(), "table rows", args).unwrap();
+        assert_eq!(shown.to_string().contains("Published"), visible);
+    }
+    let trashed = delete_table(&mut s.w, &copy);
+    move_rows(&mut s.w, &next, &there, &s.requests, vec![]);
+    s.w.restore_trash(&owner(), &trashed).unwrap();
+    s.w = Workspace::open(s.w.into_store()).unwrap();
+    check(&mut s.w, &s.requests);
+}
+
+#[test]
 fn links_to_a_moved_row_show_where_it_is_now() {
     let mut s = support();
     let (epics, _) = table(&mut s.w, &s.page, "Epics");
@@ -738,4 +827,58 @@ fn rows_of_a_template_stay_in_it() {
     let row = named(&mut s.w, &s.requests, "Dark mode");
     let offer = s.w.move_offer(&s.requests, from_ref(&row), &copy);
     assert_eq!(offer.unwrap_err(), Error::NotAllowed);
+}
+
+#[test]
+fn reverting_a_move_keeps_a_link_copied_afterwards() {
+    let mut s = support();
+    let link = linking(&mut s.w, &s.tickets, "Requires", &s.tickets);
+    let draft = named(&mut s.w, &s.tickets, "Draft");
+    let send = named(&mut s.w, &s.tickets, "Send");
+    let page = s.w.row_page(&s.tickets, &draft).unwrap();
+    set_cell(
+        &mut s.w,
+        &s.tickets,
+        &send,
+        &link,
+        Cell::Links(vec![draft.clone()]),
+    );
+    let move_it = moving(
+        &s.tickets,
+        &[draft],
+        &s.requests,
+        vec![(link, FieldMove::LeaveOut)],
+    );
+    let moved = apply(&mut s.w, move_it).unwrap();
+    let (copy, _) = block(&mut s.w, duplicate_table(&s.page, &s.tickets, "Copy"));
+    let start = s.w.into_store();
+    let mut w = Workspace::open(start.clone()).unwrap();
+    w.revert(&owner(), from_ref(&moved.action)).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    let check = |w: &mut Workspace, at: &BlockId| {
+        let rows = w.rows(&copy, &all()).unwrap().rows;
+        let links = &rows[0].links[0].1;
+        assert_eq!(links.len(), 1);
+        let place = w.place_of_row(&copy, &links[0].id).unwrap().unwrap();
+        assert_eq!((&place.table, &place.page), (at, &page));
+        assert_eq!(
+            w.linked_from(&Permission::Owner, &page, 0, 10)
+                .unwrap()
+                .count,
+            2
+        );
+    };
+    check(&mut w, &s.tickets);
+    undone(&mut w);
+    check(&mut w, &s.requests);
+
+    let mut w = Workspace::open(start).unwrap();
+    let deleted = delete_table(&mut w, &copy);
+    w.revert(&owner(), &[moved.action]).unwrap();
+    delete_table(&mut w, &s.requests);
+    w.purge(&owner(), &liquid_core::Purge::Table(s.requests))
+        .unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    w.restore_trash(&owner(), &deleted).unwrap();
+    check(&mut w, &s.tickets);
 }

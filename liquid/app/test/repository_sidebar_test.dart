@@ -87,7 +87,7 @@ void main() {
     await tap(tester, find.text('Refresh'));
     expect(git.calls, contains('list open all'));
 
-    await tap(tester, inside(row, find.byTooltip('More actions')));
+    await hoverTap(tester, inside(row, find.byTooltip('More actions')));
     await tapTexts(tester, ['Read through', 'Build box']);
     expect(kit.core.readThroughOf(source), 'env-build');
 
@@ -99,7 +99,7 @@ void main() {
         ..gitProjectList = [project],
     );
     await tester.pumpAndSettle();
-    await tap(tester, inside(row, find.byTooltip('More actions')));
+    await hoverTap(tester, inside(row, find.byTooltip('More actions')));
     await tap(tester, find.text('Read through'));
     expectOne(find.text('Attic box'));
     await key(tester, .escape);

@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use crate::proposal_inputs::Input;
 
 use automerge::transaction::Transactable;
 use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
@@ -18,8 +18,8 @@ use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, AgentTurn, Applied, AreaId, AttachmentId, BlockId, Capability,
-    Changed, Created, Document, Error, FieldId, Limit, Mutation, Operation, Origin, PageId,
-    Permission, Place, ProposalId, RowId, Sensitive, Worker, Workspace,
+    Changed, Created, Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission,
+    Place, ProposalId, RowId, Sensitive, Worker, Workspace,
 };
 use crate::{database, model};
 
@@ -129,69 +129,6 @@ fn proposed_at(doc: &AutoCommit, id: &ProposalId) -> Option<ActionId> {
             .ok()?
             .action,
     )
-}
-
-#[derive(Eq, Hash, PartialEq)]
-enum Input<'a> {
-    Row,
-    Cell(&'a FieldId),
-    Values(&'a FieldId),
-}
-
-type Replaced<'a> = HashMap<Document, HashMap<&'a RowId, HashSet<Input<'a>>>>;
-
-fn replaced<'a>(steps: &'a [Staged]) -> Replaced<'a> {
-    let made: HashSet<_> = steps.iter().filter_map(|step| step.made.as_ref()).collect();
-    let mut found = Replaced::new();
-    let mut note = |table: &BlockId, row: &'a RowId, field: Input<'a>| {
-        if made.contains(row) {
-            return;
-        }
-        let rows = found.entry(Document::Table(table.clone())).or_default();
-        rows.entry(row).or_default().insert(field);
-    };
-    for step in steps {
-        match &step.mutation {
-            Mutation::ChangeTables { tables } | Mutation::ImportTables { tables, .. } => {
-                for change in tables {
-                    for row in change.rows.iter().filter(|row| !row.added) {
-                        for (field, _) in &row.cells {
-                            note(&change.table, &row.row, Input::Cell(field));
-                        }
-                    }
-                    for row in &change.removed {
-                        note(&change.table, row, Input::Row);
-                    }
-                }
-            }
-            Mutation::MoveRows {
-                from, rows, fields, ..
-            } => {
-                for (field, how) in fields {
-                    if *how == crate::FieldMove::LeaveOut {
-                        for row in rows {
-                            note(from, row, Input::Cell(field));
-                        }
-                    }
-                }
-            }
-            Mutation::RemoveRow { block, row } => note(block, row, Input::Row),
-            Mutation::RemoveRows { block, rows } => {
-                for row in rows {
-                    note(block, row, Input::Row);
-                }
-            }
-            mutation => mutation.edited_cells(|table, row, field, from| {
-                let input = if from.is_some() {
-                    Input::Values(field)
-                } else {
-                    Input::Cell(field)
-                };
-                note(table, row, input);
-            }),
-        }
-    }
-    found
 }
 
 fn read(doc: &AutoCommit) -> Vec<Proposal> {
@@ -316,6 +253,17 @@ fn missing(steps: &[Staged]) -> String {
     format!("{noun} this change {verb} no longer exists.")
 }
 
+pub(crate) fn shown(description: &str) -> &str {
+    if let Some(digest) = description.strip_prefix("Checked an App draft (version ")
+        && let Some(digest) = digest.strip_suffix(')')
+        && digest.len() == 64
+        && digest.bytes().all(|byte| byte.is_ascii_hexdigit())
+    {
+        return "Checked an App draft";
+    }
+    description
+}
+
 fn hostless(actor: &Actor) -> bool {
     match actor {
         Actor::Agent { host, .. } => host.is_empty(),
@@ -336,7 +284,7 @@ impl<S: Store> Workspace<S> {
             let known = &mut Known::default();
             for proposal in &mut proposals {
                 proposal.description =
-                    self.names_told(reader, &proposal.description, &titles, known);
+                    self.names_told(reader, shown(&proposal.description), &titles, known);
             }
         }
         Ok(proposals)
@@ -623,31 +571,39 @@ impl<S: Store> Workspace<S> {
     }
 
     fn check_replaced(&mut self, proposal: &Proposal, by: &Permission) -> Result<(), Error> {
-        let rows = replaced(&proposal.steps);
-        if rows.is_empty() {
+        let inputs = self.proposal_inputs(&proposal.steps)?;
+        if inputs.is_empty() {
             return Ok(());
         }
         let stale = || Error::Refused(CHANGED_SINCE.into());
         let id = proposed_at(self.doc(&Document::Workspace)?, &proposal.id).ok_or_else(stale)?;
         let asked = self.store.action(&id)?.ok_or_else(stale)?;
-        let documents: Vec<_> = rows.keys().cloned().collect();
+        let documents: Vec<_> = inputs.keys().cloned().collect();
         let past = self.heads_at(&documents, &asked)?;
         if past.len() != documents.len() {
             return Err(stale());
         }
         for (document, heads) in past {
-            let Document::Table(table) = &document else {
-                continue;
-            };
-            let readable = self.shows_table(by, table)?;
             let doc = self.doc(&document)?;
             if doc.get_heads() == heads {
                 continue;
             }
             let then = model::earlier(doc, &heads)?;
+            if inputs[&document].changed(&document, &then, doc)? {
+                return Err(stale());
+            }
+            let Document::Table(table) = &document else {
+                continue;
+            };
+            let edited = &inputs[&document].rows;
+            if edited.is_empty() {
+                continue;
+            }
+            let readable = self.shows_table(by, table)?;
+            let doc = self.doc(&document)?;
             let old = database::row_values(&then, table)?;
             let current = database::row_values(doc, table)?;
-            for (row, fields) in &rows[&document] {
+            for (row, fields) in edited {
                 let (before, now) = (old.get(row), current.get(row));
                 for input in fields {
                     let (Input::Cell(id) | Input::Values(id)) = input else {
@@ -779,13 +735,13 @@ impl<S: Store> Workspace<S> {
         {
             return Err(Error::Refused(CHANGED_SINCE.into()));
         }
+        self.check_replaced(&stored, by)
+            .map_err(|error| gone(error, &missing))?;
         if let Some(loss) = self.proposed_loss(&stored)?
             && told != Some(loss.mark.as_str())
         {
             return Err(Error::Loses);
         }
-        self.check_replaced(&stored, by)
-            .map_err(|error| gone(error, &missing))?;
         let turn = std::mem::replace(&mut self.turn, stored.turn.clone());
         let approved = self.approve_stored(approver, by, stored);
         self.turn = turn;

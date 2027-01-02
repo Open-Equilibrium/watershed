@@ -45,8 +45,9 @@ class const HostLine({
             line: [
               (failure.name, true),
               (
-                ' could not take the changes of ${formatClock(failure.at)}. '
-                    'Nothing changed there.',
+                failure.placing
+                    ? ' has the changes of ${formatClock(failure.at)}, but they are not in use everywhere yet.'
+                    : ' could not apply the changes of ${formatClock(failure.at)}.',
                 false,
               ),
               if (failure.message.isNotEmpty) ('\n${failure.message}', false),

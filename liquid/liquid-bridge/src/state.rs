@@ -149,6 +149,13 @@ impl Inner {
         Ok(())
     }
 
+    pub(crate) fn end_unlisted_here(&mut self) -> Result<(), Error> {
+        if let Some(listing) = threads::listing() {
+            self.end_unlisted(&listing, Lister::Here(&listing.host))?;
+        }
+        Ok(())
+    }
+
     pub(crate) fn end_unlisted(
         &mut self,
         listing: &Listing,
@@ -441,6 +448,9 @@ impl LiquidWorkspace {
             return Err(Error::Refused(READ_ONLY.into()));
         }
         let mut inner = open_state(&self.inner).map_err(Error::Storage)?;
+        if matches!(mutation, Mutation::AllowAgentGrant { .. }) {
+            inner.end_unlisted_here()?;
+        }
         if asked.is_some_and(|m| m.on)
             && let Mutation::EditDrawing {
                 page,

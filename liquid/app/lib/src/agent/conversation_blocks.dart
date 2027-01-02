@@ -85,11 +85,22 @@ class ConversationBlockSession._(
   final VoidCallback _updateStatus,
   super.done,
 ) extends ThreadBeside {
+  this {
+    main.blocksRestored.addListener(sync);
+  }
+
+  @override
+  void close() {
+    main.blocksRestored.removeListener(sync);
+    super.close();
+  }
+
   ValueListenable<RunStatus>? _status;
 
   @override
   void sync() {
     if (closed) return;
+    if (main.hasBlockDraft(_at)) _fresh = true;
     super.sync();
     final next = bound?.status;
     if (_status != next) {
@@ -178,27 +189,18 @@ class ConversationBlockSession._(
 
   @override
   void startDraft() {
-    if (bound case final thread? when thread.draft || thread.starting.value) {
-      return;
+    if (bound case final thread?) {
+      if (thread.starting.value) return;
+      if (thread.draft && (!main.hasBlockDraft(_at) || unsent)) return;
     }
     drop();
-    final session = open()..block = _at;
-    if (main.blockDrafts.remove(_at) case final kept?) {
-      final drafts = session.composerDrafts;
-      drafts.restore(drafts.key, drafts.take(kept));
-    }
-    unawaited(session.loadStart());
+    open().openBlockDraft(_at);
   }
 
   @override
   void drop() {
     _status?.removeListener(_updateStatus);
     _status = null;
-    if (session case final session?
-        when session.thread.draft && !session.composerDrafts.idle) {
-      main.blockDrafts[_at] = session.composerDrafts.key;
-      session.composerDrafts.release();
-    }
     super.drop();
   }
 

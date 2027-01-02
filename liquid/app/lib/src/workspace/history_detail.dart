@@ -96,6 +96,7 @@ class HistoryDetailState(
     }
     this.line = line;
     _page = page;
+    _state.rowPages.show(this, [?this.page]);
     changes = null;
     _unmade = false;
     ready = false;
@@ -197,6 +198,7 @@ class HistoryDetailState(
 
   @override
   void dispose() {
+    _state.rowPages.hide(this);
     _disposed = true;
     unawaited(_close(shown?.state));
     super.dispose();

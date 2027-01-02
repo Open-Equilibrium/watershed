@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/repository_source_actions.dart';
@@ -11,10 +11,7 @@ import 'focus_kit.dart';
 import 'repository_kit.dart';
 import 'steps_kit.dart';
 
-const _brandRepository = BridgeSourceRepository(
-  owner: 'studio-north',
-  name: 'brand',
-);
+const _brandRepository = SourceRepository(owner: 'studio-north', name: 'brand');
 
 const _brand = GitHubRepository(
   nameWithOwner: 'studio-north/brand',

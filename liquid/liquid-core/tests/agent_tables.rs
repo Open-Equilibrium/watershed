@@ -1026,3 +1026,21 @@ fn a_page_omits_the_name_of_an_unreadable_table_view() {
         assert!(!read.to_string().contains("Payroll"));
     }
 }
+
+#[test]
+fn a_pending_field_cannot_take_a_name_since_used() {
+    let mut d = Desk::new(Template::CanSuggest);
+    let (tasks, _) = table(&mut d.w, &d.page, "Tasks");
+    let args = json!({"table": "Tasks", "name": "Due", "kind": "date"});
+    let first = d.proposed("field add", args.clone());
+    let second = d.proposed("field add", args.clone());
+    d.w.approve(&owner(), &Permission::Owner, &first.id)
+        .unwrap();
+    assert_eq!(d.liq("field add", args).unwrap_err().code, "refused");
+    assert!(matches!(
+        d.w.approve(&owner(), &Permission::Owner, &second.id),
+        Err(Error::Refused(_))
+    ));
+    let fields = d.w.database(&tasks).unwrap().unwrap().fields;
+    assert_eq!(fields.iter().filter(|f| f.name == "Due").count(), 1);
+}

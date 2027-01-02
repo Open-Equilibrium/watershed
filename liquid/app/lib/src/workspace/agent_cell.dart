@@ -2,12 +2,14 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../agent/agents_section.dart' show AgentIcon, agentFace;
 import '../agent/thread_word.dart';
 import '../agent/ticking.dart';
 import '../format.dart' show forAll;
 import '../menu.dart';
 import '../owns.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
@@ -212,15 +214,24 @@ class const AgentCell({
                   ])
                     key: () => _menu(context, agents, work, _under(context)),
                 },
-                child: InkWell(
-                  borderRadius: .circular(WsMetrics.radius),
-                  onTap: () => openRowWork(agents, work, () {
-                    _menu(context, agents, work, _under(context));
-                  }),
+                child: MenuGesture(
+                  key: ValueKey((
+                    table,
+                    row,
+                    work.worker?.thread,
+                    work.start?.thread,
+                  )),
+                  excludeFromSemantics: true,
                   onSecondaryTapUp: (details) =>
                       _menu(context, agents, work, details.globalPosition),
-                  child: ExcludeSemantics(
-                    child: _face(context, work.agent, label, color),
+                  child: InkWell(
+                    borderRadius: .circular(WsMetrics.radius),
+                    onTap: () => openRowWork(agents, work, () {
+                      _menu(context, agents, work, _under(context));
+                    }),
+                    child: ExcludeSemantics(
+                      child: _face(context, work.agent, label, color),
+                    ),
                   ),
                 ),
               ),
@@ -284,7 +295,7 @@ class const AgentCell({
 
   Widget _face(
     BuildContext context,
-    BridgeNamedAgent? agent,
+    NamedAgent? agent,
     String label,
     Color color,
   ) {

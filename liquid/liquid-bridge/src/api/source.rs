@@ -1,7 +1,8 @@
 use std::time::{Duration, Instant};
 
 use liquid_core::{
-    Actor, Changed, Created, Error, ListedFile, Mutation, Place, SourceId, SourceUser, Workspace,
+    Actor, Changed, Created, Error, ListedFile, Mutation, Place, SourceId, SourceRepository,
+    SourceTabSetup, SourceUser, Workspace,
 };
 
 use super::replica::LiquidWorkspace;
@@ -22,18 +23,12 @@ pub enum BridgeSourceKind {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeSourceRepository {
-    pub owner: String,
-    pub name: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSource {
     pub id: String,
     pub parent: Option<String>,
     pub name: String,
     pub kind: BridgeSourceKind,
-    pub repository: Option<BridgeSourceRepository>,
+    pub repository: Option<SourceRepository>,
     pub protected: bool,
     pub gone: bool,
 }
@@ -46,25 +41,11 @@ pub enum BridgeSourceList {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeSourceFilter {
-    pub field: String,
-    pub value: String,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeSourceTabSetup {
-    pub filters: Vec<BridgeSourceFilter>,
-    pub sort: Option<String>,
-    pub hidden: Vec<String>,
-    pub order: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeSourceTab {
     pub id: String,
     pub list: BridgeSourceList,
     pub name: String,
-    pub setup: BridgeSourceTabSetup,
+    pub setup: SourceTabSetup,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -210,12 +191,12 @@ impl LiquidWorkspace {
         &self,
         area: String,
         parent: Option<String>,
-        repositories: Vec<BridgeSourceRepository>,
+        repositories: Vec<SourceRepository>,
     ) -> Result<Vec<String>, String> {
         let added = self.done(Mutation::AddRepositories {
             area: given(&area, "area")?,
             parent: given(&parent, "page")?,
-            repositories: repositories.mirror(),
+            repositories,
         })?;
         match added.created {
             Some(Created::Sources(added)) => Ok(added.mirror()),
@@ -226,26 +207,26 @@ impl LiquidWorkspace {
     pub fn change_repository(
         &self,
         source_id: String,
-        repository_to: BridgeSourceRepository,
+        repository_to: SourceRepository,
     ) -> Result<(), String> {
         let source = given(&source_id, "source")?;
         self.edit(Mutation::ChangeRepository {
             source,
-            repository: repository_to.mirror(),
+            repository: repository_to,
         })
     }
 
     pub fn follow_repository_rename(
         &self,
         source_id: String,
-        repository_from: BridgeSourceRepository,
-        repository_to: BridgeSourceRepository,
+        repository_from: SourceRepository,
+        repository_to: SourceRepository,
     ) -> Result<(), String> {
         let source = given(&source_id, "source")?;
         self.edit(Mutation::FollowRepositoryRename {
             source,
-            from: repository_from.mirror(),
-            repository: repository_to.mirror(),
+            from: repository_from,
+            repository: repository_to,
         })
     }
 
@@ -261,14 +242,14 @@ impl LiquidWorkspace {
         after: Option<String>,
         list: BridgeSourceList,
         name: String,
-        tab_setup: BridgeSourceTabSetup,
+        tab_setup: SourceTabSetup,
     ) -> Result<String, String> {
         let added = self.done(Mutation::AddSourceTab {
             source: given(&source_id, "source")?,
             after: given(&after, TAB)?,
             list: list.mirror(),
             name,
-            setup: tab_setup.mirror(),
+            setup: tab_setup,
         })?;
         match added.created {
             Some(Created::SourceTab(tab)) => Ok(tab.mirror()),
@@ -281,14 +262,14 @@ impl LiquidWorkspace {
         source_id: String,
         tab_id: String,
         name: String,
-        tab_setup: BridgeSourceTabSetup,
+        tab_setup: SourceTabSetup,
     ) -> Result<(), String> {
         let source = given(&source_id, "source")?;
         self.edit(Mutation::UpdateSourceTab {
             source,
             tab: given(&tab_id, TAB)?,
             name,
-            setup: tab_setup.mirror(),
+            setup: tab_setup,
         })
     }
 
@@ -366,6 +347,7 @@ impl LiquidWorkspace {
         let root = self.state()?.workspace.source_root(&source);
         let listed = root.and_then(|root| liquid_core::list_source(&root, &inside));
         let (read, folder) = match listed {
+            Ok(folder) if folder.incomplete => (BridgeRead::Unreadable, folder),
             Ok(folder) => (BridgeRead::Read, folder),
             Err(error) => (
                 unread(&error).ok_or_else(|| message(error))?,

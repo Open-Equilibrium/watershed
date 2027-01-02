@@ -155,11 +155,12 @@ class Para {
   String shown(WorkspaceState state) =>
       shownRuns(slice(0, text.length, workspace: state).runs);
 
+  static BridgeMark? inlineMark(BridgeRun run) => run.marks
+      .where((mark) => mark.kind == .mention || mark.kind == .value)
+      .firstOrNull;
+
   static String shownRuns(List<BridgeRun> runs) => runs.map((run) {
-    final label = run.marks
-        .where((mark) => mark.kind == .mention || mark.kind == .value)
-        .firstOrNull
-        ?.shown;
+    final label = inlineMark(run)?.shown;
     return label == null ? run.text : run.text.replaceAll('\uFFFC', label);
   }).join();
 
@@ -181,17 +182,6 @@ class Para {
         ),
     ],
   );
-
-  String get spokenChanges => [
-    for (final (:start, :end, :marks) in runs(0, text.length))
-      switch (text.substring(start, end)) {
-        final shown when marks.containsKey(BridgeMarkKind.added) =>
-          'added: $shown',
-        final shown when marks.containsKey(BridgeMarkKind.removed) =>
-          'removed: $shown',
-        final shown => shown,
-      },
-  ].join();
 
   bool same(Para other) {
     if (other.text != text ||
@@ -318,13 +308,6 @@ class SectionModel(
   var _ended = false;
   String? _seen;
   ParagraphOutline? _outline;
-
-  String? get spokenChanges {
-    bool changed(Span span) =>
-        span.mark.kind == .added || span.mark.kind == .removed;
-    if (!paras.any((para) => para.marks.any(changed))) return null;
-    return [for (final para in paras) para.spokenChanges].join('\n');
-  }
 
   bool get writing => _writing;
   bool get holding => _held != null;

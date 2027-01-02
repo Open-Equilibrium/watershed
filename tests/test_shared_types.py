@@ -32,7 +32,7 @@ PLAIN = {
         IssueThread.project_id IssueTracker.host IssueTracker.tracker LimitSource.account
         LimitSource.id LimitSource.instance LimitsAccount.instance LineageRow.stop_subagent
         LineageRow.thread LinkedAgentHost.address LinkedAgentHost.id MediaSize.source MissingRoutines.agent
-        ModelLabel.id ProjectScript.id ProjectScriptConfig.id PromptSuggestion.run
+        ModelLabel.id NamedAgent.id ProjectScript.id ProjectScriptConfig.id PromptSuggestion.run
         ProviderInstall.operation ProviderLabel.driver ProviderLabel.instance ProviderStatus.driver
         ProviderStatus.instance ProviderUpdate.driver ProviderUpdate.instance
         PullRequestArtifact.commit PullRequestAt.project PullRequestAt.repository
@@ -46,7 +46,7 @@ PLAIN = {
         ThreadComment.id TimelineEvent.id TimelineEvent.oid ToolApproval.instance
         ToolApproval.project_id ToolApproval.server ToolApproval.tool UnfinishedMove.arrived_as
         UnfinishedMove.environment UnfinishedMove.thread UsageAccessRequest.instance UsageWindow.id
-        WebhookDelivery.id WorkflowRunSummary.run_id
+        SourceRepository.name SourceRepository.owner WebhookDelivery.id WorkflowRunSummary.run_id
     """,
     "an address to open, which the browser shows in its own spelling": """
         BranchPullRequest.url ExternalUsage.url IssueEvent.reference_url IssueLinkedPullRequest.url
@@ -73,14 +73,15 @@ PLAIN = {
         Embed.address Embed.name
     """,
     "what the person writes here": """
-        FileContents.text IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title
+        Clipboard.html Clipboard.own Clipboard.text FileContents.text IssueEdit.assignees IssueEdit.body IssueEdit.labels IssueEdit.title
         LineSetup.formula LineSetup.label PullRequestEdit.body PullRequestEdit.title
     """,
     "what the app compares and never shows": """
         ArrivedChoice.version FileAsset.mime_type LimitSource.endpoint LimitSource.models
         LimitSource.origin
         LimitsAccount.credential_fingerprint LimitsAccount.endpoint LimitsAccount.workspace_id
-        Placement.active_order_key Placement.pin_order_key ThreadFailure.source
+        Placement.active_order_key Placement.pin_order_key SourceTabSetup.hidden
+        SourceTabSetup.order SourceTabSetup.sort ThreadFailure.source
         UsageBucket.source_path
     """,
     "a command that Meta-Harness has written itself": """
@@ -96,8 +97,8 @@ PLAIN = {
         ContentMatch.text ContentSearch.regex_error ConversationThread.title HandoffOption.label
         HandoffOption.reason HandoffProject.title HostProject.title LinkedAgentHost.name LostValue.from
         LostValue.title LostValue.to MarkdownFile.path MarkdownFile.text Misfit.name Misfit.text
-        OtherRow.title ProviderStatus.detail ProviderStatus.headline ProviderStatus.name
-        ProviderStatus.version TakenOut.message TemplateEntry.icon TemplateEntry.title
+        NamedAgent.name OtherRow.title ProviderStatus.detail ProviderStatus.headline
+        ProviderStatus.name ProviderStatus.version SourceFilter.field SourceFilter.value TakenOut.message TemplateEntry.icon TemplateEntry.title
         UnfinishedMove.label UnusedHome.holds
     """,
 }

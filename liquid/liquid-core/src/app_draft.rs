@@ -162,6 +162,13 @@ fn connection_changes(
         .collect()
 }
 
+pub(crate) fn current_bindings(doc: &AutoCommit) -> BTreeMap<String, BlockId> {
+    match draft(doc) {
+        Some(draft) => draft_bindings(doc, &draft),
+        None => read_connections(doc, &ROOT),
+    }
+}
+
 pub(crate) fn draft_bindings(doc: &AutoCommit, draft: &ObjId) -> BTreeMap<String, BlockId> {
     let mut bindings = read_connections(doc, &ROOT);
     let own = read_connections(doc, draft);
@@ -442,10 +449,7 @@ impl<S: Store> Workspace<S> {
         alias: &str,
     ) -> Result<Written, Error> {
         let doc = self.editing(page, block)?;
-        let bound = match draft(doc) {
-            Some(draft) => draft_bindings(doc, &draft),
-            None => read_connections(doc, &ROOT),
-        };
+        let bound = current_bindings(doc);
         if !bound.contains_key(alias) {
             return Err(Error::NoChange);
         }

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import '../rust/api/replica.dart';
 import '../rust/api/workspace.dart';
 import 'follow.dart';
+import 'reread.dart';
 import 'workspace_state.dart';
 
 typedef RowOf = ({String table, String row});
@@ -15,12 +16,37 @@ class RowPages(
 }) extends ChangeNotifier {
   this {
     _state.tables.addListener(_tablesChanged);
+    _changes = follow(_workspace, const BridgeResource(kind: .table)).listen((
+      change,
+    ) {
+      if (change.resource.block case final table?) {
+        watch(table);
+        tableChanges.value++;
+      }
+    }, onError: _state.readFailed);
   }
 
   final _known = <String, BridgeRowPage>{};
   final _gone = <String, String>{};
-  final _followed = <String, StreamSubscription<BridgeChange>>{};
+  late final StreamSubscription<BridgeChange> _changes;
+  final tableChanges = ValueNotifier(0);
+  final _shown = <Object, Iterable<String>>{};
   var _disposed = false;
+  var _learned = 0;
+  final _dirty = <String>{};
+  late final _read = Reread(_reread);
+
+  void show(Object by, Iterable<String> pages) => _shown[by] = pages;
+  void hide(Object by) => _shown.remove(by);
+
+  Listenable titles(Iterable<String> pages) => _Titles(this, pages);
+
+  Set<String> get _needed => {
+    ?_state.open.value?.page,
+    ..._state.recent.value,
+    for (final favorite in _state.favorites.value) favorite.open.page,
+    for (final pages in _shown.values) ...pages,
+  };
 
   LiquidWorkspace get _workspace => _state.workspace;
 
@@ -82,55 +108,71 @@ class RowPages(
 
   bool _keep(BridgeRowPage place) {
     if (_known[place.page] == place) return false;
+    if (!_known.containsKey(place.page) && ++_learned >= 32) {
+      _learned = 0;
+      final needed = _needed;
+      _known.removeWhere((page, _) => !needed.contains(page));
+      _gone.removeWhere((page, _) => !needed.contains(page));
+    }
     _known[place.page] = place;
     _gone.remove(place.page);
-    _follow(place.table);
     return true;
   }
 
   void watch(String table) {
-    _follow(table);
-    unawaited(_reread(table));
-  }
-
-  void _follow(String table) {
-    _followed[table] ??=
-        follow(_workspace, BridgeResource(kind: .table, block: table))
-            .skip(1)
-            .listen(
-              (_) => unawaited(_reread(table)),
-              onError: _state.readFailed,
-            );
+    _dirty.add(table);
+    unawaited(_read());
   }
 
   void _tablesChanged() {
     final live = {for (final table in _state.tables.value) table.id};
-    for (final table in _gone.values.toSet().intersection(live)) {
-      unawaited(_reread(table));
+    _dirty.addAll(_gone.values.where(live.contains));
+    for (final known in _known.values) {
+      if (!live.contains(known.table)) _dirty.add(known.table);
     }
-    for (final table in {for (final known in _known.values) known.table}) {
-      if (!live.contains(table)) unawaited(_reread(table));
-    }
+    if (_dirty.isNotEmpty) unawaited(_read());
   }
 
-  Future<void> _reread(String table) async {
+  final _failed = <String, Reread>{};
+
+  Future<void> _reread() async {
+    if (_disposed) return;
+    final tables = {..._dirty};
+    _dirty.clear();
+    final needed = _needed;
+    _known.removeWhere(
+      (page, place) => tables.contains(place.table) && !needed.contains(page),
+    );
+    _gone.removeWhere(
+      (page, table) => tables.contains(table) && !needed.contains(page),
+    );
     final pages = {
       for (final favorite in _state.favorites.value)
         if (favorite.open case OpenPage(:final rowOf?, :final page)
-            when rowOf == table || _known[page] == null)
+            when tables.contains(rowOf) && !_known.containsKey(page))
           page,
       for (final known in _known.values)
-        if (known.table == table) known.page,
+        if (tables.contains(known.table)) known.page,
       for (final entry in _gone.entries)
-        if (entry.value == table) entry.key,
+        if (tables.contains(entry.value)) entry.key,
     };
-    try {
-      for (final page in pages) {
+    for (final page in _failed.keys.toSet().difference(needed)) {
+      _state.readSucceeded(_failed.remove(page));
+    }
+    for (final page in pages) {
+      if (_disposed) return;
+      try {
         await refresh(page);
-        if (_disposed) return;
+        if (_failed.remove(page) case final read?) _state.readSucceeded(read);
+      } on Object catch (error) {
+        if (!_disposed && _needed.contains(page)) {
+          final retry = _failed[page] ??= Reread(() async {
+            if (_needed.contains(page)) await refresh(page);
+            _failed.remove(page);
+          });
+          _state.readFailedFor(retry, error);
+        }
       }
-    } on Object catch (error) {
-      if (!_disposed) _state.readFailed(error);
     }
   }
 
@@ -138,9 +180,23 @@ class RowPages(
   void dispose() {
     _disposed = true;
     _state.tables.removeListener(_tablesChanged);
-    for (final followed in _followed.values) {
-      unawaited(followed.cancel());
-    }
+    unawaited(_changes.cancel());
+    tableChanges.dispose();
     super.dispose();
+  }
+}
+
+class _Titles(final RowPages rows, final Iterable<String> pages)
+    implements Listenable {
+  @override
+  void addListener(VoidCallback listener) {
+    rows.show(listener, pages);
+    rows.addListener(listener);
+  }
+
+  @override
+  void removeListener(VoidCallback listener) {
+    rows.hide(listener);
+    rows.removeListener(listener);
   }
 }

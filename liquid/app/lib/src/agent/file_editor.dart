@@ -197,16 +197,20 @@ class _FileEditorState() extends State<FileEditor> with Owns {
     final text = _text.text;
     if (text == _seen) return;
     final comments = widget.comments;
-    if (comments != null && comments.value.isNotEmpty || _commenting != null) {
+    final tracking =
+        comments != null &&
+        comments.value.isNotEmpty &&
+        comments.value.any(commentShownIn(widget.path));
+    if (_commenting != null || tracking) {
       final before = _linesOf(_seen);
-      final after = Lines(text);
+      final after = _linesOf(text);
       final at = _text.selection.extentOffset;
       final change = changeBetween(_seen, text, at);
       _seen = text;
       if (_commenting case final range?) {
         setState(() => _commenting = movedRange(range, before, change, after));
       }
-      if (comments != null) {
+      if (tracking) {
         final moved = movedComments(
           comments.value,
           widget.path,

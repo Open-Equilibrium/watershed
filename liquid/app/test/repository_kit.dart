@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/git.dart';
 import 'package:liquid/src/rust/api/github.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -20,7 +21,7 @@ import 'fake_backend.dart';
 import 'focus_kit.dart';
 import 'steps_kit.dart';
 
-const watershedRepository = BridgeSourceRepository(
+const watershedRepository = SourceRepository(
   owner: 'Open-Equilibrium',
   name: 'watershed',
 );
@@ -43,10 +44,10 @@ BridgeSourceTab sourceTabOf(
   id: '',
   list: list,
   name: name,
-  setup: BridgeSourceTabSetup(
+  setup: SourceTabSetup(
     filters: [
       for (final (field, value) in filters)
-        BridgeSourceFilter(field: field, value: value),
+        SourceFilter(field: field, value: value),
     ],
     hidden: const [],
     order: const [],
@@ -133,9 +134,9 @@ class CoreRepository({List<BridgeSourceTab>? tabs, String? readThrough})
   String tab(String name, [BridgeSourceList list = .pullRequests]) =>
       tabsOf(list).singleWhere((tab) => tab.name == name).id;
 
-  Iterable<BridgeSourceTabSetup> get savedSetups =>
+  Iterable<SourceTabSetup> get savedSetups =>
       called('update_source_tab')
-          .map((args) => args['tabSetup'] as BridgeSourceTabSetup);
+          .map((args) => args['tabSetup'] as SourceTabSetup);
 
   OpenPage page({
     BridgeSourceList list = .pullRequests,
@@ -195,7 +196,7 @@ class FakeReads(final FakeGit git, {var bool hasCheckout = true})
 
   @override
   Future<GitHubRepositoryLookup> lookup(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   ) async {
     await lookupGate?.future;
@@ -215,7 +216,7 @@ class FakeReads(final FakeGit git, {var bool hasCheckout = true})
 
   @override
   Future<RepositoryCheckout?> checkout(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   ) async {
     checkedAt.add(environment);
@@ -235,7 +236,7 @@ class FakeReads(final FakeGit git, {var bool hasCheckout = true})
 
   @override
   Future<List<BridgeHostThread>> threads(
-    BridgeSourceRepository repository,
+    SourceRepository repository,
     String? environment,
   ) async {
     await threadsGate?.future;

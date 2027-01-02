@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
+import 'package:liquid/src/app_locale.dart';
+import 'package:liquid/src/controls.dart' show Segments;
 import 'package:liquid/src/print_files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
@@ -38,8 +40,92 @@ class _PendingPrint() extends PrintFiles {
   Future<File> writeParts(Stream<String> parts) => writing.future;
 }
 
+class _Locked(final File file) extends Fake implements File {
+  @override
+  String get path => file.path;
+
+  @override
+  Future<RandomAccessFile> open({FileMode mode = FileMode.read}) =>
+      file.open(mode: mode);
+
+  @override
+  Future<File> rename(String newPath) async =>
+      throw FileSystemException('locked', newPath);
+}
+
+final class _LockedBackup() extends IOOverrides {
+  @override
+  File createFile(String path) => path.endsWith('/old')
+      ? _Locked(super.createFile(path))
+      : super.createFile(path);
+}
+
 void main() {
   final kit = CoreKit(statusBar: true);
+
+  testWidgets('Markdown headings have a heading role', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: liquidTheme(.light),
+        home: const Material(child: MarkdownView(text: '## Budget')),
+      ),
+    );
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('Budget')),
+      isSemantics(isHeader: true),
+    );
+  });
+
+  test('a single Markdown export replaces only the chosen file', () async {
+    final folder = await Directory.systemTemp.createTemp();
+    addTearDown(() => folder.delete(recursive: true));
+    final file = await File('${folder.path}/Page.md').writeAsString('old');
+    if (Platform.isLinux || Platform.isMacOS) {
+      await Process.run('/bin/chmod', ['640', file.path]);
+    }
+    final original = await file.open();
+    addTearDown(original.close);
+    await ExportPlatform.write(file.path, 'new');
+    expect(await file.readAsString(), 'new');
+    expect(await original.read(3), utf8.encode('old'));
+    if (Platform.isLinux || Platform.isMacOS) {
+      expect((await file.stat()).mode & 0x1ff, 0x1a0);
+    }
+  });
+
+  test(
+    'a failed rollback names the changed file and its recovery copy',
+    () async {
+      final folder = await Directory.systemTemp.createTemp();
+      addTearDown(() => folder.delete(recursive: true));
+      final file = await File('${folder.path}/A.md').writeAsString('old');
+      const export = BridgeExport(
+        files: [
+          MarkdownFile(path: 'A.md', text: 'first'),
+          MarkdownFile(path: 'B.md', text: 'second'),
+        ],
+        leftOut: [],
+      );
+      final failure = await IOOverrides.runWithIOOverrides(() async {
+        try {
+          await ExportPlatform.writeFolder(folder.path, export, () async {
+            await Directory('${folder.path}/B.md').create();
+            return true;
+          });
+          return '';
+        } on Object catch (error) {
+          return error.toString();
+        }
+      }, _LockedBackup());
+      final backup = await folder
+          .list(recursive: true)
+          .where((f) => f.path.endsWith('/old'))
+          .single;
+      expect(await File(backup.path).readAsString(), 'old');
+      expect(failure, contains(file.path));
+      expect(failure, contains(backup.path));
+    },
+  );
 
   test(
     'Markdown export keeps the last report when a subfolder is blocked',
@@ -167,6 +253,8 @@ void main() {
   ) async {
     await kit.show(tester, [TablePart(expenses)]);
     final row = await kit.workspace.rowPages.of(kit.blockAt(0), kit.id('r1'));
+    systemFormats = const {'LC_PAPER': 'de_AT.UTF-8'};
+    addTearDown(() => systemFormats = const {});
     final result = showDialog<bool>(
       context: tester.element(find.byKey(const Key('page menu'))),
       builder: (_) =>
@@ -174,6 +262,11 @@ void main() {
     );
     await settle(tester);
     await tap(tester, find.text('PDF'));
+    final paper = find.ancestor(
+      of: find.text('A4'),
+      matching: find.byType(Segments<bool>),
+    );
+    expect(tester.widget<Segments<bool>>(paper).selected, isFalse);
     final include = find.byKey(const Key('include subpages'));
     await tap(tester, include);
     await tap(tester, find.text('Markdown'));

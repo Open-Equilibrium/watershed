@@ -49,9 +49,8 @@ class _AgentsSectionState() extends State<AgentsSection> {
       builder: (context) => Column(
         crossAxisAlignment: .stretch,
         children: [
-          MouseRegion(
-            onEnter: (_) => setState(() => _hovered = true),
-            onExit: (_) => setState(() => _hovered = false),
+          ActionRegion(
+            onHover: (over) => setState(() => _hovered = over),
             child: SidebarHeading(
               'Agents',
               underRow: widget.underRow,
@@ -139,6 +138,7 @@ class const _AgentRow({
     }
 
     return RowMenu(
+      key: ValueKey(hosted.reviewed),
       actions: [
         openInNewTab(context, open),
         null,

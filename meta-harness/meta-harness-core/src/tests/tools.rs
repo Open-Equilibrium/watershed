@@ -855,3 +855,88 @@ fn changing_workspaces_keeps_a_value_only_for_the_same_target() {
         assert_eq!(current.values.contains_key("docs"), same);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn looking_replaces_missing_servers_and_reports_manual_replacements() {
+    let fixture = Fixture::new();
+    let store = &fixture.store;
+    let wanted = blocks(vec![
+        command_server("docs", "docs-mcp", &[]),
+        command_server("wiki", "wiki-mcp", &[]),
+    ]);
+    let report = take(&fixture, &wanted, None);
+    let t3 = T3::empty().await;
+    let (client, homes, tools) = (t3.fake.client().await, homes(&fixture), Tools::default());
+    tools.push(store, &homes, &client).await;
+    {
+        let mut settings = t3.settings.lock().unwrap();
+        let servers = settings["mcpServers"].as_object_mut().unwrap();
+        servers.remove("docs");
+        servers.get_mut("wiki").unwrap()["enabled"] = json!(false);
+    }
+    let checked = tools
+        .look(store, &homes, &client)
+        .await
+        .mark(report.clone(), false);
+    assert_eq!(state(&checked, "docs"), BlockState::Applied);
+    refusal(&checked, "wiki");
+    assert_eq!(t3.held()["mcpServers"]["wiki"]["enabled"], false);
+    assert_eq!(
+        t3.held()["mcpServers"]["docs"]["transport"]["command"],
+        "docs-mcp"
+    );
+    t3.settings.lock().unwrap()["mcpServers"]["docs"]["transport"]["command"] = json!("local");
+    let outcome = tools.look(store, &homes, &client).await;
+    refusal(&outcome.mark(report, false), "docs");
+    tools.push(store, &homes, &client).await;
+    assert_eq!(t3.held()["mcpServers"]["wiki"]["enabled"], false);
+    assert_eq!(
+        t3.held()["mcpServers"]["docs"]["transport"]["command"],
+        "local"
+    );
+}
+
+#[tokio::test]
+async fn project_conflicts_preserve_cleanup_only_for_unchanged_servers() {
+    let f = Fixture::new();
+    let t = T3::empty().await;
+    let (client, homes, tools) = (t.fake.client().await, homes(&f), Tools::default());
+    let mut projects = json!({});
+    let mut servers = Vec::new();
+    for name in ["docs", "wiki", "notes"] {
+        servers.push(command_server(name, "global", &[]));
+        projects["p"]["mcpServers"][name] = json!({"transport":{"type":"stdio","command":"mine"}});
+    }
+    take(&f, &blocks(servers), None);
+    tools.push(&f.store, &homes, &client).await;
+    {
+        let mut settings = t.settings.lock().unwrap();
+        settings["projectSettingsOverrides"] = projects.clone();
+        settings["mcpServers"]["wiki"]["enabled"] = json!(false);
+        settings["mcpServers"]["notes"]["transport"]["command"] = json!("local");
+    }
+    let outcome = tools.look(&f.store, &homes, &client).await;
+    assert_eq!(outcome.refused.len(), 3);
+    let bound = crate::thread_sets::Binding {
+        changes: super::thread_sets::changes(&[], &[("docs", true)]),
+        ..Default::default()
+    };
+    assert!(
+        !f.reopen()
+            .offered()
+            .unwrap()
+            .tools(&bound)
+            .servers
+            .contains_key("docs")
+    );
+    take(&f, &Blocks::default(), None);
+    let outcome = tools.push(&f.reopen(), &homes, &client).await;
+    assert!(outcome.failure.is_none() && outcome.refused.is_empty());
+    assert_eq!(t.held()["projectSettingsOverrides"], projects);
+    assert_eq!(t.held()["mcpServers"]["wiki"]["enabled"], false);
+    assert_eq!(
+        t.held()["mcpServers"]["notes"]["transport"]["command"],
+        "local"
+    );
+    assert!(t.held()["mcpServers"]["docs"].is_null());
+}

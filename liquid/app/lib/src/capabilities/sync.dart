@@ -170,6 +170,7 @@ class _Host(var String? environment) {
   bool adding = false;
   bool again = false;
   Timer? answer;
+  bool placing = false;
   List<BridgeValueKeys> values = const [];
   Set<String> lost = const {};
   Set<String> accepted = const {};
@@ -178,6 +179,8 @@ class _Host(var String? environment) {
   bool get asks => brought == null && !accepted.containsAll(lost);
 
   void leave() {
+    if (placing) answer?.cancel();
+    placing = false;
     known = null;
     reports.clear();
     seen.clear();
@@ -650,6 +653,17 @@ class CapabilitiesSync({
         ..lost = const {}
         ..accepted = const {}
         ..seen.removeWhere((block, choice) => seen[block] == choice);
+      host.placing = false;
+      final failures = report.blocks.where((entry) => entry.state == .failed);
+      if (failures.isNotEmpty) {
+        final stored = versionsOf(
+          await hosts.links.host(address, environment).capabilitiesCurrent(),
+        );
+        host.placing = failures.every((entry) {
+          final block = blockOf(entry);
+          return storedVersion(block, stored[block], send[block]);
+        });
+      }
     } on Object catch (error) {
       if (seen.values.any((choice) => choice.replace)) {
         host
@@ -667,6 +681,11 @@ class CapabilitiesSync({
         ..answer = null
         ..sentAt = null
         ..late = false;
+      if (host.placing && !_disposed && _stillHere(address, host)) {
+        host.answer = Timer(const Duration(seconds: 30), () {
+          if (_stillHere(address, host)) unawaited(_apply(address));
+        });
+      }
     }
   }
 
@@ -896,6 +915,7 @@ class CapabilitiesSync({
         (
           address: address,
           name: nameOf(address),
+          placing: _hosts[address]?.placing ?? false,
           at: _hosts[address]?.failedAt ?? _clock(),
           message: message,
         ),
@@ -1002,7 +1022,12 @@ class CapabilitiesSync({
       final sets = plural(_hosts[address]!.lost.length, 'set');
       return row('Not applied · would lose $sets', .asks);
     }
-    if (_failureOn(address) != null) return row('Can’t write', .failed);
+    if (_failureOn(address) != null) {
+      return row(
+        _hosts[address]!.placing ? 'Not in use yet' : 'Can’t write',
+        .failed,
+      );
+    }
     if (!online(address)) {
       if (_waits(address)) return row('Offline · changes wait', .offline);
       if (_hosts[address]?.known == null) {

@@ -450,6 +450,7 @@ class ModelMenuState() extends State<ModelMenu> with Owns {
       final row = rows[index];
       final starring = _starring && index == _chosen;
       return .custom(
+        label: '${row.model.name}, ${row.provider.name}',
         key: Key('model ${row.provider.instance} ${row.model.id}'),
         onTap: take,
         disabledReason: row.provider.available ? null : 'Unavailable',

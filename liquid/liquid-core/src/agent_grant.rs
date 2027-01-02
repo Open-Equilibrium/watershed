@@ -75,7 +75,9 @@ impl Lister<'_> {
     fn lists(&self, grant: &AgentGrant) -> bool {
         match self {
             Self::Here(host) => {
-                grant.link.is_none() && grant.host == *host && grant.expires.is_none()
+                grant.link.is_none()
+                    && grant.host == *host
+                    && (grant.state != GrantState::Allowed || grant.expires.is_none())
             }
             Self::Over(link) => grant.link.as_deref() == Some(link),
         }
@@ -143,10 +145,14 @@ impl<S: Store> Workspace<S> {
             .agent_grants()?
             .into_iter()
             .filter(|grant| {
-                grant.state == GrantState::Allowed
-                    && lister.lists(grant)
-                    && grant.allowed.is_some_and(|at| at < listed_at)
-                    && !live.contains(&grant.thread)
+                let older = match grant.state {
+                    GrantState::Allowed => grant.allowed.is_some_and(|at| at < listed_at),
+                    GrantState::Requested | GrantState::Denied => {
+                        self.last_access_decision < listed_at
+                    }
+                    GrantState::Revoked | GrantState::Unlinked => false,
+                };
+                older && lister.lists(grant) && !live.contains(&grant.thread)
             })
             .map(|grant| (grant.host, grant.thread))
             .collect();
@@ -211,7 +217,10 @@ impl<S: Store> Workspace<S> {
                         let evicted = listed
                             .iter()
                             .find(|entry| read(entry).is_some_and(|grant| ended(&grant, now)))
-                            .ok_or(Error::TooMany)?;
+                            .ok_or(Error::Limit(crate::Limit {
+                                name: "The Workspace thread access limit (archive threads to free entries)",
+                                value: MAX_AGENT_GRANTS,
+                            }))?;
                         if let Some(entry) = model::live_in(doc, &map, &evicted.id) {
                             model::mark_deleted(doc, &entry)?;
                         }

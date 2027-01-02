@@ -259,3 +259,18 @@ fn an_agent_places_and_changes_a_chat_block_only_as_far_as_the_page_allows() {
     assert_eq!(kinds(&mut desk.w, &page).len(), 1);
     assert_eq!(desk.title(), "Fix the login");
 }
+
+#[test]
+fn a_waiting_removal_keeps_a_replacement_thread_with_the_same_title() {
+    let mut d = Desk::new(Some(thread("first", "Notes")));
+    let agent = scribe(&mut d.w, Template::CanSuggest);
+    let proposed = apply_as(&mut d.w, &agent, remove_view(&d.page, &d.view)).unwrap();
+    let id = id_of!(Proposal, proposed.created.unwrap());
+    let replacement = thread("second", "Notes");
+    d.set(replacement.clone()).unwrap();
+    d.w = Workspace::open(d.w.into_store()).unwrap();
+    assert_eq!(d.conversation().thread, Some(replacement));
+    let result = d.w.approve(&owner(), &liquid_core::Permission::Owner, &id);
+    let views = d.w.views(&d.page, 0, 10).unwrap();
+    assert!(views.iter().any(|view| view.id == d.view), "{result:?}");
+}

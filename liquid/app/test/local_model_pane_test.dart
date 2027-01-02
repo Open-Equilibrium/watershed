@@ -5,6 +5,7 @@ import 'package:liquid/src/agent/local_model_pane.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/workspace/table_model_line.dart';
 import 'package:liquid/src/workspace/local_model.dart';
+import 'package:liquid/src/workspace/model_offer.dart';
 
 import 'core_kit.dart';
 import 'fill_kit.dart';
@@ -70,6 +71,41 @@ String? _line(WidgetTester tester) => tester
     ?.data;
 
 void main() {
+  testWidgets('hiding a model offer interrupts the time it is seen', (
+    tester,
+  ) async {
+    final kit = CoreKit()..model = modelAt(.missing);
+    await kit.connected(rows: [namedRow(0)]);
+    await showAlone(
+      tester,
+      Scaffold(
+        body: Center(
+          child: ModelOffer(
+            state: kit.workspace,
+            place: .table,
+            text: 'Fill in',
+            action: 'Set up',
+            onAction: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.byKey(const Key('offer table')));
+    var seen = 0;
+    kit.workspace.localModel.offers.addListener(() => seen++);
+    final change = tester.binding.handleAppLifecycleStateChanged;
+    change(.inactive);
+    change(.hidden);
+    await tester.pump(ModelOffer.seenAfter);
+    expect(seen, 0);
+    change(.inactive);
+    change(.resumed);
+    await tester.pumpAndSettle();
+    await tester.pump(ModelOffer.seenAfter);
+    expect(seen, 1);
+  }, variant: _mac);
+
   testWidgets('Settings and the Table offer the actions for each model state', (
     tester,
   ) async {

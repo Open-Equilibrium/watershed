@@ -148,3 +148,15 @@ fn a_value_whose_text_cannot_be_indexed_leaves_everything_as_it_was() {
     let found = desk.w.search("950", Found::Text, 10).unwrap();
     assert_eq!(found.len(), 2);
 }
+
+#[test]
+fn a_temporary_read_failure_does_not_refuse_an_unchanged_source() {
+    let folder = Folder::new("temporary");
+    let mut desk = Desk::new(&folder, 1, 0);
+    let source = &desk.sources[0];
+    let failed = desk
+        .w
+        .read_file(source, |_| Err(Error::Storage("offline".into())));
+    assert!(matches!(failed, Err(Error::Storage(_))));
+    assert!(desk.w.source_table(source).is_ok());
+}

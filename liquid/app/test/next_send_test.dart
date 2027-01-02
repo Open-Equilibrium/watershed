@@ -79,6 +79,29 @@ void main() {
       }
     });
 
+    testWidgets(
+      'a failed fresh send keeps its choice apart from later typing',
+      (tester) async {
+        final chat = await show(tester);
+        await chat.enter('/clear');
+        final gate = chat.session.gates['send'] = Completer<void>();
+        await chat.submit('@desk Start over');
+        await chat.type('Keep going');
+        chat.session.sendError = 'refused';
+        await letArrive(tester, gate);
+        chat.session.sendError = null;
+        await chat.submit();
+        expect(chat.actions.last, 'send Keep going');
+        chat.host.agentList = [agentOf('desk', thread: 'thread-2')];
+        await chat.state.agents.load();
+        await tap(tester, find.byTooltip('Edit in the composer'));
+        await chat.submit();
+        expect(chat.actions.last, 'send fresh @desk Start over');
+        await chat.submit('Continue');
+        expect(chat.actions.last, 'send Continue');
+      },
+    );
+
     testWidgets('is not offered without a message or while a request waits', (
       tester,
     ) async {
@@ -122,6 +145,9 @@ void main() {
       background: [],
       compactFirst: CompactFirst(tokens: 184000, fromMs: 1000000),
     );
+    final summarize = find.byTooltip(
+      'Summarize 184 k tokens of history, then send',
+    );
     final compacts = find.byTooltip(
       'Next send compacts 184 k tokens first. Click to keep full history',
     );
@@ -129,16 +155,31 @@ void main() {
       'Next send keeps all 184 k tokens. Click to compact first',
     );
 
+    testWidgets('a refused message follows later session and history choices', (
+      tester,
+    ) async {
+      final chat = await show(tester, clock: () => now);
+      await chat.setActivity(cold);
+      await chat.enter('/clear');
+      chat.session.sendError = 'refused';
+      await chat.enter('Explain');
+      expect(chat.actions.last, 'send fresh Explain');
+      await tap(tester, find.byTooltip('Keep the current session'));
+      await tap(tester, summarize);
+      expect(chat.actions.last, 'send compact Explain');
+      await tap(tester, compacts);
+      chat.session.sendError = null;
+      await chat.submit();
+      expect(chat.actions.last, 'send Explain');
+    });
+
     testWidgets('is compacted before the next message, unless you keep it for '
         'that one', (tester) async {
       final chat = await show(tester, clock: () => now);
       await chat.setActivity(cold);
       expectOne(find.text('Compact 184 k'));
       await chat.type('Go on');
-      await tap(
-        tester,
-        find.byTooltip('Summarize 184 k tokens of history, then send'),
-      );
+      await tap(tester, summarize);
       await tap(tester, compacts);
       expectOne(find.text('Keep 184 k'));
       await chat.enter('In full');

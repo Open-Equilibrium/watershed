@@ -129,6 +129,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
     final ws = context.ws;
     final field = widget.field.id;
     return .custom(
+      label: option.name,
       key: Key('option ${option.id}'),
       checked: _editing == option.id,
       leading: Container(

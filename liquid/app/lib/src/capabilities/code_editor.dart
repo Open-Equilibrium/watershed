@@ -17,6 +17,7 @@ import '../menu.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/replica.dart';
+import '../session/agents_state.dart' show HostAgent;
 import '../theme/icons.dart';
 import '../theme/light_seam.dart';
 import '../theme/theme.dart';
@@ -118,6 +119,7 @@ class const CodeEditor({
   required final CodeChecks checks,
   required final String code,
   required final String fileName,
+  final List<HostAgent> agents = const [],
   final bool mcpServer = false,
   final ValueListenable<List<HostValueKeys>>? values,
   final void Function(String text)? statusNotice,
@@ -153,7 +155,7 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
   late final _fix = own(FocusNode(debugLabel: 'Fix with Tide'));
   late final _keep = own(FocusNode(debugLabel: 'Keep Tide’s change'));
   late final _review = switch (widget.workspace) {
-    final state? => own(CodeReview(state, widget.code)),
+    final state? => own(CodeReview(state, widget.code, widget.agents)),
     null => null,
   };
   String? _arrived;
@@ -185,6 +187,7 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
   @override
   void didUpdateWidget(CodeEditor old) {
     super.didUpdateWidget(old);
+    _review?.agents = widget.agents;
     if (widget.revision != old.revision && _stored != null) {
       unawaited(_reload());
     }
@@ -614,6 +617,8 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
         : errors
               .map((error) => 'Line ${error.line}: ${error.message}')
               .join('. ');
+    final review = _review;
+    final changed = review?.line;
     final field = ListenableBuilder(
       listenable: .merge([widget.values]),
       builder: (context, _) => LineField(
@@ -626,6 +631,40 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
         inputFormatters: [widget.mcpServer ? _chips : _keys],
         onLines: _colours.follow,
         look: _look,
+        gutter: (context, index) => SizedBox(
+          width: _lane,
+          height: line,
+          child: Stack(
+            clipBehavior: .none,
+            children: [
+              for (final (at, error) in errors.indexed)
+                if (error.line == index + 1)
+                  PositionedDirectional(
+                    start: 0,
+                    top: (line - 24) / 2,
+                    child: _marker(context, at, error),
+                  ),
+            ],
+          ),
+        ),
+        row: (context, index) => review != null && changed == index + 1
+            ? Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: _lane,
+                  top: WsMetrics.space1,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: CodeReviewBar(
+                    key: const Key('code review'),
+                    review: review,
+                    keepFocus: _keep,
+                    keep: _keepChange,
+                    revert: _revertChange,
+                  ),
+                ),
+              )
+            : null,
         marks: [
           for (final range in _errorRanges)
             LineMark(range, ws.danger, wave: true),
@@ -635,19 +674,14 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
         validation: errors.isEmpty ? .none : .invalid,
       ),
     );
-    final review = _review;
-    final changed = review?.line;
     return Stack(
       clipBehavior: .none,
       children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.only(start: _lane),
-          child: KeyedSubtree(
-            key: const Key('capability code'),
-            child: widget.mcpServer
-                ? field
-                : KeyPastes(keys: _keys, child: field),
-          ),
+        KeyedSubtree(
+          key: const Key('capability code'),
+          child: widget.mcpServer
+              ? field
+              : KeyPastes(keys: _keys, child: field),
         ),
         if (review != null && changed != null)
           PositionedDirectional(
@@ -666,24 +700,6 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
               ),
               child: const SizedBox.expand(),
             ),
-          ),
-        if (review != null && changed != null)
-          PositionedDirectional(
-            start: _lane,
-            top: changed * line + WsMetrics.space1,
-            child: CodeReviewBar(
-              key: const Key('code review'),
-              review: review,
-              keepFocus: _keep,
-              keep: _keepChange,
-              revert: _revertChange,
-            ),
-          ),
-        for (final (index, error) in errors.indexed)
-          PositionedDirectional(
-            start: 0,
-            top: (error.line - 1) * line + (line - 24) / 2,
-            child: _marker(context, index, error),
           ),
       ],
     );

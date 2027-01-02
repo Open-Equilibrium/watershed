@@ -365,6 +365,21 @@ void main() {
     expect(kit.workspace.heldText, isEmpty);
   });
 
+  testWidgets('Section speech tells a keyboard tick and reflects its state', (
+    tester,
+  ) async {
+    await showAt(tester, 'Plan', 0);
+    editorOf(tester, 0).model.restyle(0, .todo);
+    await tester.pump();
+    String line() => find.semantics.byLabel('Text').evaluate().single.value;
+    final before = line();
+    final heard = heardAnnouncements();
+    await chord(tester, .meta, .enter);
+    await tester.pump();
+    expect(line(), isNot(before));
+    expect(heard, isNotEmpty);
+  });
+
   testWidgets('a pending to-do stays on its line', (tester) async {
     await showAt(tester, 'Plan\nIdeas', 0);
     final gate = kit.core.gate = Completer<void>();
@@ -1242,6 +1257,43 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
+
+  testWidgets('scrolling over a loading Section keeps focus out', (t) async {
+    await kit.show(t, [
+      const TextPart('Plan'),
+      for (var i = 0; i < 10; i++) const CodePart('one\ntwo\nthree\nfour'),
+    ], before: () => kit.core.deferReads(.section));
+    final block = find.byType(SectionBlock).first;
+    final start = t.getTopLeft(block).dy;
+    await t.drag(block, const Offset(0, -70));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(block).dy, lessThan(start));
+    kit.core.resumeReads();
+    await t.pumpAndSettle();
+    await key(t, .backspace);
+    expect(kit.texts.first, 'Plan');
+    expect(editorOf(t, 0).focus.hasFocus, isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  for (final cancel in [true, false]) {
+    testWidgets(
+      'Section loads during a ${cancel ? 'cancelled press' : 'tap'}',
+      (t) async {
+        await kit.show(t, const [
+          TextPart('Plan'),
+        ], before: () => kit.core.deferReads(.section));
+        final finger = await t.startGesture(
+          t.getCenter(find.byType(SectionBlock)),
+        );
+        kit.core.resumeReads();
+        await t.pumpAndSettle();
+        expect(editorOf(t, 0).focus.hasFocus, isFalse);
+        await (cancel ? finger.cancel() : finger.up());
+        await t.pumpAndSettle();
+        expect(editorOf(t, 0).focus.hasFocus, !cancel);
+      },
+    );
+  }
 
   testWidgets('opening click places the caret when the Section arrives', (
     t,

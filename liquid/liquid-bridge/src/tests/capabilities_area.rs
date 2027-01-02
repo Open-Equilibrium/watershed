@@ -1,3 +1,5 @@
+use liquid_core::SourceRepository;
+
 use super::capabilities::text;
 use super::space::{Space, all_of, every_entry};
 use crate::api::capabilities::{
@@ -5,7 +7,7 @@ use crate::api::capabilities::{
 };
 use crate::api::capabilities_area::BridgeCapabilityKind;
 use crate::api::handoff::BridgeConfigKind;
-use crate::api::source::{BridgeSourceList, BridgeSourceRepository};
+use crate::api::source::BridgeSourceList;
 use crate::api::workspace::BridgeResourceKind;
 
 #[test]
@@ -94,7 +96,7 @@ fn a_host_version_is_imported_once_and_only_a_differing_one_is_taken_over() {
             &format!("---\nname: {name}\ndescription: Notes.\n---\n\nBody.\n"),
         )],
     };
-    let repository = BridgeSourceRepository {
+    let repository = SourceRepository {
         owner: "Open-Equilibrium".into(),
         name: "watershed".into(),
     };

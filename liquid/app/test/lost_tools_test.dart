@@ -51,6 +51,33 @@ List<(NoticeLevel, String)> _said(SessionState state) => [
 ];
 
 void main() {
+  testWidgets('stop confirmation belongs to the original host', (tester) async {
+    SetsHost machine(String environment, String title) =>
+        SetsHost(session: _session([runningTurn(), _queued(2)]))
+          ..environment = environment
+          ..threadList = [
+            threadOf('thread-1', title: title, reachesLost: true),
+          ];
+    final state = SessionState(SetsHost());
+    addTearDown(state.dispose);
+    final old = machine('first', 'Screen applicants');
+    await state.addHost('studio', old);
+    await state.loadStart();
+    await CapsKit().show(tester, session: state);
+    await tap(tester, _everywhere);
+    expectOne(find.text('Stop and delete 1 message?'));
+    final replacement = machine('second', 'Publish notes');
+    await state.addHost('studio', replacement);
+    await tester.pumpAndSettle();
+    expect(state.environmentOf('studio'), 'second');
+    final confirm = find.text('Stop and delete 1 message');
+    await tap(tester, confirm);
+    expect(_ending(replacement.session), isEmpty);
+    expectOne(find.text('Stop and delete 1 message?'));
+    await tap(tester, confirm);
+    expect(_ending(replacement.session), isNotEmpty);
+  });
+
   testWidgets('a working thread that lost tools says that its queue still runs '
       'with them, and a click stops it and deletes the named messages', (
     tester,

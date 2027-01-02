@@ -409,6 +409,7 @@ class const StashMenu({
         final images = entry.images;
         final files = entry.files.where((file) => !file.image).length;
         return .custom(
+          label: 'Restore stashed prompt: $snippet',
           key: ObjectKey(entry),
           onTap: take,
           leading: Icon(

@@ -134,6 +134,83 @@ void main() {
     await tap(tester, find.byKey(const Key('document full screen')));
   }
 
+  testWidgets('scrolling off a PDF note preserves its edit', (t) async {
+    await showPdf(
+      t,
+      ink: [
+        newElement(
+          .note,
+          frame: const Rect.fromLTWH(100, 100, 140, 140),
+          color: InkName.yellow,
+          width: 1,
+          text: 'Before',
+        ),
+      ],
+    );
+    await focusPdf(t);
+    boardTools.tool = .note;
+    await tapAt(t, screen(t, frameOf(board(t).elements.single).center));
+    await t.enterText(keyed('whiteboard text'), 'After');
+    await scrollBoard(t, board(t).sheets.last.top);
+    await focusPdf(t);
+    expect(lastEdit().change.single.text, 'After');
+  });
+
+  testWidgets('moving between PDF pages preserves the binding target', (
+    t,
+  ) async {
+    await showPdf(
+      t,
+      ink: [
+        newElement(
+          .shape,
+          frame: const Rect.fromLTWH(100, 100, 120, 80),
+          color: InkName.text,
+          width: 1,
+        ),
+      ],
+    );
+    final b = board(t);
+    final shape = b.elements.single;
+    await b.edit(
+      change: [
+        changeOf(
+          shape,
+          frame: frameOf(shape)
+              .shift(b.sheets[1].topLeft - b.sheets.first.topLeft),
+        ),
+      ],
+    );
+    await t.pumpAndSettle();
+    final moved = kit.core
+        .ask(.drawing, page: kit.page, block: kit.blockAt(1))
+        .drawing!
+        .elements
+        .single;
+    expect((moved.docPage, moved.id), (1, shape.id));
+  });
+
+  testWidgets('only the full screen PDF requests pages while open', (t) async {
+    await showPdf(t);
+    await openFullScreen(t);
+    final b = board(t);
+    b.hold();
+    kit.core.asked.clear();
+    b
+      ..zoom = 0.8
+      ..origin = Offset.zero
+      ..notifyListeners()
+      ..notifyListeners();
+    await t.pump();
+    final reads = kit.core.asked.where((q) => q.kind == .drawing).length;
+    b
+      ..zoom = 2
+      ..notifyListeners()
+      ..release();
+    await t.pumpAndSettle();
+    expect(reads, 1);
+  });
+
   testWidgets('a PDF shows its pages, and full screen pages', (tester) async {
     await showPdf(tester);
     expectOne(find.byKey(const Key('document')));

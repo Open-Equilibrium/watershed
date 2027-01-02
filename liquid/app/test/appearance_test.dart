@@ -1,8 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
+import 'package:liquid/src/overlay_semantics.dart';
+import 'package:liquid/src/theme/glass.dart';
 import 'package:liquid/src/agent/session_card_settings.dart';
 import 'package:liquid/src/app.dart';
 import 'package:liquid/src/appearance.dart';
@@ -20,7 +23,12 @@ import 'package:liquid/src/agent/sidebar.dart';
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
+class _Binding()
+    extends AutomatedTestWidgetsFlutterBinding
+    with MotionPreference;
+
 void main() {
+  _Binding();
   Future<void> pumpApp(
     WidgetTester tester, {
     SessionState? state,
@@ -41,6 +49,50 @@ void main() {
     );
     await tester.pumpAndSettle();
   }
+
+  testWidgets(
+    'Reduce Motion reaches Liquid and framework animations at launch and live',
+    (tester) async {
+      const channel = MethodChannel('liquid/accessibility');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'reduceMotion',
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      await watchAccessibility();
+      await pumpApp(tester);
+      bool still() =>
+          MediaQuery.disableAnimationsOf(tester.element(find.byType(Sidebar)));
+      expect(still(), isTrue);
+      expect(tester.binding.disableAnimations, isTrue);
+      await messenger.handlePlatformMessage(
+        channel.name,
+        channel.codec.encodeMethodCall(const MethodCall('reduceMotion', false)),
+        (_) {},
+      );
+      await tester.pump();
+      expect(still(), isFalse);
+      expect(tester.binding.disableAnimations, isFalse);
+    },
+  );
+
+  testWidgets('Linux system text size scales controls once while running', (
+    tester,
+  ) async {
+    final display = tester.platformDispatcher;
+    addTearDown(display.clearTextScaleFactorTestValue);
+    await pumpApp(tester);
+    final gear = find.byTooltip('Settings');
+    final width = tester.getRect(gear).width;
+    display.textScaleFactorTestValue = 2;
+    await tester.pumpAndSettle();
+    expect(tester.getRect(gear).width, closeTo(width * 2, 1));
+    expect(MediaQuery.textScalerOf(tester.element(gear)).scale(14), 14);
+    await tester.binding.setSurfaceSize(const Size(400, 360));
+    await tester.pumpAndSettle();
+    expect(gear, findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
   testWidgets('the rail\'s gear opens Settings, where theme and text size '
       'apply at once, and the thread details rows are set', (tester) async {

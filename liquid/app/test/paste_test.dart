@@ -5,13 +5,13 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart' hide Clipboard;
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'page_clipboard.dart';
 import 'comments_kit.dart' show openComments;
 import 'core_kit.dart';
-import 'focus_kit.dart' show chord, copied, undo;
+import 'focus_kit.dart' show chord, copied, hoverTap, undo;
 
 void main() {
   final kit = CoreKit();
@@ -455,8 +455,7 @@ void main() {
         .change(mutation(.addComment, page: kit.page, text: clipboard.text!))
         .comment!;
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(ValueKey('comment menu $id')));
-    await tester.pumpAndSettle();
+    await hoverTap(tester, find.byKey(ValueKey('comment menu $id')));
     await tester.tap(find.byKey(const Key('copy comment')));
     await tester.pumpAndSettle();
     await paste(tester, 1, 1);

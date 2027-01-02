@@ -1,5 +1,13 @@
 part of 'session_state.dart';
 
+enum _ProjectChoice() {
+  chosen,
+  saved,
+  required,
+}
+
+typedef _StartProject = ({String? root, _ProjectChoice choice});
+
 typedef _Opened = ({
   BridgeSubscription subscribed,
   String title,
@@ -15,15 +23,18 @@ class ThreadSession._(
   var String? root, {
   var HostBackend? host,
   var bool draft = false,
+  final bool newAgent = false,
   final bool quiet = false,
 }) {
   LinkedThread? linked;
   bool startAttempted = false;
+
+  DraftKey get _draftKey =>
+      newAgent && draft ? newAgentDraft : draftOfThread(key);
   int _issuePicks = 0;
   final _retryingSetup = <int>{};
   Future<bool>? _modelChange;
   BridgeModelChoice? _modelInEffect;
-  bool newAgent = false;
   bool builtIn = false;
   bool renameOnAttach = false;
   final starting = ValueNotifier(false);
@@ -32,10 +43,10 @@ class ThreadSession._(
   final sending = ValueNotifier(0);
   final openFailed = ValueNotifier(false);
   late final diff = DiffState(
-    comments: _state.composerDrafts.reviewsOf(draftOfThread(key)),
+    comments: _state.composerDrafts.reviewsOf(_draftKey),
     hideWhitespace: _state.hideWhitespace,
   );
-  late final intent = _state.composerDrafts.intentOf(draftOfThread(key));
+  late final intent = _state.composerDrafts.intentOf(_draftKey);
   final status = ValueNotifier(RunStatus.idle);
   final items = ValueNotifier(Joined<ItemView>(const []));
   final readingChat = ValueNotifier(false);
@@ -82,7 +93,6 @@ class ThreadSession._(
   final activity = ValueNotifier(idleActivity);
   final model = ValueNotifier<BridgeModelChoice?>(null);
   final models = ValueNotifier<List<BridgeModelChoice>?>(null);
-  final _tried = <(String, String), _Tried>{};
   final fallback = ValueNotifier<ModelStandIn?>(null);
   var _modelPicked = false;
   var _startReads = 0;
@@ -113,6 +123,29 @@ class ThreadSession._(
     try {
       await _canContinue(session);
     } on Object catch (_) {}
+  }
+
+  var _projectChoice = _ProjectChoice.chosen;
+
+  _StartProject get _inheritedProject => (
+    root: _projectChoice == .required ? null : startRoot.value,
+    choice: _projectChoice,
+  );
+
+  Future<bool> _listedStart(HostBackend host, String root) async {
+    final address = startAddress;
+    final projects = await host.hostProjects();
+    if (!draft ||
+        _projectChoice != .saved ||
+        startAddress != address ||
+        startRoot.value != root ||
+        !identical(host, viewHost)) {
+      return false;
+    }
+    if (projects.any((project) => project.root == root)) return true;
+    _projectChoice = .required;
+    (_state.main ?? _state)._unsent?.changed();
+    return false;
   }
 
   final startAt = ValueNotifier<String?>(null);
@@ -146,7 +179,7 @@ class ThreadSession._(
   final _follows = <StreamSubscription<dynamic>>[];
   OwedRead? _automationsRead;
   StreamSubscription<List<BridgeAutomation>>? _automationsHeard;
-  Timer? _mentionPoll;
+  ForegroundTimer? _mentionPoll;
   final _byId = <int, ItemView>{};
   var _log = ChatLog();
   final _requestsById = <String, BridgeRequest>{};
@@ -344,7 +377,7 @@ class ThreadSession._(
   Future<void> readAgentMentions() async {
     final id = session?.id;
     final host = this.host;
-    if (id == null || host == null) return;
+    if (id == null || host == null || !_state.answers(address)) return;
     try {
       final read = await host.agentMentions(id);
       if (_left) return;
@@ -354,7 +387,7 @@ class ThreadSession._(
     }
     _mentionPoll?.cancel();
     if (mentions.value.any((mention) => !mention.answered)) {
-      _mentionPoll = Timer(mentionPoll, () => unawaited(readAgentMentions()));
+      _mentionPoll = ForegroundTimer(mentionPoll, readAgentMentions);
     }
   }
 
@@ -465,6 +498,7 @@ class ThreadSession._(
   GitState _gitFor(GitBackend backend) {
     final state = GitState(
       backend,
+      online: () => _state.answers(viewAddress),
       onError: (title, message) {
         final name = sessionTitle.value ?? listed?.thread.title ?? key.thread;
         _state.notify(.error, '$title in “$name”: $message');

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../controls.dart';
 import '../menu.dart';
 import '../shortcuts/keymap.dart';
 import 'chat_settings.dart';
@@ -33,7 +34,7 @@ class const SideThreadTrigger({
     if (open == null) return builder(context, null);
     return CallbackShortcuts(
       bindings: {withLead(.enter): () => open(.alternate)},
-      child: GestureDetector(
+      child: MenuGesture(
         excludeFromSemantics: true,
         onTertiaryTapUp: (_) => open(.alternate),
         onSecondaryTapUp: (details) =>

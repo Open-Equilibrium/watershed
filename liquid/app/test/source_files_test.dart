@@ -204,6 +204,15 @@ void main() {
         inside(find.byType(SectionBlock), find.text(text));
     expectOne(shown('900'));
 
+    Future<void> silentEdit(String amount) async {
+      kit.core.file('bank.csv', utf8.encode('$spent$amount\n'));
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+      expectOne(shown(amount));
+    }
+
+    await silentEdit('910');
+
     Future<void> watchEnds() async {
       unawaited(folders[folder.path]!.close());
       await tester.pump();
@@ -220,6 +229,7 @@ void main() {
     await watchEnds();
     expect(folders.keys, [folder.path]);
     expectOne(shown('950'));
+    await silentEdit('960');
     kit.core.file('bank.csv', utf8.encode('${spent}970\n'));
     await happens(tester, path);
     expectOne(shown('970'));
@@ -292,6 +302,25 @@ void main() {
     await lists('later.md');
   });
 
+  testWidgets('parent ignore rules reach an open subfolder', (tester) async {
+    final source = await addFolder(tester);
+    kit.workspace.open.value = .source(
+      kit.core.areas.single.id,
+      source,
+      inside: 'drafts',
+    );
+    await tester.pumpAndSettle();
+    await disclose(tester, 0);
+    await disclose(tester, 1);
+    final idea = find.byKey(const ValueKey('source entry idea.md'));
+    expectOne(idea);
+    final docs = kit.core.now((bridge) => bridge.sourcePath(sourceId: source))!;
+    kit.core.file('docs/.gitignore', utf8.encode('*.md'));
+    await happens(tester, '$docs/.gitignore');
+    expectNone(idea);
+    expectNone(inside(find.byType(Sidebar), find.text('idea.md')));
+  });
+
   testWidgets('only the folders that are shown are watched', (tester) async {
     final source = await addFolder(tester);
     final docs = kit.core.now((bridge) => bridge.sourcePath(sourceId: source))!;
@@ -307,6 +336,13 @@ void main() {
     expect(folders.keys, [docs]);
     await disclose(tester, 1);
     expect(folders.keys, unorderedEquals([docs, drafts]));
+    final before = '$drafts${Platform.pathSeparator}idea.md';
+    final after = '$docs${Platform.pathSeparator}note.md';
+    File(before).renameSync(after);
+    folders[drafts]!.add(after);
+    await happens(tester, before);
+    expectNone(inside(find.byType(Sidebar), find.text('idea.md')));
+    expectOne(inside(find.byType(Sidebar), find.text('note.md')));
     await disclose(tester, 0);
     expect(folders, isEmpty);
     await disclose(tester, 0);

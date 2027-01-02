@@ -35,9 +35,11 @@ as_is! {
 }
 
 as_is! {
-    AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, CalloutKind, CapabilityFolder, ChartKind,
-    ChartPoint, ChosenPairing, ColumnMember, Conversation, ConversationThread, DrawingStyle,
-    DrawnAt, Embed, FieldKind, FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkedAgentHost, LinkKind,
-    LostValue, MarkdownFile, Misfit, MissingPart, OpenRow, OtherRow, OutsideState, Pen, RowTurn,
-    SourceUser, TakenOut, TemplateEntry, Tile, ValueMember,
+    AddressKind, Allows, AppAction, AppConnection, AppEntry, AssignedRow,
+    CalloutKind, CapabilityFolder, ChartKind, ChartPoint, ChosenPairing, Clipboard,
+    ColumnMember, Conversation, ConversationThread, DrawingStyle, DrawnAt, Embed, FieldKind,
+    FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkKind, LinkedAgentHost,
+    LostValue, MarkdownFile, Misfit, MissingPart, NamedAgent, OpenRow, OtherRow, OutsideState,
+    Pen, RowTurn, Sensitive, SourceFilter, SourceRepository, SourceTabSetup, SourceUser,
+    StaysWhy, TakenOut, Template, TemplateEntry, Tile, ValueMember,
 }

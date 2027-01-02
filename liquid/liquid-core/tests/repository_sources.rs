@@ -333,3 +333,32 @@ fn a_view_tab_link_is_sent_as_its_github_address_and_again_when_its_source_chang
         }
     }
 }
+
+#[test]
+fn waiting_removals_keep_a_changed_source_or_tab() {
+    for (whole, change_source) in [(true, true), (false, true), (false, false)] {
+        let (mut w, _, source) = with_watershed();
+        let agent = scribe(&mut w, Template::CanSuggest);
+        let tab = tab_id(&mut w, &source, PullRequests, "Open");
+        let deletion = if whole {
+            remove(&source)
+        } else {
+            Mutation::RemoveSourceTab {
+                source: source.clone(),
+                tab: tab.clone(),
+            }
+        };
+        let edit = if change_source {
+            change(&source, ("fork", WATERSHED.1))
+        } else {
+            update_tab(&source, &tab, "Mine", SourceTabSetup::default())
+        };
+        let proposed = apply_as(&mut w, &agent, deletion).unwrap();
+        let id = id_of!(Proposal, proposed.created.unwrap());
+        apply(&mut w, edit).unwrap();
+        assert!(matches!(
+            w.approve(&owner(), &liquid_core::Permission::Owner, &id),
+            Err(Error::Refused(_))
+        ));
+    }
+}

@@ -2,6 +2,8 @@ set -eu
 cd "$(dirname "$0")/.."
 home=$(mktemp -d)
 trap 'rm -rf "$home"' EXIT
+g++ -std=c++17 -Wall -Werror test/session.cc -o "$home/session" $(pkg-config --cflags --libs gtk+-3.0)
+for mode in term logout; do xvfb-run -a dbus-run-session timeout -k 2 8 "$home/session" "$mode"; done
 g++ -std=c++17 -Wall -Werror test/key_order.cc runner/key_order.cc -ldl -o "$home/key_order" $(pkg-config --cflags --libs gtk+-3.0)
 timeout 10s xvfb-run -a "$home/key_order"
 g++ -std=c++17 -Wall -Werror test/clipboard.cc runner/clipboard.cc runner/image_fit.cc \

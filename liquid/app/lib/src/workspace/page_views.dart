@@ -316,12 +316,30 @@ class PageViews(final WorkspaceState state, final String page)
   Future<void> copyRange() async {
     final ends = rangeEnds();
     if (ends == null) return;
-    final markdown = await state.workspace.markdownOfViews(
-      page: page,
-      first: ends.first,
-      last: ends.last,
-    );
-    await SectionMarkdown.copy(markdown);
+    final first = indexOf(ends.first)!;
+    final last = indexOf(ends.last)!;
+    final generation = _views.generation;
+    final range = <BridgeView>[];
+    for (var i = first; i <= last; i++) {
+      final view = await viewAt(i);
+      if (view == null ||
+          generation != _views.generation ||
+          rangeEnds() != ends) {
+        state.report('Select the Blocks again before copying them.');
+        return;
+      }
+      range.add(view);
+    }
+    if (range.any(
+      (v) => switch (v.kind) {
+        .section || .code || .math || .embed || .database => false,
+        _ => true,
+      },
+    )) {
+      await _copyBlocks(range, generation: generation);
+    } else {
+      await SectionMarkdown.copy(await _markdown(range));
+    }
   }
 
   final recentApps = <VoidCallback>{};
@@ -710,44 +728,105 @@ class PageViews(final WorkspaceState state, final String page)
     const [],
   ).then((_) {}, onError: (Object _) {});
 
-  Future<void> copyBlock(BridgeView view) async {
+  Future<(String, String)> _markdown(List<BridgeView> views) => state.workspace
+      .markdownOfViews(page: page, first: views.first.id, last: views.last.id);
+
+  Future<void> copyBlock(BridgeView view) => _copyBlocks([view]);
+
+  Future<void> _copyBlocks(List<BridgeView> views, {int? generation}) async {
     state.copiedView = null;
+    state.copiedBlock = null;
+    Future<List<BridgeAnswer>> read() async => [
+      for (final view in views)
+        await state.read(
+          query(.blockMarkdown, page: page, block: view.block, view: view.id),
+        ),
+    ];
     try {
-      final answer = await state.read(
-        query(.blockMarkdown, page: page, block: view.block, view: view.id),
-      );
-      final text = answer.text ?? '';
-      final copy = await writePageCopy(text);
-      if (copy == null) return;
-      state.copiedBlock = (
-        copy: copy,
-        page: page,
-        view: view.id,
-        version: answer.drawnFrom.single.seq + 1,
-      );
+      var answers = await read();
+      var text = answers.first.text;
+      if (generation != null) {
+        for (var attempt = 0; ; attempt++) {
+          text = (await _markdown(views)).$1;
+          final checked = await read();
+          final stable = views.asMap().keys.every(
+            (i) =>
+                answers[i].drawnFrom.single.seq ==
+                checked[i].drawnFrom.single.seq,
+          );
+          if (_disposed ||
+              generation != _views.generation ||
+              rangeEnds() != (first: views.first.id, last: views.last.id) ||
+              !stable && attempt == 1) {
+            state.report('Select the Blocks again before copying them.');
+            return;
+          }
+          if (stable) break;
+          answers = checked;
+        }
+      }
+      final blocks = <BlockSource>[];
+      final omitted = <String>[];
+      for (final (i, view) in views.indexed) {
+        final answer = answers[i];
+        final name = switch (view.kind) {
+          .media => answer.text ?? 'File',
+          .whiteboard => view.title.isEmpty ? 'Whiteboard' : view.title,
+          .database => view.title.isEmpty ? 'Table' : view.title,
+          _ => view.title.isEmpty ? view.kind.name : view.title,
+        };
+        if (views.length > 1 && view.kind == .database && view.tables.isEmpty) {
+          omitted.add(name);
+          continue;
+        }
+        blocks.add((
+          view: view.id,
+          version: answer.drawnFrom.single.seq + 1,
+          name: name,
+        ));
+      }
+      final copy = await writePageCopy(text ?? '');
+      if (copy != null) {
+        state.copiedBlock = (copy: copy, page: page, blocks: blocks);
+      } else {
+        omitted.addAll(blocks.map((b) => b.name));
+      }
+      if (omitted.isNotEmpty) {
+        state.report(
+          'Liquid could not copy these Blocks: ${omitted.join(', ')}.',
+        );
+      }
     } on Object catch (error) {
-      state.report('Liquid could not copy the Block: $error');
+      state.report('Liquid could not copy the selection: $error');
     }
   }
 
   Future<bool> pasteBlock(CopiedBlock copied, String? after) async {
-    try {
-      await write(
-        mutation(
-          .copyBlock,
-          page: page,
-          after: after,
-          source: copied.page,
-          view: copied.view,
-          version: copied.version,
-        ),
-        const [],
-        shouldReport: unreported,
-      );
-      return true;
-    } on Object {
-      return false;
+    final missed = <String>[];
+    for (final block in copied.blocks) {
+      try {
+        final added = await write(
+          mutation(
+            .copyBlock,
+            page: page,
+            after: after,
+            source: copied.page,
+            view: block.view,
+            version: block.version,
+          ),
+          const [],
+          shouldReport: unreported,
+        );
+        after = added.view!;
+      } on Object {
+        missed.add(block.name);
+      }
     }
+    if (missed.isNotEmpty &&
+        (copied.blocks.length > 1 || copied.copy.text.isEmpty)) {
+      state.report('Liquid could not paste ${missed.join(', ')}.');
+    }
+    return missed.length < copied.blocks.length;
   }
 
   Future<bool> pasteCopy(CopiedView copied, String? after) async {

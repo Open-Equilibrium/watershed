@@ -1,21 +1,17 @@
 use liquid_core::{
-    Answers, CellFill, CellRange, Clipboard, FilledCell, MadeTable, PasteAnswer, PasteMisfit,
-    PasteQuestion, PasteReport, PasteTarget, Pasted, RangeRow, RangeSummary, RangeTable, Region,
+    Answers, CellFill, CellRange, FilledCell, MadeTable, PasteAnswer, PasteMisfit, PasteQuestion,
+    PasteReport, PasteTarget, Pasted, RangeRow, RangeSummary, RangeTable, Region,
 };
 
-use super::{Mirror, mirrors, same_fields};
+use super::{Mirror, mirrors};
 use crate::api::cells::{
-    BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgeClipboard, BridgeFilledCell,
-    BridgeLinkedCount, BridgeMadeTable, BridgeNamedRow, BridgePasteAnswer, BridgePasteAnswerKind,
-    BridgePasteAsked, BridgePasteMisfit, BridgePasteQuestion, BridgePasteReport, BridgePasteTarget,
+    BridgeAnswers, BridgeCellFill, BridgeCellRange, BridgeFilledCell, BridgeLinkedCount,
+    BridgeMadeTable, BridgeNamedRow, BridgePasteAnswer, BridgePasteAnswerKind, BridgePasteAsked,
+    BridgePasteMisfit, BridgePasteQuestion, BridgePasteReport, BridgePasteTarget,
     BridgePastedCells, BridgeRangeRow, BridgeRangeSummary, BridgeRegion,
 };
 use crate::api::database::BridgeFieldCell;
 use crate::given::{each, given, units};
-
-same_fields! {
-    BridgeClipboard = Clipboard { text, html, own }
-}
 
 mirrors! {
     (region: BridgeRegion) -> Region {

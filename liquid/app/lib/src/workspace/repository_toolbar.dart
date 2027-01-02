@@ -6,6 +6,7 @@ import '../choice_rows.dart';
 import '../controls.dart';
 import '../hidden_characters.dart';
 import '../menu.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/git.dart';
 import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -178,7 +179,7 @@ typedef FilterChip = ({String field, String value, String label});
 
 List<FilterChip> chipsOf(
   List<FilterSection> filters,
-  List<BridgeSourceFilter> held,
+  List<SourceFilter> held,
 ) => [
   for (final section in filters)
     if (section.initial == null)
@@ -199,7 +200,7 @@ class const RepositoryToolbar({
   required final String nouns,
   required final RepositoryList? list,
   required final List<FilterSection> filters,
-  required final List<BridgeSourceFilter> held,
+  required final List<SourceFilter> held,
   required final List<RepositoryColumn> columns,
   required final String? sort,
   required final Set<String> hidden,

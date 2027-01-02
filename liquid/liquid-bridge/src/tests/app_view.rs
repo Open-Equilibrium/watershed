@@ -5,7 +5,8 @@ use std::time::{Duration, Instant};
 
 use liquid_app_runtime::{Asset, Confinement, FontFacts};
 use liquid_core::{
-    AppRuntime, AutomationSetup, BlockId, Mutation, Operation, PageId, RevertKind, Step, Trigger,
+    Allows, AppRuntime, AutomationSetup, BlockId, Mutation, Operation, PageId, RevertKind, Step,
+    Trigger,
 };
 use serde_json::{Value, json};
 
@@ -18,7 +19,7 @@ use super::t3::until;
 use super::workspace::{Folder, mutation, open, open_keyed, typed};
 use crate::api::database::BridgeRow;
 use crate::api::replica::LiquidWorkspace;
-use crate::api::role::{BridgeAllows, BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
+use crate::api::role::{BridgeGrant, BridgeRoleSetup, BridgeTargetKind};
 use crate::api::workspace::{BridgeMutation, BridgeMutationKind};
 use crate::app_action::act;
 use crate::given::given;
@@ -72,7 +73,7 @@ export default function Todos() {
 }
 "#;
 
-const READ_ONLY: BridgeAllows = BridgeAllows {
+const READ_ONLY: Allows = Allows {
     read: true,
     comment: false,
     propose: false,

@@ -1094,6 +1094,22 @@ impl<S: Store> Workspace<S> {
             touched.push(Document::Workspace);
         }
         if removed {
+            if tables.clone().next().is_some() {
+                for document in separate.difference(&gone) {
+                    let Document::Table(copy) = document else {
+                        continue;
+                    };
+                    match self.held(document) {
+                        Err(Error::Document(_)) | Ok(None) => continue,
+                        Err(error) => return Err(error),
+                        Ok(Some(_)) => {}
+                    }
+                    let purged = |id: &BlockId| gone.contains(&Document::Table(id.clone()));
+                    if !self.refresh_copied_links(copy, purged)?.is_empty() {
+                        touched.push(document.clone());
+                    }
+                }
+            }
             let holders = tables.cloned().map(Document::Table);
             let app = matches!(target, Purge::App(_)).then(|| document.clone());
             for holder in holders

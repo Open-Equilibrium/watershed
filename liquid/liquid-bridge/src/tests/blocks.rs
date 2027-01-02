@@ -156,6 +156,7 @@ fn a_whiteboard_s_elements_come_back_as_drawn_and_changed() {
         ..Default::default()
     };
     let change = |id: &str, text: Option<&str>, binding: &BridgeBinding| BridgeElementChange {
+        doc_page: None,
         id: id.into(),
         x: 1.0,
         y: 2.0,
@@ -350,7 +351,30 @@ fn a_file_goes_in_from_its_path_shows_in_a_media_block_and_saves_out_unchanged()
     for name in ["saved.pdf".to_owned(), format!("{}.pdf", "b".repeat(251))] {
         let saved = dir.join(name);
         let path = saved.to_string_lossy().into_owned();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&saved, b"prior").unwrap();
+            std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o444)).unwrap();
+            if std::fs::File::options().write(true).open(&saved).is_err() {
+                assert!(
+                    space
+                        .save_attachment(attachment.clone(), path.clone())
+                        .is_err()
+                );
+                assert_eq!(std::fs::read(&saved).unwrap(), b"prior");
+            }
+            std::fs::set_permissions(&saved, std::fs::Permissions::from_mode(0o640)).unwrap();
+        }
         space.save_attachment(attachment.clone(), path).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            assert_eq!(
+                saved.metadata().unwrap().permissions().mode() & 0o777,
+                0o640
+            );
+        }
         assert_eq!(std::fs::read(&saved).unwrap(), file);
     }
     assert_eq!(std::fs::read(neighbor).unwrap(), b"not Liquid's");

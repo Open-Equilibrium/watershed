@@ -104,6 +104,7 @@ void main() {
     'List extends across windows and leaves the Tick alone during selection',
     (tester) async {
       await show(tester, more: 105, layout: .list);
+      await hover(tester, box('r1'));
       await tap(tester, box('r1'));
       await shifted(tester, () => chord(tester, .metaLeft, .arrowDown));
       await tap(tester, find.byKey(ValueKey('tick ${kit.id('r108')}')));

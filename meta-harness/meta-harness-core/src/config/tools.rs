@@ -40,6 +40,14 @@ pub(crate) fn intended(server: &McpServer) -> String {
     }
 }
 
+fn project_uses(settings: &Value, name: &str) -> bool {
+    settings["projectSettingsOverrides"]
+        .as_object()
+        .into_iter()
+        .flat_map(|projects| projects.values())
+        .any(|project| project["mcpServers"][name]["transport"].is_object())
+}
+
 impl Managed {
     pub fn owns(&self, name: &str, settings: &Value) -> bool {
         let held = target(&settings["mcpServers"][name]);
@@ -59,6 +67,10 @@ impl Managed {
         self.pending
             .retain(|name, recorded| target(&settings["mcpServers"][name]) == *recorded);
         self.servers.append(&mut self.pending);
+        self.pending.extend(
+            self.servers
+                .extract_if(.., |name, _| project_uses(settings, name)),
+        );
     }
 }
 
@@ -82,26 +94,47 @@ pub(crate) struct Placement {
 
 impl Catalog {
     pub fn placed_in(&mut self, settings: &Value) -> Placement {
+        self.placement(settings, false)
+    }
+
+    pub fn placement(&mut self, settings: &Value, missing_only: bool) -> Placement {
         self.managed.observe(settings);
         let mut placement = Placement {
             patch: Map::new(),
             skills: BTreeSet::new(),
             refused: BTreeMap::new(),
         };
-        self.place_servers(settings, &mut placement);
-        self.place_skills(&settings["disabledSkills"], &mut placement);
+        self.place_servers(settings, &mut placement, missing_only);
+        if missing_only {
+            placement.skills = self.managed.skills.clone();
+        } else {
+            self.place_skills(&settings["disabledSkills"], &mut placement);
+        }
         placement
     }
 
-    fn place_servers(&self, settings: &Value, placement: &mut Placement) {
+    fn place_servers(&mut self, settings: &Value, placement: &mut Placement, missing_only: bool) {
         let held = &settings["mcpServers"];
-        let projects = settings["projectSettingsOverrides"].as_object();
         let present = self.values.present(&self.blocks, &self.managed, settings);
         let mut patch = Map::new();
         for (name, server) in &self.blocks.mcp_servers {
+            let transport = transport(name, server, &present);
+            let entry = json!({"enabled": !self.sets, "transport": transport});
+            if missing_only
+                && let Some(actual) = held.get(name)
+                && (actual["enabled"] != entry["enabled"]
+                    || actual["transport"] != entry["transport"])
+            {
+                self.managed.servers.remove(name);
+                self.managed.pending.remove(name);
+                placement.refused.insert(
+                    name.clone(),
+                    format!("MCP server {name} was changed in T3."),
+                );
+                continue;
+            }
             let refusal = refusal(name, server).or_else(|| {
-                let mut projects = projects.into_iter().flat_map(|projects| projects.values());
-                if projects.any(|project| project["mcpServers"][name]["transport"].is_object()) {
+                if project_uses(settings, name) {
                     return Some(format!("A T3 project already uses {name}. This removes the managed server and its values. Enter them again after resolving the conflict."));
                 }
                 (held.get(name).is_some() && !self.managed.servers.contains_key(name)).then(|| {
@@ -109,17 +142,21 @@ impl Catalog {
                 })
             });
             if let Some(reason) = refusal {
+                if missing_only {
+                    self.managed.servers.remove(name);
+                }
                 placement.refused.insert(name.clone(), reason);
-                continue;
+            } else if !missing_only || held.get(name).is_none() {
+                patch.insert(name.clone(), entry);
             }
-            let transport = transport(name, server, &present);
-            patch.insert(
-                name.clone(),
-                json!({"enabled": !self.sets, "transport": transport}),
-            );
         }
-        for name in self.managed.servers.keys() {
-            if !patch.contains_key(name) {
+        for name in self
+            .managed
+            .servers
+            .keys()
+            .chain(self.managed.pending.keys())
+        {
+            if !missing_only && !patch.contains_key(name) {
                 patch.insert(name.clone(), Value::Null);
             }
         }

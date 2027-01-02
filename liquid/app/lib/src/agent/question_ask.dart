@@ -184,9 +184,11 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
     final drafts = widget.state.composerDrafts;
     final target = draftOfThread(widget.thread.key);
     final draft = _draft..sending = true;
+    _changed();
     final failure = await send();
     if (failure != null) {
       draft.sending = false;
+      _changed();
       if (!draft.pending) drafts.recoverAnswer(target, draft);
     }
     return failure;
@@ -331,6 +333,7 @@ class _QuestionAskState() extends State<QuestionAsk> with ReadDelay, Owns {
             keys: _pastedKeys,
             child: TextField(
               key: const Key('answer'),
+              readOnly: _draft.sending,
               controller: _textOf(question),
               focusNode: _field,
               minLines: 1,

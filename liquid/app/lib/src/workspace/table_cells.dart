@@ -1,3 +1,5 @@
+import 'dart:ui' show PlatformDispatcher;
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -165,8 +167,11 @@ String numbersLocale(BuildContext context) => intlLocale(
   NumberFormat.localeExists,
 );
 
-String daysLocale(BuildContext context) => intlLocale(
-  formatLocale('LC_TIME') ?? Localizations.localeOf(context),
+String daysLocale([BuildContext? context]) => intlLocale(
+  formatLocale('LC_TIME') ??
+      (context == null
+          ? appLocale(PlatformDispatcher.instance.locales)
+          : Localizations.localeOf(context)),
   DateFormat.localeExists,
 );
 

@@ -35,6 +35,7 @@ List<MenuEntry> _setEntries({
   MenuRow row(String? id, String name, {IconData? icon, String detail = ''}) {
     final checked = current(id);
     return .custom(
+      label: name,
       key: Key('set $name'),
       checked: checked,
       leading: _Glyph(icon),

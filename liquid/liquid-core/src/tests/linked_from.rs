@@ -250,6 +250,28 @@ fn repeated_mentions_count_once_and_use_the_visible_title_but_the_stored_offset(
 }
 
 #[test]
+fn comment_table_cells_keep_links_but_ignore_code() {
+    let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
+    let (area, source) = new_page(&mut w);
+    let target = page_in(&mut w, &area, "Draft");
+    let url = format!("liquid://page/{target}");
+    comments(
+        &mut w,
+        &source,
+        format!("| Task | Due |\n| --- | --- |\n| [Draft]({url}) | Friday |"),
+    );
+    comments(&mut w, &source, format!("| Code |\n| --- |\n| `{url}` |"));
+    comments(
+        &mut w,
+        &source,
+        format!("https://example.org/[Draft]({url})/@Builder https://example.org/{url}"),
+    );
+    let listed = w.linked_from(&Permission::Owner, &target, 0, 5).unwrap();
+    assert_eq!(listed.count, 1);
+    assert!(listed.links[0].sentence.contains("Draft"));
+}
+
+#[test]
 fn a_comment_lists_a_page_mention_once_and_keeps_its_punctuation() {
     let mut w = Workspace::create(PersonId::new("benni"), Flaky::default()).unwrap();
     let (area, source) = new_page(&mut w);

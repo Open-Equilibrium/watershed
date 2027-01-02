@@ -234,6 +234,7 @@ class _Host(final Random dice) extends FakeSession {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   test('whatever the connection does, the Chat ends up as a fresh read '
       'shows it', () async {
     for (var seed = 0; seed < 200; seed++) {

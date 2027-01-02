@@ -289,9 +289,7 @@ class AgentHostsController({
 
   static const again = Duration(seconds: 15);
 
-  final _online = <String?>{};
-  Timer? _askAgain;
-  bool _disposed = false;
+  final _online = <String?, VoidCallback>{};
 
   int _followChoices = 0;
 
@@ -419,24 +417,29 @@ class AgentHostsController({
   void _connectionsChanged() {
     for (final address in addresses) {
       if (!links.online(address)) {
-        _online.remove(address);
-      } else if (_online.add(address)) {
-        unawaited(_learnFollows(address));
+        _online.remove(address)?.call();
+      } else if (!_online.containsKey(address)) {
+        _learnFollows(address);
       }
     }
   }
 
-  Future<void> _learnFollows(String? address) async {
-    try {
-      await refreshFollows(address);
-    } on Object catch (_) {
-      if (_disposed) return;
-      _online.remove(address);
-      _askAgain ??= Timer(again, () {
-        _askAgain = null;
-        _connectionsChanged();
-      });
+  void _learnFollows(String? address) {
+    Timer? retry;
+    void cancel() => retry?.cancel();
+    _online[address] = cancel;
+    var delay = again;
+    Future<void> learn() async {
+      try {
+        await refreshFollows(address);
+      } on Object {
+        if (_online[address] != cancel) return;
+        retry = Timer(delay, learn);
+        if (delay < again * 8) delay *= 2;
+      }
     }
+
+    unawaited(learn());
   }
 
   Future<void> pin(String? address, {required bool pinned}) =>
@@ -497,8 +500,10 @@ class AgentHostsController({
 
   @override
   void dispose() {
-    _disposed = true;
-    _askAgain?.cancel();
+    for (final cancel in _online.values) {
+      cancel();
+    }
+    _online.clear();
     links.connections.removeListener(_connectionsChanged);
     capabilitiesResults.dispose();
     super.dispose();
@@ -513,6 +518,7 @@ class AgentHostsController({
       'Could not remove ${host.name} from the list; its token here is forgotten, so remove it again to finish.',
       () => _write((current) => current.without(host.address)),
     );
+    _online.remove(host.address)?.call();
     links.disconnect(host.address);
     if (!host.active) return;
     final choice = ++_choices;
@@ -543,7 +549,8 @@ class AgentHostsController({
     throw AgentHostsError('$failed $failure');
   });
 
-  Future<BridgeReach> reach(String? address) => bridge.reach(address);
+  Future<BridgeReach> reach(String? address) =>
+      links.online(address) ? Future.value(.connected) : bridge.reach(address);
 
   static String _nameOf(String? address, AgentHostsSettings settings) =>
       address == null

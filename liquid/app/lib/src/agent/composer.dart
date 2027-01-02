@@ -14,7 +14,6 @@ import '../owns.dart';
 import '../menu.dart';
 import '../pasted_keys/pasted_keys.dart';
 import '../rust/api/events.dart';
-import '../rust/api/session.dart';
 import '../rust/api/thread.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/assistant_citation.dart';
@@ -489,114 +488,47 @@ class _ComposerState() extends State<Composer> with Owns {
     final said = aside ?? typed;
     final prompt = said.isEmpty && !issued ? attachmentOnlyPrompt : said;
     if (editing != null) {
+      if (queuedPrompt(editing) != drafts.originalPrompt) {
+        widget.state.notify(
+          .warning,
+          'This queued message changed elsewhere. Liquid kept your edit.',
+        );
+        return false;
+      }
       await drafts.saveEdit(() => _thread.editQueued(editing, prompt));
       return false;
     }
     final text = drafts.withReply(prompt);
-    final from = _attachments;
-    final mention = widget.state.agents.isMention(_thread, text);
-    final here = aside == null && !mention;
-    final fresh = here && _next.startsFresh;
-    final compact = here && _next.compacts(typed);
-    final taken = drafts.takeSent();
     if (aside == null && (steer || _thread.status.value == RunStatus.idle)) {
       widget.state.scrollChatToEnd.value++;
     }
-    return _deliver(
-      _thread,
-      (
-        text: text,
-        attachments: files,
-        reviewComments: reviews,
-        threads: threads,
-      ),
+    _thread.diff.comments.value = const [];
+    _thread.intent.threads.value = const [];
+    _attachments.hold(files);
+    setState(() => _submitting++);
+    final sent = await _thread.send(
+      text,
+      from: drafts,
+      attachments: files,
+      reviewComments: reviews,
+      threads: threads,
       aside: aside != null,
-      steer: steer && !fresh,
-      fresh: fresh,
-      compact: compact,
+      steer: steer,
       decline: _waitingApprovals,
-      taken: taken,
-      from: from,
+      fresh: _next.startsFresh,
+      compact: _next.compacts(typed),
       openFailed: openFailed,
     );
+    _submitting--;
+    if (mounted) setState(() {});
+    if (sent) {
+      if (aside == null) _usage.clearFor(_thread);
+      return aside == null;
+    }
+    return false;
   }
 
   bool _holdsFiles(BridgeTurn? turn) => turn?.queued?.files.isNotEmpty ?? false;
-
-  void _keepReviews(
-    ThreadSession thread,
-    List<BridgeReviewComment> comments, {
-    BridgeReviewComment? removing,
-    List<BridgeReviewComment> sent = const [],
-  }) {
-    thread.diff.comments.value = [
-      for (final comment in comments)
-        if (!identical(comment, removing) &&
-            !sent.any((gone) => identical(gone, comment)))
-          comment,
-    ];
-  }
-
-  Future<bool> _deliver(
-    ThreadSession owner,
-    SideMessage message, {
-    required bool aside,
-    required bool steer,
-    required bool fresh,
-    required bool compact,
-    List<BridgeRequest> decline = const [],
-    required TakenDraft taken,
-    required ComposerAttachments from,
-    VoidCallback? openFailed,
-  }) async {
-    final (:text, :attachments, :reviewComments, :threads) = message;
-    final typedIn = taken.key == draftOfThread(owner.key);
-    final keptHistory = owner.intent.keepHistory;
-    if (fresh) owner.intent.keepSession();
-    if (!aside) owner.intent.keepHistory = false;
-    _keepReviews(owner, owner.diff.comments.value, sent: reviewComments);
-    owner.intent.threads.value = const [];
-    from.hold(attachments);
-    setState(() => _submitting++);
-    final sent = aside
-        ? await owner.startSideChat(message: message)
-        : await owner.send(
-            text,
-            steer: steer,
-            attachments: attachments,
-            reviewComments: reviewComments,
-            threads: threads,
-            decline: decline,
-            fresh: fresh,
-            compact: compact,
-            openFailed: openFailed,
-          );
-    _submitting--;
-    if (mounted) setState(() {});
-    from.release(attachments, delivered: sent);
-    if (sent) {
-      if (!aside) _usage.clearFor(owner);
-      return !aside;
-    }
-    owner.intent.threads.value = [
-      ...threads,
-      for (final added in owner.intent.threads.value)
-        if (!threads.any((thread) => thread.thread == added.thread)) added,
-    ];
-    if (reviewComments.isNotEmpty) {
-      owner.diff.comments.value = [
-        ...reviewComments,
-        ...owner.diff.comments.value,
-      ];
-    }
-    if (fresh) owner.intent.startFresh();
-    if (keptHistory) owner.intent.keepHistory = true;
-    widget.state.composerDrafts.giveBack(
-      taken,
-      typedIn ? draftOfThread(owner.key) : taken.key,
-    );
-    return false;
-  }
 
   void _sendQueuedNow() {
     final first = _thread.queued.value.firstOrNull;
@@ -821,7 +753,8 @@ class _ComposerState() extends State<Composer> with Owns {
             return Column(
               mainAxisSize: .min,
               children: [
-                if (queued.isNotEmpty)
+                if (queued.isNotEmpty ||
+                    state.composerDrafts.waiting.isNotEmpty)
                   Padding(
                     padding: const .only(bottom: WsMetrics.space2),
                     child: ComposerQueue(
@@ -850,11 +783,12 @@ class _ComposerState() extends State<Composer> with Owns {
                                   label: reviewCommentLabel,
                                   removeTooltip: 'Remove review comment',
                                   maxWidth: .infinity,
-                                  onRemove: (comment) => _keepReviews(
-                                    _thread,
-                                    _thread.diff.comments.value,
-                                    removing: comment,
-                                  ),
+                                  onRemove: (comment) =>
+                                      _thread.diff.comments.value = [
+                                        for (final item
+                                            in _thread.diff.comments.value)
+                                          if (!identical(item, comment)) item,
+                                      ],
                                 ),
                                 _Chips(
                                   items: _thread.intent.threads,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../controls.dart';
 import '../copied.dart';
 import '../hidden_characters.dart';
 import '../rust/third_party/liquid_core.dart';
@@ -95,10 +96,9 @@ class _AddressViewState() extends State<AddressView> {
   var _hovered = false;
 
   @override
-  Widget build(BuildContext context) => MouseRegion(
+  Widget build(BuildContext context) => ActionRegion(
     hitTestBehavior: .translucent,
-    onEnter: (_) => setState(() => _hovered = true),
-    onExit: (_) => setState(() => _hovered = false),
+    onHover: (over) => setState(() => _hovered = over),
     child: Row(
       children: [
         Expanded(

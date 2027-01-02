@@ -368,7 +368,8 @@ impl<S: Store> Workspace<S> {
         let rows = self.rows_shown(table)?;
         self.name_rows(&mut names, table, &rows)?;
         let threads = Threads::Kept;
-        let mut part = self.table_part(table, Some(&[]), &rows, threads, &names)?;
+        let kept = [(table.clone(), Kept::All)];
+        let mut part = self.table_part(table, Some(&kept), &rows, threads, &names)?;
         part.name = name.to_owned();
         Ok((part, names.outside()))
     }

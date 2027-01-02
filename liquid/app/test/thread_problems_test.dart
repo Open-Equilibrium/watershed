@@ -54,13 +54,21 @@ void main() {
     expectOne(signedOut);
     expectOne(mentioning(['Sign in', 'CLI']));
 
+    chat.host.failures['providerStatuses'] = 'offline';
+    await tap(tester, find.text('Refresh'));
+    expectOne(signedOut);
+    expectOne(find.textContaining('out of date'));
+    expect(chat.host.refreshedProviders, [_status(null).instance]);
     final gate = chat.host.gates['refreshProvider'] = Completer<void>();
     await tapAndPump(tester, find.text('Refresh'));
     expectOne(find.text('Refreshing...'));
     chat.host.providerStatusList = [_status(null)];
     await letArrive(tester, gate);
     expectNone(signedOut);
-    expect(chat.host.refreshedProviders, [_status(null).instance]);
+    expect(
+      chat.host.refreshedProviders,
+      List.filled(2, _status(null).instance),
+    );
 
     await chat.setActivity(_failed('run-1'));
     await tap(tester, find.byTooltip('Dismiss error'));

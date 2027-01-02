@@ -272,6 +272,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
     void chosen() => choose(onTap);
     return switch (entry.child) {
       final child? => MenuRow.custom(
+        label: entry.label,
         key: entry.key,
         leading: entry.leading,
         trailing: entry.trailing,
@@ -282,7 +283,7 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
       ),
       null => MenuRow(
         key: entry.key,
-        label: entry.label!,
+        label: entry.label,
         icon: entry.icon,
         leading: entry.leading,
         detail: entry.detail,

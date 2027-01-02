@@ -145,6 +145,7 @@ private func watchAccessibility(_ channel: FlutterMethodChannel) {
   let workspace = NSWorkspace.shared
   channel.setMethodCallHandler { call, result in
     switch call.method {
+    case "reduceMotion": result(workspace.accessibilityDisplayShouldReduceMotion)
     case "reduceTransparency": result(workspace.accessibilityDisplayShouldReduceTransparency)
     case "increaseContrast": result(workspace.accessibilityDisplayShouldIncreaseContrast)
     default: result(FlutterMethodNotImplemented)
@@ -154,6 +155,8 @@ private func watchAccessibility(_ channel: FlutterMethodChannel) {
     forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil,
     queue: .main
   ) { _ in
+    channel.invokeMethod(
+      "reduceMotion", arguments: workspace.accessibilityDisplayShouldReduceMotion)
     channel.invokeMethod(
       "reduceTransparency", arguments: workspace.accessibilityDisplayShouldReduceTransparency)
     channel.invokeMethod(

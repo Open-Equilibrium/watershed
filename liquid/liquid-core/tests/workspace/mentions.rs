@@ -451,3 +451,62 @@ fn a_row_whose_comment_waits_for_its_agent_moves_unless_its_page_would_close() {
         moving("Requests", dry).unwrap();
     }
 }
+
+#[test]
+fn links_do_not_ask_agents_at_posting_or_delivery() {
+    let mut asked = Asked::new();
+    let links = "See [@Builder](https://example.org \"Profile\") [@Builder](https://example.org/a\\(b) \
+         [[Team] @Builder](https://example.org) [profile](<https://example.org/@Builder> \"The team\") \
+         https://example.org/@Builder [profile](/@Builder) [@Builder](https://example.org) \
+         HTTPS://example.org/@Builder [profile](https://example.org/a(b)/@Builder)";
+    let shown: Vec<_> = liquid_core::comment_parts(links)
+        .filter_map(|part| part.1)
+        .collect();
+    assert_eq!(shown.len(), 9);
+    let reference = "[@Builder][team] @Writer\n\n[team]: /@Builder";
+    assert_eq!(liquid_core::mentioned_names(reference), ["Writer"]);
+    let nested = "[![@Builder](/avatar) @Builder](/profile) @Writer";
+    assert_eq!(liquid_core::mentioned_names(nested), ["Writer"]);
+    assert_eq!(
+        liquid_core::comment_parts(nested).next().unwrap().0,
+        "![@Builder](/avatar) @Builder"
+    );
+    assert_eq!(shown[1], "https://example.org/a(b");
+    assert_eq!(shown.last().unwrap(), "https://example.org/a(b)/@Builder");
+    let url = "https://example.org/docs/[slug](draft)/@Builder";
+    asked.say(url, &[named("Builder")]);
+    assert!(asked.w.starts().unwrap().is_empty());
+    assert_eq!(
+        liquid_core::comment_parts(url).collect::<Vec<_>>(),
+        [(url, Some(url.into()), false)]
+    );
+    assert_eq!(
+        liquid_core::mentioned_names(&format!("{url} [@Builder](/b) @Writer")),
+        ["Writer"]
+    );
+    asked.say(links, &[named("Builder")]);
+    assert!(asked.w.starts().unwrap().is_empty());
+    let comment = asked.say(&format!("{links} @Builder"), &[named("Builder")]);
+    assert_eq!(asked.stale(), None);
+    apply(
+        &mut asked.w,
+        Mutation::EditComment {
+            page: asked.page.clone(),
+            comment,
+            text: links.into(),
+        },
+    )
+    .unwrap();
+    assert!(asked.stale().is_some());
+}
+
+#[test]
+fn unclosed_labels_leave_later_links_and_mentions_intact() {
+    let plain = "[".repeat(liquid_core::MAX_COMMENT / 2);
+    let text = format!("{plain}\n[profile](/a(b)/@Builder) @Writer");
+    assert_eq!(liquid_core::mentioned_names(&text), ["Writer"]);
+    assert_eq!(
+        liquid_core::comment_parts(&plain).next(),
+        Some((plain.as_str(), None, false))
+    );
+}

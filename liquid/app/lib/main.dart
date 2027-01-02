@@ -80,8 +80,8 @@ Future<void> main(List<String> args) async {
   SettingsFile kept(String name) =>
       SettingsFile(File('$settings/$name.json'), unread.problem);
   final appearance = await AppearanceController.load(kept('appearance'));
+  if (Platform.isMacOS) await watchAccessibility();
   runApp(OpeningLiquid(appearance.value));
-  unawaited(watchAccessibility());
   if (!await loadNative(appearance.value, _init)) return;
   if (Platform.isMacOS || Platform.isLinux) {
     final data = dataDirectory(Platform.environment, defaultTargetPlatform);

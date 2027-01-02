@@ -7,6 +7,7 @@ use pulldown_cmark::{
 
 use crate::address_kind::on_the_web;
 use crate::markdown_escape::{destination, escape};
+use crate::markdown_limits::{MAX_DEPTH, Tables};
 use crate::section::{MAX_INDENT, VALUE};
 use crate::value_link::{VALUE_LINK, id_in};
 use crate::{Callout, CalloutId, CalloutKind, TextMark, TextStyle};
@@ -136,6 +137,9 @@ fn mark_of(tag: &Tag) -> Option<TextMark> {
 
 #[derive(Default)]
 pub(crate) struct Reader {
+    cells_as_lines: bool,
+    pub(crate) tables: Tables,
+    pub(crate) plain: Vec<usize>,
     pasted: bool,
     literal: bool,
     chat: bool,
@@ -149,6 +153,8 @@ pub(crate) struct Reader {
     line: Option<Line>,
     span: Option<Range<usize>>,
     marks: Vec<TextMark>,
+    emphasis: usize,
+    opened: Vec<usize>,
     lists: Vec<Option<u64>>,
     quotes: Vec<Option<Callout>>,
     callouts: usize,
@@ -173,8 +179,9 @@ pub(crate) struct ValueLink {
 impl Reader {
     pub(crate) fn chat() -> Self {
         Self {
-            pasted: true,
             chat: true,
+            pasted: true,
+            tables: Tables::chat(),
             ..Self::default()
         }
     }
@@ -186,6 +193,11 @@ impl Reader {
                 Event::End(_) => self.skipping -= 1,
                 _ => {}
             }
+            return;
+        }
+        if matches!(event, Event::Start(_)) && self.plain.binary_search(&range.start).is_ok() {
+            self.raw(&body[range]);
+            self.skipping = 1;
             return;
         }
         if self.pasted
@@ -339,7 +351,11 @@ impl Reader {
             });
         }
         let mut marks = self.marks.clone();
-        marks.extend(extra);
+        if let Some(mark) = extra
+            && !marks.contains(&mark)
+        {
+            marks.push(mark);
+        }
         marks.retain(|mark| self.placed || id_in(mark).is_none());
         let line = self.line.as_mut().expect("an open line");
         match line.runs.last_mut() {
@@ -363,6 +379,30 @@ impl Reader {
         self.line = Some(line);
         self.close();
     }
+}
+
+pub(crate) fn comment(text: &str) -> Vec<Item> {
+    let mut protected = String::new();
+    let mut at = 0;
+    for (range, url, _) in crate::mention::comment_ranges(text) {
+        if !text[range.clone()].starts_with(['h', 'H']) {
+            continue;
+        }
+        protected.push_str(&text[at..range.start]);
+        protected.push('<');
+        protected.push_str(&url.replace('|', "%7C"));
+        protected.push('>');
+        at = range.end;
+    }
+    protected.push_str(&text[at..]);
+    read_all(
+        &protected,
+        Reader {
+            cells_as_lines: true,
+            ..Reader::default()
+        },
+    )
+    .items
 }
 
 pub fn parse(text: &str) -> Vec<Item> {
@@ -504,8 +544,8 @@ pub fn clipboard(mut items: Vec<Item>) -> (String, String) {
 
 pub fn paste(text: &str, ours: bool) -> Vec<Item> {
     let reader = Reader {
-        pasted: true,
         literal: !ours,
+        pasted: true,
         ..Reader::default()
     };
     blocks(text, reader)
@@ -538,6 +578,7 @@ pub fn copy(lines: &[Line]) -> String {
 pub fn chat_task_markers(text: &str) -> Vec<usize> {
     let reader = Reader {
         pasted: true,
+        tables: Tables::chat(),
         ..Reader::default()
     };
     let mut normal = read_all(text, reader).tasks.into_iter().peekable();
@@ -578,7 +619,8 @@ fn read_from(
         true => options(),
         false => options() | Options::ENABLE_GFM,
     };
-    for (event, range) in Parser::new_ext(body, options).into_offset_iter() {
+    let input = reader.prepare(body, options);
+    for (event, range) in Parser::new_ext(&input, options).into_offset_iter() {
         reader.at = start + range.start..start + range.end;
         if reader.skipping == 0 && matches!(event, Event::TaskListMarker(_)) {
             reader.tasks.push(start + range.start);
@@ -595,12 +637,11 @@ fn read_from(
             && take(range.start, &mut target, label)
         {
             let from = reader.marks.len();
-            reader.marks.extend(
-                marks
-                    .iter()
-                    .filter(|m| !matches!(m, TextMark::Link(_)))
-                    .cloned(),
-            );
+            for mark in marks {
+                if !matches!(mark, TextMark::Link(_)) && !reader.marks.contains(mark) {
+                    reader.marks.push(mark.clone());
+                }
+            }
             reader.push(VALUE, Some(TextMark::mention(target)));
             reader.marks.truncate(from);
             reader.skipping = 1;
@@ -710,6 +751,12 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: Range<usize>) {
                 }
             }
         }
+        Tag::BlockQuote(_) | Tag::List(_)
+            if reader.lists.len() + reader.quotes.len() >= MAX_DEPTH =>
+        {
+            reader.raw(&body[range]);
+            reader.skipping = 1;
+        }
         Tag::BlockQuote(kind) => reader.quote(kind),
         Tag::CodeBlock(CodeBlockKind::Indented) if reader.literal => {
             let start = body[..range.start].rfind('\n').map_or(0, |at| at + 1);
@@ -746,17 +793,31 @@ fn start(reader: &mut Reader, body: &str, tag: Tag, range: Range<usize>) {
                 _ => TextStyle::Bullet,
             });
         }
-        Tag::Table(_) => {
+        Tag::Table(columns) => {
+            let rows = body[range.clone()].lines().count().saturating_sub(1);
+            if !reader.tables.accept(rows, columns.len()) {
+                reader.raw(&body[range]);
+                reader.skipping = 1;
+                return;
+            }
             reader.close();
-            reader.table = Some(Vec::new());
+            reader.table = (!reader.cells_as_lines).then(Vec::new);
         }
         Tag::TableHead | Tag::TableRow => {
             if let Some(table) = &mut reader.table {
                 table.push(Vec::new());
             }
         }
-        Tag::TableCell => reader.cell = Some(String::new()),
-        Tag::Emphasis | Tag::Strong | Tag::Strikethrough => reader.marks.extend(mark_of(&tag)),
+        Tag::TableCell => reader.cell = reader.table.as_ref().map(|_| String::new()),
+        Tag::Emphasis | Tag::Strong | Tag::Strikethrough => {
+            reader.emphasis += 1;
+            if let Some(mark) = mark_of(&tag)
+                && !reader.marks.contains(&mark)
+            {
+                reader.opened.push(reader.emphasis);
+                reader.marks.push(mark);
+            }
+        }
         Tag::Link { dest_url, .. } => reader.marks.push(TextMark::Link(dest_url.to_string())),
         Tag::Image { dest_url, .. } => {
             reader.image = Some((dest_url.to_string(), String::new(), range));
@@ -810,9 +871,19 @@ fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usiz
         }
         TagEnd::Table => {
             if let Some(table) = reader.table.take() {
-                reader.add(Item::Table(table));
+                if reader.chat
+                    && table
+                        .iter()
+                        .flatten()
+                        .any(|cell| cell.contains(['\t', '\n']))
+                {
+                    reader.raw(&body[range]);
+                } else {
+                    reader.add(Item::Table(table));
+                }
             }
         }
+        TagEnd::TableCell if reader.cells_as_lines => reader.close(),
         TagEnd::TableCell => {
             if let (Some(cell), Some(table)) = (reader.cell.take(), &mut reader.table)
                 && let Some(row) = table.last_mut()
@@ -820,7 +891,14 @@ fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usiz
                 row.push(cell);
             }
         }
-        TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link => {
+        TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough => {
+            if reader.opened.last() == Some(&reader.emphasis) {
+                reader.opened.pop();
+                reader.marks.pop();
+            }
+            reader.emphasis -= 1;
+        }
+        TagEnd::Link => {
             if let Some(TextMark::Link(url)) = reader.marks.pop()
                 && let Some(cell) = &mut reader.cell
                 && !url.is_empty()

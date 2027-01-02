@@ -7,6 +7,7 @@ import '../agent/session_menus.dart';
 import '../confirm.dart';
 import '../controls.dart';
 import '../entry_switch.dart';
+import '../foreground_timer.dart';
 import '../menu.dart';
 import '../rust/api/capabilities.dart';
 import '../rust/api/hosts.dart';
@@ -43,8 +44,7 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
   int _versionChanges = 0;
 
   late final bool _showIsolation;
-  late final Timer _recheck;
-  late final AppLifecycleListener _lifecycle;
+  ForegroundTimer? _recheck;
 
   @override
   void initState() {
@@ -64,23 +64,18 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
         }
       });
     }
-    _recheck = Timer.periodic(const Duration(seconds: 10), (_) => _checkAll());
-    _lifecycle = AppLifecycleListener(onResume: _checkAll);
-    _checkAll();
+    _recheck = ForegroundTimer(Duration.zero, _checkAll);
   }
 
   @override
   void dispose() {
-    _recheck.cancel();
-    _lifecycle.dispose();
+    _recheck?.cancel();
     super.dispose();
   }
 
   void _checkAll() {
-    for (final address in <String?>[
-      null,
-      for (final host in widget.hosts.value.hosts) host.address,
-    ]) {
+    _recheck = ForegroundTimer(const Duration(seconds: 10), _checkAll);
+    for (final address in widget.hosts.addresses) {
       unawaited(_check(address));
     }
   }
@@ -95,7 +90,7 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
         );
     _checking.remove(address);
     if (!mounted) return;
-    setState(() => _checks[address] = check);
+    if (_checks[address] != check) setState(() => _checks[address] = check);
     if (check.reach == .connected) {
       unawaited(widget.hosts.refreshFollows(address).catchError((Object _) {}));
       unawaited(_readVersionCheck(address));
@@ -110,12 +105,10 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
           .host(address, environment)
           .capabilitiesVersions();
       if (!mounted || changes != _versionChanges) return;
-      setState(
-        () => _versionChecks[address] = (
-          environment: environment,
-          on: versions.check,
-        ),
-      );
+      final next = (environment: environment, on: versions.check);
+      if (_versionChecks[address] != next) {
+        setState(() => _versionChecks[address] = next);
+      }
     } on Object catch (error) {
       debugPrint('Liquid could not read the version check of a host: $error');
     }

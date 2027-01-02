@@ -4,6 +4,7 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::database::LinkedRow;
 use crate::role::Scope;
 use crate::store::Store;
+use crate::workspace_index::Linking;
 use crate::{
     Actor, Area, BlockId, Changed, CommentId, Document, Error, Found, IndexEntry, IndexWrite,
     PageId, Permission, RowId, TextMark, Workspace, block_of, markdown, section,
@@ -101,7 +102,7 @@ pub(crate) fn target(mark: &TextMark) -> Option<PageId> {
 }
 
 fn comment_lines(text: &str) -> impl Iterator<Item = markdown::Line> {
-    markdown::parse(text).into_iter().filter_map(|item| {
+    markdown::comment(text).into_iter().filter_map(|item| {
         let markdown::Item::Line(mut line) = item else {
             return None;
         };
@@ -443,18 +444,19 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Vec<LinkSource>, Error> {
         let mut links = Vec::new();
         let only = BTreeSet::from([row.clone()]);
-        let mut targets = self.came_from(table, Some(&only))?;
-        targets
-            .entry(table.clone())
-            .or_default()
-            .insert(row.clone());
         for source in self.link_dependents(table)? {
             let Ok(Some(title)) = self.shown_table(reader, &source) else {
                 continue;
             };
-            let Ok(cells) = self.linking_cells(&source, table, Some(&only)) else {
+            let Ok(Linking { cells, mut targets }) =
+                self.linking_cells(&source, table, Some(&only))
+            else {
                 continue;
             };
+            targets
+                .entry(table.clone())
+                .or_default()
+                .insert(row.clone());
             let fields = self.database(&source)?.map(|database| database.fields);
             for field in fields.into_iter().flatten() {
                 let own = |id: &RowId| source == *table && id == row;

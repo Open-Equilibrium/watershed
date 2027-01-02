@@ -63,7 +63,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<List<String>> addRepositories({
     required String area,
     String? parent,
-    required List<BridgeSourceRepository> repositories,
+    required List<SourceRepository> repositories,
   });
 
   Future<BridgeRoutineOutcome> addRequestedRoutine({
@@ -82,7 +82,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     String? after,
     required BridgeSourceList list,
     required String name,
-    required BridgeSourceTabSetup tabSetup,
+    required SourceTabSetup tabSetup,
   });
 
   static Future<void> adoptFile({required String dir, required String file}) =>
@@ -280,7 +280,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> changeRepository({
     required String sourceId,
-    required BridgeSourceRepository repositoryTo,
+    required SourceRepository repositoryTo,
   });
 
   Future<List<BridgeThreadChanges>> changesToReview({required String page});
@@ -340,7 +340,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required BridgeRegion region,
   });
 
-  Future<BridgeClipboard> copyCells({
+  Future<Clipboard> copyCells({
     required BridgeCellRange range,
     List<String>? names,
     required BridgeRegion region,
@@ -349,7 +349,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   Future<BridgeApplied?> cutCells({
     required BridgeCellRange range,
     required BridgeRegion region,
-    required BridgeClipboard copied,
+    required Clipboard copied,
   });
 
   Future<void> dayBegan();
@@ -431,8 +431,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> followRepositoryRename({
     required String sourceId,
-    required BridgeSourceRepository repositoryFrom,
-    required BridgeSourceRepository repositoryTo,
+    required SourceRepository repositoryFrom,
+    required SourceRepository repositoryTo,
   });
 
   Future<void> forgetTakenOut({
@@ -556,7 +556,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   BridgeReader pagesReader({required String area});
 
   Future<BridgePastedCells> pasteCells({
-    required BridgeClipboard clipboard,
+    required Clipboard clipboard,
     required BridgePasteTarget target,
     required BridgeRegion region,
     BridgeAnswers? answers,
@@ -816,7 +816,7 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String sourceId,
     required String tabId,
     required String name,
-    required BridgeSourceTabSetup tabSetup,
+    required SourceTabSetup tabSetup,
   });
 
   Future<List<String>> valuesShown({

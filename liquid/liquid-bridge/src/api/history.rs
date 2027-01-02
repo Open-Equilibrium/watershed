@@ -1,7 +1,7 @@
 use flutter_rust_bridge::frb;
 
 use liquid_core::{
-    ActionId, Actor, Applied, Error, PageId, Purge, Restored, RevertKind, Workspace,
+    ActionId, Actor, Applied, Error, PageId, Purge, Restored, RevertKind, StaysWhy, Workspace,
 };
 
 use super::database::BridgeSaid;
@@ -250,20 +250,10 @@ pub struct BridgeReverted {
     pub moved: Option<BridgeMovedSince>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum BridgeStaysWhy {
-    Changed,
-    Rewritten,
-    AddedTo,
-    Moved,
-    Filled,
-    Purged,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeStays {
     pub what: String,
-    pub why: BridgeStaysWhy,
+    pub why: StaysWhy,
     pub count: i64,
 }
 

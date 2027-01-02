@@ -7,6 +7,7 @@ use meta_harness_core::{
 use serde_json::{Value, json};
 
 use crate::args::{Given, given};
+use crate::sessions::Refused;
 use crate::{USAGE, pretty};
 
 const MINUTE_MS: u64 = 60_000;
@@ -21,14 +22,19 @@ const EDITED: [&str; 7] = [
     "--delivery",
 ];
 
-pub(crate) async fn schedule(host: &remote::Host, args: &[&str]) -> Result<String, String> {
+pub(crate) async fn schedule(host: &remote::Host, args: &[&str]) -> Result<String, Refused> {
     match args {
-        ["list", rest @ ..] => list(host, rest).await,
+        ["list", rest @ ..] => Ok(list(host, rest).await?),
         ["add", rest @ ..] => {
             let given = edited("meta schedule add", rest)?;
             let [agent] = given.words("needs the name of a persistent agent")?;
-            let added = host.agent_routine_add(agent, routine(&given)?).await?;
-            told(&given, &added.id, added.webhook, "Added")
+            let routine = routine(&given)?;
+            let id = routine.id.clone().expect("assigned before sending");
+            let added = host
+                .agent_routine_add(agent, routine)
+                .await
+                .map_err(|error| Refused::uncertain(error, &id, "meta schedule list"))?;
+            Ok(told(&given, &added.id, added.webhook, "Added")?)
         }
         ["edit", rest @ ..] => {
             let given = edited("meta schedule edit", rest)?;
@@ -47,7 +53,7 @@ pub(crate) async fn schedule(host: &remote::Host, args: &[&str]) -> Result<Strin
             let task = listed(host, &given).await?;
             change(host, &given, &task, how, done).await
         }
-        _ => Err(format!("unknown schedule command\n{USAGE}")),
+        _ => Err(format!("unknown schedule command\n{USAGE}").into()),
     }
 }
 
@@ -70,9 +76,19 @@ async fn change(
     task: &Automation,
     change: TaskChange,
     done: &str,
-) -> Result<String, String> {
-    let webhook = host.change_task(&task.id, &task.created_at, change).await?;
-    told(given, &task.id, webhook, done)
+) -> Result<String, Refused> {
+    let run = matches!(change, TaskChange::RunNow);
+    let webhook = host
+        .change_task(&task.id, &task.created_at, change)
+        .await
+        .map_err(|error| {
+            if run {
+                Refused::uncertain(error, &task.id, "meta schedule list")
+            } else {
+                error.into()
+            }
+        })?;
+    Ok(told(given, &task.id, webhook, done)?)
 }
 
 fn told(
@@ -182,7 +198,7 @@ fn routine(given: &Given<'_>) -> Result<NewRoutine, String> {
         .prompt
         .ok_or("meta schedule add needs a non-empty --prompt TEXT")?;
     Ok(NewRoutine {
-        id: None,
+        id: Some(remote::fresh_id("task")),
         schedule: edit
             .schedule
             .ok_or("meta schedule add needs --every, --at, --once or --webhook")?,
@@ -344,6 +360,7 @@ mod tests {
     #[test]
     fn a_new_task_takes_one_valid_schedule_and_a_prompt() {
         let at = added(&["--at", "07:30", "--days", "mon,fri", "--prompt", "Plan."]).unwrap();
+        assert!(at.id.is_some());
         assert_eq!(
             (at.schedule.kind, at.schedule.weekdays),
             (ScheduleKind::FixedTime, vec![1, 5])

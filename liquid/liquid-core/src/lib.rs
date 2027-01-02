@@ -105,6 +105,7 @@ mod loss;
 mod markdown;
 mod markdown_escape;
 mod markdown_growing;
+mod markdown_limits;
 mod marked_version;
 mod marks;
 mod mcp_value;
@@ -131,6 +132,7 @@ mod patch;
 mod places;
 mod private_text;
 mod proposal;
+mod proposal_inputs;
 mod purge;
 mod trash;
 pub use trash::{TrashItem, Trashed};
@@ -343,7 +345,9 @@ pub use markdown::{
     parse as parse_markdown, paste as pasted_markdown,
 };
 pub use markdown_growing::{GrowingMarkdown, MarkdownPatch};
-pub use mention::{CommentQuote, KnownAgents, MAX_MENTIONS, Mentioned, mentioned_names};
+pub use mention::{
+    CommentQuote, KnownAgents, MAX_MENTIONS, Mentioned, comment_parts, mentioned_names,
+};
 pub use model::{
     Area, BlockKind, Code, GRID_COLUMNS, MAX_TILE_ROWS, PageEntry, TableEntry, Tile, View,
 };
@@ -364,8 +368,8 @@ pub use proposal::{FromTemplate, Proposal, Under};
 pub use repository_link::{GithubView, github_view};
 pub use restoring::{Restored, Restoring};
 pub use review::{
-    CodeReview, FieldMark, Pending, ReviewMarks, ReviewState, by_agent, reverting, reviewable,
-    settled, targets,
+    CodeReview, FieldMark, Pending, ReviewCursor, ReviewMarks, ReviewState, by_agent, reverting,
+    reviewable, settled, targets,
 };
 pub use review_lines::{ChangeLine, ThreadChanges};
 pub use review_work::WorkedOn;
@@ -448,12 +452,13 @@ pub use workspace_table::{Dependent, TableLoss};
 
 pub mod shared_types {
     pub use crate::{
-        AddressKind, AppAction, AppConnection, AppEntry, AssignedRow, BlockTurn, CalloutKind,
-        CapabilityFolder, ChartKind, ChartPoint, ChosenPairing, ColumnMember, Conversation,
-        ConversationThread, DrawingStyle, DrawnAt, Embed, FieldKind, FillLimit, FolderKind,
-        ImportMisfit, LineSetup, LineStyle, LinkKind, LinkedAgentHost, LostValue, MarkdownFile,
-        Misfit, MissingPart, OpenRow, OtherRow, OutsideState, Pen, RowTurn, SourceUser, TakenOut,
-        TemplateEntry, Tile, ValueMember,
+        AddressKind, Allows, AppAction, AppConnection, AppEntry, AssignedRow, BlockTurn,
+        CalloutKind, CapabilityFolder, ChartKind, ChartPoint, ChosenPairing, Clipboard,
+        ColumnMember, Conversation, ConversationThread, DrawingStyle, DrawnAt, Embed, FieldKind,
+        FillLimit, FolderKind, ImportMisfit, LineSetup, LineStyle, LinkKind, LinkedAgentHost,
+        LostValue, MarkdownFile, Misfit, MissingPart, NamedAgent, OpenRow, OtherRow, OutsideState,
+        Pen, RowTurn, Sensitive, SourceFilter, SourceRepository, SourceTabSetup, SourceUser,
+        StaysWhy, TakenOut, Template, TemplateEntry, Tile, ValueMember,
     };
 }
 

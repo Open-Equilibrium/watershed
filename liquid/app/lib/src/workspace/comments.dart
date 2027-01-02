@@ -377,7 +377,10 @@ Widget _passage(
   }
 
   if (!runs.any((r) => r.$2)) return show();
-  return withPageTitles(state, (_, _) => show());
+  return withPageTitles(state, [
+    for (final (text, page) in runs)
+      if (page) text,
+  ], (_, _) => show());
 }
 
 class const CommentsSliver({
@@ -640,9 +643,8 @@ class _CommentViewState() extends State<_CommentView> {
         bottom: WsMetrics.space3,
       ),
       decoration: comments.found == id ? roundedBox(ws.selected) : null,
-      child: MouseRegion(
-        onEnter: (_) => setState(() => _hovered = true),
-        onExit: (_) => setState(() => _hovered = false),
+      child: ActionRegion(
+        onHover: (over) => setState(() => _hovered = over),
         child: Focus(
           canRequestFocus: false,
           skipTraversal: true,
@@ -698,11 +700,8 @@ class _CommentViewState() extends State<_CommentView> {
                           if (!comments.closed)
                             PositionedDirectional(
                               end: 0,
-                              child: Opacity(
-                                opacity: _hovered || _focused || _menuOpen
-                                    ? 1
-                                    : 0,
-                                alwaysIncludeSemantics: true,
+                              child: Revealed(
+                                shown: _hovered || _focused || _menuOpen,
                                 child: DecoratedBox(
                                   decoration: roundedBox(ws.surface),
                                   child: _actions(context),

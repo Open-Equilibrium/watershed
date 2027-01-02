@@ -1,6 +1,6 @@
 const pictureTypes = {'image/png', 'image/jpeg', 'image/gif', 'image/webp'};
 
-const _mediaTypes = {
+const mediaTypes = {
   'png': 'image/png',
   'jpg': 'image/jpeg',
   'jpeg': 'image/jpeg',
@@ -25,4 +25,4 @@ String fileExtension(String name) {
   return dot <= 0 ? '' : name.substring(dot + 1).toLowerCase();
 }
 
-String mediaTypeOf(String name) => _mediaTypes[fileExtension(name)] ?? '';
+String mediaTypeOf(String name) => mediaTypes[fileExtension(name)] ?? '';

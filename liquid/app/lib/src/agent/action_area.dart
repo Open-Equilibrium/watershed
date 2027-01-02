@@ -10,7 +10,6 @@ import '../theme/tokens.g.dart';
 import 'agent_switch_notice.dart';
 import 'chat_settings.dart';
 import 'composer.dart';
-import 'handoff_dialog.dart';
 import 'handoff_notice.dart';
 import 'model_stand_in_notice.dart';
 import 'provider_subagent_bar.dart';
@@ -62,6 +61,12 @@ class _ActionAreaState() extends State<ActionArea> with Owns {
         ModelStandInNotice(state: state),
         _ArrivedWithout(state: state),
         AgentSwitchNotice(state: state),
+        ValueListenableBuilder(
+          valueListenable: state.thread.handoff,
+          builder: (context, move, _) => move == null || state.thread.leaving
+              ? const SizedBox.shrink()
+              : HandoffNotice(state: state, handoff: move),
+        ),
         ReplyChip(
           state: state,
           focus: widget.composerFocus,
@@ -79,7 +84,7 @@ class _ActionAreaState() extends State<ActionArea> with Owns {
             builder: (context, _) {
               final move = state.thread.handoff.value;
               final unfinished = state.unfinishedMoves.of(state.thread.key);
-              if (move != null) {
+              if (move != null && state.thread.leaving) {
                 return ConstrainedBox(
                   constraints: const BoxConstraints(
                     minHeight: actionAreaHeight,
@@ -94,12 +99,7 @@ class _ActionAreaState() extends State<ActionArea> with Owns {
                           onOpen: () =>
                               unawaited(state.openHandoffTarget(move)),
                         )
-                      : HandoffNotice(
-                          state: state,
-                          handoff: move,
-                          onRetry: () =>
-                              unawaited(handoffOpenThread(context, state)),
-                        ),
+                      : HandoffNotice(state: state, handoff: move),
                 );
               }
               if (state.thread.listed?.thread.signals.providerSubagent ??

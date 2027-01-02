@@ -92,6 +92,7 @@ class _ComposerQueueState() extends State<ComposerQueue> with Waits {
   @override
   Widget build(BuildContext context) {
     final turns = widget.turns;
+    final drafts = widget.state.composerDrafts;
     return Column(
       mainAxisSize: .min,
       crossAxisAlignment: .stretch,
@@ -102,6 +103,26 @@ class _ComposerQueueState() extends State<ComposerQueue> with Waits {
             child: LayoutBuilder(
               builder: (context, room) => Column(
                 children: [
+                  for (final message in drafts.waiting)
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OneLine(
+                            message.preview,
+                            compactStyle(context.ws.textMuted),
+                          ),
+                        ),
+                        _QueueIcon(
+                          icon: LucideIcons.pencil,
+                          message: drafts.canRecover
+                              ? 'Edit in the composer'
+                              : 'Finish the current draft first',
+                          onTap: drafts.canRecover
+                              ? () => drafts.recover(message)
+                              : null,
+                        ),
+                      ],
+                    ),
                   for (final (index, turn) in _shown.indexed)
                     _row(context, index, turn, narrow: room.maxWidth < _narrow),
                 ],

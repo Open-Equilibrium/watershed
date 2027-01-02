@@ -49,6 +49,7 @@ void main() {
   test('a custom color is kept per tool and comes back after a restart', () {
     final before = BoardTools()..customInks[.pen] = '#123456';
     final after = BoardTools()..restore(before.toJson());
+    expect(after.tool, BoardTool.lasso);
     expect(after.customInks, {BoardTool.pen: '#123456'});
   });
 

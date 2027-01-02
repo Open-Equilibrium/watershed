@@ -168,6 +168,7 @@ fn replacing_a_bound_line_preserves_layer_order_and_undo_restores_the_binding() 
     assert!(drawing.elements.iter().map(|(_, e)| e).eq(&elements));
     let id = |i: usize| drawing.elements[i].0.clone();
     let change = |i| ElementChange {
+        doc_page: None,
         id: id(i),
         frame: frame(1., 2., 3., 4.),
         color: InkColor::Blue,
@@ -311,4 +312,59 @@ fn restoring_lists_the_drawing_and_later_sentence_it_removes() {
     let drawing = change(&board);
     assert!(drawing.before.as_deref().unwrap().starts_with('1'));
     assert!(drawing.after.as_deref().unwrap().starts_with('0'));
+}
+
+#[test]
+fn a_waiting_removal_keeps_an_edited_shape() {
+    let (mut w, _, page) = private_page("Plan");
+    let agent = scribe(&mut w, liquid_core::Template::CanSuggest);
+    let (board, view) = block(
+        &mut w,
+        Mutation::AddWhiteboardBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        },
+    );
+    let edit = |add, change, remove| Mutation::EditDrawing {
+        page: page.clone(),
+        block: board.clone(),
+        add,
+        change,
+        remove,
+    };
+    apply(&mut w, edit(vec![rectangle()], vec![], vec![])).unwrap();
+    let id = w
+        .drawing(&page, &board, 0..1)
+        .unwrap()
+        .unwrap()
+        .elements
+        .remove(0)
+        .0;
+    let removals = [
+        edit(vec![], vec![], vec![id.clone()]),
+        remove_view(&page, &view),
+    ];
+    let waiting = removals.map(|change| {
+        let proposed = apply_as(&mut w, &agent, change).unwrap();
+        id_of!(Proposal, proposed.created.unwrap())
+    });
+    let change = ElementChange {
+        id,
+        doc_page: None,
+        frame: rectangle().frame,
+        color: InkColor::Pink,
+        width: 1,
+        text: None,
+        arrowhead: None,
+        binding: Binding::default(),
+    };
+    apply(&mut w, edit(vec![], vec![change], vec![])).unwrap();
+    w = Workspace::open(w.into_store()).unwrap();
+    for proposal in waiting {
+        assert!(matches!(
+            w.approve(&owner(), &liquid_core::Permission::Owner, &proposal),
+            Err(Error::Refused(_))
+        ));
+    }
 }

@@ -2267,6 +2267,18 @@ pub(crate) struct RowValues<'a> {
 }
 
 impl RowValues<'_> {
+    pub fn live_values(&self, row: &RowId) -> HashMap<String, Cell> {
+        model::live_in(self.doc, &self.rows, row.as_str())
+            .map_or_else(HashMap::new, |_| self.get(row))
+    }
+
+    pub fn live_rows(&self) -> impl Iterator<Item = RowId> {
+        self.doc
+            .map_range(&self.rows, ..)
+            .filter(|item| !model::deleted(self.doc, &item.id()))
+            .map(|item| RowId::stored(&item.key))
+    }
+
     pub fn get(&self, row: &RowId) -> HashMap<String, Cell> {
         cells(self.doc, &self.rows, row.as_str(), &self.fields)
     }
@@ -2873,7 +2885,7 @@ pub(crate) fn copy(
         if let (Some(link), Some(tables)) = (link, rows_with)
             && let Some(kept) = template::Kept::of(tables, &BlockId::stored(link))
         {
-            linked.insert(field.id.clone(), kept);
+            linked.insert(field.id.clone(), (link == from_block.as_str(), kept));
         }
     }
     let given = match rows_with {
@@ -2905,8 +2917,18 @@ pub(crate) fn copy(
             if matches!(cell, Cell::Agent(_)) {
                 continue;
             }
-            if let (Cell::Links(rows), Some(kept)) = (&mut cell, linked.get(&field)) {
+            if let (Cell::Links(rows), Some(&(own, kept))) = (&mut cell, linked.get(&field)) {
                 rows.retain(|row| kept.keeps(row));
+                if own {
+                    for row in rows.iter() {
+                        if let Some(redirect) = row_move::moved(from, from_block, row) {
+                            let (table, id) = redirect.to;
+                            let table = BlockId::stored(&names.of(table.as_str()));
+                            let link = row_move::Moved::link((table, id));
+                            row_move::point(to, to_block, row, &link)?;
+                        }
+                    }
+                }
                 if rows.is_empty() {
                     continue;
                 }

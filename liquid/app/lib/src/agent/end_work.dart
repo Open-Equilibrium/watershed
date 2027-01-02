@@ -33,7 +33,34 @@ Future<void> showEndWork(
       builder: (context, queues) => _EndWork(queues),
     ),
   );
-  if (confirmed == true) await state.endWork(await load);
+  if (confirmed != true) return;
+  final queues = await load;
+  if (places.any(
+    (at) =>
+        state.environmentOf(at.address) != at.environment &&
+        state.answers(at.address),
+  )) {
+    final current = [
+      for (final at in state.reachingLostTools)
+        if (places.any(
+          (old) =>
+              old.address == at.address &&
+              old.root == at.root &&
+              old.thread == at.thread,
+        ))
+          at,
+    ];
+    if (context.mounted && current.isNotEmpty) {
+      await showEndWork(context, state, current);
+    } else {
+      state.notify(
+        .warning,
+        'Another agent host answers at this address now. Nothing was stopped.',
+      );
+    }
+    return;
+  }
+  await state.endWork(queues);
 }
 
 class const _EndWork(final ThreadQueues queues) extends StatelessWidget {

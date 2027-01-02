@@ -125,6 +125,9 @@ impl<S: Store> Workspace<S> {
                 continue;
             };
             for row in rows {
+                if database::any_row(doc, table, &row).is_none() {
+                    continue;
+                }
                 let before = went_to(doc, &entry, &row, change.deps());
                 let after = went_to(doc, &entry, &row, &[*hash]);
                 let here = (table.clone(), row);

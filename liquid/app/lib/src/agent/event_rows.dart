@@ -200,6 +200,7 @@ class _EventRowState() extends State<EventRow> {
           ),
         if (action != null)
           SideThreadTrigger(
+            key: ValueKey((widget.state.thread.key, event.thread)),
             onOpen: event.kind == .subagent
                 ? (intent) => openThread!(event.thread!, intent)
                 : null,

@@ -349,7 +349,20 @@ impl Thread {
     }
 
     pub fn git(&self) -> crate::Git {
-        crate::Git::new(self.client.clone(), self.folder(), Some(self.id.clone()))
+        let mut git = crate::Git::new(self.client.clone(), self.folder(), Some(self.id.clone()));
+        git.follow = Some(self.clone());
+        git
+    }
+
+    pub(crate) async fn changed_folder(&self, cwd: &str) -> String {
+        let mut updates = self.state().lineage.subscribe();
+        loop {
+            let folder = self.folder();
+            if folder != cwd {
+                return folder;
+            }
+            updates.changed().await.expect("the thread owns the sender");
+        }
     }
 
     pub async fn set_branch(
@@ -376,6 +389,7 @@ impl Thread {
             let thread = &mut state.projection.thread;
             thread["branch"] = json!(branch);
             thread["worktreePath"] = json!(worktree);
+            state.lineage.send_replace(());
         }
         Ok(())
     }

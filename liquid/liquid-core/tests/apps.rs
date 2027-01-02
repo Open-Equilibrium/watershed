@@ -2565,3 +2565,94 @@ fn a_connected_app_is_named_before_and_after_trashing_its_table() {
     let error = app_error(w.run_query_with(&page, &app, &owner_call(), "peek", Value::Null));
     assert!(error.contains("Agenda"), "{error}");
 }
+
+#[test]
+fn waiting_removals_watch_the_app_name_and_the_named_draft_file_or_connection() {
+    let (mut w, _, page) = app_workspace();
+    let agent = scribe(&mut w, Template::CanSuggest);
+    let (app, view) = create_app(&mut w, &page, HABITS);
+    let tasks = table(&mut w, &page, "Tasks").0;
+    let other = table(&mut w, &page, "Other").0;
+    bind_tasks(&mut w, &page, &app, Some(&tasks));
+    draft_file(&mut w, &page, &app, "notes.ts", "old");
+    let changes = [
+        Mutation::RemoveAppDraftFile {
+            page: page.clone(),
+            block: app.clone(),
+            path: "notes.ts".into(),
+        },
+        Mutation::RemoveAppDraftConnection {
+            page: page.clone(),
+            block: app.clone(),
+            alias: "tasks".into(),
+        },
+    ];
+    let ids = changes.map(|change| {
+        id_of!(
+            Proposal,
+            apply_as(&mut w, &agent, change).unwrap().created.unwrap()
+        )
+    });
+    let filed = w.into_store();
+    w = Workspace::open(filed.clone()).unwrap();
+    run_apps(&mut w);
+    apply(
+        &mut w,
+        Mutation::RenameView {
+            page: page.clone(),
+            view,
+            title: "Agenda".into(),
+        },
+    )
+    .unwrap();
+    for id in &ids {
+        assert!(matches!(
+            w.approve(&owner(), &Permission::Owner, id),
+            Err(Error::Refused(_))
+        ));
+    }
+    w = Workspace::open(filed).unwrap();
+    run_apps(&mut w);
+    draft_file(&mut w, &page, &app, "notes.ts", "new");
+    bind_tasks(&mut w, &page, &app, Some(&other));
+    for id in &ids {
+        assert!(matches!(
+            w.approve(&owner(), &Permission::Owner, id),
+            Err(Error::Refused(_))
+        ));
+    }
+    draft_file(&mut w, &page, &app, "notes.ts", "old");
+    w.approve(&owner(), &Permission::Owner, &ids[0]).unwrap();
+}
+
+#[test]
+fn reviews_follow_tables_removed_by_an_app() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, LIST);
+    let items = table_id(&mut w, "Items");
+    let item = row(&mut w, &items);
+    let parent = w.row_page(&items, &item).unwrap();
+    let (child, home) = table(&mut w, &parent, "Costs");
+    apply(&mut w, show_table(&page, &child)).unwrap();
+    apply(&mut w, remove_view(&parent, &home)).unwrap();
+    let agent = scribe(&mut w, Template::CanEdit);
+    apply_as(&mut w, &agent, new_row(&child, vec![])).unwrap();
+    let mut cursor = liquid_core::ReviewCursor::default();
+    let (_, mut shown) = w.reviews_since(&mut cursor).unwrap();
+    assert_eq!(shown.len(), 1);
+    assert_eq!(shown[0].pages, from_ref(&page));
+    w.run_action(
+        &page,
+        &app,
+        &owner_call(),
+        "remove",
+        json!({"id": item.to_string()}),
+    )
+    .unwrap();
+    assert!(w.database(&child).unwrap().is_none());
+    let (prepend, mut next) = w.reviews_since(&mut cursor).unwrap();
+    if prepend {
+        next.append(&mut shown);
+    }
+    assert_eq!(next, w.to_review().unwrap());
+}

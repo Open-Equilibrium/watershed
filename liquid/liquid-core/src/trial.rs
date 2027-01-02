@@ -29,6 +29,7 @@ impl<S: Store> Workspace<S> {
             (self.replica, self.files_waiting) = (replica, waiting);
             self.commented = None;
             self.joined.clear();
+            self.reviewed.invalidate();
             self.changes += 1;
         }
         let (found, _) = tried?;

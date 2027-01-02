@@ -1,4 +1,4 @@
-import '../rust/api/source.dart';
+import '../rust/third_party/liquid_core.dart';
 
 final _named = RegExp(r'^([A-Za-z0-9_-]+)/([A-Za-z0-9._-]+?)(?:\.git)?$');
 final _remote = RegExp(
@@ -7,17 +7,16 @@ final _remote = RegExp(
   caseSensitive: false,
 );
 
-BridgeSourceRepository? _of(RegExpMatch? match) => match == null
-    ? null
-    : BridgeSourceRepository(owner: match[1]!, name: match[2]!);
+SourceRepository? _of(RegExpMatch? match) =>
+    match == null ? null : SourceRepository(owner: match[1]!, name: match[2]!);
 
-BridgeSourceRepository? githubRemoteOf(String? remote) =>
+SourceRepository? githubRemoteOf(String? remote) =>
     _of(_remote.firstMatch(remote?.trim() ?? ''));
 
-BridgeSourceRepository? repositoryOf(String text) =>
+SourceRepository? repositoryOf(String text) =>
     _of(_named.firstMatch(text.trim())) ?? githubRemoteOf(text);
 
-String keyOf(BridgeSourceRepository repository) =>
+String keyOf(SourceRepository repository) =>
     '${repository.owner}/${repository.name}'.toLowerCase();
 
 final _url = RegExp(
@@ -27,7 +26,7 @@ final _url = RegExp(
 final _scp = RegExp(r'^(?:[^@/\s]+@)?([^:/\s]+):/*(.+?)(?:\.git)?/?$');
 const _usualPorts = {'https': '443', 'http': '80', 'ssh': '22'};
 
-String githubKeyOf(BridgeSourceRepository repository) =>
+String githubKeyOf(SourceRepository repository) =>
     'github.com/${keyOf(repository)}';
 
 String? remoteKeyOf(String? remote) {

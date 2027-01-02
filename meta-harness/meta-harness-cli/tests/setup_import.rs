@@ -18,5 +18,6 @@ fn setup_import_requires_a_person_and_a_terminal_before_connecting() {
         assert!(String::from_utf8_lossy(&output.stderr).contains(reason));
         command.env(meta_harness_core::T3_THREAD, "fixture");
     }
+    assert!(command.arg("--help").output().unwrap().status.success());
     assert!(!home.exists());
 }

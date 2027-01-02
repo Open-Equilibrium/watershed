@@ -79,6 +79,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a finger tap exposes a working Block handle', (tester) async {
+    await section(tester);
+    final code = views()[2];
+    await tester.tap(slot(code));
+    await tester.pumpAndSettle();
+    await tap(tester, handle(code));
+    expectOne(find.byKey(const Key('block history')));
+  });
+
   testWidgets('a selected handle stays inside the Page viewport', (
     tester,
   ) async {

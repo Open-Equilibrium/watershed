@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter/semantics.dart';
 
 import '../notifications/notification_gate.dart';
 import '../notifications/notification_settings.dart';
@@ -13,6 +14,7 @@ import 'thread_list.dart';
 class ThreadNotifications(
   final SessionState _state,
   final NotificationSettingsController _settings, {
+  required final ValueChanged<String> announce,
   required final Listenable shown,
   required final bool Function(HostThread listed) isShown,
   required final void Function(HostThread listed) onOpen,
@@ -21,6 +23,7 @@ class ThreadNotifications(
     _mode = _settings.value.mode;
     _lifecycle = AppLifecycleListener(onResume: _withdrawAll);
     _system.onOpen = _openNotified;
+    SemanticsBinding.instance.addSemanticsEnabledListener(_observe);
     _state.recent.addListener(_observe);
     _state.hostProblems.addListener(_observe);
     _state.sidebar.addListener(_scopeChanged);
@@ -45,6 +48,7 @@ class ThreadNotifications(
   };
 
   void dispose() {
+    SemanticsBinding.instance.removeSemanticsEnabledListener(_observe);
     _state.recent.removeListener(_observe);
     _state.hostProblems.removeListener(_observe);
     _state.sidebar.removeListener(_scopeChanged);
@@ -63,7 +67,10 @@ class ThreadNotifications(
   });
 
   void _observe() {
-    if (!_settings.value.watches) return _unwatch(const {});
+    if (!_settings.value.watches &&
+        !SemanticsBinding.instance.semanticsEnabled) {
+      return _unwatch(const {});
+    }
     final answering = {
       for (final address in _state.hostAddresses)
         ?_state.environmentOf(address),
@@ -191,7 +198,11 @@ class ThreadNotifications(
     };
     if (mode.heard) _system.play(kind);
     if (_focused) {
-      if (inApp && !isShown(listed)) {
+      if (isShown(listed)) {
+        if (need == null || need == .failed || need == .limited) {
+          announce(title);
+        }
+      } else if (inApp) {
         _closeNotice(thread);
         _notices[thread] = _state.notify(
           switch (need) {

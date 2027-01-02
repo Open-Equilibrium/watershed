@@ -42,6 +42,10 @@ class KeptTabs(final LiquidWorkspace _workspace, final RowPages _rows) {
         if (value != null) _saved['tab/$at'] = value;
       }
       tabs = [for (final value in kept) keptJson(value)];
+      _rows.show(this, [
+        for (final tab in tabs)
+          if (tab['page'] case final String page) page,
+      ]);
       selected = switch (index['selected']) {
         final int at when at >= 0 && at < tabs.length => at,
         _ => 0,
@@ -50,6 +54,11 @@ class KeptTabs(final LiquidWorkspace _workspace, final RowPages _rows) {
         tabs.removeAt(selected);
         if (selected > 0 && selected == tabs.length) selected--;
       }
+      await Future.wait([
+        for (final (at, tab) in tabs.indexed)
+          if (at != selected && tab['row'] != null && tab['page'] is String)
+            _rows.find(tab['page'] as String).catchError((Object _) => null),
+      ]);
     } on Object {
       tabs = const [];
     }
@@ -74,6 +83,10 @@ class KeptTabs(final LiquidWorkspace _workspace, final RowPages _rows) {
   }
 
   Future<void> save(List<Map<String, Object?>> tabs, int selected) {
+    if (selected >= _most) {
+      tabs = [...tabs.take(_most - 1), tabs[selected]];
+      selected = _most - 1;
+    }
     final values = [
       for (final tab in tabs.take(_most))
         switch (jsonEncode(tab)) {

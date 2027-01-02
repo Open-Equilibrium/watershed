@@ -1,6 +1,17 @@
 #[cfg(all(feature = "test-harness", not(debug_assertions)))]
 compile_error!("test-harness opens a Workspace with a given key and never ships");
 
+macro_rules! forward {
+    ($field:ident; $(
+        $name:ident($($arg:ident: $ty:ty),*) -> $result:ty
+            = ($($value:expr),*) $(=> $map:path)?;
+    )*) => {$(
+        pub fn $name(&self, $($arg: $ty),*) -> Result<$result, String> {
+            run(self.$field.$name($($value),*))$(.map($map))?
+        }
+    )*};
+}
+
 mod answers;
 pub mod api;
 mod app_action;

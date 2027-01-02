@@ -14,7 +14,6 @@ import '../controls.dart';
 import '../format.dart' show plural;
 import '../kept_looks.dart';
 import '../menu.dart';
-import '../rust/api/history.dart';
 import '../rust/api/source.dart';
 import '../rust/api/workspace.dart';
 import '../session/github_remote.dart';
@@ -374,14 +373,14 @@ TextStyle _rowText(BuildContext context, {required bool selected}) {
 
 class const _ToReview({
   required final String of,
-  required final ValueListenable<List<BridgePending>> reviews,
-  required final bool Function(BridgePending item) counts,
+  required final WorkspaceState state,
+  required final bool table,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => WhileShown(
-    listenable: reviews,
+    listenable: state.reviews,
     builder: (context) {
-      final count = reviews.value.where(counts).length;
+      final count = state.reviewCount(of, table: table);
       if (count == 0) return const SizedBox.shrink();
       return ReviewCount(
         key: ValueKey('review count $of'),
@@ -404,22 +403,23 @@ class const _Area({
   State<_Area> createState() => _AreaState();
 }
 
+class _Listing(var BridgeFolder? folder);
+
 class _AreaState() extends State<_Area> {
   Set<String> get _expanded =>
       widget.state.unfolded.putIfAbsent(widget.area.id, () => {});
-  final _folders = <String, BridgeFolder>{};
+  final _folders = <String, _Listing>{};
   Set<String> _followed = const {};
   final _looks = KeptLooks<String>();
 
   String _key(String source, String inside) => 'source:$source:$inside';
 
-  Future<void> _read(String source, String inside) async {
-    try {
-      _folders[_key(source, inside)] = await widget.state.workspace
-          .sourceFolder(sourceId: source, inside: inside);
-    } on Object catch (error) {
-      widget.state.readFailed(error);
-    }
+  void _forget(String source, [Iterable<String> shown = const []]) {
+    final keep = {for (final inside in shown) _key(source, inside)};
+    final prefix = _key(source, '');
+    _folders.removeWhere(
+      (key, _) => key.startsWith(prefix) && !keep.contains(key),
+    );
   }
 
   Future<void> _unfold(String source, String inside) async {
@@ -450,8 +450,9 @@ class _AreaState() extends State<_Area> {
     final shown = _shownFolders(source);
     final files = widget.state.sourceFiles;
     final by = (this, source);
+    _forget(source, shown);
     if (shown.isEmpty) return files.hide(by);
-    files.show(by, source, shown, () => _rereadOpen(source));
+    files.show(by, source, shown, (dirty) => _rereadOpen(source, dirty));
   }
 
   void _followSources() {
@@ -461,6 +462,7 @@ class _AreaState() extends State<_Area> {
         if (!source.gone) source.id,
     };
     for (final source in _followed.difference(here)) {
+      _forget(source);
       state.sourceFiles.hide((this, source));
     }
     for (final source in here.difference(_followed)) {
@@ -471,15 +473,30 @@ class _AreaState() extends State<_Area> {
   }
 
   void _unfollowSources(WorkspaceState state) {
+    _folders.clear();
     for (final source in _followed) {
       state.sourceFiles.hide((this, source));
     }
     _followed = const {};
   }
 
-  Future<void> _rereadOpen(String source) async {
+  Future<void> _rereadOpen(String source, [Set<String>? dirty]) async {
+    final pending = <String, _Listing>{};
     for (final inside in _shownFolders(source)) {
-      await _read(source, inside);
+      if (dirty != null && !dirty.contains(inside)) continue;
+      final key = _key(source, inside);
+      pending[inside] = _folders[key] = _Listing(_folders[key]?.folder);
+    }
+    for (final MapEntry(key: inside, value: listing) in pending.entries) {
+      if (_folders[_key(source, inside)] != listing) continue;
+      try {
+        listing.folder = await widget.state.workspace.sourceFolder(
+          sourceId: source,
+          inside: inside,
+        );
+      } on Object catch (error) {
+        if (mounted) widget.state.readFailed(error);
+      }
     }
     if (mounted) setState(() {});
   }
@@ -622,7 +639,7 @@ class _AreaState() extends State<_Area> {
       ),
     );
     if (!folder || !expanded || place != null) return;
-    final listed = _folders[key];
+    final listed = _folders[key]?.folder;
     if (listed == null) return;
     for (final entry in listed.entries) {
       final path = inside.isEmpty ? entry.name : '$inside/${entry.name}';
@@ -958,6 +975,7 @@ class _AreaState() extends State<_Area> {
               widget.state.open,
               widget.state.favorites,
               widget.state.tables,
+              if (widget.only != null) widget.state.rowPages,
               widget.state.apps,
               widget.state.repositoryLists.stuckSources,
             ]),

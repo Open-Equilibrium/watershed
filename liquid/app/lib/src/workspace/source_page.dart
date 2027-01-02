@@ -10,6 +10,7 @@ import '../menu.dart';
 import '../reveal_file.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/source.dart';
+import '../rust/api/workspace.dart' show BridgeMutation;
 import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
@@ -17,6 +18,7 @@ import '../theme/tokens.g.dart';
 import 'ignored_files.dart';
 import 'lookup.dart';
 import 'source_cards.dart';
+import 'read_warning.dart';
 import 'markdown_view.dart';
 import 'source_kind.dart';
 import 'source_listing.dart';
@@ -51,6 +53,10 @@ class _SourcePageState() extends State<SourcePage> with Owns {
   int _reads = 0;
   int _generation = 0;
   bool _opened = false;
+  Object? _failure;
+  BridgeMutation? _chart;
+  String? _chartFailure;
+  bool _adding = false;
 
   WorkspaceState get _state => widget.state;
   String get _source => widget.open.source!;
@@ -63,7 +69,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
   void initState() {
     super.initState();
     listen(_state.sources(widget.open.area), _renamed);
-    _rewatch();
+    unawaited(_read());
     own(
       _state.located.listen((source) {
         if (source == _source) unawaited(_read());
@@ -71,9 +77,21 @@ class _SourcePageState() extends State<SourcePage> with Owns {
     );
   }
 
-  void _rewatch() {
-    _state.sourceFiles.show(this, _source, [_inside], _read);
-    unawaited(_read());
+  void _watch(String root) {
+    _state.sourceFiles.show(
+      this,
+      _source,
+      [
+        if (_inside.isNotEmpty) '',
+        for (final slash in '/'.allMatches(_inside))
+          _inside.substring(0, slash.start),
+        _inside,
+      ],
+      (dirty) async {
+        if (dirty.contains(_inside)) await _read();
+      },
+      root: root,
+    );
   }
 
   @override
@@ -90,7 +108,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
       _state.sourceFiles.hide(this);
       _kind = null;
     } else if (entry.kind != _kind) {
-      _rewatch();
+      unawaited(_read());
     }
     if (mounted) setState(() {});
   }
@@ -101,6 +119,12 @@ class _SourcePageState() extends State<SourcePage> with Owns {
     final workspace = _state.workspace;
     try {
       final path = await workspace.sourcePath(sourceId: _source);
+      if (!mounted || read != _reads) return;
+      if (path == null || _entry == null) {
+        _state.sourceFiles.hide(this);
+      } else {
+        _watch(path);
+      }
       BridgeFolder? folder;
       BridgeSourceFile? file;
       if (_entry?.kind == .folder) {
@@ -108,7 +132,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
           sourceId: _source,
           inside: _inside,
         );
-        if (folder.read != .read && _inside.isNotEmpty) folder = null;
+        if (folder.read == .missing && _inside.isNotEmpty) folder = null;
       }
       if (folder == null) {
         file = await workspace.sourceFile(sourceId: _source, inside: _inside);
@@ -121,6 +145,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
       }
       if (!mounted || read != _reads) return;
       setState(() {
+        _failure = null;
         _path = path;
         _folder = folder;
         _file = file;
@@ -133,7 +158,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
         _state.openedFile(_source, _inside);
       }
     } on Object catch (error) {
-      if (mounted && read == _reads) _state.readFailed(error);
+      if (mounted && read == _reads) setState(() => _failure = error);
     }
   }
 
@@ -173,28 +198,49 @@ class _SourcePageState() extends State<SourcePage> with Owns {
 
   Future<void> _useInBlock(String page) async {
     final file = _file;
-    if (file == null) return;
-    final group = file.columns.where((column) => !column.number).firstOrNull;
-    final value = file.columns.where((column) => column.number).firstOrNull;
+    if (_adding) return;
+    final state = _state;
+    final source = _source;
+    _adding = true;
     try {
-      final added = await _state.apply(mutation(.addChartBlock, page: page));
-      await _state.apply(
-        mutation(
+      if (_chart == null) {
+        if (file == null) return;
+        final added = await state.apply(mutation(.addChartBlock, page: page));
+        final group = file.columns
+            .where((column) => !column.number)
+            .firstOrNull;
+        final value = file.columns.where((column) => column.number).firstOrNull;
+        _chart = mutation(
           .setChart,
           page: page,
           block: added.block,
+          named: const [],
           chart: BridgeChartSetup(
             kind: .bar,
-            source: _source,
+            source: source,
             group: group?.id,
             value: value == null ? .count : .sum,
             field: value?.id,
           ),
-        ),
-      );
-      _openPage(page);
+        );
+      }
+      await state.apply(_chart!, shouldReport: unreported);
+      _chart = null;
+      if (mounted) {
+        setState(() => _chartFailure = null);
+        _openPage(page);
+      }
     } on Object catch (error) {
-      _state.report('Liquid did not add the Chart: $error');
+      if (_chart == null) return;
+      final message =
+          'The Chart on “${state.titleOf(page)}” was added without its Source. $error';
+      if (mounted) {
+        setState(() => _chartFailure = message);
+      } else {
+        state.report(message);
+      }
+    } finally {
+      _adding = false;
     }
   }
 
@@ -206,15 +252,18 @@ class _SourcePageState() extends State<SourcePage> with Owns {
       crossAxisAlignment: .stretch,
       children: [
         _header(context, entry),
-        ValueListenableBuilder(
-          valueListenable: _state.problem,
-          builder: (context, problem, _) => problem == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const .symmetric(horizontal: WsMetrics.space7),
-                  child: WarningNotice(problem, danger: true),
-                ),
-        ),
+        readWarning(_state),
+        if (_failure case final error?)
+          WarningNotice(
+            'Liquid could not read this Source. What shows may be out of date. $error',
+            danger: true,
+          )
+        else if (_folder?.read == .unreadable)
+          const WarningNotice(
+            'Liquid could not read every entry in this folder. Reload to try again.',
+          ),
+        if (_chartFailure case final error?)
+          retryNotice(error, () => _useInBlock(_chart!.page!)),
         Expanded(
           child: entry == null
               ? Center(
@@ -292,6 +341,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
             onSelected: (run) => run(),
             entries: (choose) => [
               MenuRow.custom(
+                label: 'Protected',
                 key: const Key('protect source'),
                 leading: Icon(LucideIcons.lock, size: WsMetrics.iconSm),
                 checked: sourceProtected(_state, _source),
@@ -394,7 +444,10 @@ class _SourcePageState() extends State<SourcePage> with Owns {
       Text(info, key: const Key('source caption'), style: caption),
       const SizedBox(height: WsMetrics.space4),
     ];
-    if (reading) return _column(children);
+    if (reading || missing && _failure != null) {
+      if (_failure == null) children.add(const LoadingRow());
+      return _column(children);
+    }
     if (missing) return _column([...children, _missing(context, entry)]);
     if (folder != null) {
       children.addAll([
@@ -454,7 +507,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
         head: children,
         users: _users,
         root: _inside.isEmpty,
-        onPage: (page) => unawaited(_useInBlock(page)),
+        onPage: _chart == null ? _useInBlock : null,
         onOpenPage: _openPage,
       );
     }

@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../foreground_timer.dart';
 import '../rust/api/browser.dart';
 import '../session/backend.dart';
 import '../text.dart';
@@ -135,8 +136,9 @@ class ServerView(
   var _heard = false;
   var _started = false;
   Future<void> _sending = Future.value();
+  Map<String, Object?>? _move;
   String? _refused;
-  Timer? _retry;
+  ForegroundTimer? _retry;
   Timer? _settleTimer;
   Timer? _drawTimer;
   Timer? _pressed;
@@ -204,8 +206,20 @@ class ServerView(
       _pressed?.cancel();
       _pressed = Timer(_pressCounts, () => _pressed = null);
     }
+    final moving = message['type'] == 'mouse' && message['action'] == 'move';
+    if (moving && _move != null) {
+      _move!
+        ..clear()
+        ..addAll(message);
+      return true;
+    }
+    final input = moving ? Map.of(message) : message;
+    _move = moving ? input : null;
     _sending = _sending
-        .then((_) => _session.browserInput(connection, message))
+        .then((_) {
+          if (identical(input, _move)) _move = null;
+          return _session.browserInput(connection, input);
+        })
         .then(
           (_) => _refused = null,
           onError: (Object error) => _refuse(connection, messageOf(error)),
@@ -355,6 +369,7 @@ class ServerView(
     final items = _items;
     _items = null;
     _connection = null;
+    _move = null;
     if (items != null) unawaited(items.cancel());
   }
 
@@ -570,11 +585,11 @@ class ServerView(
         if (++_refusals >= 3) {
           problem = const ServerRefused();
         } else {
-          _retry = Timer(Duration(seconds: 2 * _refusals), _connect);
+          _retry = ForegroundTimer(Duration(seconds: 2 * _refusals), _connect);
         }
       default:
         final wait = _attempt < 5 ? 500 << _attempt++ : 10000;
-        _retry = Timer(Duration(milliseconds: wait), _connect);
+        _retry = ForegroundTimer(Duration(milliseconds: wait), _connect);
     }
     notifyListeners();
   }

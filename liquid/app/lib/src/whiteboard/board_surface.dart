@@ -8,10 +8,11 @@ import 'package:flutter/services.dart';
 import '../after_build.dart';
 import '../editing/line_field.dart' show textFieldFocused;
 import '../rust/api/drawing.dart';
-import '../rust/third_party/liquid_core.dart';
+import '../rust/third_party/liquid_core.dart' hide Clipboard;
 import '../shortcuts/keymap.dart';
 import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
+import '../workspace/paste.dart' show writeClipboard;
 import 'board.dart';
 import 'board_binding.dart';
 import 'board_claim.dart';
@@ -64,7 +65,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
   final _ink = <InkPoint>[];
   BridgeElement? _snapped;
   Timer? _hold;
-  List<InkPoint>? _loop;
+  ({List<InkPoint> points, List<BridgeElement> strokes})? _loop;
   Timer? _loopTimer;
 
   Map<String, BridgeElement> _before = const {};
@@ -118,16 +119,15 @@ class BoardSurfaceState() extends State<BoardSurface> {
   @override
   void initState() {
     super.initState();
-    _finished = board.views.state.finishing.add(() {
+    _finished = board.views.state.finishing.addFitting(() {
       if (_pointer != null) _endDrag();
       _settleLoop();
-      _endText();
-    });
+      return finishText();
+    }, values: () => [_typed.text]);
     tools.addListener(_toolsChanged);
     _typing.addListener(() {
       if (_typing.hasFocus) return;
-      _endText();
-      if (mounted && widget.focused) widget.onFocus();
+      if (finishText() && mounted && widget.focused) widget.onFocus();
     });
   }
 
@@ -153,15 +153,34 @@ class BoardSurfaceState() extends State<BoardSurface> {
     _loopTimer?.cancel();
     if (_loop case final loop?) {
       _loop = null;
-      unawaited(board.edit(add: _strokesOf(loop)));
+      unawaited(board.edit(add: loop.strokes));
     }
     if (_held) {
       _held = false;
       board.release();
     }
     final pending = _text;
-    _text = null;
-    if (pending != null) _commitText(pending);
+    if (pending != null) {
+      board.editingPage = null;
+      _text = null;
+      if (_tooLong) {
+        final state = board.views.state;
+        final text = _typed.text;
+        scheduleMicrotask(
+          () => state.inform(
+            'Whiteboard text exceeded 10,000 characters and was not saved.',
+            openLabel: 'Copy text',
+            open: () => unawaited(
+              writeClipboard(text).catchError(
+                (Object error) => state.report('Could not copy text: $error'),
+              ),
+            ),
+          ),
+        );
+      } else {
+        _commitText(pending);
+      }
+    }
     _typed.dispose();
     _typing.dispose();
     _picture.drop();
@@ -183,7 +202,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
       return;
     }
     if (_text != null) {
-      _endText();
+      finishText();
       return;
     }
     _pointer = event.pointer;
@@ -196,7 +215,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
     final at = board.toBoard(event.localPosition);
     if (_loop case final loop?) {
       final inside = lassoEncloses([
-        for (final point in loop) point.offset,
+        for (final point in loop.points) point.offset,
       ], at);
       _settleLoop(select: inside);
       if (inside) return;
@@ -352,7 +371,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
   }
 
   void _holdLoop(List<InkPoint> loop) {
-    _loop = loop;
+    _loop = (points: loop, strokes: _strokesOf(loop));
     _loopTimer = Timer(const Duration(seconds: 1), _settleLoop);
     setState(
       () => _draft = Draft(
@@ -370,9 +389,9 @@ class BoardSurfaceState() extends State<BoardSurface> {
     _loopTimer?.cancel();
     _loop = null;
     if (select) {
-      _selectWithin([for (final point in loop) point.offset]);
+      _selectWithin([for (final point in loop.points) point.offset]);
     } else if (!drop) {
-      unawaited(board.edit(add: _strokesOf(loop)));
+      unawaited(board.edit(add: loop.strokes));
     }
     setState(() => _draft = Draft.none);
   }
@@ -424,16 +443,19 @@ class BoardSurfaceState() extends State<BoardSurface> {
       .firstOrNull;
 
   void _startText(Offset at) {
+    final shape = centreShapeAt(board.elements, at)?.id;
+    final label = shape == null
+        ? null
+        : board.elements.where((e) => e.binding.centredIn == shape).firstOrNull;
     _typeIn(
       _hitOf(.text, at) ??
+          label ??
           newElement(
             .text,
             frame: .fromLTWH(at.dx, at.dy - 12, textWidth, 30),
             color: tools.colorOf(.text),
             width: tools.widthOf(.text),
-            binding: BridgeBinding(
-              centredIn: centreShapeAt(board.elements, at)?.id,
-            ),
+            binding: BridgeBinding(centredIn: shape),
           ),
     );
   }
@@ -453,16 +475,30 @@ class BoardSurfaceState() extends State<BoardSurface> {
   void _typeIn(BridgeElement element) {
     setState(() {
       _text = element;
+      if (board.paged && element.id != null) {
+        board.editingPage = element.docPage;
+      }
       _typed.text = element.text;
     });
     afterBuild(_typing.requestFocus);
   }
 
-  void _endText() {
+  bool get _tooLong => _typed.text.trimRight().runes.length > 10000;
+
+  bool finishText() {
     final element = _text;
-    if (element == null) return;
+    if (element == null) return true;
+    if (_tooLong) {
+      board.views.state.report(
+        'Notes and text boxes can contain up to 10,000 characters.',
+      );
+      afterBuild(_typing.requestFocus);
+      return false;
+    }
+    board.editingPage = null;
     setState(() => _text = null);
     _commitText(element);
+    return true;
   }
 
   void _commitText(BridgeElement element) {
@@ -503,8 +539,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
   KeyEventResult key(KeyEvent event) {
     if (_text != null) {
       if (event is KeyDownEvent && event.logicalKey == .escape) {
-        _typing.unfocus();
-        widget.onFocus();
+        if (finishText()) widget.onFocus();
         return .handled;
       }
       return .ignored;
@@ -651,7 +686,10 @@ class BoardSurfaceState() extends State<BoardSurface> {
               ),
             ),
             if (text != null) _textEditor(context, text),
-            if (board.loaded && board.elements.isEmpty && widget.focused)
+            if (!board.paged &&
+                board.loaded &&
+                board.elements.isEmpty &&
+                widget.focused)
               Positioned(
                 left: 12,
                 top: 10,

@@ -119,6 +119,19 @@ Future<List<MediaSource>> sourcesOfPaths(
   return sources;
 }
 
+Future<List<MediaSource>> droppedSources(
+  WorkspaceState state,
+  DropDoneDetails details,
+) {
+  for (final item in details.files.whereType<DropItemDirectory>()) {
+    state.report('Liquid adds files, not folders: “${item.name}”.');
+  }
+  return sourcesAt(state, [
+    for (final item in details.files)
+      if (item is! DropItemDirectory) item.path,
+  ]);
+}
+
 bool _fits(WorkspaceState state, MediaSource source) {
   if (source.size <= maxAttachment) return true;
   state.report(
@@ -191,7 +204,7 @@ Future<void> saveCopy(
   if (path == null) return;
   try {
     if (drawn != null) {
-      await File(path).writeAsBytes(drawn, flush: true);
+      await saveBytes(path, drawn);
       return;
     }
     await state.workspace.saveAttachment(
@@ -525,9 +538,8 @@ class _MediaBlockState() extends State<MediaBlock> {
         ),
       );
     }
-    return MouseRegion(
-      onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+    return ActionRegion(
+      onHover: (over) => setState(() => _hovered = over),
       child: Padding(
         padding: const .symmetric(vertical: WsMetrics.space1),
         child: Stack(
@@ -601,7 +613,10 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
     setState(() => _above = null);
     final views = widget.views;
     if (inCell) {
-      return cell!.drop(await _sources(details), details.globalPosition);
+      return cell!.drop(
+        await droppedSources(widget.views.state, details),
+        details.globalPosition,
+      );
     }
     final paths = [for (final item in details.files) item.path];
     if (_table case final table? when onlyTables(paths)) {
@@ -619,18 +634,10 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
       }
       after = previous?.id;
     }
-    await addMedia(BlockInsertion(views, after), await _sources(details));
-  }
-
-  Future<List<MediaSource>> _sources(DropDoneDetails details) {
-    final state = widget.views.state;
-    for (final item in details.files.whereType<DropItemDirectory>()) {
-      state.report('Liquid adds files, not folders: “${item.name}”.');
-    }
-    return sourcesAt(state, [
-      for (final item in details.files)
-        if (item is! DropItemDirectory) item.path,
-    ]);
+    await addMedia(
+      BlockInsertion(views, after),
+      await droppedSources(widget.views.state, details),
+    );
   }
 
   @override

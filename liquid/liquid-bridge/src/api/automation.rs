@@ -1,6 +1,7 @@
 use flutter_rust_bridge::frb;
 use liquid_core::{
-    AssignedRow, Changed, ChosenPairing, FillLimit, ImportProgress, MissingPart, TakenOut,
+    AssignedRow, Changed, ChosenPairing, FillLimit, ImportProgress, MissingPart, NamedAgent,
+    TakenOut,
 };
 
 use super::chart::BridgeMovedCell;
@@ -80,12 +81,6 @@ pub struct BridgeStepCell {
     pub change: BridgeCellChange,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct BridgeNamedAgent {
-    pub id: String,
-    pub name: String,
-}
-
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeNewThread {
@@ -104,7 +99,7 @@ pub struct BridgeNewThread {
 pub struct BridgeAssign {
     pub host: String,
     pub host_name: String,
-    pub agent: Option<BridgeNamedAgent>,
+    pub agent: Option<NamedAgent>,
     pub thread: Option<BridgeNewThread>,
     pub task: String,
 }
@@ -115,7 +110,7 @@ pub struct BridgeWorker {
     pub host: String,
     pub host_name: String,
     pub thread: String,
-    pub agent: Option<BridgeNamedAgent>,
+    pub agent: Option<NamedAgent>,
     pub assignment: String,
     #[frb(default = false)]
     pub shared: bool,
@@ -268,6 +263,8 @@ pub struct BridgeAttention {
 #[frb]
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeLastRun {
+    #[frb(default = false)]
+    pub reverted: bool,
     pub at: i64,
     pub set: i64,
     pub added: i64,
@@ -478,6 +475,7 @@ impl LiquidWorkspace {
         let Some(known) = starts.into_iter().find(|known| known.id == start) else {
             return Ok(None);
         };
+        inner.end_unlisted_here().map_err(message)?;
         let local = threads::host().is_some_and(|host| host == known.to.host);
         let profile = local.then(|| {
             let folder = self.registry.as_deref();

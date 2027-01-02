@@ -109,7 +109,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
         bridge.addSource(area: areas.single.id, path: file(name, bytes)),
   );
 
-  String addRepository(String area, BridgeSourceRepository repository) => now(
+  String addRepository(String area, SourceRepository repository) => now(
     (bridge) => bridge.addRepositories(area: area, repositories: [repository]),
   ).single;
 

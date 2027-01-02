@@ -6,8 +6,8 @@ import 'package:flutter/services.dart';
 import '../controls.dart';
 import '../format.dart';
 import '../menu.dart';
+import '../rust/third_party/liquid_core.dart' hide Clipboard;
 import '../rust/api/session.dart';
-import '../rust/api/source.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/backend.dart';
 import '../session/session_state.dart';
@@ -62,7 +62,7 @@ class _LinkedItemsTabState() extends State<LinkedItemsTab> with Owns {
     final at = key.repository.split('/');
     if (key.host != 'github.com' || at.length != 2) return null;
     return _state.repositoryPages.repository(
-      BridgeSourceRepository(owner: at.first, name: at.last),
+      SourceRepository(owner: at.first, name: at.last),
       _thread.address,
     );
   }

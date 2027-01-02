@@ -3,16 +3,22 @@ import 'dart:io';
 
 import 'workspace_state.dart';
 
-class _Reader(final String source, final Future<void> Function() changed) {
+class _Reader(
+  final String source,
+  final Future<void> Function(Set<String>) changed,
+) {
   List<String> inside = const [];
   Map<String, String?> folders = {};
+  var dirty = <String>{};
+  final relative = <String, String>{};
   Timer? settling;
+  int look = 0;
 }
 
 class SourceFiles(final WorkspaceState _state) {
   final _uses = <String, int>{};
   final _readers = <Object, _Reader>{};
-  final _folders = <String, StreamSubscription<String>>{};
+  final _folders = <String, (StreamSubscription<String>, Timer)>{};
   final _again = <String, Timer>{};
 
   void follow(String source) {
@@ -20,7 +26,7 @@ class SourceFiles(final WorkspaceState _state) {
     if (uses > 1) return;
     show(source, source, const [
       '',
-    ], () => _state.workspace.sourceChanged(sourceId: source));
+    ], (_) => _state.workspace.sourceChanged(sourceId: source));
   }
 
   void leave(String source) {
@@ -34,16 +40,19 @@ class SourceFiles(final WorkspaceState _state) {
     Object by,
     String source,
     List<String> inside,
-    Future<void> Function() changed,
-  ) {
+    Future<void> Function(Set<String>) changed, {
+    String? root,
+  }) {
     final reader = _readers[by] ??= _Reader(source, changed);
     reader.inside = inside;
-    unawaited(_find(by, reader));
+    unawaited(_find(by, reader, root));
   }
 
   void hide(Object by) {
     final reader = _readers.remove(by);
     if (reader == null) return;
+    _state.readSucceeded(reader);
+    _state.readSucceeded(reader.changed);
     reader.settling?.cancel();
     _watch();
   }
@@ -54,22 +63,29 @@ class SourceFiles(final WorkspaceState _state) {
     }
   }
 
-  Future<void> _find(Object by, _Reader reader) async {
+  Future<void> _find(Object by, _Reader reader, [String? root]) async {
+    final look = ++reader.look;
+    bool current() => _readers[by] == reader && look == reader.look;
     try {
-      final root = await _state.workspace.sourcePath(sourceId: reader.source);
-      if (_readers[by] != reader) return;
+      root ??= await _state.workspace.sourcePath(sourceId: reader.source);
+      if (!current()) return;
       final separator = Platform.pathSeparator;
-      final paths = [
-        if (root != null)
-          for (final inside in reader.inside)
-            inside.isEmpty
-                ? root
-                : '$root$separator${inside.replaceAll('/', separator)}',
-      ];
-      reader.folders = {for (final path in paths) path: reader.folders[path]};
+      reader.relative.clear();
+      if (root != null) {
+        for (final inside in reader.inside) {
+          final path = inside.isEmpty
+              ? root
+              : '$root$separator${inside.replaceAll('/', separator)}';
+          reader.relative[path] = inside;
+        }
+      }
+      reader.folders = {
+        for (final path in reader.relative.keys) path: reader.folders[path],
+      };
       _watch();
+      _state.readSucceeded(reader);
     } on Object catch (error) {
-      if (!_state.closed) _state.readFailed(error);
+      if (current()) _state.readFailedFor(reader, error);
     }
   }
 
@@ -94,7 +110,8 @@ class SourceFiles(final WorkspaceState _state) {
     };
     _folders.removeWhere((folder, watched) {
       if (read.contains(folder)) return false;
-      unawaited(watched.cancel());
+      watched.$2.cancel();
+      unawaited(watched.$1.cancel());
       return true;
     });
     _again.removeWhere((folder, again) {
@@ -103,22 +120,28 @@ class SourceFiles(final WorkspaceState _state) {
       return true;
     });
     for (final folder in read) {
+      if (_folders.containsKey(folder)) continue;
+      void refresh() {
+        for (final reader in _readers.values) {
+          if (reader.folders.containsValue(folder)) _changed(reader);
+        }
+      }
+
       void ended() {
-        _folders.remove(folder);
+        _folders.remove(folder)?.$2.cancel();
         if (!Directory(folder).existsSync()) return _watch();
         _again[folder] ??= Timer(const Duration(milliseconds: 200), () {
           _watch();
-          for (final reader in _readers.values) {
-            if (reader.folders.containsValue(folder)) _changed(reader);
-          }
+          refresh();
         });
       }
 
-      _folders[folder] ??= SourcePlatform.watchFolder(folder).listen(
+      final watched = SourcePlatform.watchFolder(folder).listen(
         (path) => _happened(folder, path),
         onError: (_) => ended(),
         onDone: ended,
       );
+      _folders[folder] = (watched, Timer(const Duration(seconds: 2), refresh));
     }
   }
 
@@ -129,17 +152,22 @@ class SourceFiles(final WorkspaceState _state) {
     if (moved) {
       _folders.removeWhere((below, watched) {
         if (!below.startsWith(inside)) return false;
-        unawaited(watched.cancel());
+        watched.$2.cancel();
+        unawaited(watched.$1.cancel());
         return true;
       });
     }
+    final parent = File(path).parent.path;
+    final rules =
+        path.split(Platform.pathSeparator).last.toLowerCase() == '.gitignore';
     for (final reader in _readers.values) {
       for (final MapEntry(key: read, value: watched)
           in reader.folders.entries) {
         if (read == path ||
-            read == folder ||
             path == folder && (watched?.startsWith(inside) ?? false)) {
           _changed(reader);
+        } else if (read == folder || read == parent) {
+          _changed(reader, rules ? null : reader.relative[read]);
         }
         moved |=
             watched == folder &&
@@ -150,13 +178,23 @@ class SourceFiles(final WorkspaceState _state) {
     if (moved) _watch();
   }
 
-  void _changed(_Reader reader) {
+  void _changed(_Reader reader, [String? inside]) {
+    if (inside == null) {
+      reader.dirty.addAll(reader.inside);
+    } else {
+      reader.dirty.add(inside);
+    }
     reader.settling?.cancel();
     reader.settling = Timer(const Duration(milliseconds: 200), () async {
       try {
-        await reader.changed();
+        final dirty = reader.dirty;
+        reader.dirty = {};
+        await reader.changed(dirty);
+        _state.readSucceeded(reader.changed);
       } on Object catch (error) {
-        if (!_state.closed) _state.readFailed(error);
+        if (_readers.containsValue(reader)) {
+          _state.readFailedFor(reader.changed, error);
+        }
       }
     });
   }

@@ -234,7 +234,12 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     ].where((text) => text.isNotEmpty).join(' · ');
   }
 
-  Widget _chip(BridgeRow row, {bool listed = false, bool inMenu = false}) {
+  Widget _chip(
+    BridgeRow row,
+    String place, {
+    bool listed = false,
+    bool inMenu = false,
+  }) {
     final ws = context.ws;
     final value = widget.data.valueIn(row, widget.date!)?.text;
     final clock = value != null && value.contains('[') ? clockText(value) : '';
@@ -314,7 +319,12 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                 _listed = null;
                 showRow(rowKey(row));
               },
-              child: focusable(row, spaced(reviewed), listed: listed),
+              child: focusable(
+                row,
+                spaced(reviewed),
+                place: place,
+                listed: listed,
+              ),
             ),
     );
   }
@@ -361,14 +371,15 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
               MenuHeading(title),
               for (final row in rows)
                 if (add == null)
-                  MenuWidget(_chip(row, listed: true))
+                  MenuWidget(_chip(row, title, listed: true))
                 else
                   MenuRow.custom(
+                    label: '$title, ${_chipText(row, '')}',
                     onTap: () {
                       close();
                       showRow(rowKey(row));
                     },
-                    child: _chip(row, listed: true, inMenu: true),
+                    child: _chip(row, title, listed: true, inMenu: true),
                   ),
               if (add != null)
                 MenuRow(label: 'Add a row', icon: LucideIcons.plus, onTap: add),
@@ -438,10 +449,10 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     if (!narrow && _listed == key) {
       moreLabel = _list(DateFormat.MMMd().format(day), rows, moreLabel);
     }
+    final title = DateFormat('EEEE d MMMM', daysLocale(context)).format(day);
     final cell = narrow ? Ink.new : Container.new;
     Widget dayCell(Widget child) {
       if (!narrow) return child;
-      final title = DateFormat('EEEE d MMMM', daysLocale(context)).format(day);
       final button = Semantics(
         label: '$title, ${plural(rows.length, 'entry', 'entries')}',
         button: true,
@@ -458,11 +469,10 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       return _listed == key ? _list(title, rows, button, add: create) : button;
     }
 
-    return MouseRegion(
+    return ActionRegion(
       key: Key('day $key'),
-      onEnter: (_) => _hovered.value = key,
-      onExit: (_) {
-        if (_hovered.value == key) _hovered.value = null;
+      onHover: (over) {
+        if (over || _hovered.value == key) _hovered.value = over ? key : null;
       },
       child: DragTarget<BridgeRow>(
         onWillAcceptWithDetails: (offered) =>
@@ -520,7 +530,8 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
                   if (narrow && rows.isNotEmpty)
                     Center(child: ColourDot(ws.accent, size: 5))
                   else if (!narrow) ...[
-                    for (final row in rows.take(_shownPerDay)) _chip(row),
+                    for (final row in rows.take(_shownPerDay))
+                      _chip(row, title),
                     if (more > 0) moreLabel,
                   ],
                 ],

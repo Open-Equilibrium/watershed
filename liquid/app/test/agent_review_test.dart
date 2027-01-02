@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/css/css_view.dart';
 import 'package:liquid/src/workspace/explorer.dart' show Explorer;
 import 'package:liquid/src/workspace/history_line.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/role.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -11,7 +12,7 @@ import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
-const _everything = BridgeAllows(
+const _everything = Allows(
   read: true,
   comment: true,
   propose: true,

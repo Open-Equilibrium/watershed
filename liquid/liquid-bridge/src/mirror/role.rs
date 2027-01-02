@@ -1,20 +1,8 @@
-use liquid_core::{Allows, Grant, Role, RoleSetup, Sensitive, Target, Template};
+use liquid_core::{Grant, Role, RoleSetup, Target};
 
-use super::{Mirror, mirrors, same_fields, same_kinds};
-use crate::api::role::{
-    BridgeAllows, BridgeGrant, BridgeRole, BridgeRoleSetup, BridgeSensitive, BridgeTargetKind,
-    BridgeTemplate,
-};
+use super::{Mirror, mirrors};
+use crate::api::role::{BridgeGrant, BridgeRole, BridgeRoleSetup, BridgeTargetKind};
 use crate::given::{each, given};
-
-same_kinds! {
-    BridgeSensitive = Sensitive { Deletion, Permission, Grant, Automation }
-    BridgeTemplate = Template { CanManage, CanEdit, CanComment, CanView, CanSuggest }
-}
-
-same_fields! {
-    BridgeAllows = Allows { read, comment, propose, apply, approve, manage }
-}
 
 mirrors! {
     (role: Role) -> BridgeRole { id, setup, template }
@@ -34,7 +22,7 @@ impl Mirror<BridgeGrant> for Grant {
         BridgeGrant {
             kind,
             id,
-            allows: self.allows.mirror(),
+            allows: self.allows,
             actions,
         }
     }
@@ -44,7 +32,7 @@ impl BridgeRoleSetup {
     pub(crate) fn to_core(&self) -> Result<RoleSetup, String> {
         Ok(RoleSetup {
             name: self.name.clone(),
-            sensitive: self.sensitive.iter().map(|kind| kind.mirror()).collect(),
+            sensitive: self.sensitive.clone(),
             grants: each(&self.grants, |grant| {
                 Ok(Grant {
                     target: match grant.kind {
@@ -58,7 +46,7 @@ impl BridgeRoleSetup {
                             actions: grant.actions.clone(),
                         },
                     },
-                    allows: grant.allows.mirror(),
+                    allows: grant.allows,
                 })
             })?,
         })

@@ -27,6 +27,7 @@ class const EnvironmentRow({
           Icon(LucideIcons.server, size: 16, color: ws.textFaint),
           Flexible(child: OneLine(host, null)),
           Tooltip(
+            triggerMode: path == null ? null : TooltipTriggerMode.manual,
             message: path ?? 'Local checkout',
             child: Icon(
               worktree == null ? LucideIcons.folder : LucideIcons.folderGit,
@@ -37,7 +38,8 @@ class const EnvironmentRow({
         ],
       );
       if (path == null) return row;
-      return GestureDetector(
+      return MenuGesture(
+        key: ValueKey(path),
         excludeFromSemantics: true,
         onSecondaryTapUp: (details) =>
             _copyMenu(context, details.globalPosition, path),

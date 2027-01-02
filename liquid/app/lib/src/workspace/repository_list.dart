@@ -1,3 +1,4 @@
+import '../rust/third_party/liquid_core.dart';
 import '../rust/third_party/meta_harness_core.dart';
 
 import 'dart:async';
@@ -118,8 +119,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> with Owns {
 
   Set<String> get _hidden => {...?_tab?.setup.hidden};
 
-  List<BridgeSourceFilter> get _held =>
-      _tab?.setup.filters ?? const <BridgeSourceFilter>[];
+  List<SourceFilter> get _held => _tab?.setup.filters ?? const <SourceFilter>[];
 
   String? _value(String field) => _values(field).firstOrNull;
 
@@ -237,7 +237,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> with Owns {
     if (_query() != _list?.asked) _refresh();
   }
 
-  void _edit(BridgeSourceTabSetup Function(BridgeSourceTabSetup setup) change) {
+  void _edit(SourceTabSetup Function(SourceTabSetup setup) change) {
     final tab = _tab;
     if (tab == null) return;
     final edited = tabWith(tab, setup: change(tab.setup));
@@ -424,8 +424,8 @@ class _RepositoryListPageState() extends State<RepositoryListPage> with Owns {
     (setup) => setupWith(setup, filters: _toggled(setup.filters, field, value)),
   );
 
-  static List<BridgeSourceFilter> _toggled(
-    List<BridgeSourceFilter> held,
+  static List<SourceFilter> _toggled(
+    List<SourceFilter> held,
     String field,
     String? value,
   ) {
@@ -437,7 +437,7 @@ class _RepositoryListPageState() extends State<RepositoryListPage> with Owns {
         if (filter.field != field ||
             (many && value != null && filter.value != value))
           filter,
-      if (value != null && !off) BridgeSourceFilter(field: field, value: value),
+      if (value != null && !off) SourceFilter(field: field, value: value),
     ];
   }
 

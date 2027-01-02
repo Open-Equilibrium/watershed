@@ -177,58 +177,19 @@ impl AgentHost {
         .map(Mirror::mirror)
     }
 
-    pub fn agent_instructions(&self, name: String) -> Result<String, String> {
-        run(self.host.agent_instructions(&name))
-    }
-
-    pub fn agent_set_instructions(
-        &self,
-        name: String,
-        before: String,
-        text: String,
-    ) -> Result<(), String> {
-        run(self.host.agent_set_instructions(&name, &before, &text))
-    }
-
-    pub fn agent_changes(&self, name: String) -> Result<Vec<BridgeAgentChange>, String> {
-        run(self.host.agent_changes(&name)).map(Mirror::mirror)
-    }
-
-    pub fn agent_arrived_routines(
-        &self,
-        name: String,
-        outside: bool,
-    ) -> Result<Vec<BridgeArrivedRoutine>, String> {
-        run(self.host.agent_arrived_routines(&name, outside)).map(Mirror::mirror)
-    }
-
-    pub fn agent_confirm_routines(
-        &self,
-        name: String,
-        routines: Vec<ArrivedChoice>,
-        outside: bool,
-    ) -> Result<(), String> {
-        run(self.host.agent_confirm_routines(&name, &routines, outside))
-    }
-
-    pub fn agent_start_routines(
-        &self,
-        name: String,
-        routines: Vec<ArrivedChoice>,
-    ) -> Result<(), String> {
-        run(self.host.agent_start_routines(&name, &routines))
-    }
-
-    pub fn agent_go_on_without(&self, name: String, job: String) -> Result<(), String> {
-        run(self.host.agent_go_on_without(&name, &job))
-    }
-
-    pub fn agent_apply(&self, name: String, change: i64) -> Result<(), String> {
-        run(self.host.agent_apply(&name, change))
-    }
-
-    pub fn agent_undo(&self, name: String, change: i64) -> Result<(), String> {
-        run(self.host.agent_undo(&name, change))
+    forward! { host;
+        agent_instructions(name: String) -> String = (&name);
+        agent_set_instructions(name: String, before: String, text: String) -> ()
+            = (&name, &before, &text);
+        agent_changes(name: String) -> Vec<BridgeAgentChange> = (&name) => Mirror::mirror;
+        agent_arrived_routines(name: String, outside: bool) -> Vec<BridgeArrivedRoutine>
+            = (&name, outside) => Mirror::mirror;
+        agent_confirm_routines(name: String, routines: Vec<ArrivedChoice>, outside: bool) -> ()
+            = (&name, &routines, outside);
+        agent_start_routines(name: String, routines: Vec<ArrivedChoice>) -> () = (&name, &routines);
+        agent_go_on_without(name: String, job: String) -> () = (&name, &job);
+        agent_apply(name: String, change: i64) -> () = (&name, change);
+        agent_undo(name: String, change: i64) -> () = (&name, change);
     }
 
     pub fn agent_routine_add(
@@ -253,18 +214,10 @@ impl AgentHost {
         .map(Mirror::mirror)
     }
 
-    pub fn agent_mention(
-        &self,
-        name: String,
-        root: String,
-        thread: String,
-        text: String,
-    ) -> Result<String, String> {
-        run(self.host.agent_mention(&name, &root, &thread, &text))
-    }
-
-    pub fn agent_mentions(&self, thread: String) -> Result<Vec<BridgeMention>, String> {
-        run(self.host.agent_mentions(&thread)).map(Mirror::mirror)
+    forward! { host;
+        agent_mention(name: String, root: String, thread: String, text: String) -> String
+            = (&name, &root, &thread, &text);
+        agent_mentions(thread: String) -> Vec<BridgeMention> = (&thread) => Mirror::mirror;
     }
 }
 

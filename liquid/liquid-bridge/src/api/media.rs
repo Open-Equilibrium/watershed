@@ -167,7 +167,8 @@ impl LiquidWorkspace {
     pub fn save_attachment(&self, attachment: String, path: String) -> Result<(), String> {
         let id = stored(&attachment)?;
         self.size(&id)?;
-        plain_files::replace(std::path::Path::new(&path), false, |_, file| {
+        let destination = std::path::Path::new(&path);
+        plain_files::save(destination, |file| {
             self.each_part(&id, |part| {
                 file.write_all(&part).map_err(|error| error.to_string())
             })

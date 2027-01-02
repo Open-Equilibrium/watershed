@@ -107,38 +107,72 @@ void main() {
       identical(tab, tabs.selected) ? '[${tab.label.title}]' : tab.label.title,
   ].join(', ');
 
+  testWidgets('restart keeps the active tab beyond the limit', (tester) async {
+    await start(tester);
+    await open(tester, await page(tester, 'First'));
+    for (var i = 2; i <= 101; i++) {
+      await aside(tester, await page(tester, 'Plan $i'));
+    }
+    await quit(tester);
+    await start(tester, again: core);
+    expect(tabs.all, hasLength(100));
+    expect(shown(), 'Plan 101');
+  });
+
+  Future<(String, String)> moveRow(
+    WidgetTester tester, {
+    required bool purge,
+    bool background = false,
+  }) async {
+    await start(tester);
+    final from = (await workspace.apply(
+      mutation(.createTable, area: area, text: 'Open'),
+    )).block!;
+    final to = (await workspace.apply(
+      mutation(.createTable, area: area, text: 'Closed'),
+    )).block!;
+    final row = (await workspace.apply(mutation(.addRow, block: from))).row!;
+    await workspace.openRow(from, row);
+    await tester.pumpAndSettle();
+    final ticket = workspace.open.value!.page;
+    expect(workspace.open.value!.rowOf, from);
+    await (background ? aside : open)(tester, await page(tester, 'Notes'));
+    core.person({
+      'MoveRows': {
+        'from': from,
+        'to': to,
+        'rows': [row],
+        'fields': [],
+      },
+    });
+    await tester.pumpAndSettle();
+    final deletion = await workspace.apply(mutation(.deleteTable, block: from));
+    if (purge) await core.bridge.purgeTrash(action: deletion.action);
+    await tester.pumpAndSettle();
+    expect(core.ask(.rowPage, page: ticket).rowPage!.table, to);
+    return (ticket, to);
+  }
+
+  testWidgets(
+    'restart follows a background row after its old Table is purged',
+    (tester) async {
+      final (ticket, to) = await moveRow(tester, purge: true, background: true);
+      await quit(tester);
+      await start(tester, again: core);
+      await tester.pumpAndSettle();
+      expect(tabs.all, hasLength(2));
+      tabs.select(tabs.all.first);
+      await tester.pumpAndSettle();
+      expect(workspace.open.value?.page, ticket);
+      expect(workspace.open.value?.rowOf, to);
+    },
+  );
+
   for (final purge in [false, true]) {
     testWidgets('Back follows a moved row with old Table purged $purge', (
       tester,
     ) async {
-      await start(tester);
-      final from = (await workspace.apply(
-        mutation(.createTable, area: area, text: 'Open'),
-      )).block!;
-      final to = (await workspace.apply(
-        mutation(.createTable, area: area, text: 'Closed'),
-      )).block!;
-      final row = (await workspace.apply(mutation(.addRow, block: from))).row!;
-      await workspace.openRow(from, row);
-      await tester.pumpAndSettle();
-      final ticket = workspace.open.value!.page;
-      expect(workspace.open.value!.rowOf, from);
-      await open(tester, await page(tester, 'Notes'));
-      core.person({
-        'MoveRows': {
-          'from': from,
-          'to': to,
-          'rows': [row],
-          'fields': [],
-        },
-      });
-      await tester.pumpAndSettle();
-      final deletion = await workspace.apply(
-        mutation(.deleteTable, block: from),
-      );
-      if (purge) await core.bridge.purgeTrash(action: deletion.action);
-      await tester.pumpAndSettle();
-      expect(core.ask(.rowPage, page: ticket).rowPage!.table, to);
+      final (ticket, to) = await moveRow(tester, purge: purge);
       tabs.go(-1);
       await tester.pumpAndSettle();
       expect(workspace.open.value?.page, ticket);

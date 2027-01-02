@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:liquid/src/rust/api/source.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/device_views.dart';
 
 void main() {
@@ -56,13 +56,13 @@ void main() {
   test('a label or a person called all stays when a View goes to a Source, '
       'and only the choice All is left out', () {
     const all = [
-      BridgeSourceFilter(field: 'involvement', value: 'all'),
-      BridgeSourceFilter(field: 'labels', value: 'all'),
-      BridgeSourceFilter(field: 'assignee', value: 'all'),
+      SourceFilter(field: 'involvement', value: 'all'),
+      SourceFilter(field: 'labels', value: 'all'),
+      SourceFilter(field: 'assignee', value: 'all'),
     ];
     final (kept: copied, lost: _) = setupForSource(
       .issues,
-      const BridgeSourceTabSetup(filters: all, hidden: [], order: []),
+      const SourceTabSetup(filters: all, hidden: [], order: []),
     );
     expect(copied.filters, all.skip(1));
   });

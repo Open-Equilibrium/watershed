@@ -22,7 +22,13 @@ import '../waits.dart';
 import 'remote_comment.dart';
 import 'remote_text.dart';
 
-final _drafts = <String, ({String body, String audience})>{};
+class _IssueDraft() {
+  var audience = 'internal';
+  final text = <String, String>{};
+  var separate = false;
+}
+
+final _drafts = <String, _IssueDraft>{};
 final _draftsChanged = ValueNotifier<int>(0);
 
 const _notUpdated = 'The issue could not be updated';
@@ -31,6 +37,9 @@ const _audiences = [
   ('internal', 'Internal note'),
   ('public', 'Reply to customer'),
 ];
+
+String _audienceLabel(String value) =>
+    _audiences.firstWhere((a) => a.$1 == value).$2;
 
 String issueEventSentence(IssueEvent event) {
   final detail = event.detail ?? '';
@@ -87,30 +96,44 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Waits, Owns {
     _cursor = _detail.commentsCursor;
     if (_detail.canLabel || _detail.canAssign) _choices = _readChoices();
     _comment
-      ..text = _drafts[_draftKey]?.body ?? ''
+      ..text = _drafts[_draftKey]?.text[_audience] ?? ''
       ..addListener(_keepDraft);
     listen(_draftsChanged, _showDraft);
   }
 
   void _keepDraft() {
-    if (_comment.text.isEmpty && _audience == 'internal') {
-      _drafts.remove(_draftKey);
+    final draft = _drafts[_draftKey] ??= _IssueDraft();
+    draft.audience = _audience;
+    if (_comment.text.isEmpty) {
+      draft.text.remove(_audience);
+      if (draft.text.isEmpty && _audience == 'internal') {
+        _drafts.remove(_draftKey);
+      }
     } else {
-      _drafts[_draftKey] = (body: _comment.text, audience: _audience);
+      draft.text[_audience] = _comment.text;
     }
   }
 
-  void _showDraft() {
-    final draft = _drafts[_draftKey]?.body;
-    if (draft != null && draft != _comment.text) _comment.text = draft;
+  void _select(String audience) {
+    final draft = _drafts[_draftKey];
+    if (draft != null && !draft.separate) draft.text.remove(_audience);
+    setState(() => _audience = audience);
+    if (draft != null && draft.separate) {
+      _comment.text = draft.text[audience] ?? '';
+    }
+    _keepDraft();
   }
 
-  void _restoreDraft(String issue, String body) {
-    final typed = _drafts[issue]?.body ?? '';
-    _drafts[issue] = (
-      body: [body, if (typed.isNotEmpty) typed].join('\n\n'),
-      audience: _drafts[issue]?.audience ?? 'internal',
-    );
+  void _showDraft() {
+    final text = _drafts[_draftKey]?.text[_audience];
+    if (text != null && text != _comment.text) _comment.text = text;
+  }
+
+  void _restoreDraft(String issue, String audience, String body) {
+    final draft = _drafts[issue] ??= _IssueDraft();
+    draft.separate = true;
+    final typed = draft.text[audience];
+    draft.text[audience] = [body, ?typed].join('\n\n');
     _draftsChanged.value++;
   }
 
@@ -194,22 +217,29 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Waits, Owns {
   }
 
   Future<void> _post(String body) async {
-    final audience = _detail.commentAudiences ? _audience : null;
+    final sentTo = _audience;
+    final audience = _detail.commentAudiences ? sentTo : null;
     final issue = _draftKey;
     _comment.clear();
-    await _run(() async {
-      try {
-        await _git.commentOnIssue(_reference, body, audience: audience);
-        if (_drafts[issue]?.body.isEmpty ?? false) _drafts.remove(issue);
-        if (mounted && _comment.text.isEmpty) {
-          setState(() => _audience = 'internal');
+    await _run(
+      () async {
+        try {
+          await _git.commentOnIssue(_reference, body, audience: audience);
+          if (_drafts[issue]?.text.isEmpty ?? false) _drafts.remove(issue);
+          if (mounted && _audience == sentTo && _comment.text.isEmpty) {
+            setState(() => _audience = 'internal');
+            _drafts[issue]?.audience = 'internal';
+            _draftsChanged.value++;
+          }
+        } on Object {
+          _restoreDraft(issue, sentTo, body);
+          rethrow;
         }
-      } on Object catch (error) {
-        _restoreDraft(issue, body);
-        if (!mounted) throw Exception('$error Your comment was: $body');
-        rethrow;
-      }
-    }, 'The comment could not be posted');
+      },
+      audience == null
+          ? 'The comment could not be posted'
+          : 'The comment could not be posted. Your draft is under “${_audienceLabel(sentTo)}”',
+    );
   }
 
   Future<BridgeIssueCandidates?> _readChoices() {
@@ -417,6 +447,7 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Waits, Owns {
         const SizedBox(height: WsMetrics.space4),
         if (_detail.canComment)
           CommentField(
+            key: ValueKey(_audience),
             fieldKey: const Key('issue comment'),
             text: _comment,
             hint: 'Leave a comment',
@@ -436,13 +467,10 @@ class _IssueDetailViewState() extends State<IssueDetailView> with Waits, Owns {
                   key: const Key('issue comment audience'),
                   tooltip: 'Comment audience',
                   trigger: (open) => GhostButton(
-                    label: _audiences.firstWhere((a) => a.$1 == _audience).$2,
+                    label: _audienceLabel(_audience),
                     onPressed: () => open?.call(),
                   ),
-                  onSelected: (audience) {
-                    setState(() => _audience = audience);
-                    _keepDraft();
-                  },
+                  onSelected: _select,
                   entries: (choose) =>
                       choiceRows(_audiences, _audience, choose),
                 ),

@@ -567,11 +567,19 @@ impl<'a> Asked<'a> {
             Kind::Automations => {
                 let automations = workspace.automations()?;
                 answer.count = automations.len().mirror();
-                for automation in self.within(automations) {
+                let automations: Vec<_> = self.within(automations).collect();
+                let reverted = workspace.reverted_runs(&automations)?;
+                for automation in automations {
+                    let undone = automation
+                        .last
+                        .as_ref()
+                        .and_then(|last| last.run.as_ref())
+                        .is_some_and(|id| reverted.contains(id));
                     let stopped = workspace.stop_reason(&automation)?;
                     let mut shown = automation.mirror();
                     if let Some(last) = &mut shown.last {
                         last.stopped = stopped;
+                        last.reverted = undone;
                     }
                     answer.automations.push(shown);
                 }

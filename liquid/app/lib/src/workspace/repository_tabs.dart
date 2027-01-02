@@ -58,6 +58,7 @@ class _RepositoryTabStripState()
     final editing = renaming == tab.id;
     final drifted = widget.drifted(tab);
     return QueryAnchor(
+      key: ValueKey(tab.id),
       anchor: (toggle, open) {
         void activate() =>
             press(tab.id, on, () => widget.onSelect(tab), toggle);
@@ -100,7 +101,7 @@ class _RepositoryTabStripState()
             selected: on,
             excludeSemantics: !editing,
             onTap: activate,
-            child: GestureDetector(
+            child: MenuGesture(
               excludeFromSemantics: true,
               onSecondaryTap: () {
                 if (!on) widget.onSelect(tab);

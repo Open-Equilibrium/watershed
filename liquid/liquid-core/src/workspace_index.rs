@@ -11,6 +11,12 @@ use crate::{
     database, model, search_words,
 };
 
+#[derive(Default)]
+pub(crate) struct Linking {
+    pub(crate) cells: Vec<(FieldId, RowId)>,
+    pub(crate) targets: HashMap<BlockId, HashSet<RowId>>,
+}
+
 pub(crate) fn row_key(table: &BlockId, row: &RowId) -> String {
     format!("{table}/{row}")
 }
@@ -606,7 +612,7 @@ impl<S: Store> Workspace<S> {
         Ok(linkers)
     }
 
-    pub(crate) fn came_from(
+    fn came_from(
         &mut self,
         table: &BlockId,
         rows: Option<&BTreeSet<RowId>>,
@@ -640,8 +646,8 @@ impl<S: Store> Workspace<S> {
         target: &BlockId,
         changed: Option<&BTreeSet<RowId>>,
     ) -> Result<Vec<RowId>, Error> {
-        let cells = self.linking_cells(linker, target, changed)?.into_iter();
-        let mut rows: Vec<RowId> = cells.map(|(_, row)| row).collect();
+        let cells = self.linking_cells(linker, target, changed)?.cells;
+        let mut rows: Vec<_> = cells.into_iter().map(|(_, row)| row).collect();
         rows.dedup();
         Ok(rows)
     }
@@ -651,11 +657,23 @@ impl<S: Store> Workspace<S> {
         linker: &BlockId,
         target: &BlockId,
         changed: Option<&BTreeSet<RowId>>,
-    ) -> Result<Vec<(FieldId, RowId)>, Error> {
+    ) -> Result<Linking, Error> {
         let Some(database) = self.database(linker)? else {
-            return Ok(Vec::new());
+            return Ok(Linking::default());
         };
-        let came = self.came_from(target, changed)?;
+        let mut came = self.came_from(target, changed)?;
+        let (_, index) = self.table_index(linker)?;
+        if database
+            .fields
+            .iter()
+            .any(|field| field.link.as_ref() == Some(linker))
+        {
+            for (old, (there, now)) in &index.moved {
+                if there == target && changed.is_none_or(|rows| rows.contains(now)) {
+                    came.entry(linker.clone()).or_default().insert(old.clone());
+                }
+            }
+        }
         let linked_by = |field: &crate::Field, id: &RowId| {
             field.link.as_ref() == Some(target) && changed.is_none_or(|rows| rows.contains(id))
                 || field.link.as_ref().is_some_and(|table| {
@@ -663,7 +681,6 @@ impl<S: Store> Workspace<S> {
                     rows.is_some_and(|rows| rows.contains(id))
                 })
         };
-        let (_, index) = self.table_index(linker)?;
         let mut linking = Vec::new();
         for (row, cells) in index.entries() {
             for field in database.fields.iter() {
@@ -674,7 +691,10 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        Ok(linking)
+        Ok(Linking {
+            cells: linking,
+            targets: came,
+        })
     }
 
     fn text_writes(

@@ -372,18 +372,110 @@ void main() {
   });
 
   group('a formula value in a Section', () {
-    BridgeParagraph withValue({String after = ''}) => BridgeParagraph(
-      indent: 0,
-      id: 'budget',
-      style: .paragraph,
-      runs: [
-        const BridgeRun(text: 'Spent: ', marks: []),
-        BridgeRun(
-          text: '\u{fffc}',
-          marks: [BridgeMark(kind: .value, formula: 'SUM(x)', shown: '1284.5')],
-        ),
-        if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
-      ],
+    BridgeParagraph withValue({String before = 'Spent: ', String after = ''}) =>
+        BridgeParagraph(
+          indent: 0,
+          id: 'budget',
+          style: .paragraph,
+          runs: [
+            BridgeRun(text: before, marks: const []),
+            BridgeRun(
+              text: '\u{fffc}',
+              marks: [
+                BridgeMark(kind: .value, formula: 'SUM(x)', shown: '1284.5'),
+              ],
+            ),
+            if (after.isNotEmpty) BridgeRun(text: after, marks: const []),
+          ],
+        );
+
+    testWidgets('only a selection disambiguates equal spoken values', (
+      tester,
+    ) async {
+      const prefix = 'Spent: ';
+      const literal = '1284.5 / ';
+      final section = Section([withValue(before: '$prefix$literal')]);
+      await section.pump(tester);
+      final field = find.semantics.byLabel('Text');
+      Future<void> shorten() async {
+        tester.semantics.performAction(
+          field,
+          .setText,
+          args: '${prefix}1284.5',
+        );
+        await tester.pump();
+      }
+
+      await shorten();
+      expect(section.sent, isEmpty);
+      tester.semantics.performAction(
+        field,
+        .setSelection,
+        args: {'base': prefix.length, 'extent': prefix.length + literal.length},
+      );
+      await tester.pump();
+      await shorten();
+      expect(section.texts, ['Spent: \uFFFC']);
+      expect(section.model.valueAt((para: 0, offset: 7))?.formula, 'SUM(x)');
+    });
+
+    testWidgets('speech edits preserve labels and live formulas', (
+      tester,
+    ) async {
+      final section = Section([
+        paragraph('Total', style: .heading2),
+        withValue(after: ' now'),
+      ]);
+      await section.pump(tester);
+      final field = find.semantics.byLabel('Text');
+      final value = field.evaluate().single.value;
+      for (final text in [
+        value.replaceFirst('1284', '1294'),
+        value.replaceRange(1, 1, '!'),
+      ]) {
+        tester.semantics.performAction(field, .setText, args: text);
+        await tester.pump();
+        expect(section.sent, isEmpty);
+      }
+      tester.semantics.performAction(field, .setText, args: '$value!');
+      await tester.pump();
+      expect(section.texts, ['Total', 'Spent: \uFFFC now!']);
+      expect(section.model.valueAt((para: 1, offset: 7))?.formula, 'SUM(x)');
+    });
+
+    testWidgets(
+      'Section speech expands inline objects and maps selection both ways',
+      (tester) async {
+        final section = Section([
+          withValue(after: ' now'),
+          paragraph(
+            '\uFFFC',
+            style: .heading2,
+            marks: [BridgeMark(kind: .mention, url: 'page:p', shown: 'Budget')],
+          ),
+        ]);
+        final editor = await section.pump(tester);
+        editor.select((para: 0, offset: 7), (para: 1, offset: 1));
+        await tester.pump();
+        final field = find.semantics.byLabel('Text');
+        final node = field.evaluate().single;
+        expect(node.value, isNot(contains('\uFFFC')));
+        expect(node.value, contains('1284.5'));
+        expect(node.value.toLowerCase(), contains('heading'));
+        expect(node.value, contains('Budget'));
+        expect(
+          node.textSelection!.textInside(node.value),
+          startsWith('1284.5'),
+        );
+        expect(node.textSelection!.extentOffset, node.value.length);
+        final end = node.value.indexOf('1284.5') + 6;
+        tester.semantics.performAction(
+          field,
+          .setSelection,
+          args: {'base': end, 'extent': end},
+        );
+        expect(editor.caret, (para: 0, offset: 8));
+      },
     );
 
     testWidgets('arrows step over a value, and ⌫ or ⌦ delete it whole', (

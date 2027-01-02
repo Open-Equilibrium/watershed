@@ -826,6 +826,12 @@ fn proposed_check_only_marks_the_draft_that_passed() {
             .into_iter()
             .find(|p| matches!(p.steps[0].mutation, Mutation::SetAppDraftCheck { .. }))
             .unwrap();
+    assert!(
+        !waiting
+            .description
+            .split_whitespace()
+            .any(|word| word.len() >= 64)
+    );
     apply(
         &mut s.w,
         Mutation::SetAppDraftFile {

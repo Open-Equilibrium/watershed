@@ -21,6 +21,16 @@ const EXCERPT: usize = 200;
 pub(crate) const CLOSED: &str = "This is the earlier Page of a row that was moved to another Area. It can be read, not changed.";
 pub(crate) const FIXED: &str = "This Page belongs to a row: it is named by the row's first field and moves, is protected and is deleted with it.";
 
+pub(crate) fn title(doc: &AutoCommit, table: &BlockId, row: &RowId) -> Result<String, Error> {
+    let read = database::read(doc, table)?;
+    let title = read.as_ref().and_then(database::Database::title);
+    Ok(title.map_or_else(String::new, |title| {
+        database::any_cell(doc, table, row, title)
+            .map(|cell| cell.text(title))
+            .unwrap_or_default()
+    }))
+}
+
 fn digest(table: &BlockId, row: &RowId) -> [u8; 16] {
     root_map::seed_of(&["row-page/", table.as_str(), "/", row.as_str()])
 }
@@ -430,13 +440,7 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn row_title(&mut self, table: &BlockId, row: &RowId) -> Result<String, Error> {
         let doc = self.doc(&Document::Table(table.clone()))?;
-        let read = database::read(doc, table)?;
-        let title = read.as_ref().and_then(database::Database::title);
-        Ok(title.map_or_else(String::new, |title| {
-            database::any_cell(doc, table, row, title)
-                .map(|cell| cell.text(title))
-                .unwrap_or_default()
-        }))
+        title(doc, table, row)
     }
 
     pub(crate) fn titled_row_pages(

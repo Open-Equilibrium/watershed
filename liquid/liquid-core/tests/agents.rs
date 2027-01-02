@@ -1083,3 +1083,380 @@ fn a_chart_is_read_whole_or_not_at_all() {
         }
     }
 }
+
+#[test]
+fn a_waiting_rename_keeps_a_newer_field_name() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let table = office.expenses.clone();
+    let field = field(&mut office.w, &table, "Cost", FieldKind::Number);
+    let id = office.proposed(&agent, rename_field(&table, &field, "Total"));
+    office
+        .edit(rename_field(&table, &field, "Cost in EUR"))
+        .unwrap();
+    office.w = Workspace::open(office.w.into_store()).unwrap();
+    assert!(matches!(
+        office.w.approve(&owner(), &Permission::Owner, &id),
+        Err(Error::Refused(_))
+    ));
+    let db = office.w.database(&table).unwrap().unwrap();
+    assert_eq!(
+        db.fields.iter().find(|f| f.id == field).unwrap().name,
+        "Cost in EUR"
+    );
+}
+
+#[test]
+fn a_waiting_choice_cannot_select_an_option_since_renamed() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let table = office.expenses.clone();
+    let state = field(&mut office.w, &table, "Decision", FieldKind::Select);
+    let yes = option(&mut office.w, &table, &state, "Approved");
+    let other = option(&mut office.w, &table, &state, "Review");
+    let row = titled(&mut office.w, &table, "Train");
+    let edit = cell_change(&table, &row, &state, Cell::Select(yes.clone()));
+    let id = office.proposed(&agent, edit);
+    let valid = office.proposed(
+        &agent,
+        cell_change(&table, &row, &state, Cell::Select(other)),
+    );
+    office
+        .edit(Mutation::SetOption {
+            block: table.clone(),
+            field: state.clone(),
+            option: yes,
+            name: "Rejected".into(),
+            color: 0,
+        })
+        .unwrap();
+    office.w = Workspace::open(office.w.into_store()).unwrap();
+    assert!(matches!(
+        office.w.approve(&owner(), &Permission::Owner, &id),
+        Err(Error::Refused(_))
+    ));
+    let rows = office.w.rows(&table, &all()).unwrap();
+    assert_eq!(rows.rows[0].cell(&state), None);
+    office
+        .w
+        .approve(&owner(), &Permission::Owner, &valid)
+        .unwrap();
+}
+
+#[test]
+fn waiting_names_and_settings_only_replace_what_was_proposed() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let page = office.page.clone();
+    let (block, view) = table(&mut office.w, &page, "Tasks");
+    let field = field(&mut office.w, &block, "Status", FieldKind::Select);
+    let option = option(&mut office.w, &block, &field, "Open");
+    let edits = |name: &str, kind| {
+        [
+            rename_page(&page, name),
+            Mutation::RenameView {
+                page: page.clone(),
+                view: view.clone(),
+                title: name.into(),
+            },
+            Mutation::RenameDatabase {
+                block: block.clone(),
+                name: name.into(),
+            },
+            Mutation::SetOption {
+                block: block.clone(),
+                field: field.clone(),
+                option: option.clone(),
+                name: name.into(),
+                color: 0,
+            },
+            Mutation::AddOption {
+                block: block.clone(),
+                field: field.clone(),
+                name: "Done".into(),
+                color: 1,
+            },
+            kind_change(&block, &field, kind),
+        ]
+    };
+    for (proposed, newer) in edits("New", FieldKind::Text)
+        .into_iter()
+        .zip(edits("Mine", FieldKind::Number))
+    {
+        let id = office.proposed(&agent, proposed);
+        office.edit(newer.clone()).unwrap();
+        let result = office.w.approve(&owner(), &Permission::Owner, &id);
+        assert!(
+            matches!(result, Err(Error::Refused(_))),
+            "{newer:?} {result:?}"
+        );
+    }
+}
+
+fn refused_after(filed: &liquid_core::MemoryStore, edit: Mutation, ids: &[ProposalId]) {
+    let mut w = Workspace::open(filed.clone()).unwrap();
+    apply(&mut w, edit).unwrap();
+    for id in ids {
+        assert!(matches!(
+            w.approve(&owner(), &Permission::Owner, id),
+            Err(Error::Refused(_))
+        ));
+    }
+}
+
+#[test]
+fn waiting_removals_keep_renamed_targets_and_allow_unrelated_changes() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let block = office.expenses.clone();
+    let state = field(&mut office.w, &block, "Decision", FieldKind::Select);
+    let yes = option(&mut office.w, &block, &state, "Approved");
+    let row = filled_row(&mut office.w, &block, &state, Cell::Select(yes.clone()));
+    let note = field(&mut office.w, &block, "Obsolete", FieldKind::Text);
+    let remove = Mutation::RemoveOption {
+        block: block.clone(),
+        field: state.clone(),
+        option: yes.clone(),
+    };
+    let choice = office.proposed(&agent, remove);
+    let column = office.proposed(&agent, remove_field(&block, &note));
+    let rename = |name: &str| Mutation::SetOption {
+        block: block.clone(),
+        field: state.clone(),
+        option: yes.clone(),
+        name: name.into(),
+        color: 3,
+    };
+    let mut batch = liquid_core::TableChange::of(block.clone());
+    batch.removed.push(row.clone());
+    let rows = office.proposed(
+        &agent,
+        Mutation::ChangeTables {
+            tables: vec![batch],
+        },
+    );
+    let filed = office.w.into_store();
+    let payment = rename_field(&block, &state, "Payment");
+    let travel = Mutation::RenameDatabase {
+        block: block.clone(),
+        name: "Travel".into(),
+    };
+    refused_after(&filed, payment, std::slice::from_ref(&choice));
+    refused_after(&filed, travel, &[column.clone(), rows]);
+    office.w = Workspace::open(filed).unwrap();
+    office.edit(rename("Rejected")).unwrap();
+    office.edit(rename_field(&block, &note, "Receipt")).unwrap();
+    office.w = Workspace::open(office.w.into_store()).unwrap();
+    for id in [&choice, &column] {
+        assert!(matches!(
+            office.w.approve(&owner(), &Permission::Owner, id),
+            Err(Error::Refused(_))
+        ));
+    }
+    assert_eq!(
+        office.w.rows(&block, &all()).unwrap().rows[0].cell(&state),
+        Some(&Cell::Select(yes.clone()))
+    );
+    office.edit(rename("Approved")).unwrap();
+    office
+        .edit(rename_field(&block, &note, "Obsolete"))
+        .unwrap();
+    set_cell(&mut office.w, &block, &row, &state, Cell::Empty);
+    for id in [&choice, &column] {
+        office.w.approve(&owner(), &Permission::Owner, id).unwrap();
+    }
+}
+
+#[test]
+fn a_waiting_block_removal_keeps_a_renamed_row_page() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let table = office.expenses.clone();
+    let row = titled(&mut office.w, &table, "Travel");
+    let page = office.w.row_page(&table, &row).unwrap();
+    let (_, view) = section(&mut office.w, &page, None, "Cost");
+    let id = office.proposed(&agent, remove_view(&page, &view));
+    let title = first_field(&mut office.w, &table);
+    let edit = cell_change(&table, &row, &title, Cell::Text("Payment".into()));
+    refused_after(&office.w.into_store(), edit, &[id]);
+}
+
+#[test]
+fn waiting_deletions_keep_the_items_that_changed() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let page = office.page.clone();
+    let block = office.expenses.clone();
+    let (calc, line) = calculation(&mut office.w, &page);
+    let (text, first) = section(&mut office.w, &page, None, "A");
+    let (_, last) = section(&mut office.w, &page, Some(&first), "B");
+    let (tasks, view) = table(&mut office.w, &page, "Tasks");
+    let target = liquid_core::TabTarget::from((page.clone(), view.clone()));
+    let add = Mutation::AddTab {
+        target: target.clone(),
+        after: None,
+        setup: Box::new(liquid_core::TabSetup::of(liquid_core::Layout::List)),
+    };
+    let tab = id_of!(Tab, created(&mut office.w, add));
+    let due = field(&mut office.w, &tasks, "Due", FieldKind::Date);
+    let filters = |filters| Mutation::SetTab {
+        target: target.clone(),
+        tab: tab.clone(),
+        change: tab_change(|it| it.filters = Some(filters)),
+    };
+    office
+        .edit(filters(vec![filter(&due, Match::NotEmpty)]))
+        .unwrap();
+    let waiting = [
+        Mutation::DeletePage { page: page.clone() },
+        table_deletion(&block),
+        Mutation::RemoveLine {
+            page: page.clone(),
+            block: calc.clone(),
+            line: line.clone(),
+        },
+        remove_view(&page, &first),
+        Mutation::RemoveViews {
+            page: page.clone(),
+            first: first.clone(),
+            last,
+        },
+        remove_view(&page, &view),
+        Mutation::RemoveTab {
+            target: target.clone(),
+            tab: tab.clone(),
+        },
+        filters(vec![]),
+    ]
+    .map(|change| office.proposed(&agent, change));
+    section(&mut office.w, &page, None, "Unrelated");
+    let start = office.w.into_store();
+    let work = Mutation::RenameView {
+        page: page.clone(),
+        view,
+        title: "Work".into(),
+    };
+    refused_after(&start, rename_page(&page, "Plans"), &waiting[2..6]);
+    refused_after(&start, work.clone(), &waiting[6..]);
+    office.w = Workspace::open(start.clone()).unwrap();
+    section(&mut office.w, &page, Some(&first), "Inserted");
+    for edit in [
+        rename_page(&page, "Plans"),
+        Mutation::RenameDatabase {
+            block,
+            name: "Travel".into(),
+        },
+        line_change(&page, &calc, &line, plain_line("Cost", "42")),
+        splice(&page, &text, 1, 0, "BC"),
+        work,
+        Mutation::SetTab {
+            target,
+            tab,
+            change: tab_change(|it| it.name = Some("Today".into())),
+        },
+    ] {
+        office.edit(edit).unwrap();
+    }
+    let edited = office.w.into_store();
+    for id in waiting {
+        let approve = |store| {
+            Workspace::open(store)
+                .unwrap()
+                .approve(&owner(), &Permission::Owner, &id)
+        };
+        approve(start.clone()).unwrap();
+        assert!(matches!(approve(edited.clone()), Err(Error::Refused(_))));
+    }
+}
+
+#[test]
+fn a_waiting_removal_keeps_a_renamed_role() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanManage);
+    let role = role(&mut office.w, vec![], vec![]);
+    let id = office.proposed(&agent, Mutation::RemoveRole { role: role.clone() });
+    let setup = RoleSetup {
+        name: "Team".into(),
+        grants: vec![],
+        sensitive: vec![],
+    };
+    office.edit(Mutation::SetRole { role, setup }).unwrap();
+    assert!(matches!(
+        office.w.approve(&owner(), &Permission::Owner, &id),
+        Err(Error::Refused(_))
+    ));
+}
+
+#[test]
+fn waiting_removals_keep_new_and_changed_values() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let block = office.expenses.clone();
+    let note = field(&mut office.w, &block, "Receipt", FieldKind::Text);
+    let state = field(&mut office.w, &block, "Decision", FieldKind::Select);
+    let yes = option(&mut office.w, &block, &state, "Approved");
+    let other = option(&mut office.w, &block, &state, "Checked");
+    office.edit(several_change(&block, &state, true)).unwrap();
+    let row = row(&mut office.w, &block);
+    let set = |field, value| cell_change(&block, &row, field, value);
+    let remove = Mutation::RemoveOption {
+        block: block.clone(),
+        field: state.clone(),
+        option: yes.clone(),
+    };
+    let choice = office.proposed(&agent, remove.clone());
+    let empty = office.proposed(&agent, remove_field(&block, &note));
+    office.edit(set(&note, Cell::Text("Draft".into()))).unwrap();
+    let filled = office.proposed(&agent, remove_field(&block, &note));
+    office
+        .edit(set(&note, Cell::Text("Attached".into())))
+        .unwrap();
+    office
+        .edit(set(&state, Cell::Options(vec![yes.clone(), other])))
+        .unwrap();
+    let valid = office.proposed(&agent, remove);
+    office.w = Workspace::open(office.w.into_store()).unwrap();
+    for id in [&choice, &empty, &filled] {
+        assert!(matches!(
+            office.w.approve(&owner(), &Permission::Owner, id),
+            Err(Error::Refused(_))
+        ));
+    }
+    office.edit(set(&state, Cell::Options(vec![yes]))).unwrap();
+    office
+        .w
+        .approve(&owner(), &Permission::Owner, &valid)
+        .unwrap();
+}
+
+#[test]
+fn removing_an_option_is_refused_after_its_table_was_renamed() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let table = office.expenses.clone();
+    let status = field(&mut office.w, &table, "Decision", FieldKind::Select);
+    let yes = option(&mut office.w, &table, &status, "Approved");
+    filled_row(&mut office.w, &table, &status, Cell::Select(yes.clone()));
+    let id = office.proposed(
+        &agent,
+        Mutation::RemoveOption {
+            block: table.clone(),
+            field: status.clone(),
+            option: yes.clone(),
+        },
+    );
+    let shown = office.proposals()[0].description.clone();
+    office
+        .edit(Mutation::RenameDatabase {
+            block: table.clone(),
+            name: "Payroll".into(),
+        })
+        .unwrap();
+    office.w = Workspace::open(office.w.into_store()).unwrap();
+    let result = office.w.approve(&owner(), &Permission::Owner, &id);
+    assert_eq!(
+        office.w.rows(&table, &all()).unwrap().rows[0].cell(&status),
+        Some(&Cell::Select(yes)),
+        "{shown}, {result:?}"
+    );
+}

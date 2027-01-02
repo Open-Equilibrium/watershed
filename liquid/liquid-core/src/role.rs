@@ -255,7 +255,7 @@ fn stored(doc: &AutoCommit, map: &ObjId, role: &str) -> Option<(RoleSetup, bool)
     ))
 }
 
-fn read_role(doc: &AutoCommit, id: RoleId) -> Option<Role> {
+pub(crate) fn read_role(doc: &AutoCommit, id: RoleId) -> Option<Role> {
     let template = Template::of(&id);
     let (setup, readable) = model::child(doc, &ROOT, ROLES)
         .and_then(|map| stored(doc, &map, id.as_str()))

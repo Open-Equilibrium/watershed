@@ -245,6 +245,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   late final _summary = Reread(_summarize);
   bool _summed = false;
   Timer? _announcing;
+  String? _lastAnnouncement;
 
   ValueChanged<Offset>? _dragged;
   Offset? _dragAt;
@@ -385,7 +386,16 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     if (!_showsTable) return;
     final tables = [_block, ...widget.view.tables];
     final touched = _state.pendingValues.touched;
-    if (touched.any((at) => tables.contains(at.table))) _point(() {});
+    if (!touched.any((at) => tables.contains(at.table))) return;
+    _point(() {});
+    if (_cells.cellsFocus.hasPrimaryFocus &&
+        !_range.several &&
+        !_cells.entered) {
+      if (_cells.target case (final row, _, _)) {
+        final at = (table: row.table ?? _block, row: row.id);
+        if (touched.contains(at)) _announceLater(changed: true);
+      }
+    }
   }
 
   void _moved() {

@@ -51,9 +51,7 @@ class UnkeptCode(final WorkspaceState state)
   }
 }
 
-class CodeReview(WorkspaceState state, String code) extends PageReview {
-  this : super(state, code, const []);
-
+class CodeReview(super.state, super.page, super.agents) extends PageReview {
   Map<String, int> _lines = const {};
 
   int? get line => switch (shown) {

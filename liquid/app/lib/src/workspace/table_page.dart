@@ -16,6 +16,7 @@ import 'lookup.dart';
 import 'moved_rows.dart' show filesOverwrittenLater, staysBehindText;
 import 'page_icon.dart';
 import 'page_delete.dart';
+import 'read_warning.dart';
 import 'page_template.dart';
 import 'page_views.dart';
 import 'pending_values.dart';
@@ -254,15 +255,7 @@ class _TablePageState() extends State<TablePage> with Owns {
     return Column(
       crossAxisAlignment: .stretch,
       children: [
-        ValueListenableBuilder(
-          valueListenable: widget.state.problem,
-          builder: (context, problem, _) => problem == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const .symmetric(horizontal: WsMetrics.space7),
-                  child: WarningNotice(problem, danger: true),
-                ),
-        ),
+        readWarning(widget.state),
         Expanded(
           child: RowsDrop(
             state: widget.state,

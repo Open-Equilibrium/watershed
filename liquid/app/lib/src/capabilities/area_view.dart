@@ -264,7 +264,7 @@ class const _CodeSurface({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final body = item.liquid == null
-        ? caps.seams.codeEditor(item.id, item.fileName)
+        ? caps.seams.codeEditor(item.id, item.fileName, agents)
         : SelectableText(
             item.text ?? '',
             style: codeStyle(context).copyWith(color: ws.text),

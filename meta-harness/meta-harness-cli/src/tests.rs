@@ -189,7 +189,7 @@ async fn the_host_and_agent_commands_reach_the_service_and_report_its_refusals()
         (planned["time_of_day"].clone(), planned["weekdays"].clone())
     };
     let refused = schedule(&host, &["edit", id, "--days", "mon"]).await;
-    assert!(refused.unwrap_err().contains("--at"));
+    assert!(refused.unwrap_err().text.contains("--at"));
     assert_eq!(
         days(&["--at", "07:30", "--days", "mon,fri"]).await,
         (json!("07:30"), json!([1, 5]))
@@ -329,7 +329,7 @@ async fn a_script_starts_reads_answers_steers_and_stops_threads() {
     let repo = repository(&dir);
 
     let error = run(&host, &["Hi", "--project", &repo], &mut Vec::new()).await;
-    let error = error.unwrap_err();
+    let error = error.unwrap_err().text;
     assert!(error.contains("\n  scripted/scripted"), "{error}");
 
     let (end, asks) = started(&host, &repo, "ask", &[]).await;

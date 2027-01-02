@@ -461,6 +461,7 @@ class _ArrangedPageState() extends State<ArrangedPage> with Owns {
         final narrow = preview || width < narrowWidth;
         _narrow = narrow;
         final tiles = tilesOf(_all ?? const []);
+        if (arranging) _selected ??= tiles.firstOrNull?.lead.id;
         final rects = place(
           tiles,
           width: width,

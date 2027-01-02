@@ -67,21 +67,25 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn read_file(&mut self, source: &SourceId) -> Result<(String, Arc<SourceTable>), Error> {
+    pub(crate) fn read_file(
+        &mut self,
+        source: &SourceId,
+        read: fn(&Path) -> Result<SourceTable, Error>,
+    ) -> Result<(String, Arc<SourceTable>), Error> {
         let held = self.file_read(source)?;
         let name = name_of(held.stamp.path());
         if let Some(table) = &held.table {
             return Ok((name, Arc::clone(table)));
         }
-        match read_table(held.stamp.path()) {
+        match read(held.stamp.path()) {
             Ok(table) => {
                 let table = Arc::new(table);
                 held.table = Some(Arc::clone(&table));
                 Ok((name, table))
             }
-            Err(Error::NotFound) => {
+            Err(error @ (Error::NotFound | Error::Storage(_))) => {
                 self.files.held.remove(source);
-                Err(Error::NotFound)
+                Err(error)
             }
             Err(refused) => {
                 held.refused = Some(refused.clone());
@@ -94,7 +98,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         source: &SourceId,
     ) -> Result<(String, Arc<SourceTable>), Error> {
-        let table = self.read_file(source);
+        let table = self.read_file(source, read_table);
         self.unread_source |= table.is_err() && self.area_of_source(source) != Err(Error::NotFound);
         table
     }
@@ -103,7 +107,7 @@ impl<S: Store> Workspace<S> {
         if let Some(print) = &self.file_read(source)?.print {
             return Ok(print.clone());
         }
-        let print = self.read_file(source)?.1.fingerprint();
+        let print = self.read_file(source, read_table)?.1.fingerprint();
         if let Some(held) = self.files.held.get_mut(source) {
             held.print = Some(print.clone());
         }

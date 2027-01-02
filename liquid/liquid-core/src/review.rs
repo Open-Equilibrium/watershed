@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use automerge::{AutoCommit, ChangeHash, ROOT, ReadDoc};
@@ -217,7 +217,13 @@ pub(crate) struct Compared {
 }
 
 #[derive(Default)]
+pub struct ReviewCursor(Arc<()>);
+
+#[derive(Default)]
 pub(crate) struct Reviewed {
+    cursor: ReviewCursor,
+    added: VecDeque<(ReviewCursor, ActionId)>,
+    row_titles: HashSet<BlockId>,
     actions: HashMap<ActionId, Arc<Action>>,
     pub(crate) compared: HashMap<ChangeHash, Arc<Compared>>,
     touches: HashMap<ChangeHash, Arc<Vec<Touch>>>,
@@ -226,6 +232,52 @@ pub(crate) struct Reviewed {
 }
 
 impl Reviewed {
+    pub(crate) fn recorded(&mut self, action: &Action) {
+        use crate::Mutation::*;
+        if action
+            .changes
+            .iter()
+            .any(|(doc, _)| matches!(doc, Document::Table(id) if self.row_titles.contains(id)))
+        {
+            self.invalidate();
+            return;
+        }
+        match &action.operation {
+            Operation::Mutation(
+                AddSection { .. }
+                | EditSection { .. }
+                | EditText { .. }
+                | BreakSection { .. }
+                | JoinSection { .. }
+                | SetCodeText { .. }
+                | AddRow { .. }
+                | AddRows { .. }
+                | AddViewRow { .. }
+                | SetCell { .. }
+                | SetCells { .. }
+                | SetFirstCell { .. }
+                | ChangeValues { .. }
+                | AllowAgentGrant { .. }
+                | RequestAgentGrant { .. }
+                | DenyAgentGrant { .. }
+                | RevokeAgentGrant { .. },
+            ) => {
+                if reviewable(action) {
+                    self.added
+                        .push_front((std::mem::take(&mut self.cursor), action.id.clone()));
+                    self.added.truncate(256);
+                }
+            }
+            _ => self.invalidate(),
+        }
+    }
+
+    pub(crate) fn invalidate(&mut self) {
+        self.cursor = ReviewCursor::default();
+        self.added.clear();
+        self.row_titles.clear();
+    }
+
     fn keep_only(&mut self, pending: &[ActionId]) {
         let pending: HashSet<&ActionId> = pending.iter().collect();
         self.actions.retain(|id, _| pending.contains(id));
@@ -398,11 +450,45 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn to_review(&mut self) -> Result<Vec<Pending>, Error> {
+        let actions = self.pending()?;
+        self.describe_pending(actions)
+    }
+
+    pub fn reviews_since(
+        &mut self,
+        cursor: &mut ReviewCursor,
+    ) -> Result<(bool, Vec<Pending>), Error> {
+        if Arc::ptr_eq(&cursor.0, &self.reviewed.cursor.0) {
+            return Ok((true, Vec::new()));
+        }
+        let added = &self.reviewed.added;
+        let end = added
+            .iter()
+            .position(|(before, _)| Arc::ptr_eq(&cursor.0, &before.0));
+        let items = if let Some(end) = end {
+            let ids: Vec<_> = added
+                .iter()
+                .take(end + 1)
+                .map(|(_, id)| id.clone())
+                .collect();
+            let actions = self.store.actions(&ids)?;
+            self.describe_pending(actions.into_iter().map(Arc::new).collect())?
+        } else {
+            self.to_review()?
+        };
+        self.reviewed
+            .row_titles
+            .extend(items.iter().flat_map(|item| item.tables.iter().cloned()));
+        cursor.0 = self.reviewed.cursor.0.clone();
+        Ok((end.is_some(), items))
+    }
+
+    fn describe_pending(&mut self, actions: Vec<Arc<Action>>) -> Result<Vec<Pending>, Error> {
         let titles = self.page_titles()?;
         let mut known = Known::default();
         let mut pending = Vec::new();
         let mut showing: HashMap<BlockId, Vec<PageId>> = HashMap::new();
-        for action in self.pending()? {
+        for action in actions {
             let mut pages: Vec<PageId> = Vec::new();
             let mut tables: Vec<BlockId> = Vec::new();
             for (document, _) in &action.changes {

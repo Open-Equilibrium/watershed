@@ -5,10 +5,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/permissions_menu.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
+import 'fake_private_text.dart';
 import 'focus_kit.dart';
 import 'messages_issues_test.dart' show detailOf, issueOf;
 import 'sets_kit.dart' show hostSetsOf;
@@ -38,30 +40,34 @@ const _comment = BridgeReviewComment(
 void main() {
   late FakeAgentHost host;
 
-  Future<ChatBench> show(WidgetTester tester, {bool repository = true}) =>
-      showChat(
-        tester,
-        open: null,
-        prepare: (shown) {
-          host = shown
-            ..hostSets = hostSetsOf()
-            ..providerList = [
-              providerOf(
-                models: [
-                  modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
-                  modelOf('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
-                ],
-              ),
-              providerOf(
-                instance: 'codex',
-                name: 'Codex',
-                models: [modelOf('gpt-6', 'GPT-6')],
-              ),
-            ]
-            ..gitBackend.current = gitStatusOf(repository: repository)
-            ..gitBackend.refList.add(refOf('develop'));
-        },
-      );
+  Future<ChatBench> show(
+    WidgetTester tester, {
+    bool repository = true,
+    PrivateText? texts,
+  }) => showChat(
+    tester,
+    open: null,
+    privateText: texts,
+    prepare: (shown) {
+      host = shown
+        ..hostSets = hostSetsOf()
+        ..providerList = [
+          providerOf(
+            models: [
+              modelOf('claude-opus-5-5', 'Claude Opus 5.5'),
+              modelOf('claude-sonnet-5-5', 'Claude Sonnet 5.5'),
+            ],
+          ),
+          providerOf(
+            instance: 'codex',
+            name: 'Codex',
+            models: [modelOf('gpt-6', 'GPT-6')],
+          ),
+        ]
+        ..gitBackend.current = gitStatusOf(repository: repository)
+        ..gitBackend.refList.add(refOf('develop'));
+    },
+  );
 
   Finder chip(String label) =>
       find.ancestor(of: find.text(label), matching: find.byType(StartChip));
@@ -222,6 +228,116 @@ void main() {
     expect(chat.draft.text, 'Fix login');
     expect(starts(), hasLength(2));
     return host.startThreads.first;
+  }
+
+  Future<ChatBench> restart(WidgetTester tester, FakePrivateText store) async {
+    final texts = PrivateText(() async => store);
+    final chat = await show(tester, texts: texts);
+    await texts.load();
+    await tester.pumpAndSettle();
+    return chat;
+  }
+
+  testWidgets('a multi-model send waits for recoverable targets', (
+    tester,
+  ) async {
+    final store = FakePrivateText();
+    final chat = await restart(tester, store);
+    await choose(tester, [_sonnet]);
+    store.failures['write'] = 'disk full';
+    await chat.submit('First draft');
+    expect(host.startThreads, isEmpty);
+    expect(chat.draft.text, 'First draft');
+    store.failures.clear();
+    await chat.submit();
+    expect(host.startThreads, hasLength(2));
+  });
+
+  testWidgets('a stalled save cannot start the same models twice', (
+    tester,
+  ) async {
+    final store = FakePrivateText();
+    final first = await restart(tester, store);
+    await choose(tester, [_sonnet]);
+    await first.submit('Earlier task');
+    final prior = [...host.startThreads];
+    expect(prior, hasLength(2));
+    await first.type('Build release');
+    store.gates['write'] = Completer<void>();
+    host.gates['start'] = Completer<void>();
+    await first.submit();
+    await tester.pump(quitWait);
+    final earlier = host.startThreads.skip(2).toList();
+    expect(earlier.where(prior.contains), isEmpty);
+    expect(earlier, hasLength(2));
+    final done = first.state.finish();
+    await tester.pump(quitWait);
+    var left = false;
+    expect(first.state.mayLeaveDrafts(() => left = true, 'Leave'), isFalse);
+    first.state.notice.value!.open!();
+    expect(left, isTrue);
+    await done;
+    await first.state.dispose(finished: true);
+    store.gates.remove('write');
+    final after = await restart(tester, store);
+    host.projectList = [acmeGitProject];
+    host.threadList = [for (final id in earlier) threadOf(id)];
+    host.session.turnList = [turnOf(1)];
+    await tap(tester, find.text('Build release'));
+    await after.submit();
+    expect(host.startThreads, isEmpty);
+    await after.submit();
+    expect(host.startThreads, isEmpty);
+  });
+
+  testWidgets('quitting during a multi-model start keeps both targets', (
+    tester,
+  ) async {
+    final store = FakePrivateText();
+    final first = await restart(tester, store);
+    await choose(tester, [_sonnet]);
+    host.gates['start'] = Completer<void>();
+    await first.submit('Fix login');
+    final targets = host.startThreads;
+    expect(targets, hasLength(2));
+    first.state.newSession(fresh: true);
+    await tester.pumpAndSettle();
+    await first.type('Next task');
+    await first.state.finish();
+    final next = await restart(tester, store);
+    host.projectList = [acmeGitProject];
+    host.threadList = [threadOf(targets.last)];
+    host.session.turnList = [turnOf(1)];
+    await tap(tester, find.text('Fix login'));
+    await next.submit();
+    expect(host.startThreads, [targets.first]);
+  });
+
+  for (final running in [true, false]) {
+    testWidgets(
+      'restart checks the remaining model before retrying ($running)',
+      (tester) async {
+        final store = FakePrivateText();
+        final first = await restart(tester, store);
+        first.state.thread.newWorktree.value = false;
+        final earlier = await loseOpus(tester, first);
+        await first.state.finish();
+        final next = await restart(tester, store);
+        host.projectList = [acmeGitProject];
+        if (running) {
+          host.threadList = [threadOf(earlier)];
+          host.session.turnList = [turnOf(1)];
+        }
+        await tap(tester, find.text('Fix login'));
+        await next.submit();
+        if (running) {
+          expect(starts(), isEmpty);
+          expect(host.calls, contains('open $earlier'));
+        } else {
+          expect(starts().single, startOf('Fix login', 'claude-opus-5-5'));
+        }
+      },
+    );
   }
 
   final again = find.text(

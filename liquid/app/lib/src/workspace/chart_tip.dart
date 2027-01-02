@@ -74,7 +74,7 @@ class const ChartTip({
         mainAxisSize: .min,
         crossAxisAlignment: .stretch,
         children: [
-          Text('${scale.long(step)}: ${scale.said(step)}', style: plain),
+          Text(scale.describe(step), style: plain),
           if (even != null)
             Text('$evenPace: ${scale.number(even)}', style: faint),
           if (moves case final moves?) ..._told(moves, plain, faint),

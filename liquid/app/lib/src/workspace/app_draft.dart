@@ -15,6 +15,41 @@ import '../session/agents_state.dart' show HostAgent;
 import 'history_words.dart' show actorName, whenOf;
 import 'workspace_state.dart';
 
+mixin AppSummary<T extends StatefulWidget> on State<T> {
+  BridgeApp? summary;
+  bool? lastView;
+  Object? _failure;
+  int _reads = 0;
+
+  Future<(BridgeApp, bool?)> readSummary();
+
+  Future<void> loadSummary() async {
+    final read = ++_reads;
+    try {
+      final result = await readSummary();
+      if (!mounted || read != _reads) return;
+      setState(() {
+        summary = result.$1;
+        lastView = result.$2;
+        _failure = null;
+      });
+    } on Object catch (error) {
+      if (!mounted || read != _reads) return;
+      setState(() {
+        _failure = error;
+        lastView = null;
+      });
+    }
+  }
+
+  Widget? get summaryWarning => _failure == null
+      ? null
+      : retryNotice(
+          'Liquid could not read this App. Draft and version information may be out of date. $_failure',
+          loadSummary,
+        );
+}
+
 String draftWriter(
   WorkspaceState state,
   BridgeAppDraft draft,
@@ -61,7 +96,6 @@ Future<void> applyAppVersion(
   builder: (_) => _VersionDialog(
     title: restore ? 'Restore v$version?' : 'Apply as v$version?',
     action: restore ? 'Restore' : 'Apply as v$version',
-    onError: state.readFailed,
     open: state.open,
     read: () => state.workspace.appDrops(
       page: page,
@@ -86,7 +120,6 @@ class const _VersionDialog({
   required final String title,
   required final String action,
   required final Listenable open,
-  required final void Function(Object error) onError,
   required final Future<BridgeAppDrops> Function() read,
   required final Future<BridgeApplied> Function(BridgeAppDrops drops) send,
 }) extends StatefulWidget {
@@ -111,24 +144,27 @@ class _VersionDialogState() extends State<_VersionDialog> {
     super.dispose();
   }
 
-  Future<BridgeAppDrops> _read() async {
+  Object? _failure;
+
+  Future<BridgeAppDrops?> _assess() async {
     try {
-      final drops = await widget.read();
-      if (drops.lost.isEmpty &&
-          mounted &&
-          (ModalRoute.of(context)?.isCurrent ?? false)) {
-        setState(() {
-          _drops = _send(drops);
-        });
-      }
-      return drops;
+      return await widget.read();
     } on Object catch (error) {
-      if (mounted) {
-        widget.onError(error);
-        _close();
-      }
-      rethrow;
+      _failure = error;
+      return null;
     }
+  }
+
+  Future<BridgeAppDrops?> _read() async {
+    final drops = await _assess();
+    if (drops == null) return null;
+    if (drops.lost.isEmpty &&
+        mounted &&
+        (ModalRoute.of(context)?.isCurrent ?? false)) {
+      setState(() => _sending = true);
+      return _send(drops);
+    }
+    return drops;
   }
 
   void _close() {
@@ -141,16 +177,24 @@ class _VersionDialogState() extends State<_VersionDialog> {
     }
   }
 
-  Future<BridgeAppDrops> _send(BridgeAppDrops drops) async {
+  Future<BridgeAppDrops?> _send(BridgeAppDrops drops) async {
     _sending = true;
     try {
-      final done = await widget.send(drops);
-      final now = done.action.isEmpty ? await widget.read() : drops;
-      if (now.mark != drops.mark) {
+      while (mounted) {
+        final BridgeApplied done;
+        try {
+          done = await widget.send(drops);
+        } on Object {
+          break;
+        }
+        if (done.action.isNotEmpty || !mounted) break;
+        final now = await _assess();
+        if (now == null) return null;
+        if (now.mark == drops.mark) break;
         _changed = true;
-        return now.lost.isEmpty ? await _send(now) : now;
+        if (now.lost.isNotEmpty) return now;
+        drops = now;
       }
-    } on Object catch (_) {
     } finally {
       _sending = false;
     }
@@ -177,6 +221,13 @@ class _VersionDialogState() extends State<_VersionDialog> {
         dismissReason: 'Wait until it is done',
         dismiss: 'Cancel',
         actions: [
+          if (done && drops == null)
+            SecondaryButton(
+              label: 'Retry',
+              onPressed: () => setState(() {
+                _drops = _read();
+              }),
+            ),
           if (drops != null)
             if (drops.lost.isEmpty)
               PrimaryButton(label: widget.action, onPressed: send)
@@ -184,6 +235,11 @@ class _VersionDialogState() extends State<_VersionDialog> {
               DangerButton(label: widget.action, onPressed: send),
         ],
         children: [
+          if (done && drops == null)
+            WarningNotice(
+              'Liquid could not check what would be lost. The version was not applied. $_failure',
+              danger: true,
+            ),
           if (drops != null && _changed)
             const Text('What would be lost has changed since you looked.'),
           if (drops != null && drops.lost.isNotEmpty)
@@ -400,9 +456,12 @@ class _AppVersionsViewState() extends State<AppVersionsView> {
           ),
         ),
         for (final (index, version) in widget.versions.indexed)
-          MouseRegion(
-            onEnter: (_) => setState(() => _hovered = index),
-            onExit: (_) => setState(() => _hovered = null),
+          ActionRegion(
+            onHover: (over) {
+              if (over || _hovered == index) {
+                setState(() => _hovered = over ? index : null);
+              }
+            },
             child: Focus(
               onFocusChange: (focused) => setState(() {
                 if (focused) {

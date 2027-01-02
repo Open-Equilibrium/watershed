@@ -4,6 +4,8 @@ const _notOpen = 'This thread is no longer open.';
 
 typedef ToolsPick = ({BridgeSetChoice choice, BridgeToolChanges changes});
 
+const _withoutTools = (choice: noSet, changes: noToolChanges);
+
 typedef _HostSets = ({
   String? address,
   BridgeHostSets? sets,
@@ -21,7 +23,7 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
   int _reads = 0;
   List<Object?> _told = const [];
   BridgeThreadTools? _reported;
-  ToolsPick _picked = (choice: defaultSet, changes: noToolChanges);
+  ToolsPick _local = (choice: defaultSet, changes: noToolChanges);
   ToolsPick? _wanted;
   Map<String, bool> _turned = {};
   Future<bool>? _changing;
@@ -33,9 +35,17 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
 
   bool get _tide => _thread.builtIn || _thread.sessionBuiltIn.value;
 
-  bool get _forAgent =>
-      _thread.newAgent ||
-      (_state.agents.composing.value && identical(_state.thread, _thread));
+  AgentCreation? get _creation {
+    final creation = _state.composerDrafts.creation;
+    return _thread.newAgent && creation?.at?.environment == _thread.environment
+        ? creation
+        : null;
+  }
+
+  ToolsPick get _picked => switch (_creation) {
+    final creation? => (choice: creation.choice, changes: noToolChanges),
+    null => _local,
+  };
 
   BridgeHostSets? get sets {
     final found = _found;
@@ -49,7 +59,7 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
   List<BridgeInstructionSource> get instructions =>
       sets == null ? const [] : _instructions;
 
-  bool get adjustable => !_forAgent && shown?.kind != .custom;
+  bool get adjustable => !_thread.newAgent && shown?.kind != .custom;
 
   bool get _working =>
       _thread.starting.value ||
@@ -76,8 +86,42 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
         : null;
   }
 
+  Object _save() {
+    final (:choice, :changes) = _picked;
+    if (choice.kind == .defaultSet) return 'default';
+    return {
+      'set': choice.id,
+      'skills': {for (final item in changes.skills) item.name: item.enabled},
+      'servers': {for (final item in changes.servers) item.name: item.enabled},
+    };
+  }
+
+  void _restorePick(Object? saved) {
+    if (saved == 'default') return;
+    _local = _withoutTools;
+    if (saved
+        case {
+          'set': String? id,
+          'skills': SavedDraft skills,
+          'servers': SavedDraft servers,
+        }
+        when [...skills.values, ...servers.values].every((v) => v is bool)) {
+      List<BridgeToolSwitch> switches(SavedDraft entries) => [
+        for (final MapEntry(:key, :value) in entries.entries)
+          BridgeToolSwitch(name: key, enabled: value as bool),
+      ];
+      _local = (
+        choice: choiceOfSet(id),
+        changes: BridgeToolChanges(
+          skills: switches(skills),
+          servers: switches(servers),
+        ),
+      );
+    }
+  }
+
   ToolsPick get given {
-    if (_tide) return (choice: noSet, changes: noToolChanges);
+    if (_tide) return _withoutTools;
     if (_wanted == null &&
         _reported == null &&
         _picked.choice.kind == .defaultSet) {
@@ -88,7 +132,7 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
         choice: choiceOfSet(shown.setId),
         changes: shown.changes,
       ),
-      null => (choice: defaultSet, changes: noToolChanges),
+      null => _withoutTools,
     };
   }
 
@@ -100,7 +144,9 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
     return BridgeThreadTools(
       kind: set == null ? .noSet : .oneSet,
       setId: set?.id,
-      changes: _forAgent ? noToolChanges : _ownOf(set, pick.changes),
+      changes: _thread.newAgent || set == null && pick.choice.kind == .oneSet
+          ? noToolChanges
+          : _ownOf(set, pick.changes),
       pending: false,
     );
   }
@@ -133,7 +179,7 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
         return;
       }
       if (_found != null && _found!.address != address) {
-        _picked = (choice: defaultSet, changes: noToolChanges);
+        _local = (choice: defaultSet, changes: noToolChanges);
       }
       _found = (address: address, sets: held.sets, workspace: held.workspace);
       _changed();
@@ -185,7 +231,8 @@ class ThreadTools(final ThreadSession _thread) extends ChangeNotifier {
 
   Future<bool> _change(ToolsPick next) {
     if (_thread.draft && !_thread._left && !_thread.starting.value) {
-      _picked = next;
+      _creation?.choice = next.choice;
+      _local = next;
       _turned = {};
       _changed();
       return Future.value(true);

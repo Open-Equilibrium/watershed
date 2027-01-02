@@ -23,7 +23,7 @@ class const ThreadDrop({
       enabled:
           enabled &&
           questionOf(thread) == null &&
-          thread.handoff.value == null &&
+          !thread.leaving &&
           !state.agents.earlier,
       onPaths: (paths) =>
           state.attachPaths.value = [...state.attachPaths.value, ...paths],

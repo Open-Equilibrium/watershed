@@ -16,10 +16,7 @@ import 'table_cells.dart' show daysLocale;
 import 'table_data.dart' show shownIdOf;
 import 'workspace_state.dart';
 
-String mentionDay(DateTime date) => DateFormat(
-  date.year == DateTime.now().year ? 'd MMMM' : 'd MMMM yyyy',
-  'en_US',
-).format(date);
+String mentionDay(DateTime date) => shownDays(daysLocale()).format(date);
 
 class WritingMentions(final WorkspaceState state, [super.text])
     extends Mentions {
@@ -73,7 +70,8 @@ class WritingMentions(final WorkspaceState state, [super.text])
           name: 'date:$iso',
           label: label,
           detail: wanted.isEmpty
-              ? DateFormat('EEE d MMMM', 'en_US').format(DateTime.parse(iso))
+              ? DateFormat.MMMEd(daysLocale(context))
+                    .format(DateTime.parse(iso))
               : mentionDay(DateTime.parse(iso)),
           kind: .date,
           icon: '',
@@ -201,7 +199,7 @@ class const MentionChip(
   }
 
   Widget _title(String page, TextStyle ink, String? number, bool pending) =>
-      withPageTitles(state, (context, _) {
+      withPageTitles(state, [page], (context, _) {
         final muted = context.ws.textMuted;
         final faint = ink.copyWith(color: muted);
         if (state.areaOfPage(page) == null) {
@@ -230,14 +228,17 @@ class const MentionChip(
       });
 }
 
-Widget withPageTitles(WorkspaceState state, TransitionBuilder builder) =>
-    ListenableBuilder(
-      listenable: state.areas,
-      builder: (_, _) => ListenableBuilder(
-        listenable: Listenable.merge([
-          state.rowPages,
-          for (final area in state.areas.value) state.pages(area.id),
-        ]),
-        builder: builder,
-      ),
-    );
+Widget withPageTitles(
+  WorkspaceState state,
+  Iterable<String> pages,
+  TransitionBuilder builder,
+) => ListenableBuilder(
+  listenable: state.areas,
+  builder: (_, _) => ListenableBuilder(
+    listenable: Listenable.merge([
+      state.rowPages.titles(pages),
+      for (final area in state.areas.value) state.pages(area.id),
+    ]),
+    builder: builder,
+  ),
+);

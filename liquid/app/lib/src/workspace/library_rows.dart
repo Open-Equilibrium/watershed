@@ -129,12 +129,7 @@ extension on _AreaState {
             fallback: page == null ? LucideIcons.table : LucideIcons.file,
           ),
           children: [
-            _ToReview(
-              of: drag.id,
-              reviews: state.reviews,
-              counts: (item) =>
-                  (page == null ? item.tables : item.pages).contains(drag.id),
-            ),
+            _ToReview(of: drag.id, state: state, table: page == null),
             Align(widthFactor: shown ? 1 : 0, child: menu),
           ],
         );

@@ -69,7 +69,7 @@ const _dropped = {
 const _numbers = {'colspan', 'rowspan', 'start', 'value'};
 final _name = RegExp(r'[A-Za-z][A-Za-z0-9-]*');
 final _attribute = RegExp(
-  r'''\s*([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?''',
+  r'''([^\s"'>/=]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?''',
 );
 final _entity = RegExp(
   r'&(?:[A-Za-z][A-Za-z0-9]{0,31}|#[0-9]{1,7}|#[xX][0-9A-Fa-f]{1,6});',
@@ -78,7 +78,7 @@ final _imageData = RegExp(
   r'^data:image/(?:png|jpeg|gif|webp);base64,([A-Za-z0-9+/=\s]+)$',
 );
 final _dataImages = RegExp(
-  r'''src\s*=\s*["']?\s*data:image/[a-z+]+;base64,([A-Za-z0-9+/=\s]+)''',
+  r'''src\s*=\s*(?:["']\s*)?data:image/[a-z+]+;base64,([A-Za-z0-9+/=\s]+)''',
   caseSensitive: false,
 );
 

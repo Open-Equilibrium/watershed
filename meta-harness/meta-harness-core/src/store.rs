@@ -589,10 +589,14 @@ impl Store {
             Some((revision, digest)) => revision == base.revision && digest == proposed.digest(),
             None => match &proposed {
                 Proposed::Sourced { base_revision, .. } => *base_revision == base.revision,
-                Proposed::Changes(changes) => !changes
-                    .iter()
-                    .any(|c| matches!(c, crate::Change::Skill { .. })),
-                Proposed::Restore(_) => true,
+                Proposed::Changes(changes) => {
+                    let filed = filed_at(&tx, number)?;
+                    !changes
+                        .iter()
+                        .any(|c| matches!(c, crate::Change::Skill { .. }))
+                        && (filed == base.revision || untouched(&tx, filed, &base.blocks, changes)?)
+                }
+                Proposed::Restore(_) => filed_at(&tx, number)? == base.revision,
             },
         };
         if !current {
@@ -751,6 +755,35 @@ fn blocks_of(db: &Connection, revision: u64) -> Result<Option<Blocks>, String> {
     )?
     .map(|text| shared::load(db, &text))
     .transpose()
+}
+
+fn filed_at(db: &Connection, number: u64) -> Result<u64, String> {
+    db.one(
+        "SELECT COALESCE((SELECT revision FROM log WHERE number < filed.number \
+         AND revision IS NOT NULL ORDER BY number DESC LIMIT 1), 0) \
+         FROM log AS filed WHERE proposal = ?1 AND action = 'proposed'",
+        [sql(number)],
+        |row| row.get(0),
+    )
+    .map(count)
+}
+
+fn untouched(
+    db: &Connection,
+    filed: u64,
+    now: &Blocks,
+    changes: &[crate::Change],
+) -> Result<bool, String> {
+    let before = blocks_of(db, filed)?.ok_or("The proposal's revision is gone.")?;
+    Ok(changes.iter().all(|change| match change {
+        crate::Change::Instruction { name, .. } => {
+            before.instructions.get(name) == now.instructions.get(name)
+        }
+        crate::Change::McpServer { name, .. } => {
+            before.mcp_servers.get(name) == now.mcp_servers.get(name)
+        }
+        crate::Change::Skill { .. } => false,
+    }))
 }
 
 fn undecided(db: &Connection, number: u64) -> Result<String, String> {

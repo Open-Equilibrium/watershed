@@ -8,7 +8,7 @@ use crate::{
 use automerge::{AutoCommit, ChangeHash, ObjId, ReadDoc, transaction::Transactable};
 use serde::{Deserialize, Serialize};
 
-fn carried_key(field: &FieldId) -> String {
+pub(crate) fn carried_key(field: &FieldId) -> String {
     format!("carried-date:{field}")
 }
 
@@ -50,10 +50,20 @@ pub(crate) fn direct(
     if !stayed(doc, &entry, &then, live)? {
         return None;
     }
+    let at = written_by_person(doc, &entry, field, hash)?;
+    Some((at, cells, id))
+}
+
+pub(crate) fn written_by_person(
+    doc: &AutoCommit,
+    entry: &ObjId,
+    field: &FieldId,
+    hash: ChangeHash,
+) -> Option<i64> {
     let change = doc.get_change_by_hash(&hash)?;
     let header: Header = serde_json::from_str(change.message()?).ok()?;
     let written = header.date_writer?;
-    let carried = doc.get(&entry, carried_key(field)).ok()?;
+    let carried = doc.get_at(entry, carried_key(field), [hash]).ok()?;
     let by_person = match carried.filter(|(_, id)| doc.hash_for_opid(id) == Some(hash)) {
         Some((by_person, _)) => by_person.as_bool()?,
         None => {
@@ -64,7 +74,7 @@ pub(crate) fn direct(
                 )
         }
     };
-    by_person.then(|| (change.timestamp(), cells, id))
+    by_person.then(|| change.timestamp())
 }
 
 #[derive(Serialize, Deserialize)]

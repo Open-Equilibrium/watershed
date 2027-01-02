@@ -792,7 +792,13 @@ fn denials_survive_capacity_pressure() {
             .iter()
             .all(|grant| grant.state == crate::GrantState::Denied)
     );
-    assert_eq!(apply(&mut w, request("new")), Err(Error::TooMany));
+    assert!(matches!(
+        apply(&mut w, request("new")),
+        Err(Error::Limit(crate::Limit {
+            value: crate::MAX_AGENT_GRANTS,
+            ..
+        }))
+    ));
     assert_eq!(w.agent_grants().unwrap(), before);
 }
 

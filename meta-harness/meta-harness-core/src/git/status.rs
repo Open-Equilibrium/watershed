@@ -122,12 +122,36 @@ impl Git {
     }
 
     pub async fn watch(&self) -> Result<mpsc::Receiver<GitStatus>, String> {
-        let payload = self.payload(json!({"includeRemote": true}));
-        let mut stream = self.client.stream("subscribeVcsStatus", payload).await?;
+        let mut git = self.clone();
+        let subscribe = async |git: &Git| {
+            let payload = git.payload(json!({"includeRemote": true}));
+            git.client.stream("subscribeVcsStatus", payload).await
+        };
+        let mut stream = subscribe(&git).await?;
         let (sender, receiver) = mpsc::channel(16);
         tokio::spawn(async move {
             let (mut local, mut remote) = (Value::Null, Value::Null);
-            while let Some(mut event) = next_event(&mut stream, &sender).await {
+            loop {
+                let moved = async {
+                    match &git.follow {
+                        Some(thread) => thread.changed_folder(&git.cwd).await,
+                        None => std::future::pending().await,
+                    }
+                };
+                let mut event = tokio::select! {
+                    biased;
+                    cwd = moved => {
+                        git.cwd = cwd;
+                        let Ok(next) = subscribe(&git).await else { return };
+                        stream = next;
+                        (local, remote) = (Value::Null, Value::Null);
+                        continue;
+                    }
+                    event = next_event(&mut stream, &sender) => {
+                        let Some(event) = event else { return };
+                        event
+                    }
+                };
                 match event["_tag"].as_str() {
                     Some("snapshot") => {
                         local = event["local"].take();

@@ -280,8 +280,14 @@ void main() {
     expect(storedTitle(), 'Porto');
     final add = find.byTooltip('Add inside Page');
     await tabTo(tester, add);
-    final faded = find.ancestor(of: add, matching: find.byType(Opacity)).first;
+    final faded = find
+        .ancestor(
+          of: add,
+          matching: find.byWidgetPredicate((w) => w is Opacity),
+        )
+        .first;
     expect(tester.widget<Opacity>(faded).opacity, 1);
+    expectOne(add.hitTestable());
   }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('the area’s + and ⇧⌘N add Pages, which nest and are stored '
@@ -289,7 +295,7 @@ void main() {
     await show(tester);
     await typeTitle(tester, 'Trip');
 
-    await tap(
+    await hoverTap(
       tester,
       inside(find.byType(AreaHeading), find.byTooltip('Add to Area')),
     );

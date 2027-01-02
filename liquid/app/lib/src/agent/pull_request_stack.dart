@@ -268,6 +268,7 @@ class _PullRequestStackMenuState()
               ),
             for (final layer in stack.layers.reversed)
               MenuRow.custom(
+                label: '#${layer.number} ${layer.title ?? layer.head}',
                 key: Key('stack layer ${layer.number}'),
                 checked: layer.number == detail.number,
                 onTap: layer.number == detail.number

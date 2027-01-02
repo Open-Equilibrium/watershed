@@ -171,6 +171,7 @@ class const _LineageRow({
           '${row.title}\nOpen ${relation.toLowerCase()}'
           '${beside ? '' : ' in this chat'}',
       child: SideThreadTrigger(
+        key: ValueKey((thread.key, row.thread)),
         onOpen: beside ? open : null,
         builder: (context, openBeside) => CardRow(
           onTap: openBeside ?? open,

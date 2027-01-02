@@ -1,9 +1,32 @@
 import 'package:flutter/foundation.dart';
 
+class _Waiting(final String key);
+
 class CommentDraft(var String _text) extends ChangeNotifier {
   String get text => _text;
   int _revision = 0;
   int get revision => _revision;
+
+  void keep(Map<Object, CommentDraft> drafts, Object key) {
+    final older = drafts[key];
+    if (key is String && older != null && older != this) {
+      drafts[_Waiting(key)] = older;
+    }
+    drafts[key] = this;
+  }
+
+  String? drop(Map<Object, CommentDraft> drafts, Object key) {
+    if (drafts[key] != this) return null;
+    if (key is String) {
+      final next = drafts.keys
+          .whereType<_Waiting>()
+          .where((w) => w.key == key)
+          .firstOrNull;
+      if (next != null) return drafts.remove(next)!.text;
+    }
+    drafts.remove(key);
+    return null;
+  }
 
   void write(String text) {
     if (text == _text) return;
@@ -17,11 +40,11 @@ class PageDrafts(
   final Future<void> Function() _ready,
   final Future<void> Function() _write,
 ) {
-  final _drafts = <String, Map<String, CommentDraft>>{};
+  final _drafts = <String, Map<Object, CommentDraft>>{};
   var _stored = false;
   Future<void> _writing = Future.value();
 
-  Map<String, CommentDraft> of(String workspace) =>
+  Map<Object, CommentDraft> of(String workspace) =>
       _drafts.putIfAbsent(workspace, () => {});
 
   List<Object> get revisions => [
@@ -45,7 +68,7 @@ class PageDrafts(
     'drafts': [
       for (final MapEntry(key: workspace, value: drafts) in _drafts.entries)
         for (final MapEntry(:key, :value) in drafts.entries)
-          [workspace, key, value.text],
+          [workspace, key is _Waiting ? key.key : key, value.text],
     ],
   };
 
@@ -58,7 +81,10 @@ class PageDrafts(
           final String key,
           final String text,
         ]) {
-          of(workspace).putIfAbsent(key, () => CommentDraft(text));
+          final drafts = of(workspace);
+          drafts[drafts.containsKey(key) ? _Waiting(key) : key] = CommentDraft(
+            text,
+          );
         }
       }
     }

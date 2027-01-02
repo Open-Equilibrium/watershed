@@ -707,8 +707,18 @@ impl<S: Store> Workspace<S> {
         self.writers.push(if local { self.window } else { 0 });
         self.end_checks_after(&action);
         self.joined_turn(&action);
+        if matches!(
+            action.operation,
+            Operation::Mutation(
+                Mutation::RequestAgentGrant { .. } | Mutation::DenyAgentGrant { .. }
+            )
+        ) {
+            self.last_access_decision = clock::now_ms();
+        }
         if redacts {
             self.reviewed = Reviewed::default();
+        } else {
+            self.reviewed.recorded(&action);
         }
         if !changed.contains(&Changed::Asks)
             && (keeps_run || self.reaches_runs(&action.changes).unwrap_or(true))

@@ -15,6 +15,9 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 List<String> mentionedNames({required String text}) =>
     RustLib.instance.api.crateApiCommentMentionedNames(text: text);
 
+List<(String, String?, bool)> commentParts({required String text}) =>
+    RustLib.instance.api.crateApiCommentCommentParts(text: text);
+
 class BridgeComment {
   final String id;
   final BridgeActor author;
@@ -101,7 +104,7 @@ class BridgeComments {
 class BridgeKnownAgents {
   final String host;
   final String hostName;
-  final List<BridgeNamedAgent> agents;
+  final List<NamedAgent> agents;
 
   const BridgeKnownAgents({
     required this.host,

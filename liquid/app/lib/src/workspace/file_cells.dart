@@ -280,6 +280,8 @@ class _FilesPickerState() extends State<FilesPicker> with Owns {
         child: _keys.menu(
           (index, take) => index < files.length
               ? .custom(
+                  label:
+                      '${files[index].name} · ${sizeLabel(files[index].size)}',
                   onTap: take,
                   child: Row(
                     spacing: WsMetrics.space2,

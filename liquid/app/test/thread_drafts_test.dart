@@ -39,7 +39,7 @@ void main() {
     bool gated = false,
     String? failure,
   }) async {
-    await tap(chat.tester, _newAgent);
+    await hoverTap(chat.tester, _newAgent);
     final creating = Completer<void>();
     if (gated) chat.host.gates['agentStart'] = creating;
     if (failure != null) chat.host.failures['agentStart'] = failure;
@@ -81,8 +81,8 @@ void main() {
       expect(chat.draft.text, isEmpty);
 
       await chat.type(_feedsDraft);
-      await tap(tester, _newAgent);
-      await tap(tester, _newAgent);
+      await hoverTap(tester, _newAgent);
+      await hoverTap(tester, _newAgent);
       await key(tester, .escape);
       expect(chat.draft.text, _feedsDraft);
 
@@ -249,7 +249,7 @@ void main() {
       creating.complete();
       await tester.pumpAndSettle();
       expect(chat.draft.text, isEmpty);
-      await tap(tester, _newAgent);
+      await hoverTap(tester, _newAgent);
       expect(chat.draft.text, _job);
     });
 
@@ -262,7 +262,7 @@ void main() {
         if (recorded) {
           chat.host.agentList = [agentOf('news-bot', thread: id)];
         }
-        await tap(tester, _newAgent);
+        await hoverTap(tester, _newAgent);
         await tap(tester, chat.composer);
         await tester.sendKeyEvent(.enter);
         await tester.pumpAndSettle();

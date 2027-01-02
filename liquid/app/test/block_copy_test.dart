@@ -73,6 +73,80 @@ void main() {
     pageClipboard((value) => copied = value.text);
   });
 
+  for (final during in [0, 1, 2]) {
+    testWidgets(
+      'mixed copy matches its Markdown, edits during copy = $during',
+      (t) async {
+        await kit.show(t, const [
+          TextPart('Plan'),
+          WhiteboardPart(),
+          CodePart('old'),
+          TextPart('End'),
+        ]);
+        final page = kit.workspace.currentPage.value!;
+        final code = views()[2];
+        page.blockRange.value = (anchor: views().first.id, extent: code.id);
+        kit.core.deferReads(.blockMarkdown);
+        final writing = page.copyRange();
+        await t.pumpAndSettle();
+        expect(kit.core.deferred, hasLength(1));
+        for (var edit = 0; edit < during; edit++) {
+          while (during == 2 && kit.core.deferred!.length < (edit + 1) * 3) {
+            kit.core.deferred!.last.complete();
+            await t.pumpAndSettle();
+          }
+
+          kit.change(
+            mutation(
+              .editText,
+              page: kit.page,
+              block: code.block,
+              at: 0,
+              delete: 3,
+              text: edit == 0 ? 'new' : 'end',
+            ),
+          );
+        }
+
+        kit.core.resumeReads();
+        await writing;
+        await t.pumpAndSettle();
+        if (during == 2) {
+          expect(copied, isNull);
+          return;
+        }
+        final expected = during == 1 ? 'new' : 'old';
+        expect(copied, contains(expected));
+        page.blockRange.value = null;
+        await pasteIn(t, 1);
+        expect(views(), hasLength(7));
+        expect(kit.codeText(views().last.block), expected);
+      },
+    );
+  }
+
+  testWidgets('a mixed range keeps its file and board inside Liquid', (
+    t,
+  ) async {
+    await kit.show(t, const [
+      TextPart('Plan'),
+      MediaPart('plan.txt', [1]),
+      WhiteboardPart(),
+      TextPart('End'),
+    ]);
+    final page = kit.workspace.currentPage.value!;
+    page.blockRange.value = (anchor: views().first.id, extent: views()[2].id);
+    await page.copyRange();
+    expect(copied, contains('Plan'));
+    page.blockRange.value = null;
+    await pasteIn(t, 1);
+    expect(views().skip(4).map((v) => v.kind), [
+      BridgeBlockKind.section,
+      BridgeBlockKind.media,
+      BridgeBlockKind.whiteboard,
+    ]);
+  });
+
   for (final between in [false, true]) {
     testWidgets('Delete checks the selected run, insertion inside $between', (
       t,

@@ -11,6 +11,8 @@ use super::kept::keep;
 use super::skill_folders::{put_right, stands, take_away};
 use crate::util::lock;
 
+pub(super) const OVERRIDE: &str = "AGENTS.override.md";
+
 const MANAGED: &str = ".meta-harness-skills.json";
 
 const WRITTEN: &str = ".meta-harness-files.json";
@@ -99,6 +101,9 @@ impl Homes {
             real_folder(folder)?;
         }
         let mut written = Written::of(home);
+        if harness == Harness::Codex && nonempty(&home.join(OVERRIDE)) {
+            keep(home, &home.join(OVERRIDE))?;
+        }
         write_instructions(home, harness, &instructions_of(blocks), &mut written)?;
         let mut skills = blocks.skills.clone();
         for (name, files) in blocks.skills.iter().filter(|_| harness == Harness::Codex) {
@@ -132,6 +137,10 @@ pub(super) fn instructions_of(blocks: &Blocks) -> String {
     }
 }
 
+fn nonempty(file: &Path) -> bool {
+    std::fs::symlink_metadata(file).is_ok_and(|meta| meta.is_file() && meta.len() > 0)
+}
+
 fn write_instructions(
     home: &Path,
     harness: Harness,
@@ -144,7 +153,7 @@ fn write_instructions(
         .then(|| digest(text.as_bytes()))
         .into_iter()
         .collect();
-    if std::fs::symlink_metadata(&file).is_ok_and(|meta| meta.is_file() && meta.len() > 0) {
+    if nonempty(&file) {
         let held = std::fs::read(&file).map_err(|e| failed(&file, &e))?;
         if held != text.as_bytes() && !written.instructions.contains(&digest(&held)) {
             keep(home, &file)?;

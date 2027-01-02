@@ -177,6 +177,27 @@ void main() {
     expect(attached(chat), isEmpty);
   });
 
+  testWidgets('a failed send keeps its file apart from later typing', (
+    tester,
+  ) async {
+    pickNotes();
+    final chat = await showChat(tester);
+    await chat.attachFiles();
+    final pending = chat.session.gates['send'] = Completer<void>();
+    await chat.submit('First draft');
+    await chat.type('Later draft');
+    chat.session.failures['send'] = 'busy';
+    await letArrive(tester, pending);
+    expect(chat.draft.text, 'Later draft');
+    expect(attached(chat), isEmpty);
+    chat.session.failures.clear();
+    await chat.submit();
+    expect(chat.actions.last, 'send Later draft');
+    await tap(tester, find.byTooltip('Edit in the composer'));
+    expect(chat.draft.text, 'First draft');
+    expect(attached(chat), ['notes.txt']);
+  });
+
   testWidgets('files sent while they are being stashed stay with the message', (
     tester,
   ) async {

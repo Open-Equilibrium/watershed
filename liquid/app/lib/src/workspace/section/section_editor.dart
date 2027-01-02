@@ -1228,6 +1228,57 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     return .handled;
   }
 
+  SpokenText _spoken() {
+    final speech = SpokenText();
+    for (final (line, para) in model.paras.indexed) {
+      if (line > 0) speech.write('\n');
+      final kind = switch (para.style) {
+        .paragraph => '',
+        .heading1 => 'Heading 1',
+        .heading2 => 'Heading 2',
+        .heading3 => 'Heading 3',
+        .bullet => 'Bullet',
+        .numbered => 'Number ${model.numbers[line]}',
+        .todo => 'To-do, unchecked',
+        .done => 'To-do, checked',
+        .quote => 'Quote',
+        .toggle => 'Expanded',
+        .folded => 'Collapsed',
+      };
+      if (kind.isNotEmpty) speech.write('$kind: ', replaces: 0);
+      final paragraph = para.slice(
+        0,
+        para.text.length,
+        workspace: widget.workspace,
+      );
+      for (final run in paragraph.runs) {
+        if (run.marks.any((mark) => mark.kind == .added)) {
+          speech.write('added: ', replaces: 0);
+        } else if (run.marks.any((mark) => mark.kind == .removed)) {
+          speech.write('removed: ', replaces: 0);
+        }
+        final text = run.text;
+        final mark = Para.inlineMark(run);
+        if (mark == null) {
+          speech.write(text);
+          continue;
+        }
+        final shown = mark.shown;
+        final label = shown == null || shown.isEmpty
+            ? mark.problem ?? '–'
+            : shown;
+        var from = 0;
+        for (final match in '\uFFFC'.allMatches(text)) {
+          speech.write(text.substring(from, match.start));
+          speech.write(label, replaces: 1);
+          from = match.end;
+        }
+        speech.write(text.substring(from));
+      }
+    }
+    return speech;
+  }
+
   @override
   Widget build(BuildContext context) {
     final range = FindOnPage.range(context, widget.view?.call());
@@ -1300,7 +1351,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
                 onDrag: widget.onDragOut,
                 onMenu: spelling.show,
                 label: 'Text',
-                spoken: model.spokenChanges,
+                spoken: _spoken,
                 semanticHint: _text.text.isEmpty ? widget.placeholder : null,
               ),
             ),

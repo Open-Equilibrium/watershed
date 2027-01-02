@@ -181,6 +181,11 @@ impl BridgeDrawingEdit {
     pub(super) fn changed(&self) -> Result<Vec<ElementChange>, String> {
         each(&self.change, |changed| {
             Ok(ElementChange {
+                doc_page: changed
+                    .doc_page
+                    .map(u32::try_from)
+                    .transpose()
+                    .map_err(|_| "a document page is from 0")?,
                 id: given(&changed.id, "element")?,
                 frame: Frame {
                     x: changed.x,

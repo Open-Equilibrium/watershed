@@ -4,11 +4,12 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `compute_values`, `edit`, `listed_with`, `set_up`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeColumn {
   final String id;
@@ -131,7 +132,7 @@ class BridgeSource {
   final String? parent;
   final String name;
   final BridgeSourceKind kind;
-  final BridgeSourceRepository? repository;
+  final SourceRepository? repository;
   final bool protected;
   final bool gone;
 
@@ -224,51 +225,15 @@ class BridgeSourceFile {
           bytes == other.bytes;
 }
 
-class BridgeSourceFilter {
-  final String field;
-  final String value;
-
-  const BridgeSourceFilter({required this.field, required this.value});
-
-  @override
-  int get hashCode => field.hashCode ^ value.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSourceFilter &&
-          runtimeType == other.runtimeType &&
-          field == other.field &&
-          value == other.value;
-}
-
 enum BridgeSourceKind { file, folder, repository }
 
 enum BridgeSourceList { pullRequests, issues, branches }
-
-class BridgeSourceRepository {
-  final String owner;
-  final String name;
-
-  const BridgeSourceRepository({required this.owner, required this.name});
-
-  @override
-  int get hashCode => owner.hashCode ^ name.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSourceRepository &&
-          runtimeType == other.runtimeType &&
-          owner == other.owner &&
-          name == other.name;
-}
 
 class BridgeSourceTab {
   final String id;
   final BridgeSourceList list;
   final String name;
-  final BridgeSourceTabSetup setup;
+  final SourceTabSetup setup;
 
   const BridgeSourceTab({
     required this.id,
@@ -290,32 +255,4 @@ class BridgeSourceTab {
           list == other.list &&
           name == other.name &&
           setup == other.setup;
-}
-
-class BridgeSourceTabSetup {
-  final List<BridgeSourceFilter> filters;
-  final String? sort;
-  final List<String> hidden;
-  final List<String> order;
-
-  const BridgeSourceTabSetup({
-    required this.filters,
-    this.sort,
-    required this.hidden,
-    required this.order,
-  });
-
-  @override
-  int get hashCode =>
-      filters.hashCode ^ sort.hashCode ^ hidden.hashCode ^ order.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeSourceTabSetup &&
-          runtimeType == other.runtimeType &&
-          filters == other.filters &&
-          sort == other.sort &&
-          hidden == other.hidden &&
-          order == other.order;
 }

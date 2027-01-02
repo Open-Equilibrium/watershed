@@ -12,7 +12,7 @@ import 'package:liquid/src/rust/api/thread_tools.dart';
 import 'capabilities_connected_kit.dart';
 import 'capabilities_host_fake.dart';
 import 'capabilities_kit.dart';
-import 'focus_kit.dart' show codeIn, enterCode, expectNone, expectOne;
+import 'focus_kit.dart' show codeIn, enterCode, expectNone, expectOne, hoverTap;
 import 'steps_kit.dart';
 
 const _id = 'github.json';
@@ -69,7 +69,8 @@ void main() {
         arrange?.call();
       },
     );
-    await _tap(tester, inSidebar('github'));
+    await hoverTap(tester, inSidebar('github'));
+    await settle(tester);
   }
 
   String saved() => kit.core.codeOf(_id);

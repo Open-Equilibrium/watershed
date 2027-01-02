@@ -14,6 +14,7 @@ enum GlassRim() {
   person,
 }
 
+final reduceMotion = ValueNotifier(false);
 final reduceTransparency = ValueNotifier(false);
 final increaseContrast = ValueNotifier(false);
 final webPagesShown = ValueNotifier(0);
@@ -60,22 +61,20 @@ class _Cover(var bool shown) extends RenderProxyBox {
 const _accessibility = MethodChannel('liquid/accessibility');
 
 Future<void> watchAccessibility() async {
+  final settings = {
+    'reduceMotion': reduceMotion,
+    'reduceTransparency': reduceTransparency,
+    'increaseContrast': increaseContrast,
+  };
   _accessibility.setMethodCallHandler((call) async {
-    switch (call.method) {
-      case 'reduceTransparency':
-        reduceTransparency.value = call.arguments == true;
-      case 'increaseContrast':
-        increaseContrast.value = call.arguments == true;
-    }
+    settings[call.method]?.value = call.arguments == true;
   });
-  try {
-    reduceTransparency.value =
-        await _accessibility.invokeMethod<bool>('reduceTransparency') ?? false;
-    increaseContrast.value =
-        await _accessibility.invokeMethod<bool>('increaseContrast') ?? false;
-  } on MissingPluginException {
-    reduceTransparency.value = false;
-    increaseContrast.value = false;
+  for (final MapEntry(:key, :value) in settings.entries) {
+    try {
+      value.value = await _accessibility.invokeMethod<bool>(key) ?? false;
+    } on MissingPluginException {
+      value.value = false;
+    }
   }
 }
 

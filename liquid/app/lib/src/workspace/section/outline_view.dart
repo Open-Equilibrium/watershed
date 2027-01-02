@@ -18,6 +18,7 @@ List<MenuEntry> outlineRows(
 ) => [
   for (final (i, h) in outline.headings.indexed)
     MenuRow.custom(
+      label: 'Heading level ${h.level}, ${h.title}',
       key: Key('outline heading $i'),
       checked: i == outline.current,
       child: Padding(

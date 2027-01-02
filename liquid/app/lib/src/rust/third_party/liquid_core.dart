@@ -9,6 +9,45 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 enum AddressKind { url, email, phone }
 
+class Allows {
+  final bool read;
+  final bool comment;
+  final bool propose;
+  final bool apply;
+  final bool approve;
+  final bool manage;
+
+  const Allows({
+    required this.read,
+    required this.comment,
+    required this.propose,
+    required this.apply,
+    required this.approve,
+    required this.manage,
+  });
+
+  @override
+  int get hashCode =>
+      read.hashCode ^
+      comment.hashCode ^
+      propose.hashCode ^
+      apply.hashCode ^
+      approve.hashCode ^
+      manage.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Allows &&
+          runtimeType == other.runtimeType &&
+          read == other.read &&
+          comment == other.comment &&
+          propose == other.propose &&
+          apply == other.apply &&
+          approve == other.approve &&
+          manage == other.manage;
+}
+
 class AppAction {
   final String name;
   final String description;
@@ -165,6 +204,26 @@ class ChartPoint {
 }
 
 enum ChosenPairing { same, other, missing }
+
+class Clipboard {
+  final String? text;
+  final String? html;
+  final String? own;
+
+  const Clipboard({this.text, this.html, this.own});
+
+  @override
+  int get hashCode => text.hashCode ^ html.hashCode ^ own.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is Clipboard &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          html == other.html &&
+          own == other.own;
+}
 
 class ColumnMember {
   final String table;
@@ -420,6 +479,24 @@ enum MissingPart {
   condition,
 }
 
+class NamedAgent {
+  final String id;
+  final String name;
+
+  const NamedAgent({required this.id, required this.name});
+
+  @override
+  int get hashCode => id.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is NamedAgent &&
+          runtimeType == other.runtimeType &&
+          id == other.id &&
+          name == other.name;
+}
+
 class OpenRow {
   final String automation;
   final String table;
@@ -474,6 +551,72 @@ enum Pen { ball, fountain, brush, highlighter }
 
 enum RowTurn { added, restored, deleted, changed }
 
+enum Sensitive { deletion, permission, grant, automation }
+
+class SourceFilter {
+  final String field;
+  final String value;
+
+  const SourceFilter({required this.field, required this.value});
+
+  @override
+  int get hashCode => field.hashCode ^ value.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SourceFilter &&
+          runtimeType == other.runtimeType &&
+          field == other.field &&
+          value == other.value;
+}
+
+class SourceRepository {
+  final String owner;
+  final String name;
+
+  const SourceRepository({required this.owner, required this.name});
+
+  @override
+  int get hashCode => owner.hashCode ^ name.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SourceRepository &&
+          runtimeType == other.runtimeType &&
+          owner == other.owner &&
+          name == other.name;
+}
+
+class SourceTabSetup {
+  final List<SourceFilter> filters;
+  final String? sort;
+  final List<String> hidden;
+  final List<String> order;
+
+  const SourceTabSetup({
+    required this.filters,
+    this.sort,
+    required this.hidden,
+    required this.order,
+  });
+
+  @override
+  int get hashCode =>
+      filters.hashCode ^ sort.hashCode ^ hidden.hashCode ^ order.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is SourceTabSetup &&
+          runtimeType == other.runtimeType &&
+          filters == other.filters &&
+          sort == other.sort &&
+          hidden == other.hidden &&
+          order == other.order;
+}
+
 class SourceUser {
   final String page;
   final String block;
@@ -491,6 +634,8 @@ class SourceUser {
           page == other.page &&
           block == other.block;
 }
+
+enum StaysWhy { changed, rewritten, addedTo, moved, filled, purged }
 
 class TakenOut {
   final String host;
@@ -519,6 +664,8 @@ class TakenOut {
           rows == other.rows &&
           message == other.message;
 }
+
+enum Template { canManage, canEdit, canComment, canView, canSuggest }
 
 class TemplateEntry {
   final String id;

@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use super::homes::{Homes, failed, real_folder};
+use super::homes::{Homes, OVERRIDE, failed, real_folder};
 use super::{
     ApplyReport, Block, BlockKind, BlockReport, BlockState, Blocks, Change, Choices, MAX_TEXT,
     check_text,
@@ -76,11 +76,17 @@ impl Homes {
     fn written(&self, blocks: &Blocks) -> Vec<Written> {
         let mut found = Vec::new();
         for (harness, home) in self.all() {
-            let file = harness.instructions();
             for (_, copy) in copies(&home.join(KEPT)) {
                 if copy.to_string_lossy().ends_with(ANSWERED) {
                     continue;
                 }
+                let file = if harness == super::instance_homes::Harness::Codex
+                    && copy.join(OVERRIDE).is_file()
+                {
+                    OVERRIDE
+                } else {
+                    harness.instructions()
+                };
                 let path = copy.join(file);
                 let Ok(bytes) = std::fs::read(&path) else {
                     continue;

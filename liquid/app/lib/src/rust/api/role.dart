@@ -4,10 +4,11 @@
 // ignore_for_file: invalid_use_of_internal_member, unused_import, unnecessary_import
 
 import '../frb_generated.dart';
+import '../third_party/liquid_core.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
 class BridgeAgentRole {
   final String agent;
@@ -27,49 +28,10 @@ class BridgeAgentRole {
           role == other.role;
 }
 
-class BridgeAllows {
-  final bool read;
-  final bool comment;
-  final bool propose;
-  final bool apply;
-  final bool approve;
-  final bool manage;
-
-  const BridgeAllows({
-    required this.read,
-    required this.comment,
-    required this.propose,
-    required this.apply,
-    required this.approve,
-    required this.manage,
-  });
-
-  @override
-  int get hashCode =>
-      read.hashCode ^
-      comment.hashCode ^
-      propose.hashCode ^
-      apply.hashCode ^
-      approve.hashCode ^
-      manage.hashCode;
-
-  @override
-  bool operator ==(Object other) =>
-      identical(this, other) ||
-      other is BridgeAllows &&
-          runtimeType == other.runtimeType &&
-          read == other.read &&
-          comment == other.comment &&
-          propose == other.propose &&
-          apply == other.apply &&
-          approve == other.approve &&
-          manage == other.manage;
-}
-
 class BridgeGrant {
   final BridgeTargetKind kind;
   final String? id;
-  final BridgeAllows allows;
+  final Allows allows;
   final List<String>? actions;
 
   const BridgeGrant({
@@ -97,7 +59,7 @@ class BridgeGrant {
 class BridgeRole {
   final String id;
   final BridgeRoleSetup setup;
-  final BridgeTemplate? template;
+  final Template? template;
 
   const BridgeRole({required this.id, required this.setup, this.template});
 
@@ -116,7 +78,7 @@ class BridgeRole {
 
 class BridgeRoleAllows {
   final String role;
-  final BridgeAllows allows;
+  final Allows allows;
 
   const BridgeRoleAllows({required this.role, required this.allows});
 
@@ -135,7 +97,7 @@ class BridgeRoleAllows {
 class BridgeRoleSetup {
   final String name;
   final List<BridgeGrant> grants;
-  final List<BridgeSensitive> sensitive;
+  final List<Sensitive> sensitive;
 
   const BridgeRoleSetup({
     required this.name,
@@ -156,8 +118,4 @@ class BridgeRoleSetup {
           sensitive == other.sensitive;
 }
 
-enum BridgeSensitive { deletion, permission, grant, automation }
-
 enum BridgeTargetKind { workspace, area, table, page, source, app }
-
-enum BridgeTemplate { canManage, canEdit, canComment, canView, canSuggest }

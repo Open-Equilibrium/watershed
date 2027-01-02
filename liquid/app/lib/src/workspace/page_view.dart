@@ -39,6 +39,7 @@ import 'explorer.dart';
 import 'lookup.dart';
 import 'pending_values.dart';
 import 'page_delete.dart';
+import 'read_warning.dart';
 import 'row_delete.dart';
 import 'row_menu.dart' show HoverRegion, moveToRow;
 import 'media_block.dart';
@@ -998,15 +999,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
               : const SizedBox.shrink(),
         ),
         if (_review case final review?) ReviewBanner(review: review),
-        ValueListenableBuilder(
-          valueListenable: widget.state.problem,
-          builder: (context, problem, _) => problem == null
-              ? const SizedBox.shrink()
-              : Padding(
-                  padding: const .symmetric(horizontal: WsMetrics.space7),
-                  child: WarningNotice(problem, danger: true),
-                ),
-        ),
+        readWarning(widget.state),
         Expanded(
           child: Stack(
             children: [
@@ -1709,6 +1702,7 @@ class const _Breadcrumb({
                           ),
                           if (!ofRow)
                             MenuRow.custom(
+                              label: 'Protected',
                               key: const Key('protect page'),
                               leading: Icon(
                                 LucideIcons.lock,

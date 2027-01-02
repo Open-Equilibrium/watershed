@@ -26,7 +26,7 @@ sealed class const MenuEntry();
 final class MenuRow extends MenuEntry {
   const MenuRow({
     this.key,
-    required String this.label,
+    required this.label,
     this.lead,
     this.onTap,
     this.icon,
@@ -46,7 +46,7 @@ final class MenuRow extends MenuEntry {
 
   const MenuRow.submenu({
     this.key,
-    required String this.label,
+    required this.label,
     required List<MenuEntry> this.submenu,
     this.submenuLabel,
     this.onTap,
@@ -67,7 +67,7 @@ final class MenuRow extends MenuEntry {
   const MenuRow.custom({
     this.key,
     required Widget this.child,
-    this.label,
+    required this.label,
     this.onTap,
     this.leading,
     this.trailing,
@@ -85,7 +85,7 @@ final class MenuRow extends MenuEntry {
        submenu = null;
 
   final Key? key;
-  final String? label;
+  final String label;
   final String? lead;
   final Widget? child;
   final VoidCallback? onTap;
@@ -193,7 +193,12 @@ class _MenuState() extends State<Menu> with Owns {
       );
       _highlight = at < 0 ? _edge(last: false) : at;
     }
-    if (_at case final at? when at > 0) _reveal(at, down: true);
+    if (_at case final at? when at >= 0) {
+      if (at > 0) _reveal(at, down: true);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _at == at) _tell(at);
+      });
+    }
     if (_keyed && widget.focus == null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _focus.requestFocus();
@@ -204,14 +209,16 @@ class _MenuState() extends State<Menu> with Owns {
   @override
   void didUpdateWidget(Menu old) {
     super.didUpdateWidget(old);
+    final previous = _spoken(old.highlight);
     _shown = _laidOut();
     final reset = widget.resetOn != old.resetOn;
     if (reset && _scroll.hasClients) _scroll.jumpTo(0);
     if (widget.highlight case final index?
-        when reset || index != old.highlight) {
+        when index >= 0 &&
+            (reset || index != old.highlight || previous != _spoken(index))) {
       if (reset || index != _pointed) {
         _reveal(index, down: index > (old.highlight ?? -1));
-        if (!reset) _tell(index);
+        _tell(index);
       }
     }
     _pointed = null;
@@ -287,16 +294,28 @@ class _MenuState() extends State<Menu> with Owns {
   }
 
   void _move(int? index) {
-    if (index == null) return;
+    if (index == null || index == _at) return;
     final down = index > (_at ?? -1);
     _highlightAt(index);
     _reveal(index, down: down);
     if (_owned) _tell(index);
   }
 
+  String? _spoken(int? index) {
+    if (index == null || index < 0) return null;
+    return switch (_shown.elementAtOrNull(index)?.entry) {
+      MenuRow(:final label, :final checked, :final disabledReason) => [
+        label,
+        if (checked) 'selected',
+        ?disabledReason,
+      ].join(', '),
+      _ => null,
+    };
+  }
+
   void _tell(int index) {
-    if (_shown.elementAtOrNull(index)?.entry case MenuRow(:final label?)) {
-      announce(context, label);
+    if (_spoken(index) case final text?) {
+      announce(context, text);
     }
   }
 
@@ -367,7 +386,7 @@ class _MenuState() extends State<Menu> with Owns {
       _lastLetter = event.timeStamp;
       _prefix += letter.toLowerCase();
       for (final (index, shown) in _shown.indexed) {
-        if (shown.entry case MenuRow(:final label?)
+        if (shown.entry case MenuRow(:final label)
             when _actionable(index) &&
                 label.toLowerCase().startsWith(_prefix)) {
           _move(index);
@@ -450,7 +469,8 @@ class _MenuState() extends State<Menu> with Owns {
       onHover: (event) {
         if (event.delta != Offset.zero && _actionable(index)) _hover(index);
       },
-      child: GestureDetector(
+      child: MenuGesture(
+        key: row.key ?? ValueKey((row.label, row.detail)),
         behavior: .opaque,
         excludeFromSemantics: !enabled,
         onTap: row.onTap ?? (submenu == null ? null : () => _toggle(top)),
@@ -461,7 +481,6 @@ class _MenuState() extends State<Menu> with Owns {
         child: Opacity(
           opacity: enabled ? 1 : 0.45,
           child: Container(
-            key: row.key,
             height: row.wrap ? null : _rowHeight,
             constraints: row.wrap
                 ? BoxConstraints(minHeight: _rowHeight)
@@ -495,7 +514,7 @@ class _MenuState() extends State<Menu> with Owns {
                       row.child ??
                       (row.wrap ? _wrapped(context, row) : null) ??
                       MenuLabel(
-                        row.label!,
+                        row.label,
                         lead: row.lead,
                         detail: row.detail,
                         color: tint,
@@ -526,18 +545,13 @@ class _MenuState() extends State<Menu> with Owns {
       enabled: enabled || refused != null ? enabled : null,
       selected: row.checked ? true : null,
       expanded: submenu == null ? null : open,
-      label: refused == null || row.label == null
-          ? refused
-          : refusedLabel(row.label!, refused),
+      label: refused == null ? null : refusedLabel(row.label, refused),
       child: refused == null
           ? shown
           : Tooltip(
               message: refused,
               excludeFromSemantics: true,
-              child: ExcludeSemantics(
-                excluding: row.label != null,
-                child: shown,
-              ),
+              child: ExcludeSemantics(child: shown),
             ),
     );
   }
@@ -570,7 +584,7 @@ class _MenuState() extends State<Menu> with Owns {
       mainAxisSize: .min,
       children: [
         Text(
-          row.label!,
+          row.label,
           style: TextStyle(fontSize: WsMetrics.fsUi, color: ws.text),
         ),
         if (row.description case final description?)
@@ -1327,7 +1341,7 @@ final class const Picker({
         if (itemAt[entry] case final item?) onChoose(item);
       },
       entries: entries,
-      resetOn: resetOn,
+      resetOn: resetOn ?? field?.text,
     );
   }
 }

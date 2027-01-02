@@ -94,6 +94,7 @@ class ComposerAttachments({
   final Map<int, Uint8List> _bytes = {};
   final _paths = <int, (String, _Written)>{};
   final _sending = <String, String?>{};
+  final _waiting = <String>{};
   var _keys = 0;
   var _adding = 0;
   var _closed = false;
@@ -104,7 +105,14 @@ class ComposerAttachments({
     super.dispose();
   }
 
-  List<ComposerAttachment> get items => .unmodifiable(_items);
+  List<ComposerAttachment> get items => .unmodifiable(
+    _items.where((item) => !_waiting.contains(item.uploaded?.id)),
+  );
+
+  void waitForDraft(List<BridgeAttachment> files) {
+    _waiting.addAll(files.map((file) => file.id));
+    notifyListeners();
+  }
 
   List<ComposerAttachment> get unsent => [
     for (final item in _items)
@@ -327,6 +335,10 @@ class ComposerAttachments({
   }
 
   void clear() {
+    for (final id in _waiting) {
+      _sending.remove(id);
+    }
+    _waiting.clear();
     for (final item in items) {
       unawaited(remove(item.key));
     }
@@ -351,6 +363,7 @@ class ComposerAttachments({
 
   void release(List<BridgeAttachment> files, {required bool delivered}) {
     for (final BridgeAttachment(:id) in files) {
+      _waiting.remove(id);
       final held = _sending.containsKey(id);
       final environment = _sending.remove(id);
       final item = _items.where((item) => item.uploaded?.id == id).firstOrNull;
@@ -435,10 +448,33 @@ class ComposerAttachments({
       }
       if (_paths.containsKey(key)) _bytes.remove(key);
       _replace(key, state: .ready, uploaded: uploaded, reason: null);
-    } on Object {
-      if (_find(key) == null) return;
-      _replace(key, state: .failed, reason: 'Upload failed');
+    } on Object catch (error) {
+      _replace(key, state: .failed, reason: _uploadReason(error));
     }
+  }
+
+  static String _uploadReason(Object error) {
+    final message = '$error'.toLowerCase();
+    if (message.contains('413 ') ||
+        message.contains('too large') ||
+        message.contains('attachment limit')) {
+      return 'Too large. Attach a smaller file.';
+    }
+    if (error is SocketException ||
+        error is TimeoutException ||
+        message.contains('not connected') ||
+        message.contains('offline') ||
+        message.startsWith('the attachment upload to t3 failed:')) {
+      return 'Reconnect and retry.';
+    }
+    if (message.contains('try again later')) return 'Host busy. Retry later.';
+    if (message.contains('refused') ||
+        message.contains('unsupported') ||
+        message.contains('not a supported') ||
+        message.contains('denied')) {
+      return 'Host refused the file. Remove it.';
+    }
+    return 'Upload failed. Retry or remove the file.';
   }
 
   static String _unreadable(String name) =>

@@ -130,18 +130,12 @@ class const _Chip({
           if (item.state != .lost) Text(formatBytes(item.size), style: muted),
           switch (item.state) {
             .uploading => Text('  Uploading…', style: muted),
-            .failed => Row(
-              mainAxisSize: .min,
-              children: [
-                Text(
-                  '  ${item.reason ?? 'Upload failed'}',
-                  style: TextStyle(color: ws.danger),
-                ),
-                GhostButton(
-                  label: 'Retry',
-                  onPressed: () => attachments.retry(item.key),
-                ),
-              ],
+            .failed => Flexible(
+              flex: 2,
+              child: Text(
+                '  ${item.reason ?? 'Upload failed'}',
+                style: TextStyle(color: ws.danger),
+              ),
             ),
             .lost => Text(
               'Not kept, attach it again',
@@ -149,6 +143,11 @@ class const _Chip({
             ),
             .ready => const SizedBox.shrink(),
           },
+          if (item.state == .failed)
+            GhostButton(
+              label: 'Retry',
+              onPressed: () => attachments.retry(item.key),
+            ),
           LiquidIconButton(
             icon: LucideIcons.x,
             tooltip: 'Remove ${item.name}',

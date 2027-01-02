@@ -49,7 +49,7 @@ void main() {
     await state.dispose();
   });
 
-  test('a failed read shows until a read succeeds, a refused change until a change does', () async {
+  test('a failed read survives unrelated reads until retried', () async {
     final (core, state, page) = await startedPage();
     final pages = query(.pages, area: state.areas.value.single.id);
 
@@ -62,10 +62,15 @@ void main() {
       'disk I/O error',
     );
     core.refuseQueries = null;
-    await state.read(pages);
+    await state.read(query(.tables));
+    expect(state.problem.value, isNotNull);
+    await state.renameWorkspace('Another name');
+    expect(state.problem.value, isNotNull);
+    state.retryRead!();
+    await pumpEventQueue();
     expect(state.problem.value, isNull);
 
-    state.readFailed('disk I/O error');
+    state.readFailedFor(pages, 'disk I/O error');
     final sent = <(NoticeLevel, String)>[];
     state.notify = (level, text, {undo, open, openLabel, until}) =>
         sent.add((level, text));

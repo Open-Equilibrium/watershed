@@ -81,6 +81,25 @@ void main() {
     return chat;
   }
 
+  testWidgets('retrying a delivered side request avoids a second fork', (
+    tester,
+  ) async {
+    final chat = await chatIn(tester);
+    chat.session.asideError = 'The host closed before it answered.';
+    await _say(tester, _mainComposer, '/side Run the report');
+    final side = chat.sideSession;
+    expect(side.calls, contains('send Run the report'));
+    side.turnList = [runningTurn(1, prompt: 'Run the report')];
+    await tester.tap(_mainComposer);
+    await key(tester, .enter);
+    expect(chat.session.sideChats, hasLength(1));
+    expect(side.sendIds, hasLength(1));
+    expect(_text(tester, _mainComposer), isEmpty);
+    expectOne(_pane);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
   testWidgets('/side asks its question in a second thread beside the chat, '
       'which has its own session and draft', (tester) async {
     final chat = await chatIn(tester);

@@ -1,4 +1,4 @@
-use liquid_core::ChartKind;
+use liquid_core::{ChartKind, SourceFilter, SourceRepository, SourceTabSetup};
 
 use super::space::{Space, all_of, every_entry, mutation, query};
 use super::workspace::typed;
@@ -6,8 +6,8 @@ use crate::api::chart::{BridgeChartSetup, BridgeChartValue};
 use crate::api::database::BridgeGroupUnit;
 use crate::api::section::BridgeSectionEditKind;
 use crate::api::source::{
-    BridgeFileView, BridgeListedFile, BridgeRead, BridgeSourceFilter, BridgeSourceKind,
-    BridgeSourceList, BridgeSourceRepository, BridgeSourceTab, BridgeSourceTabSetup,
+    BridgeFileView, BridgeListedFile, BridgeRead, BridgeSourceKind, BridgeSourceList,
+    BridgeSourceTab,
 };
 use crate::api::workspace::{BridgeFound, BridgeResource, BridgeResourceKind};
 
@@ -180,7 +180,7 @@ fn a_source_feeds_a_chart_moves_is_found_again_and_leaves_no_name_behind() {
 #[test]
 fn a_repository_keeps_its_name_its_view_tabs_and_the_host_it_reads_through() {
     let space = Space::new("repository-source");
-    let repository = |owner: &str| BridgeSourceRepository {
+    let repository = |owner: &str| SourceRepository {
         owner: owner.into(),
         name: "watershed".into(),
     };
@@ -220,8 +220,8 @@ fn a_repository_keeps_its_name_its_view_tabs_and_the_host_it_reads_through() {
         let mut tabs = pulls().into_iter();
         tabs.find(|tab| tab.name == name).unwrap().id
     };
-    let setup = BridgeSourceTabSetup {
-        filters: vec![BridgeSourceFilter {
+    let setup = SourceTabSetup {
+        filters: vec![SourceFilter {
             field: "involvement".into(),
             value: "authored".into(),
         }],

@@ -59,6 +59,7 @@ pub struct BridgeElement {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeElementChange {
+    pub doc_page: Option<i64>,
     pub id: String,
     pub x: f64,
     pub y: f64,

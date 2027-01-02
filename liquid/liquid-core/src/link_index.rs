@@ -29,6 +29,16 @@ pub(crate) fn linkers(doc: &AutoCommit, target: &BlockId) -> Vec<BlockId> {
         .collect()
 }
 
+pub(crate) fn targets(doc: &AutoCommit, table: &BlockId) -> Result<Vec<BlockId>, Error> {
+    let mut targets = database::link_targets(doc, table)?;
+    targets.extend(
+        crate::row_move::copied_links(doc, table)
+            .into_iter()
+            .map(|(_, (to, _))| to),
+    );
+    Ok(targets)
+}
+
 pub(crate) fn relink(
     doc: &mut AutoCommit,
     linker: &BlockId,
@@ -59,7 +69,7 @@ fn reconcile(
 impl<S: Store> Workspace<S> {
     pub(crate) fn relink_table(&mut self, table: &BlockId) -> Result<(), Error> {
         let targets = if self.table_name(table)?.is_some() {
-            database::link_targets(self.doc(&Document::Table(table.clone()))?, table)?
+            targets(self.doc(&Document::Table(table.clone()))?, table)?
         } else {
             Vec::new()
         };

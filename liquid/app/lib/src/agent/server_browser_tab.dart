@@ -439,6 +439,7 @@ class _ServerPageViewState() extends State<ServerPageView> with Owns {
   FocusNode get _focus => widget.focus ?? _own!;
 
   FirstLetters? _letters;
+  final _textKeys = <PhysicalKeyboardKey>{};
 
   @override
   void initState() {
@@ -508,16 +509,23 @@ class _ServerPageViewState() extends State<ServerPageView> with Owns {
       return .ignored;
     }
     if (_letters case final letters?) {
-      if (letters.takes(event) ||
+      if (event is KeyUpEvent && _textKeys.remove(event.physicalKey) ||
+          letters.takes(event) ||
           (!command &&
               (event.logicalKey.keyId < LogicalKeyboardKey.unprintablePlane ||
                   printableCharacter(event.character)))) {
+        if (event is KeyDownEvent) _textKeys.add(event.physicalKey);
         return .skipRemainingHandlers;
       }
     }
-    final message = keyMessage(event, modifiers: modifiers);
-    if (message != null) _view.send(message);
-    return command ? .ignored : .handled;
+    final message = keyMessage(
+      event,
+      modifiers: modifiers,
+      linux: _letters != null,
+    );
+    if (message == null) return .ignored;
+    _view.send(message);
+    return .handled;
   }
 
   Future<void> _save(ServerDownload download) async {

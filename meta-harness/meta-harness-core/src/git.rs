@@ -57,6 +57,7 @@ pub struct Git {
     client: Client,
     cwd: String,
     thread: Option<String>,
+    pub(crate) follow: Option<crate::Thread>,
     remote: Option<String>,
 }
 
@@ -66,6 +67,7 @@ impl Git {
             client,
             cwd,
             thread,
+            follow: None,
             remote: None,
         }
     }

@@ -93,6 +93,27 @@ void main() {
 
   const alerts = NotificationSettings(mode: .notifications);
 
+  testWidgets('the open thread ending is spoken once even with notices off', (
+    tester,
+  ) async {
+    final bench = await show(tester, const NotificationSettings());
+    await tap(tester, find.text('Write docs').first);
+    final heard = heardAnnouncements();
+    await change(tester, bench, [done('two', 'Write docs')]);
+    expect(heard.single, contains('completed'));
+    expect(bench.state.notice.value, isNull);
+    heard.clear();
+    await change(tester, bench, [
+      threadOf(
+        'two',
+        title: 'Write docs',
+        state: .failed,
+        signals: signalsOf(run: 'another'),
+      ),
+    ]);
+    expect(heard.single, contains('failed'));
+  });
+
   testWidgets('a thread that ends, fails or asks while Liquid is in the '
       'background shows its title only and counts on the Dock', (tester) async {
     final bench = await show(tester, alerts);

@@ -83,6 +83,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   final _saves = <Future<bool>>{};
   final _hostChoices = <String, HostChoices>{};
   final _choicesRead = <String>{};
+  Object? _switchFailure;
   late final _role = own(AutomationRole(_state)..addListener(_roleRead));
   late BridgeTriggerKind? _kind = widget.starts;
   String? _table;
@@ -155,6 +156,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     final automation = _automation;
     if (automation == null) return;
     if (automation.on_) {
+      _switchFailure = null;
       _lostConditions = false;
     } else if (_seen case BridgeWorkspaceAutomation(on_: true, :final setup)) {
       _lostConditions =
@@ -208,9 +210,10 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
 
   void _read(String table) {
     if (!_reading.add(table)) return;
+    final asked = query(.database, block: table);
     unawaited(() async {
       try {
-        final answer = await _state.read(query(.database, block: table));
+        final answer = await _state.read(asked);
         if (!mounted) return;
         setState(() {
           _databases[table] =
@@ -230,7 +233,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
           }
         }
       } on Object catch (error) {
-        _state.readFailed(error);
+        if (mounted) _state.readFailedFor(asked, error);
       } finally {
         _reading.remove(table);
       }
@@ -481,7 +484,11 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                       key: const Key('automation on'),
                       value: automation.on_,
                       onChanged:
-                          automation.on_ || stays == null && _notYet == null
+                          automation.on_ ||
+                              stays == null &&
+                                  _role.known &&
+                                  _role.lacks == null &&
+                                  _notYet == null
                           ? (on) => on
                                 ? _whenAsked(() => _switch(on))
                                 : unawaited(_switch(on))
@@ -529,6 +536,11 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                     key: const Key('stays off'),
                     stays,
                     info: template != null,
+                  ),
+                if (_switchFailure case final error?)
+                  retryNotice(
+                    'Liquid could not recheck this Automation before switching it on. $error',
+                    () => _whenAsked(() => _switch(true)),
                   ),
                 if (_role.lacks case (final capability, final scope)?)
                   WarningNotice(

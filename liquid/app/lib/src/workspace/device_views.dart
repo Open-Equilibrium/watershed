@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/widgets.dart';
 
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/source.dart';
 
 const _lists = {'labels', 'hidden'};
@@ -27,13 +28,13 @@ const _shared = {
   BridgeSourceList.issues: {'state', 'involvement', 'labels', 'assignee'},
 };
 
-BridgeSourceTabSetup setupWith(
-  BridgeSourceTabSetup setup, {
-  List<BridgeSourceFilter>? filters,
+SourceTabSetup setupWith(
+  SourceTabSetup setup, {
+  List<SourceFilter>? filters,
   ValueGetter<String?>? sort,
   List<String>? hidden,
   List<String>? order,
-}) => BridgeSourceTabSetup(
+}) => SourceTabSetup(
   filters: filters ?? setup.filters,
   sort: sort == null ? setup.sort : sort(),
   hidden: hidden ?? setup.hidden,
@@ -43,7 +44,7 @@ BridgeSourceTabSetup setupWith(
 BridgeSourceTab tabWith(
   BridgeSourceTab tab, {
   String? name,
-  BridgeSourceTabSetup? setup,
+  SourceTabSetup? setup,
 }) => BridgeSourceTab(
   id: tab.id,
   list: tab.list,
@@ -71,19 +72,17 @@ List<BridgeSourceTab> tabsHeard(
     if (tab.list == kind) tabHeard(tab),
 ];
 
-BridgeSourceTabSetup setupTold(
-  BridgeSourceList kind,
-  BridgeSourceTabSetup setup,
-) => setupWith(
-  setup,
-  hidden: [
-    for (final column in setup.hidden)
-      if (column != _chosen) column,
-  ],
-  order: [
-    if (kind == .pullRequests && !setup.hidden.contains(_chosen)) _chosen,
-  ],
-);
+SourceTabSetup setupTold(BridgeSourceList kind, SourceTabSetup setup) =>
+    setupWith(
+      setup,
+      hidden: [
+        for (final column in setup.hidden)
+          if (column != _chosen) column,
+      ],
+      order: [
+        if (kind == .pullRequests && !setup.hidden.contains(_chosen)) _chosen,
+      ],
+    );
 
 const _names = {
   'query': 'search',
@@ -91,9 +90,9 @@ const _names = {
   'host': 'tracker',
 };
 
-({BridgeSourceTabSetup kept, Set<String> lost}) setupForSource(
+({SourceTabSetup kept, Set<String> lost}) setupForSource(
   BridgeSourceList kind,
-  BridgeSourceTabSetup setup,
+  SourceTabSetup setup,
 ) {
   final told = [
     for (final filter in setup.filters)
@@ -115,9 +114,9 @@ const _names = {
   );
 }
 
-Map<String, Object?> _told(BridgeSourceTabSetup setup) {
+Map<String, Object?> _told(SourceTabSetup setup) {
   final told = <String, Object?>{};
-  for (final BridgeSourceFilter(:field, :value) in setup.filters) {
+  for (final SourceFilter(:field, :value) in setup.filters) {
     if (_lists.contains(field)) {
       ((told[field] ??= <String>[]) as List<String>).add(value);
     } else if (_untold[field] != value) {
@@ -135,7 +134,7 @@ Map<String, Object?> _told(BridgeSourceTabSetup setup) {
   };
 }
 
-BridgeSourceTabSetup _heard(
+SourceTabSetup _heard(
   BridgeSourceList kind,
   Object? json,
   List<String> hidden,
@@ -144,7 +143,7 @@ BridgeSourceTabSetup _heard(
   List<String> strings(Object? value) => [
     if (value is List) ...value.whereType<String>(),
   ];
-  return BridgeSourceTabSetup(
+  return SourceTabSetup(
     filters: [
       for (final field in [
         ..._shared[kind]!,
@@ -161,7 +160,7 @@ BridgeSourceTabSetup _heard(
           _ => const <String>[],
         })
           if (value.isNotEmpty && _untold[field] != value)
-            BridgeSourceFilter(field: field, value: value),
+            SourceFilter(field: field, value: value),
     ],
     sort: switch (told['sort']) {
       final String sort when sort != 'updated' => sort,
@@ -218,7 +217,7 @@ class DeviceViews(final BridgeSourceList kind) {
 
   String get chosen => _shown.id;
 
-  BridgeSourceTab _view(String name, BridgeSourceTabSetup setup) =>
+  BridgeSourceTab _view(String name, SourceTabSetup setup) =>
       BridgeSourceTab(id: name, list: kind, name: name, setup: setup);
 
   void restore(Map<String, Object?>? json) {
@@ -229,8 +228,8 @@ class DeviceViews(final BridgeSourceList kind) {
             in seed.views.entries)
           name: _view(
             name,
-            BridgeSourceTabSetup(
-              filters: [BridgeSourceFilter(field: field, value: value)],
+            SourceTabSetup(
+              filters: [SourceFilter(field: field, value: value)],
               sort: seed.sort,
               hidden: seed.hidden,
               order: const [],
@@ -263,7 +262,7 @@ class DeviceViews(final BridgeSourceList kind) {
     }
   }
 
-  static bool _same(BridgeSourceTabSetup a, BridgeSourceTabSetup b) =>
+  static bool _same(SourceTabSetup a, SourceTabSetup b) =>
       jsonEncode(_told(a)) == jsonEncode(_told(b));
 
   bool drifted(BridgeSourceTab view) =>
@@ -277,7 +276,7 @@ class DeviceViews(final BridgeSourceList kind) {
     await _save();
   }
 
-  Future<void> draft(String id, BridgeSourceTabSetup setup) async {
+  Future<void> draft(String id, SourceTabSetup setup) async {
     _shown = _view(id, setup);
     await _save();
   }
@@ -286,7 +285,7 @@ class DeviceViews(final BridgeSourceList kind) {
     for (final view in _views) view.id == _shown.id ? _shown : view,
   ]);
 
-  Future<void> add(String name, BridgeSourceTabSetup setup) {
+  Future<void> add(String name, SourceTabSetup setup) {
     _shown = _view(name, setup);
     return _change([..._views, _shown]);
   }

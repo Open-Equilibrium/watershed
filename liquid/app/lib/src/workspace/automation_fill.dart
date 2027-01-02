@@ -67,19 +67,31 @@ extension _FillEditing on _AutomationEditorState {
   );
 
   Future<void> _switch(bool on) async {
+    if (!on || !asksToSwitchOn(_setup) && _switchFailure == null) {
+      return _setOn(
+        on,
+        on ? _automation!.mark : null,
+      ).then<void>((_) {}, onError: (Object _) {});
+    }
     try {
-      on && asksToSwitchOn(_setup) ? await _askOn() : await _setOn(on);
-    } on Object {
-      return;
+      await _askOn();
+    } on Object catch (error) {
+      _update(() => _switchFailure = error);
     }
   }
 
   Future<void> _askOn() async {
     var shown = _automation!;
-    var database = _database;
-    var changed = false;
-    while (true) {
+    var changed = _switchFailure != null;
+    if (changed) shown = await _state.automationNow(shown.id);
+    while (mounted && !shown.on_) {
+      final database = changed
+          ? (await _state.read(
+              query(.database, block: shown.setup.trigger?.table),
+            )).database
+          : _database;
       if (!mounted) return;
+      if (_switchFailure != null) _update(() => _switchFailure = null);
       final sure = await askSwitchOn(
         context,
         setup: shown.setup,
@@ -88,19 +100,20 @@ extension _FillEditing on _AutomationEditorState {
       );
       if (sure == null || !mounted) return;
       final agreed = _with(shown.setup, outside: sure.outside);
-      var now = shown;
       if (agreed.outside != shown.setup.outside) {
         await _write((now) => sameContent(now, shown.setup) ? agreed : now)
             .then((_) {}, onError: (Object _) {});
-        now = await _state.automationNow(shown.id);
       }
+      var now = await _state.automationNow(shown.id);
       if (now.role == shown.role && sameContent(now.setup, agreed)) {
-        if ((await _setOn(true, now.mark)).action.isNotEmpty) return;
+        try {
+          if ((await _setOn(true, now.mark)).action.isNotEmpty) return;
+        } on Object {
+          return;
+        }
         now = await _state.automationNow(shown.id);
       }
-      if (now.on_ || now.mark == shown.mark) return;
-      final table = now.setup.trigger?.table;
-      database = (await _state.read(query(.database, block: table))).database;
+      if (now.mark == shown.mark) return;
       shown = now;
       changed = true;
     }

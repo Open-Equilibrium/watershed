@@ -181,6 +181,16 @@ pub(crate) enum DateWriter {
 
 impl Action {
     pub(crate) fn date_writer(&self) -> Option<DateWriter> {
+        if matches!(
+            self.operation,
+            Operation::Revert {
+                kind: RevertKind::Undo | RevertKind::Redo,
+                ..
+            }
+        ) && matches!(self.actor, Actor::Person(_))
+        {
+            return Some(DateWriter::Carried);
+        }
         let Operation::Mutation(mutation) = &self.operation else {
             return None;
         };

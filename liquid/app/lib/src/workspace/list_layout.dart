@@ -318,11 +318,12 @@ extension _ListLayout on _TableBlockState {
       );
     }
     final editing = _cells.editing && _cells.selected?.$1 == index;
-    final line = MouseRegion(
+    final line = ActionRegion(
       key: ValueKey('row $id'),
-      onEnter: (_) => _point(() => _listHover = id),
-      onExit: (_) {
-        if (_listHover == id) _point(() => _listHover = null);
+      onHover: (over) {
+        if (over || _listHover == id) {
+          _point(() => _listHover = over ? id : null);
+        }
       },
       child: ColoredBox(
         color: picked
@@ -389,11 +390,8 @@ extension _ListLayout on _TableBlockState {
                 ),
               ),
             if (_mayPick)
-              Opacity(
-                alwaysIncludeSemantics: true,
-                opacity: hovered || selected || _picks.active || touchFirst
-                    ? 1
-                    : 0,
+              Revealed(
+                shown: hovered || selected || _picks.active || touchFirst,
                 child: box('pick', 'Select', picked, pick),
               )
             else

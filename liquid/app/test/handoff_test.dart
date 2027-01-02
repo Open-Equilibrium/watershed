@@ -1,7 +1,12 @@
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/composer.dart';
 import 'package:liquid/src/agent/handoff_dialog.dart';
+import 'package:liquid/src/controls.dart' show answerStands;
 import 'package:liquid/src/rust/api/handoff.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/backend.dart' show HostBackend;
@@ -71,6 +76,196 @@ class _Target() extends FakeAgentHost {
 }
 
 void main() {
+  testWidgets('a pending move allows answers before the turn ends', (
+    tester,
+  ) async {
+    readPlainMarkdown();
+    final chat = await showChat(
+      tester,
+      prepare: (host) {
+        host.session.current = snapshotOf(
+          handoff: const BridgeHandoff(
+            state: .pending,
+            handoffId: 'move',
+            environmentId: 'env-studio',
+            label: 'Studio',
+          ),
+          turns: [runningTurn(1)],
+          requests: [
+            questionsOf('q1', [questionOf('scope', 'Which scope?')]),
+          ],
+        );
+      },
+    );
+    expectOne(find.text('Keep it here'));
+    await tester.enterText(find.byKey(const Key('answer')), 'Docs');
+    await tester.pump(answerStands);
+    await tap(tester, find.text('Submit answer'));
+    await chat.emit(.requestResolved, requestId: 'q1');
+    expectOne(chat.composer);
+    expectOne(
+      find.ancestor(
+        of: chat.composer,
+        matching: find.byWidgetPredicate((w) => w is DropTarget && w.enable),
+      ),
+    );
+    await chat.emit(.requestOpened, request: approvalOf('a1'));
+    await tester.pump(answerStands);
+    await tap(tester, find.text('Approve'));
+    expect(chat.actions, ['answer q1 scope=Docs', 'respond a1 accept']);
+  });
+
+  testWidgets('a failed move leaves the composer usable', (tester) async {
+    readPlainMarkdown();
+    final chat = await showChat(
+      tester,
+      prepare: (host) {
+        host.session.current = snapshotOf(
+          handoff: const BridgeHandoff(
+            state: .failed,
+            handoffId: 'move',
+            environmentId: 'env-studio',
+            label: 'Studio',
+            lastError: 'Offline',
+          ),
+        );
+      },
+    );
+    expectOne(find.text('Offline'));
+    await chat.submit('Continue');
+    expect(chat.actions, ['send Continue']);
+  });
+
+  Future<FakeAgentHost> destination(ChatBench chat) async {
+    final target =
+        FakeAgentHost(
+            session: FakeSession(id: 'thread-9')..current = snapshotOf(),
+          )
+          ..environment = 'env-studio'
+          ..threadList = [threadOf('thread-9')];
+    chat.state.openHost = (address) async =>
+        address == null ? FakeAgentHost() : target;
+    await chat.state.addHost('ws://studio:3774', target);
+    return target;
+  }
+
+  Future<void> move(ChatBench chat) async {
+    final tester = chat.tester;
+    chat.state.thread.handoff.value = _departed;
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Open on Studio'));
+    expect(chat.state.open.value.thread, 'thread-9');
+  }
+
+  Future<void> attachNotes(ChatBench chat) async {
+    final drafts = chat.state.composerDrafts;
+    await drafts.attachments.add(
+      Future.value([.bytes('notes.pdf', Uint8List(3))]),
+      chat.state.composerEnvironment,
+    );
+    await chat.tester.pumpAndSettle();
+    expect(drafts.attachments.ready, hasLength(1));
+  }
+
+  for (final (prompt, delivered) in [
+    ('Run the report', false),
+    ('/side Run the report', false),
+    ('/side Run the report', true),
+  ]) {
+    testWidgets('retry "$prompt" after handoff, verified = $delivered', (
+      tester,
+    ) async {
+      readPlainMarkdown();
+      final chat = await showTwoThreads(tester);
+      final target = await destination(chat);
+      chat.session.sendError = chat.session.asideError =
+          'The host closed before it answered.';
+      await chat.enter(prompt);
+      final original = prompt.startsWith('/side')
+          ? chat.host.sessions[chat.session.sideChats.single]!
+          : chat.session;
+      if (delivered) {
+        original.turnList = [runningTurn(1, prompt: 'Run the report')];
+      }
+      await move(chat);
+      expect(chat.draft.text, prompt);
+      if (!delivered) chat.host.failures['threads'] = 'Unavailable';
+      await chat.submit();
+      expect(original.sendIds, hasLength(1));
+      expect(target.session.sendIds, isEmpty);
+      expect(target.session.sideChats, isEmpty);
+      expect(chat.draft.text, delivered ? '' : prompt);
+      if (!delivered) {
+        expect(chat.state.notice.value?.level, NoticeLevel.warning);
+      }
+    });
+  }
+
+  for (final prompt in ['Check this', '']) {
+    for (final late in [false, true]) {
+      testWidgets(
+        'refusal after move = $late keeps the attached draft "$prompt"',
+        (tester) async {
+          readPlainMarkdown();
+          final chat = await showChat(tester);
+          await destination(chat);
+          final drafts = chat.state.composerDrafts;
+          final source = drafts.key;
+          await attachNotes(chat);
+          final gate = chat.session.gates['send'] = Completer<void>();
+          chat.session.sendError = 'Move in progress';
+          await chat.submit(prompt);
+          expect(chat.session.sendIds, hasLength(1));
+          if (!late) await letArrive(tester, gate);
+          await move(chat);
+          if (late) await letArrive(tester, gate);
+          expect(chat.draft.text, prompt);
+          expect(drafts.attachments.items.single.name, 'notes.pdf');
+          expect(drafts.attachments.lost, isTrue);
+          expect(drafts.holds(source), isFalse);
+        },
+      );
+    }
+  }
+
+  for (final sending in [false, true]) {
+    testWidgets(
+      'a moved draft waits behind another draft, sending = $sending',
+      (tester) async {
+        readPlainMarkdown();
+        final chat = await showChat(tester);
+        final target = await destination(chat);
+        await chat.type('Before');
+        final drafts = chat.state.composerDrafts;
+        final from = drafts.key;
+        await attachNotes(chat);
+        final gate = Completer<void>();
+        if (sending) {
+          chat.session.gates['send'] = gate;
+          chat.session.sendError = 'Move in progress';
+          await chat.submit();
+        }
+        drafts.merge((
+          environment: 'env-studio',
+          thread: 'thread-9',
+          newAgent: false,
+        ), 'After');
+        await move(chat);
+        if (sending) await letArrive(tester, gate);
+        expect(target.calls, contains('open thread-9'));
+        expect(chat.draft.text, 'After');
+        expect(drafts.waiting.single.text, 'Before');
+        await chat.type('');
+        await tap(tester, find.byTooltip('Edit in the composer'));
+        expect(chat.draft.text, 'Before');
+        expect(drafts.waiting, isEmpty);
+        expect(drafts.holds(from), isFalse);
+        expect(drafts.attachments.lost, isTrue);
+        expect(drafts.attachments.items.single.name, 'notes.pdf');
+      },
+    );
+  }
+
   test(
     'a move waits for the new host comparison before bringing changes',
     () async {

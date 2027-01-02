@@ -74,43 +74,14 @@ impl AgentHost {
         self.workflows.stop(reading);
     }
 
-    pub fn workflow_run(&self, run_id: String) -> Result<BridgeWorkflowDetail, String> {
-        run(self.host.workflow_run(&run_id)).map(Mirror::mirror)
-    }
-
-    pub fn answer_workflow(
-        &self,
-        run_id: String,
-        name: String,
-        choice: String,
-        reason: Option<String>,
-    ) -> Result<(), String> {
-        run(self
-            .host
-            .answer_workflow(&run_id, &name, &choice, reason.as_deref()))
-    }
-
-    pub fn resume_workflow(&self, run_id: String) -> Result<(), String> {
-        run(self.host.resume_workflow(&run_id))
-    }
-
-    pub fn cancel_workflow(&self, run_id: String) -> Result<(), String> {
-        run(self.host.cancel_workflow(&run_id))
-    }
-
-    pub fn workflow_definitions(&self) -> Result<BridgeWorkflowDefinitions, String> {
-        run(self.host.workflow_definitions()).map(Mirror::mirror)
-    }
-
-    pub fn save_workflow_definition(
-        &self,
-        name: String,
-        source: String,
-    ) -> Result<WorkflowWrite, String> {
-        run(self.host.save_workflow_definition(&name, &source))
-    }
-
-    pub fn delete_workflow_definition(&self, name: String) -> Result<WorkflowWrite, String> {
-        run(self.host.delete_workflow_definition(&name))
+    forward! { host;
+        workflow_run(run_id: String) -> BridgeWorkflowDetail = (&run_id) => Mirror::mirror;
+        answer_workflow(run_id: String, name: String, choice: String, reason: Option<String>) -> ()
+            = (&run_id, &name, &choice, reason.as_deref());
+        resume_workflow(run_id: String) -> () = (&run_id);
+        cancel_workflow(run_id: String) -> () = (&run_id);
+        workflow_definitions() -> BridgeWorkflowDefinitions = () => Mirror::mirror;
+        save_workflow_definition(name: String, source: String) -> WorkflowWrite = (&name, &source);
+        delete_workflow_definition(name: String) -> WorkflowWrite = (&name);
     }
 }

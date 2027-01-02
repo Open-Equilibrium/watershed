@@ -6,18 +6,18 @@ import 'package:flutter/widgets.dart';
 import '../agent/composer_attachments.dart';
 import '../editing/line_history.dart';
 import '../pasted_keys/pasted_keys.dart';
+import '../random_hex.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
 import '../text.dart';
 import 'assistant_citation.dart';
+import 'outgoing_message.dart';
 import 'send_intent.dart';
 
+export 'outgoing_message.dart';
+
 const _historiesKept = 20;
-
-typedef TakenDraft = ({DraftKey key, String text, AssistantCitation? reply});
-
-typedef DraftKey = ({String? environment, String? thread, bool newAgent});
 
 const DraftKey newAgentDraft = (
   environment: null,
@@ -30,7 +30,7 @@ typedef DraftPreview = ({String text, int attachments, int keys});
 typedef DraftContent = ({
   TextEditingValue value,
   ComposerAttachments files,
-  List<BridgeReviewComment> reviews,
+  OutgoingMessage message,
   List<PastedKey> keys,
 });
 
@@ -75,6 +75,7 @@ class _QueueEdit(
 }
 
 class _KeptDrafts() {
+  final parked = <DraftKey, Map<int, (String, TextEditingValue)>>{};
   final edits = <DraftKey, _QueueEdit>{};
   final answers = <DraftKey, Map<String, QuestionDraft>>{};
   final stored = <DraftKey, TextEditingValue>{};
@@ -86,7 +87,11 @@ class _KeptDrafts() {
   final keys = <DraftKey, PastedKeys>{};
   final keyHosts = <String, String?>{};
   final live = <ComposerDrafts>{};
-  final unconfirmed = <DraftKey, ({List<Object> content, String id})>{};
+  AgentCreation? creation;
+  final unconfirmed = <DraftKey, OutgoingMessage>{};
+  final sending = <OutgoingMessage, ComposerAttachments?>{};
+  final waiting = <OutgoingMessage>{};
+  final planned = <DraftKey, OutgoingMessage>{};
   VoidCallback? changed;
 
   void tell() => changed?.call();
@@ -114,8 +119,6 @@ class ComposerDrafts({
       _kept.reviews;
   Map<DraftKey, AssistantCitation> get _replies => _kept.replies;
   Set<DraftKey> get _dropped => _kept.dropped;
-  Map<DraftKey, ({List<Object> content, String id})> get unconfirmed =>
-      _kept.unconfirmed;
   DraftKey _key;
   DraftPreview? _arrived;
   late var _files = _newFiles();
@@ -126,6 +129,25 @@ class ComposerDrafts({
   ComposerAttachments get attachments => _files;
 
   DraftKey get key => _key;
+
+  AgentCreation? get creation => _kept.creation;
+
+  void setCreation(OutgoingMessage message, AgentCreation? value) {
+    _kept.creation = message.creation = value;
+    _kept.tell();
+  }
+
+  void checkedCreation(SendAttempt? at, {required bool listed}) {
+    if (at == null) return;
+    _kept.waiting.removeWhere((pending) {
+      if (pending.creation?.at != at) return false;
+      if (listed && pending.unknown) return true;
+      pending.creation = null;
+      pending.unknown = false;
+      return false;
+    });
+    _kept.tell();
+  }
 
   LineHistory get history {
     final history =
@@ -138,7 +160,30 @@ class ComposerDrafts({
     return history;
   }
 
-  bool get idle => _composer.text.isEmpty && _files.idle && keys.isEmpty;
+  bool get idle => _files.idle && _available(_key) && pending(_key).isEmpty;
+
+  bool _available(DraftKey key) =>
+      !_kept.edits.containsKey(key) &&
+      _replies[key] == null &&
+      _preview(key) == null;
+
+  ComposerAttachments? _filesAt(DraftKey key) =>
+      _liveAt(key)?._files ?? _storedFiles[key];
+
+  Iterable<OutgoingMessage> pending(DraftKey key) =>
+      _kept.sending.keys.followedBy(_kept.waiting).where((m) => m.key == key);
+
+  Iterable<OutgoingMessage> get waiting =>
+      _kept.waiting.where((m) => m.key == _key);
+
+  bool get canRecover => _available(_key);
+
+  void recover(OutgoingMessage message) {
+    if (message.key != _key || !canRecover || !_kept.waiting.remove(message)) {
+      return;
+    }
+    restoreUnsent(message);
+  }
 
   ComposerDrafts? _besideAt(DraftKey key) => _kept.live
       .where((other) => !identical(other, this) && other._key == key)
@@ -146,43 +191,107 @@ class ComposerDrafts({
 
   set onChanged(VoidCallback changed) => _kept.changed = changed;
 
-  Map<DraftKey, ({String text, List<String> files})> get unsent => {
+  Map<DraftKey, OutgoingMessage> get unsent => {
     for (final key in {
       for (final drafts in _kept.live) drafts._key,
+      ..._kept.parked.keys,
+      ..._kept.edits.keys,
       ..._stored.keys,
       ..._storedFiles.keys,
+      for (final entry in _reviews.entries)
+        if (entry.value.value.isNotEmpty) entry.key,
+      for (final entry in _kept.intents.entries)
+        if (entry.value.threads.value.isNotEmpty) entry.key,
+      for (final message in _kept.sending.keys.followedBy(_kept.waiting))
+        message.key,
     })
       if (!_dropped.contains(key))
         if (_unsentAt(key) case final unsent
-            when unsent.text.trim().isNotEmpty || unsent.files.isNotEmpty)
+            when !unsent.empty ||
+                pending(key).isNotEmpty ||
+                revisions(key).isNotEmpty)
           key: unsent,
   };
 
-  ({String text, List<String> files}) _unsentAt(DraftKey key) {
-    final edit = _kept.edits[key];
-    final files = _liveAt(key)?._files ?? _storedFiles[key];
-    return (
-      text: edit == null ? _textOf(key) : _recovered(edit, key).text,
+  OutgoingMessage _unsentAt(DraftKey key) {
+    final value = _kept.edits[key]?.aside ?? _valueOf(key);
+    final intent = _kept.intents[key];
+    final message = OutgoingMessage(
+      key,
+      value.text,
+      reply: _replies[key],
       files: [
-        if (files != null)
-          for (final file in files.unsent) file.name,
+        for (final item
+            in _filesAt(key)?.unsent ?? const <ComposerAttachment>[])
+          item.name,
       ],
+      reviewComments: _reviews[key]?.value ?? const [],
+      threads: intent?.threads.value ?? const [],
+      fresh: intent?.fresh ?? false,
+      keepHistory: intent?.keepHistory ?? false,
     );
+    if (!message.empty) {
+      _identify(message);
+      _kept.planned[key] = message;
+    }
+    return message;
   }
 
-  void restoreUnsent(DraftKey key, String text, List<String> files) {
-    if (text.isNotEmpty) merge(key, text);
-    if (files.isNotEmpty) {
-      final held =
-          _liveAt(key)?._files ?? _storedFiles.putIfAbsent(key, _newFiles);
-      held.addLost(files, key.environment);
+  void restoreUnsent(
+    OutgoingMessage message, {
+    DraftKey? owner,
+    bool wait = false,
+  }) {
+    final key = message.key;
+    if (_dropped.contains(key) || message.empty) return;
+    _kept.creation ??= message.creation;
+    if (wait || !_available(key)) {
+      if (message.attachments.isNotEmpty) {
+        _filesAt(key)?.waitForDraft(message.attachments);
+      }
+      _kept.waiting.add(message);
+    } else {
+      if (message.reattach case final reattach?) {
+        reattach();
+      } else if (message.attachments.isNotEmpty) {
+        _filesAt(key)?.release(message.attachments, delivered: false);
+      } else if (message.files.isNotEmpty) {
+        (_filesAt(key) ?? _storedFiles.putIfAbsent(key, _newFiles)).addLost(
+          message.files,
+          key.environment,
+        );
+      }
+      if (message.text.isNotEmpty) {
+        final live = _liveAt(key);
+        final value = textAtEnd(message.text);
+        live == null ? _keep(key, value) : live._write(value);
+      }
+      _context(key, message, owner);
     }
+    _kept.tell();
     _changed();
+  }
+
+  void _context(DraftKey key, OutgoingMessage message, DraftKey? owner) {
+    if (message.reviewComments.isNotEmpty) {
+      reviewsOf(owner ?? key).value = message.reviewComments;
+    }
+    if (message.threads.isNotEmpty) {
+      intentOf(owner ?? key).threads.value = message.threads;
+    }
+    if (message.fresh) intentOf(key).startFresh();
+    if (message.keepHistory) intentOf(key).keepHistory = true;
+    if (message.reply case final reply?) _replies[key] = reply;
+    if (message.id != null) _kept.unconfirmed[key] = message;
   }
 
   void _mirror() {
     _kept.tell();
-    if (_preview(_key) == null) unconfirmed.remove(_key);
+    if (editing == null && _preview(_key) == null) {
+      _kept.unconfirmed.remove(_key);
+      _kept.planned.remove(_key);
+      if (_arrived != null) notifyListeners();
+    }
     final value = _composer.value;
     for (final other in [..._kept.live]) {
       if (identical(other, this) ||
@@ -217,10 +326,19 @@ class ComposerDrafts({
   }
 
   ValueNotifier<List<BridgeReviewComment>> reviewsOf(DraftKey key) =>
-      _reviews.putIfAbsent(key, () => ValueNotifier(const []));
+      _reviews.putIfAbsent(
+        key,
+        () =>
+            ValueNotifier<List<BridgeReviewComment>>(const [])
+              ..addListener(_kept.tell),
+      );
 
-  SendIntent intentOf(DraftKey key) =>
-      _kept.intents.putIfAbsent(key, SendIntent.new);
+  SendIntent intentOf(DraftKey key) => _kept.intents.putIfAbsent(
+    key,
+    () => SendIntent()
+      ..addListener(_kept.tell)
+      ..threads.addListener(_kept.tell),
+  );
 
   PastedKeys keysOf(DraftKey key) =>
       _kept.keys.putIfAbsent(key, () => PastedKeys()..addListener(_changed));
@@ -265,8 +383,10 @@ class ComposerDrafts({
     }
   }
 
-  String _textOf(DraftKey key) =>
-      (_liveAt(key)?._composer.value ?? _stored[key])?.text ?? '';
+  TextEditingValue _valueOf(DraftKey key) =>
+      _liveAt(key)?._composer.value ?? _stored[key] ?? .empty;
+
+  String _textOf(DraftKey key) => _valueOf(key).text;
 
   ComposerDrafts? _liveAt(DraftKey key) =>
       _kept.live.where((drafts) => drafts._key == key).firstOrNull;
@@ -287,6 +407,7 @@ class ComposerDrafts({
     } else if (!_dropped.contains(key)) {
       _replies[key] = citation;
     }
+    _kept.tell();
     for (final drafts in [..._kept.live]) {
       if (identical(drafts, this) || drafts._key == key) {
         drafts.notifyListeners();
@@ -307,22 +428,24 @@ class ComposerDrafts({
     notifyListeners();
   }
 
-  DraftPreview? previewOf(DraftKey key) =>
-      key == _key ? _arrived : _preview(key);
+  DraftPreview? previewOf(DraftKey key) {
+    final preview = _preview(key);
+    return key == _key && preview != null ? _arrived : preview;
+  }
 
   void setAside() {
     _arrived = null;
     notifyListeners();
   }
 
-  bool holds(DraftKey key) => (_liveAt(key) ?? this)._preview(key) != null;
+  bool holds(DraftKey key) => _preview(key) != null || pending(key).isNotEmpty;
 
   DraftPreview? _preview(DraftKey key) {
-    final open = key == _key;
-    final text = (open ? _composer.value : _stored[key])?.text ?? '';
-    final files = open ? _files : _storedFiles[key];
+    final text = _textOf(key);
     final attachments =
-        (files?.items.length ?? 0) + (_reviews[key]?.value.length ?? 0);
+        (_filesAt(key)?.unsent.length ?? 0) +
+        (_reviews[key]?.value.length ?? 0) +
+        (_kept.intents[key]?.threads.value.length ?? 0);
     final keys = _kept.keys[key]?.items.length ?? 0;
     return text.trim().isEmpty && attachments == 0 && keys == 0
         ? null
@@ -330,28 +453,27 @@ class ComposerDrafts({
   }
 
   DraftContent take(DraftKey key) {
-    final reviews = reviewsOf(key);
     final keys = keysOf(key);
-    final DraftContent taken;
+    final DraftContent taken = (
+      value: _valueOf(key),
+      files: _filesAt(key) ?? _newFiles(),
+      message: _unsentAt(key),
+      keys: keys.items,
+    );
+    if (key.newAgent) _kept.creation = null;
+    _kept.unconfirmed.remove(key);
+    _kept.planned.remove(key);
+    _replies.remove(key);
+    reviewsOf(key).value = const [];
+    intentOf(key).threads.value = const [];
     if (key == _key) {
-      taken = (
-        value: _composer.value,
-        files: _files,
-        reviews: reviews.value,
-        keys: keys.items,
-      );
       _files = _newFiles();
       _arrived = null;
       writeText(_composer, .empty);
     } else {
-      taken = (
-        value: _stored.remove(key) ?? .empty,
-        files: _storedFiles.remove(key) ?? _newFiles(),
-        reviews: reviews.value,
-        keys: keys.items,
-      );
+      _stored.remove(key);
+      _storedFiles.remove(key);
     }
-    reviews.value = const [];
     keys.clear();
     _kept.tell();
     notifyListeners();
@@ -360,7 +482,8 @@ class ComposerDrafts({
 
   bool restore(DraftKey key, DraftContent content) {
     if (_preview(key) != null) return false;
-    reviewsOf(key).value = content.reviews;
+    _kept.creation ??= content.message.creation;
+    _context(key, content.message, key);
     keysOf(key).add(content.keys);
     if (key == _key) {
       _files = content.files;
@@ -413,11 +536,15 @@ class ComposerDrafts({
   void drop(DraftKey key) {
     _kept.tell();
     _dropped.add(key);
-    unconfirmed.remove(key);
+    _kept.planned.remove(key);
+    _kept.waiting.removeWhere((m) => m.key == key);
+    if (key.newAgent) _kept.creation = null;
+    _kept.unconfirmed.remove(key);
     if (_liveAt(key) case final live?) {
       live._files.clear();
       live._write(.empty);
     }
+    _kept.parked.remove(key);
     _kept.edits.remove(key);
     _kept.answers.remove(key);
     _stored.remove(key);
@@ -428,9 +555,41 @@ class ComposerDrafts({
     _kept.intents.remove(key);
   }
 
+  void handoff(DraftKey from, DraftKey to) {
+    if (from == to || _dropped.contains(to)) return;
+    final waiting = _kept.waiting.where((m) => m.key == from).toList();
+    final edits = revisions(from).toList();
+    final source = _liveAt(from) ?? this;
+    final content = source.take(from);
+    _kept.edits.remove(from);
+    _kept.parked.remove(from);
+    if (content.keys.isNotEmpty) keysOf(from).add(content.keys);
+    for (final message in _kept.sending.keys) {
+      if (message.key != from) continue;
+      message.key = to;
+      _kept.sending[message] ??= content.files;
+    }
+    content.files.clear();
+    restoreUnsent(content.message..key = to);
+    for (final message in waiting) {
+      _kept.waiting.remove(message);
+      restoreUnsent(OutgoingMessage.restore(to, message.toJson()));
+    }
+    restoreRevisions(to, edits);
+  }
+
   void rekey(DraftKey from, DraftKey to) {
     if (from == to) return;
     _kept.tell();
+    for (final message in pending(from).toList()) {
+      message.key = to;
+    }
+    if (_kept.unconfirmed.remove(from) case final message?) {
+      _kept.unconfirmed[to] = message..key = to;
+    }
+    if (_kept.planned.remove(from) case final planned?) {
+      _kept.planned[to] = planned..key = to;
+    }
     if (_histories.remove(from) case final history?) {
       _histories.remove(to)?.dispose();
       _histories[to] = history;
@@ -482,13 +641,52 @@ class ComposerDrafts({
   }
 
   int? get editing => _kept.edits[_key]?.turn;
+  String? get originalPrompt => _kept.edits[_key]?.original;
   bool get savingEdit => _kept.edits[_key]?.saving ?? false;
+
+  Iterable<List<Object>> revisions(DraftKey key) sync* {
+    if (_kept.parked[key] case final parked?) {
+      for (final MapEntry(key: turn, value: (original, value))
+          in parked.entries) {
+        yield [turn, original, value.text];
+      }
+    }
+    final edit = _kept.edits[key];
+    if (edit != null && edit.original != _textOf(key)) {
+      yield [edit.turn, edit.original, _textOf(key)];
+    }
+  }
+
+  void restoreRevisions(DraftKey key, List saved) {
+    final parked = _kept.parked[key] ??= {};
+    for (final item in saved) {
+      if (item case [int turn, String original, String text]) {
+        if (parked.containsKey(turn) || _kept.edits[key]?.turn == turn) {
+          restoreUnsent(OutgoingMessage(key, text));
+        } else {
+          parked[turn] = (original, textAtEnd(text));
+        }
+      }
+    }
+  }
 
   void editQueued(int turn, String prompt) {
     if (savingEdit || editing == turn) return;
-    final aside = _kept.edits[_key]?.aside ?? _composer.value;
-    _kept.edits[_key] = _QueueEdit(turn, prompt, aside);
-    replace(prompt);
+    final current = _kept.edits[_key];
+    if (current != null && current.original != _composer.text) {
+      (_kept.parked[_key] ??= {})[current.turn] = (
+        current.original,
+        _composer.value,
+      );
+    }
+    final (original, value) =
+        _kept.parked[_key]?.remove(turn) ?? (prompt, textAtEnd(prompt));
+    _kept.edits[_key] = _QueueEdit(
+      turn,
+      original,
+      current?.aside ?? _composer.value,
+    );
+    _write(value);
     _changed();
   }
 
@@ -497,6 +695,15 @@ class ComposerDrafts({
   }
 
   void queuedTurns(DraftKey target, Iterable<int> turns) {
+    final parked = _kept.parked[target];
+    if (parked != null) {
+      for (final turn
+          in parked.keys.where((n) => !turns.contains(n)).toList()) {
+        final text = parked.remove(turn)!.$2.text;
+        if (text.isNotEmpty) restoreUnsent(OutgoingMessage(target, text));
+      }
+      if (parked.isEmpty) _kept.parked.remove(target);
+    }
     final edit = _kept.edits[target];
     if (edit == null) return;
     edit.queued = turns.contains(edit.turn);
@@ -523,27 +730,38 @@ class ComposerDrafts({
   void _finishEdit(DraftKey target, {bool recover = false}) {
     final edit = _kept.edits.remove(target);
     if (edit == null) return;
-    final next = recover ? _recovered(edit, target) : edit.aside;
+    final text = _textOf(target);
     final live = _liveAt(target);
-    live == null ? _keep(target, next) : live._write(next);
+    live == null ? _keep(target, edit.aside) : live._write(edit.aside);
+    if (recover && text.isNotEmpty && text != edit.original) {
+      restoreUnsent(OutgoingMessage(target, text));
+    }
     _changed();
   }
 
-  TextEditingValue _recovered(_QueueEdit edit, DraftKey target) {
-    final text = _textOf(target);
-    return text.isNotEmpty && text != edit.original
-        ? _merged(edit.aside, text)
-        : edit.aside;
-  }
-
-  ValueChanged<List<Uint8List>?> reserveFiles(
+  void Function(String?, List<Uint8List>) reserveRewind(
     DraftKey target,
     List<BridgeAttachment> files,
   ) {
-    final collection =
-        _liveAt(target)?._files ?? _storedFiles.putIfAbsent(target, _newFiles);
-    final finish = collection.reserve(files, target.environment);
-    return (bytes) => finish(_dropped.contains(target) ? null : bytes);
+    ValueChanged<List<Uint8List>?> reserve() =>
+        (_filesAt(target) ?? _storedFiles.putIfAbsent(target, _newFiles))
+            .reserve(files, target.environment);
+    var finish = files.isEmpty ? null : reserve();
+    return (text, bytes) {
+      if (text == null || _dropped.contains(target) || !_available(target)) {
+        finish?.call(null);
+        finish = null;
+      }
+      if (text == null || _dropped.contains(target)) return;
+      restoreUnsent(
+        OutgoingMessage(
+          target,
+          text == attachmentOnlyPrompt ? '' : text,
+          files: [for (final file in files) file.name],
+          reattach: files.isEmpty ? null : () => (finish ?? reserve())(bytes),
+        ),
+      );
+    };
   }
 
   void merge(DraftKey target, String draft) {
@@ -564,20 +782,69 @@ class ComposerDrafts({
 
   void replace(String text) => _write(textAtEnd(text));
 
-  TakenDraft takeSent() {
-    final taken = (key: _key, text: _composer.text, reply: reply);
-    if (taken.reply != null) replyTo(null);
-    final before = unconfirmed[_key];
+  void takeSent() {
+    if (reply != null) replyTo(null);
     _write(.empty);
-    if (before != null) unconfirmed[_key] = before;
-    return taken;
   }
 
-  void giveBack(TakenDraft taken, DraftKey target) {
-    if (taken.reply case final reply? when !_replies.containsKey(target)) {
-      replyTo(reply, draft: target);
+  void _identify(OutgoingMessage message) {
+    final key = message.key;
+    final prior = _kept.unconfirmed[key];
+    if (key.newAgent) message.creation = creation;
+    message.retryIfUnchanged(prior);
+    if (message.id == null) message.retryIfUnchanged(_kept.planned[key]);
+    if (message.id == null && prior != null) {
+      message.targets.addEntries(
+        prior.targets.entries.where((e) => e.value.sent != null),
+      );
     }
-    merge(target, taken.text);
+    message.id ??= 'msg-${randomHex(12)}';
+  }
+
+  void sending(OutgoingMessage message) {
+    _identify(message);
+    _kept.planned.remove(message.key);
+    final prior = _kept.unconfirmed.remove(message.key);
+    if (message.key.newAgent &&
+        prior != null &&
+        prior.unknown &&
+        _stored[message.key]?.text == prior.text) {
+      _stored.remove(message.key);
+    }
+    _kept.sending[message] = null;
+    _kept.tell();
+  }
+
+  void finished(
+    OutgoingMessage message,
+    bool sent, {
+    DraftKey? owner,
+    bool wait = false,
+  }) {
+    if (!_kept.sending.containsKey(message)) return;
+    final moved = _kept.sending.remove(message);
+    message.dispatching = false;
+    if (moved != null) {
+      moved.release(message.attachments, delivered: sent);
+      if (!sent) {
+        restoreUnsent(OutgoingMessage.restore(message.key, message.toJson()));
+      }
+    } else if (sent || _dropped.contains(message.key)) {
+      if (message.attachments.isNotEmpty) {
+        _filesAt(message.key)?.release(message.attachments, delivered: sent);
+      }
+    } else if (owner != null) {
+      restoreUnsent(message, owner: owner, wait: wait);
+    } else if (message.unknown || message.targets.isNotEmpty) {
+      _kept.unconfirmed[message.key] = message;
+    }
+    _kept.tell();
+  }
+
+  void cancelPending() {
+    for (final message in _kept.sending.keys) {
+      message.cancelled = true;
+    }
   }
 
   void _keep(DraftKey target, TextEditingValue value) {

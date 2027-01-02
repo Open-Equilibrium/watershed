@@ -88,6 +88,26 @@ void main() {
 
   String connection() => session.browserViews.keys.last;
 
+  testWidgets('a disconnected browser retries on direct reattachment', (
+    tester,
+  ) async {
+    final change = tester.binding.handleAppLifecycleStateChanged;
+    view.show(box, 1);
+    await tester.pump();
+    final previous = connection();
+    change(.inactive);
+    change(.hidden);
+    change(.paused);
+    change(.detached);
+    session.browserViews[previous]!.addError('Connection lost');
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 12));
+    expect(connection(), previous);
+    change(.resumed);
+    await tester.pump();
+    expect(connection(), isNot(previous));
+  });
+
   testWidgets('the browser outlasts host outages but stops on refusal', (
     tester,
   ) async {
@@ -99,7 +119,18 @@ void main() {
         'Meta-Harness closed the connection before it answered',
       );
       await tester.pump();
-      await tester.pump(const Duration(seconds: 12));
+      if (i == 0) {
+        tester.binding.handleAppLifecycleStateChanged(.inactive);
+        tester.binding.handleAppLifecycleStateChanged(.hidden);
+        await tester.pump(const Duration(seconds: 12));
+        final hidden = connection();
+        tester.binding.handleAppLifecycleStateChanged(.inactive);
+        tester.binding.handleAppLifecycleStateChanged(.resumed);
+        await tester.pump();
+        expect(hidden, previous);
+      } else {
+        await tester.pump(const Duration(seconds: 12));
+      }
       expect(view.problem, isNull);
       expect(connection(), isNot(previous));
     }
@@ -167,7 +198,7 @@ void main() {
   });
 
   testWidgets(
-    'only the person in control sends page input; anyone may take it',
+    'only the controller sends ordered input with adjacent moves collapsed',
     (tester) async {
       view = viewOf()..show(box, 1);
       await tester.pump();
@@ -187,6 +218,24 @@ void main() {
         'resize',
         'reload',
       ]);
+      session.browserInputs.clear();
+      void move(int x) =>
+          view.send({'type': 'mouse', 'action': 'move', 'x': x});
+      move(1);
+      move(2);
+      view.send({'type': 'mouse', 'action': 'down'});
+      move(3);
+      view.send({'type': 'mouse', 'action': 'up'});
+      view.send({'type': 'key'});
+      view.send({'type': 'wheel'});
+      move(4);
+      await tester.pump();
+      expect(
+        session.browserInputs.map(
+          (input) => input['x'] ?? input['action'] ?? input['type'],
+        ),
+        [2, 'down', 3, 'up', 'key', 'wheel', 4],
+      );
       view.dispose();
       view = viewOf();
     },

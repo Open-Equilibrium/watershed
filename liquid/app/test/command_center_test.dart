@@ -595,6 +595,16 @@ void _search() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('search drops a deleted row while it is open', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    await open(tester);
+    await type(tester, 'electric');
+    expectOne(inBar('Row in Expenses'));
+    kit.change(mutation(.removeRow, block: kit.blockAt(0), row: kit.id('r2')));
+    await tester.pumpAndSettle();
+    expectNone(inBar('Row in Expenses'));
+  });
+
   testWidgets('row search formats Date fields and leaves matching text alone', (
     tester,
   ) async {

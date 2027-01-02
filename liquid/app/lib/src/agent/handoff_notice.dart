@@ -7,13 +7,13 @@ import '../rust/api/handoff.dart';
 import '../session/session_state.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
+import 'handoff_dialog.dart';
 import 'notice_box.dart';
 
 class const HandoffNotice({
   super.key,
   required final SessionState state,
   required final BridgeHandoff handoff,
-  required final VoidCallback onRetry,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -60,7 +60,7 @@ class const HandoffNotice({
         title = 'Could not move to $machine';
         description = handoff.lastError;
         actionLabel = 'Try again';
-        action = onRetry;
+        action = () => unawaited(handoffOpenThread(context, state));
     }
     final failed = handoff.state == .failed;
     return NoticeBox(

@@ -73,7 +73,7 @@ class const LineField({
   final String? hint,
   final String? label,
   final String? semanticHint,
-  final String? spoken,
+  final SpokenText Function()? spoken,
   final SemanticsValidationResult validation = .none,
   final EdgeInsets padding = .zero,
   final ScrollController? scrollController,

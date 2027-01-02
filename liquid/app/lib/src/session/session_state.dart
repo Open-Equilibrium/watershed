@@ -5,13 +5,14 @@ import 'package:flutter/foundation.dart';
 
 import '../comment_draft.dart';
 import '../agent/chat_settings.dart';
-import '../agent/composer_attachments.dart' show attachmentOnlyPrompt;
 import '../agent/remote_text.dart' show PullRequestTexts;
 import '../agent_hosts/agent_hosts.dart';
 import '../finishing.dart';
+import '../foreground_timer.dart';
 import '../format.dart';
 import '../pasted_keys/pasted_keys.dart';
 import '../random_hex.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/agents.dart';
 import '../rust/api/attachments.dart';
 import '../rust/api/command_output.dart';
@@ -23,7 +24,6 @@ import '../rust/api/handoff.dart';
 import '../rust/api/linked_thread.dart';
 import '../rust/api/host_settings.dart';
 import '../rust/api/session.dart';
-import '../rust/api/source.dart';
 import '../rust/api/thread.dart';
 import '../rust/api/thread_tools.dart';
 import '../rust/api/usage.dart';
@@ -186,7 +186,11 @@ class SessionState {
        gitHosts = gitHosts ?? GitHosts(),
        sidebar = sidebar ?? SidebarSettingsController(),
        main = null {
-    _current = _newDraft(address: startsOn, environment: null, root: null);
+    _current = _newDraft(
+      address: startsOn,
+      environment: null,
+      project: (root: null, choice: .chosen),
+    );
     _start();
     privateText?.missingKey = (text, start, until) => notify(
       .error,
@@ -220,11 +224,10 @@ class SessionState {
       hostLabel = shown.hostLabel,
       openProvider = shown.openProvider,
       clock = shown.clock {
-    final root = shown.startRoot.value;
     _current = _newDraft(
       address: shown.startAddress,
       environment: shown._startDraft.startEnvironment,
-      root: root,
+      project: shown._startDraft._inheritedProject,
     );
     shown._beside.add(this);
     _start();
@@ -235,7 +238,8 @@ class SessionState {
 
   final UnsentDrafts? _unsent;
 
-  final blockDrafts = <BlockPlace, DraftKey>{};
+  final _blockDrafts = <BlockPlace, ({ThreadKey key, SavedDraft start})>{};
+  final blocksRestored = ValueNotifier(false);
   BlockPlace? block;
 
   final _beside = <SessionState>{};
@@ -262,19 +266,14 @@ class SessionState {
     hideWhitespace.addListener(() => unawaited(thread.readChanges()));
     _modelSetting = chatSettings?.value.newThreadModel;
     chatSettings?.addListener(_chatDefaultsChanged);
-    agents.composing.addListener(_syncDraftKey);
   }
 
   late final ComposerDrafts composerDrafts = ComposerDrafts(
     upload: uploadAttachment,
     discard: discardAttachment,
     resizeImages: () => chatSettings?.value.resizeImages ?? true,
-    start: draftOfThread(thread.key),
+    start: thread._draftKey,
     beside: main?.composerDrafts,
-  );
-
-  void _syncDraftKey() => composerDrafts.moveTo(
-    agents.composing.value ? newAgentDraft : draftOfThread(thread.key),
   );
 
   late final ValueNotifier<Set<String>> dismissedProblems =
@@ -554,6 +553,7 @@ class SessionState {
     final drafts = _unsent;
     if (drafts == null || !drafts.unsaved) return true;
     final pending = drafts.saved;
+    final revision = drafts.revision;
     notify(
       .error,
       'Some unsent messages are not saved.',
@@ -561,6 +561,10 @@ class SessionState {
       openLabel: label,
       open: () {
         if (!identical(pending, drafts.saved)) return;
+        if (revision != drafts.revision) {
+          drafts.changed();
+          return;
+        }
         drafts.leave();
         quit();
       },
@@ -569,6 +573,7 @@ class SessionState {
   }
 
   Future<void> finish() async {
+    if (main == null) composerDrafts.cancelPending();
     finishing.run();
     await Future.wait([
       ?_unsent?.saved,
@@ -581,7 +586,13 @@ class SessionState {
   }
 
   Future<void> dispose({bool finished = false}) async {
-    if (main case final main? when !main._beside.remove(this)) return;
+    if (main case final main?) {
+      if (!main._beside.remove(this)) return;
+      if (block case final at? when thread.draft && !composerDrafts.idle) {
+        main._blockDrafts[at] = (key: thread.key, start: _startOf(thread));
+        composerDrafts.release();
+      }
+    }
     if (!finished) await finish();
     chatSettings?.removeListener(_chatDefaultsChanged);
     _recoveryTimer?.cancel();

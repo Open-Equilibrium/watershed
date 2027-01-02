@@ -30,10 +30,8 @@ class const AppBlock({
   State<AppBlock> createState() => _AppBlockState();
 }
 
-class _AppBlockState() extends State<AppBlock> with Owns {
+class _AppBlockState() extends State<AppBlock> with Owns, AppSummary<AppBlock> {
   late final AppView _app;
-  BridgeApp? _summary;
-  bool _lastView = false;
 
   AppEntry get _entry => AppEntry(
     id: widget.view.block,
@@ -60,27 +58,14 @@ class _AppBlockState() extends State<AppBlock> with Owns {
       follow(
         widget.views.state.workspace,
         BridgeResource(kind: .app, block: widget.view.block),
-      ).skip(1).listen((_) => unawaited(_load())),
+      ).skip(1).listen((_) => unawaited(loadSummary())),
     );
-    unawaited(_load());
+    unawaited(loadSummary());
   }
 
-  Future<void> _load() async {
-    try {
-      final (summary, lastView) = await widget.views.state.appViewSummary(
-        widget.views.page,
-        widget.view,
-      );
-      if (mounted) {
-        setState(() {
-          _summary = summary;
-          _lastView = lastView;
-        });
-      }
-    } on Object {
-      return;
-    }
-  }
+  @override
+  Future<(BridgeApp, bool?)> readSummary() =>
+      widget.views.state.appViewSummary(widget.views.page, widget.view);
 
   @override
   void dispose() {
@@ -109,31 +94,32 @@ class _AppBlockState() extends State<AppBlock> with Owns {
       label: 'Open as page',
       onTap: _open,
     ),
-    const MenuDivider(),
-    MenuRow(
-      icon: LucideIcons.trash,
-      label: _lastView ? 'Move to Trash' : 'Delete',
-      danger: true,
-      onTap: () => unawaited(
-        widget.views
-            .write(
-              mutation(
-                .removeView,
-                page: widget.views.page,
-                view: widget.view.id,
-              ),
-              [widget.view.block],
-            )
-            .then<void>((_) {}, onError: (Object _) {}),
+    if (lastView case final last?) ...[
+      const MenuDivider(),
+      MenuRow(
+        icon: LucideIcons.trash,
+        label: last ? 'Move to Trash' : 'Delete',
+        danger: true,
+        onTap: () => unawaited(
+          widget.views
+              .write(
+                mutation(
+                  .removeView,
+                  page: widget.views.page,
+                  view: widget.view.id,
+                ),
+                [widget.view.block],
+              )
+              .then<void>((_) {}, onError: (Object _) {}),
+        ),
       ),
-    ),
+    ],
   ];
 
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final title = widget.view.title;
-    final summary = _summary;
     final draft = summary?.draft;
     final versions = summary?.versions ?? const <BridgeAppVersion>[];
     final inUse = versions.where((version) => version.inUse).firstOrNull;
@@ -168,6 +154,7 @@ class _AppBlockState() extends State<AppBlock> with Owns {
             ),
           ],
         ),
+        ?summaryWarning,
         if (draft != null)
           Padding(
             padding: const .symmetric(vertical: WsMetrics.space2),
@@ -179,7 +166,7 @@ class _AppBlockState() extends State<AppBlock> with Owns {
               draft: draft,
               next: next,
               onReview: () => _open(review: true),
-              onChanged: () => unawaited(_load()),
+              onChanged: () => unawaited(loadSummary()),
             ),
           ),
         ListenableBuilder(listenable: _app, builder: (_, _) => _body()),

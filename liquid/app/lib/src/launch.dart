@@ -70,7 +70,7 @@ Duration retryDelay(int failureCount, double random) {
 }
 
 const _stableAfter = Duration(seconds: 30);
-const _ownLook = Duration(seconds: 1);
+const _ownLook = Duration(seconds: 3);
 
 class RustAgentHostLinks(
   final SessionState _state,

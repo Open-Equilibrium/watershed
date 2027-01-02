@@ -20,6 +20,19 @@ use protocol::{Connection, too_large, usage};
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [path @ .., flag] = args.as_slice()
+        && flag == "--help"
+    {
+        if path.is_empty() {
+            println!("{}", liquid_channel::usage_line());
+            return;
+        }
+        let name = path.join(" ");
+        if let Some(command) = COMMANDS.iter().find(|command| command.name == name) {
+            println!("{}", command.usage);
+            return;
+        }
+    }
     let result = if args.first().is_some_and(|word| word == "help") {
         let text = match &args[1..] {
             [flag] if flag == "--agent" => Some(agent_reference()),

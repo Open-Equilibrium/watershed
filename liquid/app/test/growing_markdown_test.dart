@@ -81,6 +81,35 @@ void main() {
     );
   }
 
+  test('long lines skip colours but carry block comments', () {
+    final long = 'x ' * 1024;
+    final css = CodeLexer.of('css')!;
+    final open = css.line('$long/*', CodeLexer.none);
+    expect(css.line('inside', open.open).runs.single.tone, CodeTone.comment);
+    expect(css.after('*/$long"/*"', open.open), CodeLexer.none);
+    final languages =
+        'bash c cpp csharp css dart go html java javascript json '
+        'kotlin markdown python ruby rust sql swift toml typescript yaml';
+    final coloured = [
+      for (final language in languages.split(' '))
+        if (CodeLexer.of(language)!
+            .line('# 42 "a" $long', CodeLexer.none)
+            .runs
+            .isNotEmpty)
+          language,
+    ];
+    expect(coloured, isEmpty);
+    expect(open.runs, isEmpty);
+  });
+
+  testWidgets('a table over budget stays readable in chat', (tester) async {
+    ChatMarkdown.read = (text) => chatMarkdown(text: text);
+    final source = '${'|h' * 32}\n${'|-' * 32}\n${'|x\n' * 128}';
+    await show(tester, source);
+    expectNone(find.byType(Table));
+    expectOne(find.text(source.trimRight(), findRichText: true));
+  });
+
   testWidgets('a patch inside a growing reply counts its later numbers and '
       'tasks again', (tester) async {
     ChatMarkdown.read = (_) => [

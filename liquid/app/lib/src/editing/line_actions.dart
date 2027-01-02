@@ -515,6 +515,76 @@ extension LineFieldEditing on LineFieldState {
   }
 }
 
+class SpokenText() {
+  final _text = StringBuffer();
+  final _labels = <(TextRange, int)>[];
+
+  String get text => _text.toString();
+
+  void write(String text, {int? replaces}) {
+    if (replaces != null) {
+      final start = _text.length;
+      _labels.add((
+        TextRange(start: start, end: start + text.length),
+        replaces,
+      ));
+    }
+    _text.write(text);
+  }
+
+  TextSelection map(TextSelection selection, {bool reverse = false}) {
+    int offset(int at) {
+      if (reverse) {
+        for (final (label, width) in _labels.reversed) {
+          if (at > label.start) {
+            at = label.start + width + max(0, at - label.end);
+          }
+        }
+      } else {
+        for (final (label, width) in _labels) {
+          final start = label.start + width;
+          if (at >= start) at += label.end - start;
+        }
+      }
+      return at;
+    }
+
+    return selection.copyWith(
+      baseOffset: offset(selection.baseOffset),
+      extentOffset: offset(selection.extentOffset),
+    );
+  }
+
+  void _edit(LineFieldState field, String next) {
+    final before = text;
+    if (before == next) return;
+    final selection = field._value.selection;
+    if (selection.isValid) {
+      final range = map(selection);
+      final end = range.end + next.length - before.length;
+      if (end >= range.start &&
+          next.startsWith(range.textBefore(before)) &&
+          next.endsWith(range.textAfter(before))) {
+        field.replace(selection, next.substring(range.start, end), .keyboard);
+        return;
+      }
+    }
+    final (:start, :removed, :inserted) = changeBetween(before, next);
+    final end = start + removed.length;
+    final first = changeBetween(before, next, 0).start;
+    for (final (label, _) in _labels) {
+      if (first >= label.end || end <= label.start) continue;
+      if (start > label.start ||
+          first + removed.length < label.end ||
+          inserted.contains(label.textInside(before))) {
+        return;
+      }
+    }
+    final range = TextSelection(baseOffset: start, extentOffset: end);
+    field.replace(map(range, reverse: true), inserted, .keyboard);
+  }
+}
+
 class const _LineSemantics(final LineFieldState field)
     extends LeafRenderObjectWidget {
   @override
@@ -550,6 +620,7 @@ class _RenderLineSemantics(final LineFieldState field) extends RenderBox {
     final host = field.widget;
     final value = field._value;
     final selection = value.selection;
+    final spoken = host.spoken?.call();
     config
       ..isSemanticBoundary = true
       ..isTextField = true
@@ -559,23 +630,32 @@ class _RenderLineSemantics(final LineFieldState field) extends RenderBox {
       ..textDirection = direction
       ..label = host.label ?? ''
       ..hint = host.semanticHint ?? (value.text.isEmpty ? host.hint ?? '' : '')
-      ..value = host.spoken ?? value.text
+      ..value = spoken?.text ?? value.text
       ..validationResult = host.validation
       ..onTap = host.focusNode.requestFocus
       ..onFocus = host.focusNode.requestFocus;
     if (!host.readOnly) {
-      config.onSetText = (text) => field.userUpdate(
-        TextEditingValue(
-          text: text,
-          selection: .collapsed(offset: text.length),
-        ),
-        .keyboard,
-      );
+      config.onSetText = (text) {
+        if (spoken != null && spoken._labels.isNotEmpty) {
+          if (value.text == field._value.text) spoken._edit(field, text);
+          return;
+        }
+        field.userUpdate(
+          TextEditingValue(
+            text: text,
+            selection: .collapsed(offset: text.length),
+          ),
+          .keyboard,
+        );
+      };
     }
     if (!selection.isValid) return;
     config
-      ..textSelection = selection
-      ..onSetSelection = (selection) => field.select(selection, .keyboard);
+      ..textSelection = spoken?.map(selection) ?? selection
+      ..onSetSelection = (selection) => field.select(
+        spoken?.map(selection, reverse: true) ?? selection,
+        .keyboard,
+      );
     if (!selection.isCollapsed) {
       config.onCopy = () => _invoke(CopySelectionTextIntent.copy);
       if (!host.readOnly) {

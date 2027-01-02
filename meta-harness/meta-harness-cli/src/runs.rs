@@ -13,7 +13,9 @@ use tokio::time::{Instant, sleep, sleep_until};
 
 use crate::args::{given, model, permissions};
 use crate::pretty;
-use crate::sessions::{asked, error, latest_turn, listed, message, open, project, requests};
+use crate::sessions::{
+    Refused, asked, error, latest_turn, listed, message, open, project, requests,
+};
 
 const WAKE_WAIT: Duration = Duration::from_secs(10);
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
@@ -40,7 +42,7 @@ pub(crate) async fn run(
     host: &remote::Host,
     args: &[&str],
     out: &mut impl Write,
-) -> Result<End, String> {
+) -> Result<End, Refused> {
     let valued = [
         "--project",
         "--model",
@@ -56,7 +58,8 @@ pub(crate) async fn run(
         return Err(format!(
             "meta run needs --model INSTANCE/MODEL{}",
             models(host).await?
-        ));
+        )
+        .into());
     };
     let mut model = model(chosen)?;
     model.options = given
@@ -69,8 +72,9 @@ pub(crate) async fn run(
             base: base.to_owned(),
             branch: branch.map(str::to_owned),
         },
-        (None, Some(_)) => return Err("--branch goes only with --worktree BASE".to_owned()),
+        (None, Some(_)) => return Err("--branch goes only with --worktree BASE".to_owned().into()),
     };
+    let id = remote::fresh_id("thread");
     let start = StartThread {
         text: message(text, std::io::stdin().lock())?,
         model,
@@ -79,7 +83,7 @@ pub(crate) async fn run(
             .one("--permissions")?
             .map_or(Ok(Permissions::Supervised), permissions)?,
         message_id: None,
-        thread: None,
+        thread: Some(id.clone()),
         device_calls: false,
         title: given.one("--title")?.map(str::to_owned),
         set: Default::default(),
@@ -91,7 +95,8 @@ pub(crate) async fn run(
         .project(std::path::Path::new(&root))
         .await?
         .start(start)
-        .await?;
+        .await
+        .map_err(|error| Refused::uncertain(error, &id, "meta sessions show"))?;
     let json = given.is("--json");
     if given.is("--detach") {
         let id = thread.id();
@@ -103,7 +108,7 @@ pub(crate) async fn run(
         write(out, &told)?;
         return Ok(End::Completed);
     }
-    follow(host, &thread, 0, json, out).await
+    Ok(follow(host, &thread, 0, json, out).await?)
 }
 
 fn model_option(text: &str) -> Result<(String, OptionValue), String> {

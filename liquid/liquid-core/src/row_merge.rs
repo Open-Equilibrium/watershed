@@ -227,7 +227,7 @@ impl<S: Store> Workspace<S> {
         let only = BTreeSet::from([other.clone()]);
         let mut tables = Vec::new();
         for linker in self.link_dependents(table)? {
-            let mut linking = self.linking_cells(&linker, table, Some(&only))?;
+            let mut linking = self.linking_cells(&linker, table, Some(&only))?.cells;
             linking.retain(|(_, row)| linker != *table || row != keep && row != other);
             if linking.is_empty() {
                 continue;

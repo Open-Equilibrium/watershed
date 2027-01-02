@@ -114,6 +114,14 @@ int _idOf(Object? files, [int at = 0]) =>
     ((files! as List)[at] as Map)['id'] as int;
 
 void main() {
+  test('Apps recognize TSV by extension, MIME type and text family', () {
+    for (final accept in ['.tsv', 'text/tab-separated-values', 'text/*']) {
+      expect(takes(typesOf(accept), 'table.TSV'), isTrue);
+    }
+    expect(typeOf('.tsv'), 'text/tab-separated-values');
+    expect(typeOf('table.unknown'), isEmpty);
+  });
+
   testWidgets('only a press on the field or a label opens the dialog, once', (
     tester,
   ) async {

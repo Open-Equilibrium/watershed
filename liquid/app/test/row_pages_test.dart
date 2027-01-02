@@ -591,6 +591,17 @@ void _elsewhere() {
     await tap(tester, filter);
     expectOne(inside(tree, find.text('Checklist')));
     expectOne(inside(tree, find.text('Support › Tickets › CSV export breaks')));
+    kit.change(
+      mutation(
+        .setCell,
+        block: kit.tickets,
+        row: kit.id('t1'),
+        field: kit.core.database(kit.tickets).fields.first.id,
+        cell: cell(.text, text: 'Updated'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(inside(tree, find.text('Support › Tickets › Updated')));
     await tap(tester, filter);
     kit.workspace.openTable(kit.tickets);
     await tester.pumpAndSettle();

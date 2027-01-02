@@ -29,22 +29,21 @@ class const _ColumnMenuButton({
   required final VoidCallback onTap,
 }) extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => TapButton(
-    key: const Key('column menu'),
-    label: 'Column menu',
-    focusNode: focusNode,
-    expanded: open,
-    onTap: onTap,
-    child: SizedBox(
-      width: 18,
-      height: 24,
-      child: Builder(
-        builder: (context) => Icon(
+  Widget build(BuildContext context) => Revealed(
+    shown: shown,
+    child: TapButton(
+      key: const Key('column menu'),
+      label: 'Column menu',
+      focusNode: focusNode,
+      expanded: open,
+      onTap: onTap,
+      child: SizedBox(
+        width: 18,
+        height: 24,
+        child: Icon(
           LucideIcons.chevronDown,
           size: 12,
-          color: shown || Focus.of(context).hasPrimaryFocus
-              ? context.ws.textMuted
-              : const Color(0x00000000),
+          color: context.ws.textMuted,
         ),
       ),
     ),
@@ -226,25 +225,18 @@ extension _TableBlockGrid on _TableBlockState {
           }
         },
       ),
-      anchor: (toggle, _) => TapButton(
-        key: ValueKey('total ${field.id}'),
-        label: 'Total of ${titled(field.name)}',
-        onTap: toggle,
-        child: Align(
-          alignment: .centerRight,
-          child: set == null
-              ? Builder(
-                  builder: (context) => Opacity(
-                    opacity:
-                        _footerHovered ||
-                            touchFirst ||
-                            Focus.of(context).hasPrimaryFocus
-                        ? 1
-                        : 0,
-                    child: OneLine('Calculate', faint),
-                  ),
-                )
-              : _totalText(field, set.total, value, numbers, width),
+      anchor: (toggle, _) => Revealed(
+        shown: set != null || _footerHovered || touchFirst,
+        child: TapButton(
+          key: ValueKey('total ${field.id}'),
+          label: 'Total of ${titled(field.name)}',
+          onTap: toggle,
+          child: Align(
+            alignment: .centerRight,
+            child: set == null
+                ? OneLine('Calculate', faint)
+                : _totalText(field, set.total, value, numbers, width),
+          ),
         ),
       ),
     );
@@ -526,6 +518,7 @@ extension _TableBlockGrid on _TableBlockState {
           );
           if (onTap == null) return box;
           final tapped = TapButton(
+            key: ValueKey(fields.elementAtOrNull(index)?.id),
             excludeFromSemantics: index >= fields.length,
             focusable: false,
             button: !(checks?.call(index) ?? false),
@@ -536,7 +529,8 @@ extension _TableBlockGrid on _TableBlockState {
             onSecondaryTapUp: onCellMenu == null
                 ? null
                 : (details) => onCellMenu(index, details.globalPosition),
-            onLongPress: switch (onMenu ?? onHold) {
+            onLongPress: onMenu == null ? null : () => onMenu(index),
+            onTouchHold: switch (onHold) {
               final held? => () => held(index),
               null => null,
             },
@@ -615,9 +609,8 @@ extension _TableBlockGrid on _TableBlockState {
             _looks(
               'header',
               (width, _headerHovered),
-              (context) => MouseRegion(
-                onEnter: (_) => _hoverHeader(true),
-                onExit: (_) => _hoverHeader(false),
+              (context) => ActionRegion(
+                onHover: (over) => _hoverHeader(over),
                 child: DecoratedBox(
                   position: .foreground,
                   decoration: ruledBox(ws),
@@ -814,7 +807,7 @@ extension _TableBlockGrid on _TableBlockState {
                               unawaited(_rangeMenu(rowIndex, index, at));
                             }
                           },
-                          onHold: !touchFirst || row == null
+                          onHold: row == null
                               ? null
                               : (index) {
                                   if (index < fields.length) {
@@ -1041,9 +1034,8 @@ extension _TableBlockGrid on _TableBlockState {
               _looks(
                 'footer',
                 (width, _footerHovered),
-                (_) => MouseRegion(
-                  onEnter: (_) => _point(() => _footerHovered = true),
-                  onExit: (_) => _point(() => _footerHovered = false),
+                (_) => ActionRegion(
+                  onHover: (over) => _point(() => _footerHovered = over),
                   child: DecoratedBox(
                     position: .foreground,
                     decoration: BoxDecoration(

@@ -407,6 +407,7 @@ class _ChatViewState() extends State<ChatView> with Owns, OnScreen {
 
   void _scrollToEnd() {
     if (!_scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) return _scroll.jumpTo(0);
     unawaited(
       _scroll.animateTo(
         0,

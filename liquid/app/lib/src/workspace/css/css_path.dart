@@ -1,5 +1,6 @@
 import 'package:flutter/painting.dart';
 
+import '../../svg_path.dart';
 import 'css_reach.dart';
 import 'css_value.dart';
 
@@ -68,14 +69,10 @@ List<String> pathTokens(String d) => [
 
 Path svgPath(String d, {Joints? joints, Reach? reach}) {
   final tokens = pathTokens(d);
-  final path = Path();
   var index = 0;
-  var (x, y, startX, startY) = (0.0, 0.0, 0.0, 0.0);
-  var (controlX, controlY) = (0.0, 0.0);
   var command = '';
-  var last = '';
   bool more() =>
-      index < tokens.length && !RegExp('^[a-zA-Z]').hasMatch(tokens[index]);
+      index < tokens.length && !pathLetter(tokens[index].codeUnitAt(0));
   double? read({required bool flag}) {
     if (!more()) return null;
     final token = tokens[index];
@@ -87,16 +84,12 @@ Path svgPath(String d, {Joints? joints, Reach? reach}) {
     return number(token);
   }
 
-  void step(Offset from, List<Offset> points) {
-    joints?.step(points);
-    reach?.curve([from, ...points]);
-  }
-
   final given = <double>[];
   var at = 0;
   double next() => given[at++];
-
-  while (index < tokens.length) {
+  String? readCommand() {
+    if (index >= tokens.length) return null;
+    final first = index == 0;
     if (!more()) {
       command = tokens[index++];
     } else if (command == 'M') {
@@ -104,92 +97,38 @@ Path svgPath(String d, {Joints? joints, Reach? reach}) {
     } else if (command == 'm') {
       command = 'l';
     }
-    final by = command == command.toLowerCase();
-    final (ox, oy) = by ? (x, y) : (0.0, 0.0);
     final kind = command.toUpperCase();
     final needs = _needs[kind];
-    if (needs == null || last.isEmpty && kind != 'M') return path;
+    if (needs == null || first && kind != 'M') return null;
     if (kind == 'Z' && more()) command = '';
     given.clear();
     at = 0;
-    final from = Offset(x, y);
     while (given.length < needs) {
       final flag = kind == 'A' && (given.length == 3 || given.length == 4);
       final value = read(flag: flag);
-      if (value == null) return path;
+      if (value == null) return null;
       given.add(value);
     }
-    switch (kind) {
-      case 'M':
-        (x, y) = (ox + next(), oy + next());
-        (startX, startY) = (x, y);
-        path.moveTo(x, y);
-        joints?.start(x, y);
-      case 'L':
-        (x, y) = (ox + next(), oy + next());
-        path.lineTo(x, y);
-        step(from, [Offset(x, y)]);
-      case 'H':
-        x = ox + next();
-        path.lineTo(x, y);
-        step(from, [Offset(x, y)]);
-      case 'V':
-        y = oy + next();
-        path.lineTo(x, y);
-        step(from, [Offset(x, y)]);
-      case 'C' || 'S':
-        final smooth = kind == 'S';
-        final reflect = smooth && 'CS'.contains(last) && last.isNotEmpty;
-        final x1 = smooth ? (reflect ? 2 * x - controlX : x) : ox + next();
-        final y1 = smooth ? (reflect ? 2 * y - controlY : y) : oy + next();
-        (controlX, controlY) = (ox + next(), oy + next());
-        (x, y) = (ox + next(), oy + next());
-        path.cubicTo(x1, y1, controlX, controlY, x, y);
-        step(from, [Offset(x1, y1), Offset(controlX, controlY), Offset(x, y)]);
-      case 'Q' || 'T':
-        final smooth = kind == 'T';
-        final reflect = 'QT'.contains(last) && last.isNotEmpty;
-        if (smooth) {
-          (controlX, controlY) = reflect
-              ? (2 * x - controlX, 2 * y - controlY)
-              : (x, y);
-        } else {
-          (controlX, controlY) = (ox + next(), oy + next());
-        }
-        (x, y) = (ox + next(), oy + next());
-        path.quadraticBezierTo(controlX, controlY, x, y);
-        step(from, [Offset(controlX, controlY), Offset(x, y)]);
-      case 'A':
-        final (rx, ry, turn) = (next(), next(), next());
-        final (large, sweep) = (next() != 0, next() != 0);
-        (x, y) = (ox + next(), oy + next());
-        void arc(Path path) => path.arcToPoint(
-          Offset(x, y),
-          radius: .elliptical(rx.abs(), ry.abs()),
-          rotation: turn,
-          largeArc: large,
-          clockwise: sweep,
-        );
-        arc(path);
-        reach?.arc(
-          from,
-          Offset(x, y),
-          Offset(rx, ry),
-          turn,
-          large: large,
-          sweep: sweep,
-        );
-        if (joints != null) {
-          final alone = Path()..moveTo(from.dx, from.dy);
-          arc(alone);
-          joints.arc(alone);
-        }
-      case 'Z':
-        path.close();
-        (x, y) = (startX, startY);
-        joints?.close();
-    }
-    last = kind;
+    return kind == 'Z' ? kind : command;
   }
-  return path;
+
+  return drawPath(
+    readCommand,
+    next,
+    () => next() != 0,
+    start: joints?.start,
+    close: joints?.close,
+    step: (from, points) {
+      joints?.step(points);
+      reach?.curve([from, ...points]);
+    },
+    onArc: (from, to, radii, turn, large, sweep, arc) {
+      reach?.arc(from, to, radii, turn, large: large, sweep: sweep);
+      if (joints != null) {
+        final alone = Path()..moveTo(from.dx, from.dy);
+        arc(alone);
+        joints.arc(alone);
+      }
+    },
+  );
 }

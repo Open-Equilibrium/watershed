@@ -271,6 +271,29 @@ void main() {
     state.pullRequest.removeListener(shown);
   });
 
+  testWidgets('a watched pull request resumes polling after an outage', (
+    tester,
+  ) async {
+    final git = _prGit('merge');
+    var online = true;
+    final state = GitState(git, online: () => online, onError: (_, _) {});
+    addTearDown(state.dispose);
+    void shown() {}
+    state.pullRequest.addListener(shown);
+    await tester.pumpAndSettle();
+    final wait = pullRequestInterval(state.pullRequest.value!.checks);
+    final reads = git.reads['pullRequest'];
+    online = false;
+    await tester.pump(wait);
+    expect(git.reads['pullRequest'], reads);
+    online = true;
+    git.detail = pullRequestDetailOf(number: 7, action: 'checkout');
+    git.change(gitStatusOf(pullRequest: state.status.value!.pullRequest));
+    await tester.pump(wait);
+    state.pullRequest.removeListener(shown);
+    expect(state.pullRequest.value, same(git.detail));
+  });
+
   testWidgets('polling stops when the last pull request reader leaves', (
     tester,
   ) async {
@@ -282,9 +305,20 @@ void main() {
     await tester.pumpAndSettle();
     final first = state.pullRequest.value!;
     git.detail = pullRequestDetailOf(number: 7, action: 'checkout');
+    tester.binding.handleAppLifecycleStateChanged(.inactive);
+    tester.binding.handleAppLifecycleStateChanged(.hidden);
+    await tester.pump(pullRequestInterval(first.checks));
+    final hidden = state.pullRequest.value;
+    tester.binding.handleAppLifecycleStateChanged(.inactive);
+    tester.binding.handleAppLifecycleStateChanged(.resumed);
+    await tester.pump();
+    expect(hidden, same(first));
+    expect(state.pullRequest.value, same(git.detail));
+    final resumed = state.pullRequest.value;
+    git.detail = first;
     state.pullRequest.removeListener(shown);
     await tester.pump(pullRequestInterval(first.checks));
-    expect(state.pullRequest.value, same(first));
+    expect(state.pullRequest.value, same(resumed));
     state.pullRequest.addListener(shown);
     await tester.pumpAndSettle();
     expect(state.pullRequest.value, same(git.detail));

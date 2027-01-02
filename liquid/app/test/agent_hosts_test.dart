@@ -262,7 +262,7 @@ void main() {
     String? address,
     String item,
   ) async {
-    await tap(
+    await hoverTap(
       tester,
       find.descendant(
         of: find.byKey(ValueKey<String?>(address)),
@@ -964,8 +964,12 @@ void main() {
       if (asked++ == 0) throw StateError('timed out');
     };
     final hosts = controller();
-    (hosts.links as FakeLinks).reach(null);
+    final links = hosts.links as FakeLinks;
+    links.reach(null);
     await tester.pump();
+    links.connections.value++;
+    await tester.pump();
+    expect(asked, 1);
     await tester.pump(AgentHostsController.again);
     expect(hosts.followsOf(null), studio);
     hosts.dispose();

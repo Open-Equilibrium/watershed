@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../after_build.dart';
 import '../controls.dart';
+import '../drop_hint.dart';
 import '../editing/line_field.dart' show textFieldFocused;
 import '../owns.dart';
 import '../menu.dart';
@@ -201,7 +203,11 @@ class _DrawingFrameState()
   }
 
   void _followPages() {
-    if (!mounted || !_board.paged) return;
+    if (!mounted ||
+        !_board.paged ||
+        widget.views.fullBoard.value?.id == widget.view.id) {
+      return;
+    }
     followPages(_board, _size());
   }
 
@@ -455,7 +461,7 @@ class _DrawingFullScreenState() extends State<DrawingFullScreen> with Owns {
 
   void _closeIfRemoved() {
     if (_board.removed && widget.views.fullBoard.value?.id == widget.view.id) {
-      widget.views.fullBoard.value = null;
+      _done();
     }
   }
 
@@ -465,7 +471,10 @@ class _DrawingFullScreenState() extends State<DrawingFullScreen> with Owns {
     super.dispose();
   }
 
-  void _done() => widget.views.fullBoard.value = null;
+  void _done() {
+    if (_surface.currentState?.finishText() == false) return;
+    widget.views.fullBoard.value = null;
+  }
 
   Size _size() => _sizeOf(_canvas);
 
@@ -565,12 +574,24 @@ class _DrawingFullScreenState() extends State<DrawingFullScreen> with Owns {
                 children: [
                   Positioned.fill(
                     key: _canvas,
-                    child: BoardSurface(
-                      key: _surface,
-                      board: _board,
-                      focused: true,
-                      onFocus: _focus.requestFocus,
-                      onLeave: _done,
+                    child: DropTarget(
+                      enable:
+                          _board.takesPictures && DropScope.accepts(context),
+                      onDragDone: (details) async {
+                        final at = _board.toBoard(details.localPosition);
+                        final sources = await droppedSources(
+                          widget.views.state,
+                          details,
+                        );
+                        await _board.placeFiles(sources, at);
+                      },
+                      child: BoardSurface(
+                        key: _surface,
+                        board: _board,
+                        focused: true,
+                        onFocus: _focus.requestFocus,
+                        onLeave: _done,
+                      ),
                     ),
                   ),
                   _boardTools(_board, _size),

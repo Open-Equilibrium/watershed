@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import 'package:liquid/src/agent/media_page.dart';
 import 'package:liquid/src/agent/sealed_page.dart';
 import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/diff/review_comment_views.dart';
+import 'package:liquid/src/downloads_folder.dart';
 import 'package:liquid/src/editing/lines.dart';
 import 'package:liquid/src/rust/api/session.dart';
 import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
@@ -100,6 +102,53 @@ void main() {
     ChatMarkdown.tasks = plainMarkdownTasks;
   });
 
+  testWidgets('a file menu cannot act on a replacement session', (
+    tester,
+  ) async {
+    final files = FilesController();
+    final first = FakeSession()..files['B.md'] = 'B';
+    final second = FakeSession()..files['B.md'] = 'B';
+    await _pump(tester, first, files);
+    await rightClick(tester, find.text('B.md'));
+    await _pump(tester, second, files);
+    await tap(tester, find.text('Reveal in Finder'));
+    for (final session in [first, second]) {
+      expect(
+        session.calls,
+        isNot(contains('open path B.md file-manager reveal')),
+      );
+    }
+  });
+
+  for (final inserted in [false, true]) {
+    testWidgets('a hold stays on its file with insertion = $inserted', (
+      tester,
+    ) async {
+      final session = FakeSession()..files['B.md'] = 'B';
+      await _pump(tester, session, FilesController());
+      final hold = await tester.startGesture(
+        tester.getCenter(find.text('B.md')),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      if (inserted) {
+        session.files['A.md'] = 'A';
+        tester.widget<FileTree>(find.byType(FileTree)).folders.refresh();
+        await tester.pumpAndSettle();
+        expectOne(find.text('A.md'));
+      }
+      await tester.pump(kLongPressTimeout);
+      await hold.up();
+      await tester.pumpAndSettle();
+      final reveal = find.text('Reveal in Finder');
+      if (inserted) {
+        expectNone(reveal);
+        return;
+      }
+      await tap(tester, reveal);
+      expect(session.calls.last, 'open path B.md file-manager reveal');
+    });
+  }
+
   testWidgets(
     'the Files tab lists the top folder, opens a folder on a tap and shows '
     'the file tapped',
@@ -166,6 +215,28 @@ void main() {
       await tap(tester, find.byTooltip('Save file'));
       expect(session.calls, contains('save file README.md'));
       expect(saved, '/Downloads/README.md');
+
+      final move = moveToDownloads;
+      addTearDown(() => moveToDownloads = move);
+      String? copied;
+      moveToDownloads = (file, name) async {
+        copied = File(file).readAsStringSync();
+        return '/Downloads/$name';
+      };
+      session.writeError = StateError('read only');
+      session.files['note.txt'] = 'original';
+      files.open('note.txt');
+      await tester.pumpAndSettle();
+      await edit(tester, 'draft');
+      await enterCode(tester, keyed('file editor'), 'more');
+      await tap(tester, find.byTooltip('Save file'));
+      await answer(
+        tester,
+        'The saved copy',
+        () => saved == '/Downloads/note.txt',
+      );
+      expect(copied, 'more');
+      expect(session.files['note.txt'], 'original');
     },
   );
 
@@ -401,6 +472,9 @@ void main() {
       await enterCode(tester, find.byKey(const Key('file editor')), 'more\n');
       await tap(tester, find.text('Compare'));
       session.files['a.dart'] = 'later\n';
+      await tap(tester, find.text('Keep mine'));
+      expect(session.files['a.dart'], 'later\n');
+      expect(files.edits['a.dart']!.text, 'more\n');
       await tap(tester, find.text('Keep mine'));
       expect(session.files['a.dart'], 'more\n');
       expectNone(find.byKey(const Key('file unsaved')));

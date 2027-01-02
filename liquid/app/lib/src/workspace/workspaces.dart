@@ -354,7 +354,7 @@ class Workspaces._(
           _entries[index] = (dir: dir, name: '', icon: '');
         }
       }
-      state.unfolded.addAll(_expanded.remove(dir) ?? const {});
+      state.restoreUnfolded(_expanded.remove(dir));
       if (_drafts case final drafts?) {
         state.commentDrafts = drafts.of(await state.workspace.localId());
         state.finishing.add(() => state.track(state.saveDrafts(drafts)));

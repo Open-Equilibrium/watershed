@@ -774,6 +774,23 @@ fn only_a_persons_change_starts_an_automation() {
 }
 
 #[test]
+fn undoing_a_notification_revert_leaves_the_row_alone() {
+    let mut b = Budget::new();
+    create(
+        &mut b.w,
+        rule(RowAdded(b.t.clone()), vec![], vec![notify("New")]),
+    )
+    .unwrap();
+    b.row();
+    let run = entries(&mut b.w).remove(0);
+    b.w.revert(&owner(), &run.actions).unwrap();
+    b.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(b.w.rows(&b.t, &all()).unwrap().rows.len(), 1);
+    let listed = b.w.automations().unwrap();
+    assert!(b.w.reverted_runs(&listed).unwrap().is_empty());
+}
+
+#[test]
 fn moving_a_rule_that_loses_only_a_step_condition_switches_it_off() {
     let mut b = Budget::new();
     let mut setup = rule(RowAdded(b.t), vec![], vec![notify("Approved")]);

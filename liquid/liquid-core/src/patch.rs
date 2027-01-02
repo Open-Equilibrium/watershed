@@ -248,6 +248,7 @@ pub(crate) fn renamed(scalar: &ScalarValue, names: &Names) -> ScalarValue {
     }
 }
 
+#[derive(PartialEq)]
 struct Rich {
     path: Vec<Prop>,
     spans: Vec<Span>,
@@ -257,6 +258,12 @@ struct Rich {
 struct Drafted {
     path: Vec<Prop>,
     rich: Vec<Rich>,
+}
+
+pub(crate) fn contents(doc: &AutoCommit, obj: &ObjId) -> Result<impl PartialEq + use<>, Error> {
+    let mut drafted = Drafted::default();
+    let value = drafted.value(doc, obj, &Names::default())?;
+    Ok((value, drafted.rich))
 }
 
 impl Drafted {

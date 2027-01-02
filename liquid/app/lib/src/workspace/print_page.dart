@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
@@ -25,7 +27,6 @@ class PrintPage(
 ) {
   final html = PrintHtml();
   late final table = PrintTable(html, numbers, locale, progress);
-  final _pages = <String>[];
   void Function(String)? progress;
   late PrintSettings _settings;
   final _rows = <(String, String)>{};
@@ -43,24 +44,26 @@ class PrintPage(
     required bool subpages,
   }) async* {
     _settings = settings;
-    _pages.add(root);
+    final rootTitle = titled(state.titleOf(root));
+    final pages = Queue<(String, BridgeRowPage?)>()
+      ..add((root, state.rowPages[root]));
     final active = state.currentPage.value;
     final area = state.areaOfPage(root);
     final tree = subpages && area != null
         ? state.pages(area).value
         : const <BridgePage>[];
-    for (var i = 0; i < _pages.length; i++) {
-      final id = _pages[i];
+    while (pages.isNotEmpty) {
+      final (id, row) = pages.removeFirst();
       if (!html.pages.add(id)) continue;
-      progress?.call('Preparing “${titled(state.titleOf(id))}”…');
+      final title = titled(row?.title ?? state.titleOf(id));
+      progress?.call('Preparing “$title”…');
       final page = active != null && active.page == id && !active.closed
           ? active
           : PageViews(state, id);
       try {
         out.write(
-          '<article id="p-${Uri.encodeComponent(id)}"><h1>${escaped(titled(state.titleOf(id)))}</h1>',
+          '<article id="p-${Uri.encodeComponent(id)}"><h1>${escaped(title)}</h1>',
         );
-        final row = state.rowPages[id];
         if (row != null) await table.fields(state, row);
         var start = 0;
         while (true) {
@@ -90,7 +93,7 @@ class PrintPage(
         }
         for (final child in tree) {
           if (child.parent == id && !child.template) {
-            _pages.add(child.id);
+            pages.add((child.id, null));
             out.write('<p>');
             html.internal(child.id, titled(child.title));
             out.write('</p>');
@@ -99,7 +102,7 @@ class PrintPage(
         for (final (block, row) in _rows) {
           final place = await state.rowPages.of(block, row);
           if (place != null && place.written && place.movedTo == null) {
-            _pages.add(place.page);
+            pages.add((place.page, place));
           }
         }
         _rows.clear();
@@ -110,11 +113,7 @@ class PrintPage(
     }
     final font = await rootBundle.load('assets/fonts/liquid-serif-bold.ttf');
     progress?.call('Writing the print copy…');
-    yield* html.finish(
-      titled(state.titleOf(root)),
-      settings,
-      Uint8List.sublistView(font),
-    );
+    yield* html.finish(rootTitle, settings, Uint8List.sublistView(font));
   }
 
   Future<void> _block(PageViews page, BridgeView view, bool subpages) async {

@@ -89,6 +89,12 @@ fn refusals_and_limits() -> std::io::Result<()> {
         .output()?;
     assert!(output.status.success());
     let help = String::from_utf8(output.stdout).unwrap();
+    let usage = home
+        .liq("app check --help")
+        .env("T3CODE_THREAD_ID", "thread")
+        .output()?;
+    assert!(usage.status.success());
+    assert!(String::from_utf8_lossy(&usage.stdout).contains("app check"));
     fs::remove_file(&link)?;
     fs::create_dir(&link)?;
     assert!(liquid_channel::point_liq_link(&link, &home.0).is_err());

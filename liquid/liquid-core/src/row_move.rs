@@ -56,6 +56,16 @@ pub(crate) struct Moved {
     pub(crate) closed: Option<PageId>,
 }
 
+impl Moved {
+    pub(crate) fn link(to: RowAt) -> Self {
+        Self {
+            to,
+            fields: Vec::new(),
+            closed: None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Kept {
     pub(crate) page: Option<PageId>,
@@ -103,6 +113,12 @@ pub(crate) fn all_moved(doc: &AutoCommit, table: &BlockId) -> Vec<(RowId, RowAt)
             Some((row, moved.to))
         })
         .collect()
+}
+
+pub(crate) fn copied_links(doc: &AutoCommit, table: &BlockId) -> Vec<(RowId, RowAt)> {
+    let mut links = all_moved(doc, table);
+    links.retain(|(row, _)| database::any_row(doc, table, row).is_none());
+    links
 }
 
 pub(crate) fn closed_as(doc: &AutoCommit, table: &BlockId, page: &PageId) -> Option<RowId> {
@@ -167,7 +183,12 @@ pub(crate) fn came_in(doc: &AutoCommit, table: &BlockId) -> Vec<RowId> {
         .collect()
 }
 
-fn point(doc: &mut AutoCommit, table: &BlockId, row: &RowId, moved: &Moved) -> Result<(), Error> {
+pub(crate) fn point(
+    doc: &mut AutoCommit,
+    table: &BlockId,
+    row: &RowId,
+    moved: &Moved,
+) -> Result<(), Error> {
     let entry = database::any_entry(doc, table).ok_or(Error::NotFound)?;
     let stored = serde_json::to_string(moved).map_err(|_| Error::WrongKind)?;
     doc.put(&entry, moved_key(row), stored)?;
@@ -492,6 +513,50 @@ impl<S: Store> Workspace<S> {
         Ok(moved(doc, table, row).map_or_else(|| (table.clone(), row.clone()), |moved| moved.to))
     }
 
+    fn copied_destination(&mut self, mut at: RowAt) -> Result<RowAt, Error> {
+        let mut seen = HashSet::new();
+        while let Some(doc) = self.held(&Document::Table(at.0.clone()))? {
+            if let Some(link) = moved(doc, &at.0, &at.1) {
+                return Ok(link.to);
+            }
+            if !database::any_row(doc, &at.0, &at.1).is_some_and(|row| model::is_undone(doc, &row))
+            {
+                break;
+            }
+            let Some(from) = kept(doc, &at.0, &at.1).and_then(|mut kept| kept.from.pop()) else {
+                break;
+            };
+            if !seen.insert(at) {
+                return Err(Error::Conflict);
+            }
+            at = from;
+        }
+        Ok(at)
+    }
+
+    pub(crate) fn refresh_copied_links(
+        &mut self,
+        copy: &BlockId,
+        affected: impl Fn(&BlockId) -> bool,
+    ) -> Result<Vec<RowId>, Error> {
+        let document = Document::Table(copy.clone());
+        let Some(doc) = self.held(&document)? else {
+            return Ok(Vec::new());
+        };
+        let mut changed = Vec::new();
+        for (id, at) in copied_links(doc, copy)
+            .into_iter()
+            .filter(|(_, (table, _))| affected(table))
+        {
+            let now = self.copied_destination(at.clone())?;
+            if now != at {
+                point(self.doc(&document)?, copy, &id, &Moved::link(now))?;
+                changed.push(id);
+            }
+        }
+        Ok(changed)
+    }
+
     pub(crate) fn moved_on(&mut self, table: &BlockId) -> Result<MovedOn, Error> {
         if self.table_name(table)?.is_none() {
             return Ok(MovedOn::new());
@@ -801,6 +866,13 @@ impl<S: Store> Workspace<S> {
         let mut pointed = BTreeMap::new();
         for row in rows {
             made.push(self.move_row_over((from, row), &over, &mut pointed, &mut written)?);
+        }
+        for copy in crate::link_index::linkers(self.doc(&Document::Workspace)?, from) {
+            let changed = self.refresh_copied_links(&copy, |table| table == from)?;
+            if !changed.is_empty() {
+                self.relink_table(&copy)?;
+                pointed.entry(copy).or_default().extend(changed);
+            }
         }
         for (table, rows) in pointed {
             let (doc, index) = self.database_index(&table)?;

@@ -52,6 +52,7 @@ impl BridgeResource {
                 (None, page()?, None)
             }
             Kind::Block => (None, page()?, block()?),
+            Kind::Table if self.block.is_none() => (None, None, None),
             Kind::Table | Kind::App => (None, None, block()?),
             Kind::Workspace
             | Kind::Areas

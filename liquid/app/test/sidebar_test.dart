@@ -227,7 +227,7 @@ void main() {
     expect((await until()).isAfter(.now()), isTrue);
 
     await tap(tester, find.byKey(const Key('shelf-snoozed')));
-    await tap(tester, inside(_card('one'), find.byTooltip('Wake thread')));
+    await hoverTap(tester, inside(_card('one'), find.byTooltip('Wake thread')));
     expect(bench.host.calls.last, 'unsnooze one');
   });
 

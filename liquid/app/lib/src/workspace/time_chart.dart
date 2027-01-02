@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart' show DateFormat, NumberFormat;
 
 import '../menu.dart' show MenuPlacement;
@@ -9,6 +10,8 @@ import '../nice_scale.dart';
 import '../rust/api/chart.dart';
 import '../rust/api/database.dart';
 import '../rust/third_party/liquid_core.dart';
+import '../shortcuts/keymap.dart';
+import '../told.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'chart_painter.dart' show chartNumber;
@@ -71,9 +74,11 @@ class TimeScale(
     null => 'no value',
   };
 
+  String describe(int step) => '${long(step)}: ${said(step)}';
+
   String get summary {
-    final from = '${long(first)}: ${said(first)}';
-    final until = '${long(last)}: ${said(last)}';
+    final from = describe(first);
+    final until = describe(last);
     final pace = switch (even(last)) {
       final even? => '. The even pace would be ${number(even)}',
       null => '',
@@ -129,6 +134,27 @@ class _TimeChartState() extends State<TimeChart> {
     _ask();
   }
 
+  KeyEventResult _key(FocusNode _, KeyEvent event) {
+    if (!Keys(event.logicalKey).repeating.accepts(event, .instance)) {
+      return .ignored;
+    }
+    final by = switch (event.logicalKey) {
+      LogicalKeyboardKey.arrowLeft => -1,
+      LogicalKeyboardKey.arrowRight => 1,
+      _ => 0,
+    };
+    if (by == 0) return .ignored;
+    final step = ((_hover ?? _scale.first) + by).clamp(
+      0,
+      _scale.values.length - 1,
+    );
+    if (step != _hover) {
+      _point(step);
+      announce(context, _scale.describe(step));
+    }
+    return .handled;
+  }
+
   void _ask() {
     _asking?.cancel();
     final (step, picture) = (_hover, widget.picture);
@@ -167,7 +193,13 @@ class _TimeChartState() extends State<TimeChart> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Focus(
+    onFocusChange: (focused) => _point(focused ? _scale.first : null),
+    onKeyEvent: _key,
+    child: _chart(context),
+  );
+
+  Widget _chart(BuildContext context) {
     final ws = context.ws;
     final scale = _scale;
     final style = DefaultTextStyle.of(context).style.copyWith(

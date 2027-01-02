@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -120,6 +122,19 @@ void main() {
 
   Finder inMentions(String text) =>
       find.descendant(of: find.byType(MentionMenu), matching: find.text(text));
+
+  testWidgets('a hold does not move to a replacement agent', (tester) async {
+    final chat = await show(tester);
+    final hold = await tester.startGesture(tester.getCenter(_row));
+    chat.host.agentList = [agentOf('desk', thread: 'thread-2')];
+    await chat.state.agents.load();
+    await tester.pumpAndSettle();
+    expectOne(find.text('desk'));
+    await tester.pump(kLongPressTimeout);
+    await hold.up();
+    await tester.pumpAndSettle();
+    expectNone(find.text('Remove agent…'));
+  });
 
   testWidgets('an agent shows its display name, never its slug, with its icon '
       'or the whole first character of its name', (tester) async {
@@ -628,6 +643,34 @@ void main() {
           '${_routine.id}|${_routine.createdAt}|v1',
     ]);
     expectNone(find.byType(ActionDialog));
+  });
+
+  testWidgets('a replacement agent cannot receive a pending mention', (
+    tester,
+  ) async {
+    final chat = await show(
+      tester,
+      agents: [agentOf('desk', id: 'old', thread: 'thread-2')],
+    );
+    await chat.type('@desk Publish the report');
+    final pending = chat.session.gates['permissions'] = Completer<void>();
+    await tester.sendKeyEvent(.enter);
+    await tester.pump();
+    expect(chat.session.gates, isNot(contains('permissions')));
+    chat.host.agentList = [
+      agentOf('desk', id: 'replacement', thread: 'thread-3'),
+    ];
+    chat.host.announceAgentChange();
+    await tester.pumpAndSettle();
+    expect(chat.state.agents.list.value.single.agent.id, 'replacement');
+    pending.complete();
+    await tester.pumpAndSettle();
+    expect(
+      chat.host.calls.where((call) => call.startsWith('agent mention')),
+      isEmpty,
+    );
+    expect(chat.draft.text, '@desk Publish the report');
+    expect(chat.state.notice.value, isNotNull);
   });
 
   testWidgets('a message starting with an agent goes to that agent, by its '

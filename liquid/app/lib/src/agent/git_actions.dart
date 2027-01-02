@@ -148,6 +148,7 @@ class const _SplitRow({
             entries: (choose) => [
               for (final entry in entries)
                 MenuRow.custom(
+                  label: entry.label,
                   child: _EntryLabel(entry),
                   disabledReason: entry.reason,
                   onTap: entry.reason == null ? () => choose(entry.run) : null,

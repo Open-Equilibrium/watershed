@@ -63,7 +63,8 @@ class _BranchRowState() extends State<BranchRow> {
               children: [
                 Icon(LucideIcons.gitBranch, size: 16, color: ws.textFaint),
                 Flexible(
-                  child: GestureDetector(
+                  child: MenuGesture(
+                    key: ValueKey(name),
                     onSecondaryTapUp: (details) => unawaited(
                       _copyName(
                         context,
@@ -73,6 +74,7 @@ class _BranchRowState() extends State<BranchRow> {
                       ),
                     ),
                     child: Tooltip(
+                      triggerMode: TooltipTriggerMode.manual,
                       message: name,
                       child: InkWell(
                         key: const Key('branch-name'),
@@ -258,6 +260,7 @@ SearchMenu _refs(
     BridgeRef? ref,
     String? branch,
   }) => .custom(
+    key: ref == null ? null : ValueKey(ref.name),
     label: name,
     leading: icon == null ? null : SmallIcon(icon, ws.textMuted),
     trailing: detail == null
@@ -347,9 +350,11 @@ SearchMenu _refs(
   );
 }
 
-String _branch(BridgeRef ref) => ref.remote == null
-    ? ref.name
-    : ref.name.substring(ref.name.indexOf('/') + 1);
+String? _branch(BridgeRef ref) => switch (ref.remote) {
+  null => ref.name,
+  'origin' => ref.name.substring(ref.name.indexOf('/') + 1),
+  _ => null,
+};
 
 Future<void> _switchTo(
   SessionState state,
@@ -363,6 +368,14 @@ Future<void> _switchTo(
       return;
     }
     final branch = _branch(ref);
+    if (branch == null) {
+      state.notify(
+        .warning,
+        'Switching to ${ref.name} would leave HEAD detached. '
+        'Create a local branch that tracks ${ref.name} first.',
+      );
+      return;
+    }
     await _checkout(thread, branch, () => git.backend.switchTo(branch));
   });
 }

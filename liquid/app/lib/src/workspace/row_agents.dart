@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../agent/thread_word.dart';
 import '../format.dart' show forAll;
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/hosts.dart';
 import '../rust/api/session.dart';
@@ -62,7 +63,7 @@ class const RowWork(
   final int ahead = 0,
   final bool pairingRemoved = false,
 }) {
-  BridgeNamedAgent? get agent => worker?.agent ?? start?.to.agent;
+  NamedAgent? get agent => worker?.agent ?? start?.to.agent;
 
   int get rows => start == null ? worker?.rows ?? 1 : 1;
 
@@ -781,7 +782,7 @@ class RowAgents(
   }
 
   void _tellBusy(
-    BridgeNamedAgent? agent,
+    NamedAgent? agent,
     String title,
     BridgeWorker worker,
   ) => _session.notify(

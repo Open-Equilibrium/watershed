@@ -1,5 +1,8 @@
-use std::collections::HashSet;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
+use std::ops::Range;
 
+use pulldown_cmark::{Event, LinkType, Options, Parser, Tag};
 use serde::{Deserialize, Serialize};
 use unicode_segmentation::UnicodeSegmentation;
 
@@ -97,17 +100,104 @@ fn hangul(cluster: &str) -> bool {
     })
 }
 
-fn named_in(text: &str) -> impl Iterator<Item = &str> {
-    text.match_indices('@')
-        .filter(|(at, _)| !text[..*at].graphemes(true).next_back().is_some_and(inside))
-        .map(|(at, sign)| {
-            let rest = &text[at + sign.len()..];
-            let name = rest
-                .graphemes(true)
-                .take_while(|cluster| inside(cluster) && !hangul(cluster));
-            &rest[..name.map(str::len).sum()]
+pub(crate) fn comment_ranges(
+    text: &str,
+) -> impl Iterator<Item = (Range<usize>, &str, Option<Cow<'_, str>>)> {
+    let options = crate::markdown::options() - Options::ENABLE_TABLES;
+    let input = if text.contains('[') { text } else { "" };
+    let mut events = Parser::new_ext(input, options).into_offset_iter();
+    let mut links = HashMap::new();
+    for (_, definition) in events.reference_definitions().iter() {
+        let span = definition.span.clone();
+        links.insert(span.start, (span.clone(), &text[span], None));
+    }
+    while let Some((event, mut range)) = events.next() {
+        let Event::Start(
+            Tag::Link {
+                link_type,
+                dest_url,
+                ..
+            }
+            | Tag::Image {
+                link_type,
+                dest_url,
+                ..
+            },
+        ) = event
+        else {
+            continue;
+        };
+        if matches!(link_type, LinkType::Autolink | LinkType::Email) {
+            continue;
+        }
+        let end = events
+            .by_ref()
+            .take_while(|(_, span)| *span != range)
+            .map(|(_, span)| span.end)
+            .last();
+        range.start += usize::from(text[range.clone()].starts_with('!'));
+        let start = range.start + 1;
+        let (shown, url) = if link_type == LinkType::Inline {
+            (&text[start..end.unwrap_or(start)], Some(dest_url.into()))
+        } else {
+            (&text[range.clone()], None)
+        };
+        links.insert(range.start, (range, shown, url));
+    }
+    let mut end = 0;
+    text.match_indices(['[', 'h', 'H', '@'])
+        .filter_map(move |(at, token)| {
+            if at < end {
+                return None;
+            }
+            if token == "[" {
+                let link = links.remove(&at)?;
+                end = link.0.end;
+                return Some(link);
+            }
+            let rest = &text[at..];
+            if token == "@" {
+                if text[..at].graphemes(true).next_back().is_some_and(inside) {
+                    return None;
+                }
+                let name = rest[1..]
+                    .graphemes(true)
+                    .take_while(|cluster| inside(cluster) && !hangul(cluster));
+                end = at + 1 + name.map(str::len).sum::<usize>();
+                return (end > at + 1).then(|| (at..end, &text[at..end], None));
+            }
+            crate::address_kind::on_the_web(rest)?;
+            end = at
+                + rest
+                    .find(|c: char| c.is_whitespace() || matches!(c, '<' | '>'))
+                    .unwrap_or(rest.len());
+            let url = &text[at..end];
+            Some((at..end, url, Some(Cow::Borrowed(url))))
         })
-        .filter(|name| !name.is_empty())
+}
+
+pub fn comment_parts(text: &str) -> impl Iterator<Item = (&str, Option<Cow<'_, str>>, bool)> {
+    let mut at = 0;
+    let mut ranges = comment_ranges(text).peekable();
+    std::iter::from_fn(move || {
+        let start = ranges
+            .peek()
+            .map_or(text.len(), |(range, _, _)| range.start);
+        if at < start {
+            let plain = &text[at..start];
+            at = start;
+            return Some((plain, None, false));
+        }
+        let (range, shown, url) = ranges.next()?;
+        at = range.end;
+        Some((shown, url, text[range].starts_with('@')))
+    })
+}
+
+fn named_in(text: &str) -> impl Iterator<Item = &str> {
+    comment_parts(text)
+        .filter(|part| part.2)
+        .map(|(shown, _, _)| &shown[1..])
 }
 
 fn names(text: &str, agent: &str) -> bool {
@@ -131,9 +221,10 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Applied, Error> {
         self.permit(actor)?;
         let mut seen = HashSet::new();
+        let mentioned: HashSet<_> = named_in(text).collect();
         let to: Vec<&Mentioned> = offered
             .iter()
-            .filter(|to| names(text, &to.agent.name))
+            .filter(|to| mentioned.contains(to.agent.name.as_str()))
             .filter(|to| seen.insert((&to.host, &to.agent.id)))
             .collect();
         if to.len() > MAX_MENTIONS {

@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../while_shown.dart';
 import 'local_model.dart';
 import 'workspace_state.dart';
 
@@ -25,12 +26,24 @@ class const ModelOffer({
   State<ModelOffer> createState() => _ModelOfferState();
 }
 
-class _ModelOfferState() extends State<ModelOffer> {
-  static const _look = Duration(milliseconds: 500);
-
+class _ModelOfferState() extends State<ModelOffer> with OnScreen<ModelOffer> {
   late final _offers = widget.state.localModel.offers;
   Timer? _watch;
-  var _inView = Duration.zero;
+  bool _seen = false;
+
+  @override
+  double get minimumVisible => double.infinity;
+
+  @override
+  void showing(bool shown) {
+    _watch?.cancel();
+    if (!shown || _seen) return;
+    _watch = Timer(ModelOffer.seenAfter, () {
+      _seen = true;
+      watch(false);
+      _offers.seen(widget.place);
+    });
+  }
 
   @override
   void initState() {
@@ -38,47 +51,21 @@ class _ModelOfferState() extends State<ModelOffer> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _offers.claim(this, widget.place);
     });
-    _watch = Timer.periodic(_look, _looked);
   }
 
   @override
   void dispose() {
-    _watch?.cancel();
     scheduleMicrotask(() => _offers.release(this));
     super.dispose();
-  }
-
-  bool get _visible {
-    final focused = WidgetsBinding.instance.lifecycleState;
-    if (!_offers.shows(this, widget.place) ||
-        focused != null && focused != .resumed ||
-        !(ModalRoute.of(context)?.isCurrent ?? true) ||
-        !TickerMode.valuesOf(context).enabled) {
-      return false;
-    }
-    final box = context.findRenderObject();
-    if (box is! RenderBox || !box.hasSize || box.size.isEmpty) return false;
-    final window = Offset.zero & MediaQuery.sizeOf(context);
-    final at = box.localToGlobal(.zero) & box.size;
-    final scroll = Scrollable.maybeOf(context)?.context.findRenderObject();
-    final view = scroll is RenderBox && scroll.hasSize
-        ? window.intersect(scroll.localToGlobal(.zero) & scroll.size)
-        : window;
-    return view.contains(at.topLeft) && view.contains(at.bottomLeft);
-  }
-
-  void _looked(Timer _) {
-    _inView = _visible ? _inView + _look : Duration.zero;
-    if (_inView < ModelOffer.seenAfter) return;
-    _watch?.cancel();
-    _offers.seen(widget.place);
   }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: _offers,
     builder: (context, _) {
-      if (!_offers.shows(this, widget.place)) {
+      final winner = _offers.shows(this, widget.place);
+      watch(winner && !_seen && (ModalRoute.isCurrentOf(context) ?? true));
+      if (!winner) {
         return widget.otherwise ?? const SizedBox.shrink();
       }
       final offer = Row(

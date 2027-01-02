@@ -466,3 +466,22 @@ fn a_row_whose_only_comment_was_deleted_is_purged_after_a_restart() {
     let mut w = Workspace::open(b.w.into_store()).unwrap();
     w.purge(&owner(), &Purge::Page(b.ticket)).unwrap();
 }
+
+#[test]
+fn undoing_a_reply_keeps_a_later_answer_open() {
+    let mut b = board();
+    let writer = scribe(&mut b.w, Template::CanEdit);
+    let top = say(&mut b.w, &b.page, "Check this", None);
+    apply(&mut b.w, resolve(&b.page, &top, true)).unwrap();
+    say(&mut b.w, &b.page, "Still failing", Some(&top));
+    apply_as(
+        &mut b.w,
+        &writer,
+        comment(&b.page, "Which file?", Some(&top)),
+    )
+    .unwrap();
+    assert_eq!(b.w.open_comments(&b.page).unwrap(), 3);
+    b.w.undo(&owner()).unwrap().unwrap();
+    assert_eq!(said(&mut b.w, &b.page), ["Check this", "Which file?"]);
+    assert_eq!(b.w.open_comments(&b.page).unwrap(), 2);
+}

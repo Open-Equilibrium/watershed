@@ -66,7 +66,7 @@ class _RowPageState() extends State<RowPage> with Owns {
   @override
   void initState() {
     super.initState();
-    listen(_state.rowPages, _changed);
+    listen(_state.rowPages.titles([widget.open.page]), _changed);
     own(
       follow(
         _state.workspace,

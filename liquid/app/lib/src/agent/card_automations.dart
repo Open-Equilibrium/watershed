@@ -19,9 +19,8 @@ import '../told.dart';
 import '../workspace/cell_values.dart' show zonePlace;
 import 'arrived_routines.dart';
 import 'restricted_automations.dart';
+import 'schedule_days.dart';
 import 'session_card_rows.dart';
-
-const _weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 String schedulePlace(String? zone) =>
     zone == null || zone == deviceZone() ? '' : ' · ${zonePlace(zone)}';
@@ -34,7 +33,7 @@ String scheduleLabel(
   .once => 'Once, ${onceLabel(schedule.runAt)}',
   .interval => _everyLabel(schedule.everyMs ?? 0),
   .fixedTime =>
-    '${_daysLabel(schedule.weekdays)} at ${_timeLabel(schedule.timeOfDay)}${schedulePlace(zone)}',
+    '${daysLabel(schedule.weekdays)} at ${_timeLabel(schedule.timeOfDay)}${schedulePlace(zone)}',
 };
 
 String _timeLabel(String? time) {
@@ -92,14 +91,6 @@ String _offsetLabel(Duration offset) {
 String _everyLabel(int ms) => ms % 60000 == 0
     ? 'Every ${ms ~/ 60000} min'
     : 'Every ${(ms / 1000).round()} sec';
-
-String _daysLabel(List<int> days) {
-  if (days.isEmpty) return 'Daily';
-  if (days.length == 5 && days.every((day) => day >= 1 && day <= 5)) {
-    return 'Weekdays';
-  }
-  return days.map((day) => _weekdayNames[day]).join(', ');
-}
 
 String nextLine(BridgeAutomation task, DateTime now) => switch (task) {
   BridgeAutomation(:final blockedByPolicy?) => blockedByPolicy,
@@ -283,7 +274,9 @@ class const _AutomationRow({
                     child: OneLine(task.title, const TextStyle(height: 1.2)),
                   ),
                   if (task.lastRun == .queued)
-                    Text('Queued', style: smallStyle(ws.accent)),
+                    Text('Queued', style: smallStyle(ws.accent))
+                  else if (task.lastRun == .failed)
+                    Text('Failed', style: smallStyle(ws.danger)),
                 ],
               ),
               OneLine(

@@ -85,8 +85,6 @@ class SetsHost({BridgeHostSets? sets, super.session}) extends FakeAgentHost {
     hostSets = sets ?? hostSetsOf();
   }
 
-  final agentChoices = <BridgeSetChoice>[];
-
   @override
   Future<BridgeCatalog> catalog(
     String cwd,
@@ -113,19 +111,6 @@ class SetsHost({BridgeHostSets? sets, super.session}) extends FakeAgentHost {
             BridgeProviderSkill(name: name, description: 'About $name'),
       ],
     );
-  }
-
-  @override
-  Future<BridgeAgent> agentStart(
-    String root,
-    BridgeModelChoice model,
-    BridgePermissions permissions,
-    String request, {
-    required String thread,
-    BridgeSetChoice choice = defaultSet,
-  }) {
-    agentChoices.add(choice);
-    return super.agentStart(root, model, permissions, request, thread: thread);
   }
 }
 

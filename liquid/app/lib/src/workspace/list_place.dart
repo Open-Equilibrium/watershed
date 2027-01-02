@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../finishing.dart';
+import '../rust/third_party/liquid_core.dart';
 import '../rust/api/github.dart';
 import '../rust/api/session.dart';
 import '../rust/api/source.dart';
@@ -54,7 +55,7 @@ abstract class const ListScope() {
 
 class const RepositoryScope(
   final RepositoryReads reads,
-  final BridgeSourceRepository repository,
+  final SourceRepository repository,
   @override final String? environment,
 ) extends ListScope {
   @override
@@ -111,7 +112,7 @@ abstract class ListPlace() extends ChangeNotifier {
 
   Future<String> add(
     String name,
-    BridgeSourceTabSetup setup, {
+    SourceTabSetup setup, {
     required String? after,
   });
   Future<void> save(BridgeSourceTab view);

@@ -167,6 +167,23 @@ void main() {
     expect(chat.actions, ['respond a1 accept', 'respond a1 accept']);
   });
 
+  testWidgets('a submitted answer is locked until resolution', (tester) async {
+    final chat = await showRunning(
+      tester,
+      requests: [
+        questionsOf('q1', [questionOf('scope', 'Which scope?')]),
+      ],
+    );
+    final answer = find.byKey(const Key('answer'));
+    await tester.enterText(answer, 'Docs only');
+    await tester.pump(answerStands);
+    await tap(tester, find.text('Submit answer'));
+    expect(chat.actions, ['answer q1 scope=Docs only']);
+    expect(tester.widget<TextField>(answer).readOnly, isTrue);
+    await chat.emit(.requestResolved, requestId: 'q1');
+    expectNone(answer);
+  });
+
   testWidgets('a typed answer whose question is withdrawn becomes the draft '
       'and is not sent', (tester) async {
     final chat = await showRunning(

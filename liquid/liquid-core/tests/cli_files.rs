@@ -325,3 +325,62 @@ fn matching_uses_the_mapped_column() {
     assert_eq!(rows.len(), 2);
     assert_eq!(rows[0]["Amount"], 980.0);
 }
+
+#[test]
+fn a_waiting_import_can_create_its_own_select_column() {
+    for into in [false, true] {
+        let mut d = desk();
+        let area = d.w.areas().unwrap()[0].id.clone();
+        d.allow(vec![grant(Target::Area(area), SUGGEST)]);
+        let csv = format!(
+            "{},Phase\nA,Todo\nB,Done\nC,Todo\nD,Done\nE,Todo\nF,Done\n",
+            d.name()
+        );
+        let args = if into {
+            json!({"into":"Costs","add-all":true})
+        } else {
+            json!({})
+        };
+        let told = d.import(&[("May.csv", &csv)], args).unwrap();
+        assert_eq!(told["files"][0]["columns"][1]["kind"], "select");
+        let id = d.w.proposals().unwrap().remove(0).id;
+        field(&mut d.w, &d.costs, "Note", FieldKind::Text);
+        d.w = Workspace::open(d.w.into_store()).unwrap();
+        d.w.approve(&owner(), &liquid_core::Permission::Owner, &id)
+            .unwrap();
+        let rows = d.rows(if into { "Costs" } else { "May" });
+        assert_eq!(rows.last().unwrap()["Phase"], "Done");
+    }
+}
+
+#[test]
+fn a_waiting_import_only_needs_the_names_it_adds() {
+    for (existing, collision) in [(false, true), (true, true), (true, false)] {
+        let mut d = desk();
+        let phase = existing.then(|| field(&mut d.w, &d.costs, "Phase", FieldKind::Select));
+        d.narrow(&[&d.costs.clone()], SUGGEST);
+        let csv = format!("{},Phase\nRent,Todo\n", d.name());
+        d.import(&[("May.csv", &csv)], json!({"into":"Costs"}))
+            .unwrap();
+        let id = d.w.proposals().unwrap().remove(0).id;
+        if let Some(phase) = phase {
+            option(
+                &mut d.w,
+                &d.costs,
+                &phase,
+                if collision { "Todo" } else { "Done" },
+            );
+        } else {
+            field(&mut d.w, &d.costs, "Phase", FieldKind::Text);
+        }
+        d.w = Workspace::open(d.w.into_store()).unwrap();
+        let result = d.w.approve(&owner(), &liquid_core::Permission::Owner, &id);
+        if collision {
+            assert!(matches!(result, Err(liquid_core::Error::Refused(_))));
+            assert!(d.rows("Costs")[0]["Phase"].is_null());
+        } else {
+            result.unwrap();
+            assert_eq!(d.rows("Costs")[0]["Phase"], "Todo");
+        }
+    }
+}

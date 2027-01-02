@@ -50,6 +50,8 @@ class FakeHost([Map<CapabilityBlock, Object>? blocks]) {
   String? setsError;
   String? readSetsError;
   String? writeError;
+  String? placementError;
+  Map<CapabilityBlock, Object> readBack = const {};
   List<BridgeValueKeys> values = const [];
   Map<CapabilityBlock, List<String>> deletes = const {};
   int revision = 7;
@@ -121,8 +123,8 @@ class FakeHost([Map<CapabilityBlock, Object>? blocks]) {
         BridgeBlockReport(
           kind: block.kind,
           name: block.name,
-          state: state,
-          error: state == .failed ? writeError : null,
+          state: state == .applied && placementError != null ? .failed : state,
+          error: state == .failed ? writeError : placementError,
           hostText: state == .differs && h is String ? h : null,
           hostFiles: state == .differs && h is Map<String, String>
               ? [
@@ -321,10 +323,10 @@ class _LinkedHost(
   @override
   Future<BridgeCapabilities> capabilitiesCurrent() async {
     final host = links._on(address, environment);
-    final held = capabilitiesOf(
-      host.blocks,
-      sent: host.sentBy[links.following[address]?.workspace ?? area],
-    );
+    final held = capabilitiesOf({
+      for (final entry in host.blocks.entries)
+        entry.key: host.readBack[entry.key] ?? entry.value,
+    }, sent: host.sentBy[links.following[address]?.workspace ?? area]);
     final change = links.during;
     links.during = null;
     await change?.call();

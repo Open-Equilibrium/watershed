@@ -193,7 +193,10 @@ impl Subscriptions {
         };
         let mut gone = Vec::new();
         for (id, (followed, deliver)) in &mut self.open {
-            if *followed == tree && !deliver(change.clone()) {
+            let all_tables = tree.kind == BridgeResourceKind::Table
+                && followed.kind == tree.kind
+                && followed.block.is_none();
+            if (*followed == tree || all_tables) && !deliver(change.clone()) {
                 gone.push(*id);
             }
         }

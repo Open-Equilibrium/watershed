@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/mention_menu.dart';
-import 'package:liquid/src/rust/api/automation.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/rust/api/comment.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/session/session_state.dart';
@@ -47,7 +47,7 @@ class _Asking() extends CommentKit {
             hostName: 'This Mac',
             agents: [
               for (final name in known)
-                BridgeNamedAgent(id: 'agent-$name', name: name),
+                NamedAgent(id: 'agent-$name', name: name),
             ],
           ),
         ),
@@ -434,8 +434,7 @@ void main() {
     expect(_asked('reviewer'), findsNothing);
 
     final id = kit.commentsOn(kit.ticket).single.id;
-    await tester.tap(find.byKey(ValueKey('comment menu $id')));
-    await tester.pumpAndSettle();
+    await hoverTap(tester, find.byKey(ValueKey('comment menu $id')));
     await tester.tap(find.byKey(const Key('edit comment')));
     await tester.pumpAndSettle();
     await tester.enterText(

@@ -1419,7 +1419,7 @@ class BridgeProposal {
   final BridgeActor actor;
   final String? host;
   final String? thread;
-  final BridgeSensitive? sensitive;
+  final Sensitive? sensitive;
   final bool moves;
   final int at;
   final String description;
