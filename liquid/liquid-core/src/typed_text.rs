@@ -569,6 +569,9 @@ pub fn typed_number(text: &str, signs: &[&str], symbols: [char; 2], percent: boo
         if !matches!(order.decimal, '.' | ',') && !rest.contains(order.decimal) {
             order.decimal = '.';
         }
+        if rest.contains(' ') {
+            order.group = ' ';
+        }
         spelled(rest, order)
     };
     let Some((whole, decimals, _)) = order.numbers().into_iter().find_map(read) else {
@@ -603,7 +606,7 @@ fn spelled(text: &str, order: Order) -> Option<(String, Option<&str>, bool)> {
     let spaced = |it: char| it == '\u{a0}' || it == '\u{202f}' || it == '’' || it == '\'';
     let group = |it: char| match it {
         '.' => order.decimal == ',',
-        ' ' => true,
+        ' ' if spaced(order.group) || decimals.is_some() => true,
         _ => it == order.group || spaced(it),
     };
     let mut separators = whole.chars().filter(|it| !it.is_ascii_digit());
