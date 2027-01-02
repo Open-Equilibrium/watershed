@@ -40,6 +40,22 @@ void _window(WidgetTester tester, double height) {
 }
 
 void main() {
+  testWidgets('caret suggestions fit a window narrower than the menu', (
+    tester,
+  ) async {
+    const window = Size(260, 200);
+    const menu = SizedBox(width: 340, height: 300);
+    const caret = Rect.fromLTWH(250, 170, 2, 20);
+    final overlay = Stack(children: [caretMenu(caret, window, 340, 300, menu)]);
+    await tester.pumpWidget(
+      Directionality(textDirection: .ltr, child: overlay),
+    );
+    expect(
+      tester.getRect(find.byWidget(menu)).right,
+      lessThanOrEqualTo(window.width),
+    );
+  });
+
   testWidgets('only moving the pointer takes over a menu', (tester) async {
     final mouse = await tester.createGesture(kind: .mouse);
     await mouse.addPointer(location: const Offset(50, 48));
