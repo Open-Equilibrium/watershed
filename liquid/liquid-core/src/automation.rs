@@ -1662,9 +1662,12 @@ impl<S: Store> Workspace<S> {
 
     pub(crate) fn test_row(&mut self, automation: &Automation) -> Result<(BlockId, RowId), Error> {
         automation.check_runs()?;
-        let trigger = automation.setup.trigger.as_ref();
-        let table = trigger.ok_or(Error::NotFound)?.table().clone();
+        let trigger = automation.setup.trigger.as_ref().ok_or(Error::NotFound)?;
+        let table = trigger.table().clone();
         self.table_doc(&table)?;
+        if matches!(trigger, Trigger::TimeComes(..)) {
+            return Ok((table, RowId::new()?));
+        }
         let (_, index) = self.database_index(&table)?;
         let open = |row: &&database::Indexed| !row.outside.is_some_and(OutsideState::withheld);
         let row = index.rows.iter().rev().find(open);

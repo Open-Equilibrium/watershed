@@ -413,7 +413,10 @@ impl<S: Store> Workspace<S> {
             steps[step - 1].waits = Some(format!("depends on what AI fills in for {needs}"));
         }
         Ok(TestPlan {
-            title: self.title_for(&automation.role, &table, &row)?,
+            title: match automation.setup.trigger {
+                Some(crate::Trigger::TimeComes(..)) => String::new(),
+                _ => self.title_for(&automation.role, &table, &row)?,
+            },
             steps,
             failure: match broken {
                 Some(broken) => Some(Error::Refused(self.broken_text(&broken)?)),

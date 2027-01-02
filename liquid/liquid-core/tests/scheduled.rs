@@ -240,6 +240,23 @@ fn a_row_kept_in_a_merge_still_reminds_of_the_date_the_person_gave_it() {
         .unwrap();
     assert_eq!(it.runs(HOUR + 1), 1);
 }
+
+#[test]
+fn test_a_daily_rule_before_the_first_invoice() {
+    for populated in [true, false] {
+        let mut it = Due::new(|table, _| Trigger::TimeComes(table.clone(), 540, Repeat::Daily));
+        if populated {
+            it.add(at(HOUR));
+        }
+        assert!(it.w.test_plan(&it.automation).unwrap().failure.is_none());
+        it.w.test(&owner(), &it.automation)
+            .unwrap()
+            .outcome
+            .unwrap();
+        assert_eq!(it.w.rows(&it.log, &all()).unwrap().count, 1);
+    }
+}
+
 #[test]
 fn two_devices_run_a_time_once() {
     let mut a = Due::new(|table, _| Trigger::TimeComes(table.clone(), 540, Repeat::Daily));
