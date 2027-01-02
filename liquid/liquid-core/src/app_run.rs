@@ -668,6 +668,9 @@ fn track<S: Store>(
     mutation: &Mutation,
 ) -> Result<Option<Created>, Error> {
     let written = workspace.write(mutation, false)?;
+    if written.touched.is_empty() {
+        return Ok(written.created);
+    }
     let index = workspace.index_writes(mutation, &written, None)?;
     let created = written.created;
     pending.fired.extend(trigger(mutation, created.as_ref()));

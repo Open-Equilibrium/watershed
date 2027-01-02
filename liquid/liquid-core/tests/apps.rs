@@ -1053,6 +1053,28 @@ export default app({tables:{buyers,orders},
  })}});"#;
 
 #[test]
+fn an_unchanged_status_in_an_app_does_not_trigger_a_rule() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, ORDERS);
+    let id = w
+        .run_action(&page, &app, &owner_call(), "place", json!({}))
+        .unwrap()
+        .value;
+    let table = table_id(&mut w, "Orders");
+    let fields = w.database(&table).unwrap().unwrap().fields;
+    let status = fields.into_iter().find(|f| f.name == "status").unwrap();
+    let trigger = Trigger::FieldChanged(table, status.id);
+    automate(&mut w, rule("Dispatch", trigger, vec![notify("Shipped")]));
+    for (status, runs) in [("New", 0), ("Sent", 1)] {
+        let args = json!({"id": id, "status": status});
+        let run = w
+            .run_action(&page, &app, &owner_call(), "ship", args)
+            .unwrap();
+        assert_eq!(run.applied.unwrap().ran.len(), runs);
+    }
+}
+
+#[test]
 fn copies_have_independent_rows_and_failed_updates_roll_back_the_whole_action() {
     let (mut w, _, p) = app_workspace();
     let (app, view) = create_app(&mut w, &p, ORDERS);

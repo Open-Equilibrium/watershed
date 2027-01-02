@@ -684,10 +684,7 @@ impl<S: Store> Workspace<S> {
         let mut value = values::changed(holds, now, &add, &change.remove);
         self.drop_gone_links(block, field, &mut value, &add)?;
         let seen = values::ids(&change.remove);
-        let before = self.table_doc(block)?.pending_ops();
-        self.write_seen(block, row, field, (&value, by_person), &seen)?;
-        let doc = self.table_doc(block)?;
-        let changed = doc.pending_ops() > before;
+        let changed = self.write_seen(block, row, field, (&value, by_person), &seen)?;
         if again != Cell::Empty {
             let (doc, index) = self.table_index(block)?;
             database::add_again(doc, index, block, row, field, &again)?;
@@ -875,7 +872,11 @@ impl<S: Store> Workspace<S> {
         value: &Cell,
         by_person: bool,
     ) -> Result<Written, Error> {
-        self.write_seen(block, row, field, (value, by_person), &[])
+        if self.write_seen(block, row, field, (value, by_person), &[])? {
+            Ok(table_changed(block, None))
+        } else {
+            Ok(Written::default())
+        }
     }
 
     fn write_seen(
@@ -885,7 +886,7 @@ impl<S: Store> Workspace<S> {
         field: &FieldId,
         (value, by_person): (&Cell, bool),
         seen: &[&str],
-    ) -> Result<Written, Error> {
+    ) -> Result<bool, Error> {
         let value = self.held_cell(block, field, value)?;
         let (_, index) = self.table_index(block)?;
         let now = index.cells(row).ok_or(Error::NotFound)?.get(field.as_str());
@@ -906,8 +907,9 @@ impl<S: Store> Workspace<S> {
         }
         let (doc, index) = self.table_index(block)?;
         let written = (by_person, gone.as_slice());
+        let before = doc.pending_ops();
         database::set_cell(doc, index, block, row, field, &value, written)?;
-        Ok(table_changed(block, None))
+        Ok(doc.pending_ops() > before)
     }
 
     pub(crate) fn held_cell(
