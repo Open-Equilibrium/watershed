@@ -5,6 +5,20 @@ import 'package:flutter_test/flutter_test.dart';
 import 'core_kit.dart';
 
 void main() {
+  testWidgets('Redo queued behind Undo removes the Section again', (t) async {
+    final kit = CoreKit(statusBar: true);
+    await kit.show(t, const [TextPart('Plan'), TextPart('Other')]);
+    kit.change(mutation(.removeView, page: kit.page, view: kit.views.last.id));
+    await t.pumpAndSettle();
+    final held = kit.core.holds['undo'] = Completer<void>();
+    final undo = kit.workspace.undo();
+    final redo = kit.workspace.redo();
+    held.complete();
+    await Future.wait([undo, redo]);
+    await t.pumpAndSettle();
+    expect(kit.texts, ['Plan']);
+  });
+
   testWidgets('Undo takes back what was there when it was asked for, not the '
       'text typed after it', (tester) async {
     final kit = CoreKit(statusBar: true);
