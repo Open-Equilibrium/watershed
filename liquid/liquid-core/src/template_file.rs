@@ -339,6 +339,7 @@ impl FileTable {
             given.set(name, Named::Field, made.as_str())?;
         }
         Ok(TablePart {
+            parent: None,
             id,
             name: self.name.clone(),
             icon: self.icon.clone(),

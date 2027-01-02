@@ -92,6 +92,7 @@ pub(crate) struct PagePart {
 }
 
 pub(crate) struct TablePart {
+    pub(crate) parent: Option<PageId>,
     pub(crate) id: BlockId,
     pub(crate) name: String,
     pub(crate) icon: String,

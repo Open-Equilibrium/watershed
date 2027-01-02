@@ -358,6 +358,7 @@ impl<S: Store> Workspace<S> {
         let mut doc = root_map::document(root_map::TABLE, &self.device);
         database::create(&mut doc, &id)?;
         Ok(TablePart {
+            parent: None,
             id,
             name: name.to_owned(),
             icon: String::new(),
@@ -406,9 +407,8 @@ impl<S: Store> Workspace<S> {
             name,
             icon,
             app,
-            template: _,
             mut doc,
-            pages: _,
+            ..
         } = part;
         let workspace = self.doc(&Document::Workspace)?;
         let sort = Siblings::of(workspace, TABLES).key(Place::Last)?;
