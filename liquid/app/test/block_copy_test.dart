@@ -159,6 +159,32 @@ void main() {
     expect(kit.codeText(views().last.block), 'x');
   });
 
+  testWidgets('deleting Code leaves neighboring columns independent', (
+    t,
+  ) async {
+    const code = CodePart('sample');
+    await kit.show(t, [const TextPart('Left'), code, const TextPart('Right')]);
+    final parts = views();
+    final left = parts.first.id;
+    final right = parts[2].id;
+    await tap(t, find.byKey(const Key('arrange')));
+    final step = (t.getSize(find.byKey(Key('select $left'))).width + 16) / 2;
+    for (final id in [left, right, parts[1].id]) {
+      await t.drag(find.byKey(Key('resize $id')), Offset(-step, 0));
+      await t.pumpAndSettle();
+    }
+    await t.drag(find.byKey(Key('move $right')), Offset(step, 0));
+    await t.pumpAndSettle();
+    await tap(t, find.byKey(const Key('arrange done')));
+    expect(views().singleWhere((v) => v.id == right).tile?.column, 6);
+    await tap(t, find.byKey(const Key('code')));
+    await chord(t, .shiftLeft, .f10);
+    await tap(t, inside(find.byType(Menu), find.text('Delete')));
+    await t.pumpAndSettle();
+    expect(views().map((v) => v.id), [left, right]);
+    expect(views().last.tile?.column, 6);
+  });
+
   testWidgets('Duplicate puts a Block right below it and copies a Table', (
     tester,
   ) async {

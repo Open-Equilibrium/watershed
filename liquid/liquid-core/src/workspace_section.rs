@@ -95,7 +95,9 @@ pub(crate) fn join(
 pub(crate) fn joinable(order: &Order, upper: &ViewId) -> Option<(View, View)> {
     let above = order.view(upper)?;
     let below = order.below(upper)?;
-    (above.kind == BlockKind::Section && below.kind == BlockKind::Section)
+    (above.kind == BlockKind::Section
+        && below.kind == BlockKind::Section
+        && above.tile == below.tile)
         .then(|| (above.clone(), below.clone()))
 }
 

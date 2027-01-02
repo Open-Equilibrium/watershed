@@ -832,7 +832,10 @@ class PageViews(final WorkspaceState state, final String page)
 
   Future<void> turnIntoSection(BridgeView view, int index) async {
     final above = index > 0 ? peek(index - 1) : null;
-    final joins = above != null && above.kind == .section ? above : null;
+    final joins =
+        above != null && above.kind == .section && above.tile == view.tile
+        ? above
+        : null;
     final offset = joins == null ? 0 : await sectionLength(joins.block) + 1;
     await write(mutation(.turnIntoText, page: page, block: view.block), [
       view.block,
