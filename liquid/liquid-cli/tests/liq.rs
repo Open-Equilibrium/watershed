@@ -246,7 +246,7 @@ fn command_payloads_and_import_boundaries() -> std::io::Result<()> {
         "templates": ["", {}],
         "code read": ["C", {"code":"C"}],
         "page edit": ["P --version V", {"page":"P","version":"V","text":"stdin"}],
-        "code set": ["C", {"code":"C","text":"stdin"}],
+        "code set": ["C --version V", {"code":"C","version":"V","text":"stdin"}],
         "areas": ["", {}],
         "tables": ["", {}],
         "sources": ["", {}],

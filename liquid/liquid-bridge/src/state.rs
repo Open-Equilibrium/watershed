@@ -451,19 +451,47 @@ impl LiquidWorkspace {
 
     pub(crate) fn mutate_at(
         &self,
-        mutation: Mutation,
+        mut mutation: Mutation,
         asked: Option<&BridgeMutation>,
     ) -> Result<Stamped, Error> {
         if self.read_only {
             return Err(Error::Refused(READ_ONLY.into()));
         }
         let mut inner = open_state(&self.inner).map_err(Error::Storage)?;
+        if asked.is_some_and(|m| m.on)
+            && let Mutation::EditDrawing {
+                page,
+                block,
+                change,
+                ..
+            } = &mut mutation
+        {
+            inner.workspace.keep_drawing_frames(page, block, change)?;
+        }
+        if let Mutation::RemoveViews { page, first, last } = &mutation
+            && let Some(asked) = asked.filter(|m| !m.views.is_empty())
+            && !inner
+                .workspace
+                .view_run(page, first, last)?
+                .is_some_and(|run| {
+                    run.iter()
+                        .map(|view| view.id.as_str())
+                        .eq(asked.views.iter().map(String::as_str))
+                })
+        {
+            return Err(Error::Refused(
+                "the selection changed. Select the Blocks again".into(),
+            ));
+        }
         if let Some(asked) = asked.filter(|m| m.version != 0) {
             let stale = || Error::Refused(BLOCK_CHANGED.into());
             let target = match &mutation {
                 Mutation::EditSection { page, block, .. }
                 | Mutation::EditText { page, block, .. } => Some((page, block.clone())),
-                Mutation::BreakSection { page, view, .. }
+                Mutation::CopyBlock {
+                    source: page, view, ..
+                }
+                | Mutation::BreakSection { page, view, .. }
                 | Mutation::TurnIntoCode { page, view, .. }
                 | Mutation::TurnIntoMath { page, view, .. }
                 | Mutation::PasteMarkdown { page, view, .. } => {

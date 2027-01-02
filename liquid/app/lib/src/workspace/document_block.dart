@@ -130,12 +130,7 @@ class _DocumentBlockState() extends State<DocumentBlock> with Owns {
     final state = widget.views.state;
     final media = widget.media;
     try {
-      final drawing = await readDrawing(
-        widget.views,
-        widget.view,
-        0,
-        maxDocPages,
-      );
+      final drawing = await _board.forExport();
       final elements = drawing?.elements ?? const [];
       final pdf = _pdf;
       if (elements.isEmpty) return await saveCopy(state, media);

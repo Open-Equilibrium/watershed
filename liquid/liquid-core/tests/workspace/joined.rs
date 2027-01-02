@@ -361,6 +361,49 @@ fn everything_read(desk: &mut Desk, actor: &Actor, reader: &Permission) -> Strin
 }
 
 #[test]
+fn a_saved_table_filter_excludes_other_tables_when_its_table_is_closed() {
+    let rows = |both: bool| {
+        let mut desk = Desk::new();
+        let column = desk.column("Table").field;
+        let requested = column
+            .options
+            .iter()
+            .find(|it| it.name == "Requests")
+            .unwrap();
+        let only = filter(&column.id, Match::Is(Cell::Select(requested.id.clone())));
+        let tab = desk.w.view(&desk.page, &desk.view).unwrap().unwrap().tabs[0]
+            .id
+            .clone();
+        let change = Mutation::SetTab {
+            target: (desk.page.clone(), desk.view.clone()).into(),
+            tab: tab.clone(),
+            change: tab_change(|it| it.filters = Some(vec![only])),
+        };
+        apply(&mut desk.w, change).unwrap();
+        let (product, support) = (desk.product.clone(), desk.support.clone());
+        let mut areas = vec![&product];
+        if both {
+            areas.push(&support);
+        }
+        let (actor, _) = desk.scribe(&areas);
+        let args = json!({"view": desk.view.to_string(), "tab": tab.to_string()});
+        desk.liq(&actor, "view rows", args).unwrap()
+    };
+    let answer = rows(true);
+    assert_eq!(answer["count"], 2);
+    assert!(
+        answer["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["tableName"] == "Requests")
+    );
+    let answer = rows(false);
+    assert_eq!(answer["incomplete"], true);
+    assert_eq!(answer["rows"], json!([]));
+}
+
+#[test]
 fn a_closed_table_shows_in_no_answer_and_changing_it_changes_none() {
     keeps_requests_closed(Desk::new());
     let mut desk = Desk::new();
@@ -944,4 +987,40 @@ fn an_unknown_sort_direction_is_refused() {
         assert_eq!(first(&mut desk, "Cost:asc").unwrap(), lowest);
         assert_ne!(first(&mut desk, "Cost:desc").unwrap(), lowest);
     }
+}
+
+#[test]
+fn joined_footers_exclude_formula_errors_from_empty_and_filled() {
+    let mut desk = Desk::new();
+    for table in [&desk.tickets.id, &desk.requests.id] {
+        let f = field(&mut desk.w, table, "Result", FieldKind::Formula);
+        set_formula(&mut desk.w, table, &f, "1/0");
+    }
+    let field = desk.column("Result").field.id;
+    let mut query = all();
+    for total in [Total::Empty, Total::Filled] {
+        query.totals = vec![FieldTotal {
+            field: field.clone(),
+            total,
+        }];
+        let rows = desk.rows(&Permission::Owner, &query);
+        assert_eq!(rows.totals[0].1, liquid_core::Value::Number(0.));
+    }
+}
+
+#[test]
+fn joined_formula_errors_load_only_through_the_empty_group() {
+    let mut desk = Desk::new();
+    for table in [&desk.tickets.id, &desk.requests.id] {
+        let rate = field(&mut desk.w, table, "Rate", FieldKind::Formula);
+        set_formula(&mut desk.w, table, &rate, "1/0");
+    }
+    let rate = desk.column("Rate").field.id;
+    let owner = Permission::Owner;
+    let groups = desk.groups(&owner, &all(), &rate);
+    let mut query = all();
+    query.within.push(filter(&rate, Match::Empty));
+    assert_eq!(desk.rows(&owner, &query).count, groups[0].group.count);
+    query.filters = std::mem::take(&mut query.within);
+    assert_eq!(desk.rows(&owner, &query).count, 0);
 }

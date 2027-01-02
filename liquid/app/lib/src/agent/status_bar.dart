@@ -74,7 +74,7 @@ class _StatusBarState() extends State<StatusBar> with Owns {
     if (_list.isShowing) return _list.hide();
     _list.show();
     widget.state.noticeRead();
-    if (widget.state.notice.value?.until != null) _fadeLater();
+    if (widget.state.notice.value?.until != null) _fadeLater(read: true);
     afterBuild(() {
       if (_list.isShowing) _listFocus.requestFocus();
     });
@@ -113,13 +113,16 @@ class _StatusBarState() extends State<StatusBar> with Owns {
   void _noticed() {
     _fade?.cancel();
     final notice = widget.state.notice.value;
-    if (notice == null || notice.level == .error || notice.until != null) {
+    if (notice == null || notice.level == .error) {
       return;
     }
     _fadeLater();
   }
 
-  void _fadeLater() => _fade = Timer(noticeFade, widget.state.dismissNotice);
+  void _fadeLater({bool read = false}) {
+    _fade?.cancel();
+    _fade = Timer(noticeFade, () => widget.state.dismissNotice(faded: !read));
+  }
 
   void _asked() {
     if (widget.state.thread.request.value != null) _list.hide();
@@ -244,12 +247,15 @@ class _StatusBarState() extends State<StatusBar> with Owns {
                     ])
                       if (onTap != null) ...[
                         const SizedBox(width: WsMetrics.space3),
-                        InkButton(
-                          key: Key(key),
-                          onTap: onTap,
-                          child: Text(
-                            label,
-                            style: text.copyWith(color: ws.accent),
+                        KeyedSubtree(
+                          key: ValueKey((key, notice)),
+                          child: InkButton(
+                            key: Key(key),
+                            onTap: onTap,
+                            child: Text(
+                              label,
+                              style: text.copyWith(color: ws.accent),
+                            ),
                           ),
                         ),
                       ],

@@ -515,7 +515,7 @@ class CellSelection({
       _endEdit(stay: stay);
       return true;
     }
-    final cell = typedValue(field.kind, typed, numbers, days);
+    final cell = typedValue(field, typed, numbers, days);
     if (cell == null) {
       error = misfit(field.kind, typed);
       _changed();

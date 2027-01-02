@@ -154,12 +154,16 @@ final class WebEmbeds: NSObject, FlutterPlatformViewFactory {
     }
   }
 
-  fileprivate func tell(_ what: String, _ embed: WebEmbed, _ with: [String: Any] = [:]) {
-    send(what, with.merging(["id": embed.id]) { $1 }, nil)
+  fileprivate func tell(
+    _ what: String, _ embed: WebEmbed, _ with: [String: Any] = [:], answer: ((Any?) -> Void)? = nil
+  ) {
+    send(what, with.merging(["id": embed.id]) { $1 }, answer)
   }
 
-  fileprivate func may(_ url: URL, main: Bool, _ embed: WebEmbed, then: @escaping (Bool) -> Void) {
-    send("may", ["id": embed.id, "url": url.absoluteString, "main": main]) {
+  fileprivate func may(
+    _ url: URL, main: Bool, pressed: Bool, _ embed: WebEmbed, then: @escaping (Bool) -> Void
+  ) {
+    send("may", ["id": embed.id, "url": url.absoluteString, "main": main, "pressed": pressed]) {
       then($0 as? Bool == true)
     }
   }
@@ -277,6 +281,7 @@ final class WebEmbed: WKWebView {
   private weak var owner: WebEmbeds?
   private var escaped = -TimeInterval.infinity
   private var pressed = -TimeInterval.infinity
+  private var interacted = false
   fileprivate var watched: [NSKeyValueObservation] = []
 
   fileprivate init(_ id: Int64, _ configuration: WKWebViewConfiguration, of owner: WebEmbeds) {
@@ -305,7 +310,9 @@ final class WebEmbed: WKWebView {
       if url.host != nil { popup.title = name }
       popup.subtitle = title ?? ""
     } else {
-      owner?.tell("at", self, ["url": url.absoluteString, "back": canGoBack])
+      owner?.tell("at", self, [
+        "url": url.absoluteString, "back": canGoBack, "committed": committed != nil,
+      ])
     }
   }
 
@@ -322,11 +329,13 @@ final class WebEmbed: WKWebView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    interacted = true
     pressed = event.timestamp
     super.mouseDown(with: event)
   }
 
   override func keyDown(with event: NSEvent) {
+    if !event.isARepeat { interacted = true }
     if event.keyCode == enter { pressed = event.timestamp }
     guard event.keyCode == escape, popup == nil else { return super.keyDown(with: event) }
     if event.timestamp - escaped < 1 { return leave() }
@@ -352,7 +361,7 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
   ) {
     guard let url = action.request.url else { return decisionHandler(.cancel) }
     if action.shouldPerformDownload {
-      owner?.tell("out", self, ["url": url.absoluteString, "file": url.lastPathComponent])
+      refusedDownload(url, name: url.lastPathComponent)
       return decisionHandler(.cancel)
     }
     guard let frame = action.targetFrame else { return decisionHandler(.allow) }
@@ -367,7 +376,10 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
       return decisionHandler(
         empty && ["about", "blob", "data"].contains(url.scheme) ? .allow : .cancel)
     }
-    owner?.may(url, main: frame.isMainFrame && popup == nil, self) { [self] may in
+    owner?.may(
+      url, main: frame.isMainFrame && popup == nil, pressed: action.navigationType == .linkActivated,
+      self
+    ) { [self] may in
       decisionHandler(may ? .allow : .cancel)
       if !may, frame.isMainFrame, name.isEmpty { popup?.close() }
     }
@@ -382,10 +394,16 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
     guard !response.canShowMIMEType || kept?.lowercased().hasPrefix("attachment") == true else {
       return decisionHandler(.allow)
     }
-    owner?.tell(
-      "out", self,
-      ["url": answer.url?.absoluteString ?? "", "file": answer.suggestedFilename ?? ""])
+    refusedDownload(answer.url, name: answer.suggestedFilename ?? "")
     decisionHandler(.cancel)
+  }
+
+  private func refusedDownload(_ url: URL?, name: @autoclosure () -> String) {
+    let local = url?.scheme == "blob" || url?.scheme == "data"
+    let page = local ? backForwardList.currentItem?.url : url
+    owner?.tell("out", self, [
+      "url": page?.absoluteString ?? "", "file": local ? "Download" : name(),
+    ])
   }
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -439,6 +457,45 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
     initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
     decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
   ) { decisionHandler(.deny) }
+
+  private func question(
+    _ kind: String, _ message: String, _ frame: WKFrameInfo, before: String? = nil,
+    answer: @escaping (String?) -> Void
+  ) {
+    guard let owner, popup == nil, frame.isMainFrame, let host, !host.isEmpty else {
+      return answer(nil)
+    }
+    let pressed = interacted
+    interacted = false
+    handBack()
+    owner.tell("dialog", self, [
+      "kind": kind, "message": String(decoding: message.utf16.prefix(4096), as: UTF16.self),
+      "before": String(decoding: (before ?? "").utf16.prefix(4096), as: UTF16.self),
+      "pressed": pressed,
+    ]) { answer($0 as? String) }
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+    initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void
+  ) {
+    question("alert", message, frame) { _ in completionHandler() }
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+    initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void
+  ) {
+    question("confirm", message, frame) { completionHandler($0 != nil) }
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+    defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping @MainActor (String?) -> Void
+  ) {
+    question("prompt", prompt, frame, before: defaultText) { completionHandler($0) }
+  }
 
   func webView(
     _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,

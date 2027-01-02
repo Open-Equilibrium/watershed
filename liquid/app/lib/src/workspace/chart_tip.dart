@@ -23,7 +23,7 @@ class const ChartTip({
   String? _by(BridgeMovedRow moved) {
     if (scale.chart.setup.value == .average) return null;
     final by = (moved.after ?? 0) - (moved.before ?? 0);
-    return '${by < 0 ? '−' : '+'}${scale.numbers.format(by.abs())}';
+    return '${by < 0 ? '−' : '+'}${scale.number(by.abs())}';
   }
 
   String _how(BridgeMovedRow moved) => switch (moved.turn) {
@@ -76,7 +76,7 @@ class const ChartTip({
         children: [
           Text('${scale.long(step)}: ${scale.said(step)}', style: plain),
           if (even != null)
-            Text('$evenPace: ${scale.numbers.format(even)}', style: faint),
+            Text('$evenPace: ${scale.number(even)}', style: faint),
           if (moves case final moves?) ..._told(moves, plain, faint),
         ],
       ),

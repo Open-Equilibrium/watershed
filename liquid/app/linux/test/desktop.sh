@@ -31,9 +31,13 @@ check() {
 }
 check mounts
 check primary
-parec -d preview.monitor --raw --format=s16le --channels=1 > "$HOME/output" &
-audio=$!
-check media
-kill "$audio"
-python3 -c 'import array,sys; samples=array.array("h",sys.stdin.buffer.read()); print("Audio peak",max(samples)); assert max(samples)>1000' < "$HOME/output"
+for source in sound media; do
+  parec -d preview.monitor --raw --format=s16le --channels=1 > "$HOME/output" &
+  audio=$!
+  timeout 20s sh -c 'until test -s "$1"; do sleep 0.1; done' - "$HOME/output"
+  check "$source"
+  kill "$audio"
+  wait "$audio" || true
+  python3 -c 'import array,sys; samples=array.array("h",sys.stdin.buffer.read()); print("Audio peak",max(samples)); assert max(samples)>1000' < "$HOME/output"
+done
 test -z "$(find "$HOME" -maxdepth 1 -name 'liquid-web-*' -print -quit)"

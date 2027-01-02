@@ -15,6 +15,9 @@ fn shown(comment: &Comment) -> Value {
         "text": comment.text,
         "resolved": comment.resolved,
     });
+    if let Some(quote) = &comment.quote {
+        shown["quote"] = json!(quote.masked());
+    }
     if let Some(top) = &comment.answers {
         shown["answers"] = json!(top.to_string());
     }

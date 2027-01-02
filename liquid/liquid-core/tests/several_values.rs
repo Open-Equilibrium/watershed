@@ -1350,3 +1350,23 @@ fn row_history_includes_only_conversions_that_change_the_row() {
         assert_eq!(versions(&mut t.w, &page).contains(&change), index == 0);
     }
 }
+
+#[test]
+fn a_view_ignores_a_deleted_option_until_undo() {
+    let mut t = tickets(&[&[0], &[1]]);
+    let mut query = all();
+    query.filters.push(filter(&t.labels, Match::Is(t.one(1))));
+    let gone = Mutation::RemoveOption {
+        block: t.table.clone(),
+        field: t.labels.clone(),
+        option: t.names[1].clone(),
+    };
+    apply(&mut t.w, gone).unwrap();
+    let count = |t: &mut Tickets| {
+        let live = t.w.on_page(Some(&t.page), &t.table, query.clone()).unwrap();
+        t.w.rows(&t.table, &live).unwrap().count
+    };
+    assert_eq!(count(&mut t), 2);
+    t.w.undo(&owner()).unwrap();
+    assert_eq!(count(&mut t), 1);
+}

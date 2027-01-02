@@ -50,7 +50,17 @@ class ThreadSession._(
   final renaming = ValueNotifier<bool>(false);
   final sessionBuiltIn = ValueNotifier(false);
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
+  final fileChanges = ValueNotifier<List<String>>([]);
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
+  (int, int?)? get lastFinished {
+    for (final turn in turns.value.reversed) {
+      if (turn.status == .completed || turn.status == .aborted) {
+        return (turn.number, turn.endedMs);
+      }
+    }
+    return null;
+  }
+
   late final statistics = WatchedValue<BridgeStatistics?>(
     null,
     onWatched: () {
@@ -105,7 +115,9 @@ class ThreadSession._(
     } on Object catch (_) {}
   }
 
-  String? startAddress;
+  final startAt = ValueNotifier<String?>(null);
+  String? get startAddress => startAt.value;
+  set startAddress(String? address) => startAt.value = address;
   String? startEnvironment;
   final startRoot = ValueNotifier<String?>(null);
   final base = ValueNotifier<String?>(null);
@@ -246,14 +258,19 @@ class ThreadSession._(
     try {
       _setGit(next.git());
       _restore(opened.subscribed.snapshot);
+      void lost(Object error) {
+        if (!_left && identical(_session, next)) {
+          _state.failHost(address, hostProblem(address, error));
+        }
+      }
+
       _subscription = next
           .events(opened.subscribed.id)
           .listen(
             _receive,
-            onError: (Object error) {
-              if (_left) return;
-              _state.failHost(address, hostProblem(address, error));
-            },
+            onError: lost,
+            onDone: () => lost('The chat connection closed unexpectedly.'),
+            cancelOnError: true,
           );
     } on Object catch (error) {
       _end(error);
@@ -265,7 +282,6 @@ class ThreadSession._(
     unawaited(_follow(next));
     unawaited(_readAgent());
     unawaited(tools.read());
-    unawaited(next.visit().catchError((Object _) {}));
     return true;
   }
 

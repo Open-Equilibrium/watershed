@@ -142,6 +142,22 @@ void main() {
     expectNone(find.byKey(const Key('agent cursor')));
   });
 
+  testWidgets('Linux sends only committed browser text once', (tester) async {
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    await hear(tester, [message(control('you'))]);
+    await tap(tester, keyed('server browser frame'));
+    await tester.sendKeyEvent(.equal);
+    await tester.sendKeyEvent(.keyE, character: 'e');
+    tester.testTextInput.updateEditingValue(
+      const TextEditingValue(text: '´', composing: TextRange(start: 0, end: 1)),
+    );
+    tester.testTextInput.enterText('é');
+    await tester.pumpAndSettle();
+    expect(session.browserInputs.where((input) => input['text'] != null), [
+      {'type': 'text', 'text': 'é'},
+    ]);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
   testWidgets('typing on the page sends keys while the person has control', (
     tester,
   ) async {
@@ -327,6 +343,19 @@ void main() {
       isEmpty,
     );
     expect(errors, [filesNotSent]);
+  });
+
+  testWidgets('repeated prompts start with their own default', (tester) async {
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    final prompt = message({
+      ...control('you'),
+      'dialog': {'type': 'prompt', 'message': 'Name?', 'defaultValue': 'A'},
+    });
+    final field = find.byKey(const Key('server browser dialog response'));
+    await hear(tester, [...frameFor('you'), prompt]);
+    await tester.enterText(field, 'B');
+    await hear(tester, [message(control('you')), prompt]);
+    expect(tester.widget<TextField>(field).controller!.text, 'A');
   });
 
   testWidgets('a page that asks for a sign-in can be dismissed or opened in '

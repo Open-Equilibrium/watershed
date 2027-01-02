@@ -21,7 +21,7 @@ String noted(String notice) => switch (notice) {
 };
 
 Future<void> renderApp() async {
-  AwakeBinding();
+  AwakeBinding().deferFirstFrame();
   final (first, lines) = (Completer<String>(), StreamController<String>());
   stdin
       .transform(utf8.decoder)
@@ -71,7 +71,7 @@ Future<Map<String, Object?>> _drawn(
     await link.answered();
   }
   if (app.error case final error?) throw 'The App failed: $error';
-  await WidgetsBinding.instance.endOfFrame;
+  await renderFrame();
   final (picture, image) = await stage.picture();
   final wide = widerThanApp(view).take(5);
   return {

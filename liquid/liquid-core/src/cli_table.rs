@@ -109,10 +109,32 @@ fn shown_json(field: &Field, row: &Row) -> Value {
     }
 }
 
-fn row_json(table: &BlockId, fields: &[&Field], row: &Row) -> Value {
+pub(crate) fn cell_keys(fields: &[Field]) -> impl Fn(&Field) -> String + '_ {
+    let mut seen: HashSet<_> = fields.iter().map(|field| field.id.as_str()).collect();
+    let mut repeated = HashSet::new();
+    for field in fields {
+        if !seen.insert(field.name.as_str()) {
+            repeated.insert(field.name.as_str());
+        }
+    }
+    move |field| {
+        if repeated.contains(field.name.as_str()) {
+            field.id.to_string()
+        } else {
+            field.name.clone()
+        }
+    }
+}
+
+fn row_json(
+    table: &BlockId,
+    fields: &[&Field],
+    row: &Row,
+    key: &impl Fn(&Field) -> String,
+) -> Value {
     let cells: Map<String, Value> = fields
         .iter()
-        .map(|field| (field.name.clone(), shown_json(field, row)))
+        .map(|field| (key(field), shown_json(field, row)))
         .filter(|(_, value)| !value.is_null() && value.as_array().is_none_or(|all| !all.is_empty()))
         .collect();
     let mut listed = json!({"id": row.id.to_string(), "cells": cells});
@@ -244,6 +266,10 @@ impl<'a> Asked<'a> {
         field: &Field,
     ) -> Result<Option<Filter>, Failure> {
         if matches!(self.asks, Asks::Is | Asks::Not) {
+            if self.value.is_empty() {
+                let filter = fitting(database, field, Match::Empty, self.value)?;
+                return self.turned(database, filter).map(Some);
+            }
             return Ok(None);
         }
         let wrong = || wrong_value(field, self.value);
@@ -675,6 +701,7 @@ impl<S: Store> Workspace<S> {
 
     fn table_described(&mut self, call: &Call) -> Answer {
         let (table, database) = self.table_named(call)?;
+        let key = cell_keys(&database.fields);
         let fields: Vec<Value> = database
             .fields
             .iter()
@@ -684,6 +711,10 @@ impl<S: Store> Workspace<S> {
                     "name": field.name,
                     "kind": field.kind_name(),
                 });
+                let cell = key(field);
+                if cell != field.name {
+                    value["cell_key"] = json!(cell);
+                }
                 if !field.options.is_empty() {
                     value["options"] = json!(
                         field
@@ -861,7 +892,11 @@ impl<S: Store> Workspace<S> {
             ..RowQuery::with_limit(window.limit)
         };
         let page = self.rows_for(call.permission, &table, &query)?;
-        let rows = page.rows.iter().map(|row| row_json(&table, &fields, row));
+        let key = cell_keys(&database.fields);
+        let rows = page
+            .rows
+            .iter()
+            .map(|row| row_json(&table, &fields, row, &key));
         let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),
             "count": page.count,
@@ -880,7 +915,7 @@ impl<S: Store> Workspace<S> {
             .fields
             .iter()
             .filter(|field| hidden.contains(&field.id));
-        let withheld: Vec<&str> = withheld.map(|field| field.name.as_str()).collect();
+        let withheld: Vec<_> = withheld.map(key).collect();
         if !withheld.is_empty() {
             listed["hidden"] = json!(withheld);
         }

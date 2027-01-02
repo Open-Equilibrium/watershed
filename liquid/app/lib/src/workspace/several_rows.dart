@@ -124,10 +124,7 @@ Future<void> pressRows(
   NowShown shown,
 ) async {
   asked.ignore();
-  if (state.switchedOff(table, button.id) case final off?) {
-    state.showAutomation?.call(off);
-    return;
-  }
+  if (!state.canPress(table, button.id)) return;
   try {
     final done = await _together(context, state, () => table, (
       workspace,

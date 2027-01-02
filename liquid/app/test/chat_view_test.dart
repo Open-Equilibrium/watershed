@@ -23,6 +23,47 @@ void main() {
         ],
       );
 
+  testWidgets('a failed response does not credit the viewer with stopping it', (
+    tester,
+  ) async {
+    await showChat(
+      tester,
+      transcript: [command(10, 1, 'build')],
+      turns: [turnOf(1, status: .aborted, startedMs: 0, endedMs: 240000)],
+    );
+    expectOne(find.textContaining('4m'));
+    expectNone(
+      find.textContaining(RegExp(r'\byou\b.*4m', caseSensitive: false)),
+    );
+  });
+
+  testWidgets('a busy thread explains why it cannot rewind', (tester) async {
+    final chat = await showFinished(tester);
+    chat.state.thread.status.value = .running;
+    await chat.hover(find.text('Fix login'));
+    await tap(tester, find.byTooltip('Edit from here'));
+    expect(chat.state.notice.value, isNotNull);
+    expect(chat.actions, isEmpty);
+  });
+
+  testWidgets('watching a turn marks it read only in a focused window', (
+    tester,
+  ) async {
+    final chat = await showChat(tester, turns: [runningTurn(1)]);
+    final session = chat.session;
+    final opened = session.visits;
+    session.tell(turnsChanged(1, [turnOf(1)]));
+    await tester.pumpAndSettle();
+    expect(session.visits, opened + 1);
+    tester.binding.handleAppLifecycleStateChanged(.inactive);
+    session.tell(turnsChanged(2, [turnOf(2)]));
+    await tester.pumpAndSettle();
+    expect(session.visits, opened + 1);
+    tester.binding.handleAppLifecycleStateChanged(.resumed);
+    await tester.pumpAndSettle();
+    expect(session.visits, opened + 2);
+  });
+
   testWidgets('Edit from here rewinds the chat and returns the prompt, and '
       'Revert files too also undoes the turn’s files', (tester) async {
     final chat = await showFinished(tester, files: 1);

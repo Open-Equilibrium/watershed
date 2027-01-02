@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../random_hex.dart';
@@ -7,7 +8,7 @@ import '../pasted_html.dart' show maxPageHtml;
 import '../rust/api/cells.dart';
 import 'language_picker.dart';
 
-typedef PageCopy = ({String text, String id, int change});
+typedef PageCopy = ({String text, String id, int? change});
 
 class const Pasted({
   final List<String> files = const [],
@@ -25,7 +26,7 @@ class const Pasted({
   PageCopy? get pageCopy {
     if (text == null ||
         copyId == null ||
-        change == null ||
+        (change == null && defaultTargetPlatform != .linux) ||
         html != null ||
         cells != null ||
         image != null ||
@@ -35,7 +36,11 @@ class const Pasted({
         skipped != 0) {
       return null;
     }
-    return (text: text!, id: copyId!, change: change!);
+    return (
+      text: text!,
+      id: copyId!,
+      change: defaultTargetPlatform == .linux ? null : change,
+    );
   }
 
   String? get skippedNotice => switch (skipped) {

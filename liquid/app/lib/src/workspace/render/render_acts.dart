@@ -13,6 +13,7 @@ import '../css/css_view.dart';
 import '../css/css_words.dart';
 import 'render_fill.dart';
 import 'render_keys.dart';
+import 'render_stage.dart';
 
 const _mouse = PointerDeviceKind.mouse;
 const _longestWait = 10.0;
@@ -28,7 +29,7 @@ typedef Pause = Future<void> Function(Duration time);
 
 Future<void> pauseForReal(Duration time) async {
   await Future<void>.delayed(time);
-  await WidgetsBinding.instance.endOfFrame;
+  await renderFrame();
 }
 
 final class RenderActs(

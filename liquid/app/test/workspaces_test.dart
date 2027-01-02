@@ -203,6 +203,41 @@ void main() {
     );
   });
 
+  test('another Workspace rename survives restarting the switcher', () async {
+    final first = await load();
+    await first.create('Trip');
+    await first.saved;
+    final trip = first.selected!.dir;
+    await first.switchTo(0);
+    await first.saved;
+    final other = await Workspaces.load(dir.path, (path) async {
+      if (path.endsWith('/Workspace')) {
+        return (state: null, problem: 'Already open', unopened: null);
+      }
+      return open(path);
+    }, file: file());
+    loaded.add(other);
+    await other.switchTo(1);
+    await other.current!.renameWorkspace('Holiday');
+    await pumpEventQueue();
+    await other.saved;
+    Future<String> inSwitcher() async {
+      final next = await Workspaces.load(
+        dir.path,
+        (_) async => (state: null, problem: 'Already open', unopened: null),
+        file: file(),
+      );
+      loaded.add(next);
+      return next.entries.singleWhere((entry) => entry.dir == trip).name;
+    }
+
+    expect(await inSwitcher(), 'Holiday');
+    await first.current!.renameWorkspace('Home');
+    await pumpEventQueue();
+    await first.saved;
+    expect(await inSwitcher(), 'Holiday');
+  });
+
   test('a Workspace another Liquid deleted never comes back', () async {
     final workspaces = await load();
     await workspaces.create();
@@ -334,6 +369,41 @@ void main() {
     expect(restarted.entries, [...previous, (dir: made, name: '', icon: '')]);
     expect(await list.readAsString(), before);
   });
+
+  for (final full in [false, true]) {
+    test(
+      'Leave without saving retries a failed draft, still full $full',
+      () async {
+        final store = FakePrivateText();
+        final texts = PrivateText(() async => store);
+        await texts.load();
+        final spaces = await load(drafts: texts.pageDrafts);
+        await spaces.create('Trip');
+        final state = spaces.current!;
+        state.commentDrafts[state.open.value!.page] = CommentDraft('Call Pat');
+        void Function()? offer;
+        state.notify = (_, text, {undo, open, openLabel, until}) {
+          if (openLabel == leaveUnsavedLabel) offer = open;
+        };
+        store.failures['write'] = StateError('disk full');
+        await spaces.switchTo(0);
+        expect(spaces.current, state);
+        state.commentDrafts.values.single.write('Call Jo');
+        final first = offer;
+        offer!();
+        await spaces.switchTo(-1);
+        expect(spaces.current, state);
+        expect(offer, isNot(first));
+        if (!full) store.failures.clear();
+        offer!();
+        await spaces.switchTo(-1);
+        expect(spaces.at, 0);
+        store.failures.clear();
+        await spaces.switchTo(1);
+        expect(spaces.current!.commentDrafts.values.single.text, 'Call Jo');
+      },
+    );
+  }
 
   testWidgets('comment drafts stay with their Workspace after a quit', (
     tester,

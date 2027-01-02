@@ -19,6 +19,52 @@ void main() {
     expect(file, isNot(contains('href="#p-outside"')));
   });
 
+  testWidgets('printed group labels and totals use the field unit', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, [
+      TablePart([expenseRow('r1', 'Share', '2026-11-01', 'food', 0.5, true)]),
+    ]);
+    final amount = kit.id('amount');
+    kit.change(
+      mutation(
+        .setFieldFormat,
+        block: kit.blockAt(0),
+        field: amount,
+        format: const BridgeNumberFormat(
+          style: .percent,
+          currency: '',
+          thousands: false,
+        ),
+      ),
+    );
+    for (final (kind, label, shown) in [
+      (BridgeTotal.sum, 'Sum', 3),
+      (BridgeTotal.count, 'Count', 2),
+    ]) {
+      kit.retab(
+        (tab) => copiedTab(
+          tab,
+          group: (amount,),
+          totals: [BridgeFieldTotal(field: amount, total: kind)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final printed = await tester.runAsync(
+        () => PrintPage(
+          kit.workspace,
+          NumberFormat.decimalPattern('de'),
+          'en_US',
+        ).render(kit.page, const PrintSettings(), subpages: false),
+      );
+      final table = printed!.split('<body>').last;
+      expect('50%'.allMatches(table), hasLength(shown));
+      expect(table, contains(label));
+      if (kind == .count) expect(table, isNot(contains('100%')));
+    }
+  });
+
   testWidgets('hidden Board columns exclude nested row Pages', (tester) async {
     final kit = CoreKit();
     await kit.show(tester, [TablePart(expenses)]);

@@ -456,6 +456,30 @@ void _search() {
     );
   });
 
+  testWidgets('a renamed hit cannot open the wrong Page', (tester) async {
+    await kit.show(tester, const [TextPart('Home')]);
+    final state = kit.workspace;
+    final area = state.open.value!.area;
+    final old = newId();
+    final next = newId();
+    await state.apply(
+      mutation(.createPage, area: area, id: old, text: 'Budget'),
+    );
+    await state.readPages(area);
+    await open(tester);
+    await type(tester, 'budget');
+    expectOne(inBar('Budget'));
+    kit.change(mutation(.renamePage, page: old, text: 'Archive'));
+    kit.change(mutation(.createPage, area: area, id: next, text: 'Budget'));
+    await state.readPages(area);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(state.titleOf(old), 'Archive');
+    expect(state.titleOf(next), 'Budget');
+    await tap(tester, inBar('Budget'));
+    expect(state.open.value?.page, next);
+  });
+
   testWidgets('late Page results keep the chosen thread', (tester) async {
     final host = FakeAgentHost()
       ..threadList = [

@@ -1,3 +1,6 @@
+import 'package:flutter/widgets.dart';
+
+import '../text.dart';
 import 'same_content.dart';
 import 'workspace_state.dart';
 
@@ -17,6 +20,36 @@ List<E>? exchanged<E>(List<E> now, E? from, E? to) {
   return at < 0 ? null : [...now.take(at), ?to, ...now.skip(at + 1)];
 }
 
+class SetupText(String stored) extends TextEditingController {
+  this : _base = stored, _latest = stored, super(text: stored);
+
+  String _base;
+  String _latest;
+
+  void follow(String stored, {bool editing = true}) {
+    _latest = stored;
+    if (editing && text != _base && text != stored) return;
+    _base = stored;
+    writeText(this, TextEditingValue(text: stored));
+  }
+
+  bool take(WorkspaceState state) {
+    if (_latest != _base) {
+      final conflict = text != _base && text != _latest;
+      follow(_latest, editing: false);
+      if (conflict) {
+        state.report(
+          'Liquid did not save your edit. This value changed elsewhere.',
+        );
+      }
+      return false;
+    }
+    if (text == _base) return false;
+    _base = _latest = text;
+    return true;
+  }
+}
+
 class SetupQueue(var Object? seen) {
   Object? shown;
   int waiting = 0;
@@ -25,18 +58,18 @@ class SetupQueue(var Object? seen) {
 
 class PendingSetup<T>(
   final WorkspaceState _state,
-  final String _id,
+  final String id,
   final T _accepted,
   final Object? _seen, [
   final Future<T> Function()? _read,
 ]) {
   T get value {
-    final queue = _state.setups[_id];
+    final queue = _state.setups[id];
     if (queue == null) return _accepted;
     if (!identical(queue.seen, _seen)) {
       queue.seen = _seen;
       if (queue.waiting == 0) {
-        _state.setups.remove(_id);
+        _state.setups.remove(id);
         return _accepted;
       }
     }
@@ -50,7 +83,7 @@ class PendingSetup<T>(
     final base = value;
     final next = change(base);
     if (sameContent(next, base)) return Future.value();
-    final queue = _state.setups.putIfAbsent(_id, () => SetupQueue(_seen));
+    final queue = _state.setups.putIfAbsent(id, () => SetupQueue(_seen));
     final refusals = queue.refusals;
     final saving = write(next);
     Future<void> save() async {

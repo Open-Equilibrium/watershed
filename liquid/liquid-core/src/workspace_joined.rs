@@ -36,7 +36,8 @@ impl<S: Store> Workspace<S> {
     ) -> Result<JoinedTables, Error> {
         let shown = self.readable_view(reader, page, view)?;
         let stored = self.choosing(&shown, tables)?;
-        let (members, incomplete) = self.members(reader, tables)?;
+        let (members, closed) = self.members(reader, tables)?;
+        let incomplete = !closed.is_empty();
         Ok(match members.as_slice() {
             [table] if !incomplete => joined::single(table),
             _ => joined::resolve(&stored, &members, incomplete),
@@ -51,7 +52,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<JoinedRows, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = database_query::usable(&plan.database, query.clone(), self.today());
+        let query = plan.usable(query.clone(), self.today());
         self.planned_rows(&plan, page, &query)
     }
 
@@ -63,7 +64,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
     ) -> Result<Vec<(BlockId, RowId)>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = database_query::usable(&plan.database, query.clone(), self.today());
+        let query = plan.usable(query.clone(), self.today());
         let at = self.held_answer(&plan, page, &query, &[])?;
         let picks = self.joined[at].picks().skip(query.start).take(query.limit);
         let picks: Vec<Pick> = picks.collect();
@@ -122,7 +123,7 @@ impl<S: Store> Workspace<S> {
         query: &RowQuery,
         field: &FieldId,
     ) -> Result<Groups<JoinedRow>, Error> {
-        let query = &database_query::usable(&plan.database, query.clone(), self.today());
+        let query = &plan.usable(query.clone(), self.today());
         let at = self.held_answer(plan, page, query, &[field])?;
         let held = &self.joined[at];
         let places = self.joined_places(plan, field, query.unit, query.empty_groups)?;
@@ -154,7 +155,7 @@ impl<S: Store> Workspace<S> {
         (field, sub): (&FieldId, &SubGrouping),
     ) -> Result<SubGroups<JoinedRow>, Error> {
         let plan = self.joined_plan(reader, page, view)?;
-        let query = &database_query::usable(&plan.database, query.clone(), self.today());
+        let query = &plan.usable(query.clone(), self.today());
         let at = self.held_answer(&plan, page, query, &[field, &sub.field])?;
         let held = &self.joined[at];
         let places = (
@@ -214,13 +215,13 @@ impl<S: Store> Workspace<S> {
         view: &ViewId,
     ) -> Result<Arc<Plan>, Error> {
         let shown = self.readable_view(reader, page, view)?;
-        let (members, incomplete) = self.members(reader, shown.tables())?;
+        let (members, closed) = self.members(reader, shown.tables())?;
         let from = Sources {
             reader: reader.clone(),
             title: shown.title,
             stored: shown.joined,
             members,
-            incomplete,
+            closed,
         };
         let mut plans = self.joined.iter().map(|held| &held.plan);
         Ok(match plans.find(|plan| plan.from == from) {
@@ -252,8 +253,8 @@ impl<S: Store> Workspace<S> {
         &mut self,
         reader: &Permission,
         tables: &[BlockId],
-    ) -> Result<(Vec<Member>, bool), Error> {
-        let mut incomplete = false;
+    ) -> Result<(Vec<Member>, Vec<BlockId>), Error> {
+        let mut closed = Vec::new();
         let mut members = Vec::new();
         for table in tables {
             let Some(name) = self.table_name(table)? else {
@@ -263,7 +264,7 @@ impl<S: Store> Workspace<S> {
                 .permission_allows(reader, &Scope::Table(table.clone()))?
                 .read
             {
-                incomplete = true;
+                closed.push(table.clone());
                 continue;
             }
             let Some(database) = self.table_setup(table)? else {
@@ -279,7 +280,7 @@ impl<S: Store> Workspace<S> {
                 hidden,
             });
         }
-        Ok((members, incomplete))
+        Ok((members, closed))
     }
 
     fn held_answer(
@@ -563,7 +564,23 @@ impl<S: Store> Workspace<S> {
                                 Some((total.field.clone(), value(pick, &total.field)?))
                             })
                             .collect(),
-                        computed: Vec::new(),
+                        computed: totals
+                            .iter()
+                            .filter_map(|total| {
+                                let (table, row) = pick;
+                                let member = &plan.members[table];
+                                if member.withholds(&total.field) {
+                                    return None;
+                                }
+                                let native = member.native(&total.field)?;
+                                let error @ Value::Error(_) =
+                                    valued.get(&table)?[row].computed(native)?
+                                else {
+                                    return None;
+                                };
+                                Some((total.field.clone(), error.clone()))
+                            })
+                            .collect(),
                         links: Vec::new(),
                         marks: Vec::new(),
                         outside: None,

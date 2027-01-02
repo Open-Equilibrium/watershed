@@ -202,10 +202,22 @@ class JoinedData(
       1;
 
   Map<String, Map<String, BridgeCell>> offered(
+    List<BridgeFilter> filters,
     Map<String, List<BridgeCell>> wanted,
   ) => {
-    for (final table in joined.tables) table.id: ?cellsFor(table.id, wanted),
+    for (final table in joined.tables)
+      if (_linksHere(table.id, filters)) table.id: ?cellsFor(table.id, wanted),
   };
+
+  bool _linksHere(String table, List<BridgeFilter> filters) {
+    for (final filter in filters) {
+      if (filter.matches != .thisRow) continue;
+      final link = nativeOf(table, filter.field)?.link;
+      final here = views.state.rowPages[views.page]?.table;
+      if (link == null || (here != null && link != here)) return false;
+    }
+    return true;
+  }
 
   Map<String, BridgeCell>? cellsFor(
     String table,
@@ -303,6 +315,9 @@ class JoinedData(
     BridgeRow? after,
     bool last = false,
   }) {
+    if (!_linksHere(table, filters)) {
+      throw StateError('The Table cannot link to this row.');
+    }
     return this
         .table(table)
         .addRow(

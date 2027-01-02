@@ -235,7 +235,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
 
   void _write(BridgeField field) {
     final typed = _text.text;
-    final value = typedValue(field.kind, typed, _data.numbers, _data.days);
+    final value = typedValue(field, typed, _data.numbers, _data.days);
     if (value != null) return _set(field, value);
     setState(() => _problem = misfit(field.kind, typed.trim()));
     _typing.requestFocus();
@@ -256,6 +256,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
             ws,
             height: widget.tall ? touchTarget : WsMetrics.rowMenu,
             child: TextField(
+              contextMenuBuilder: fieldToolbar,
               key: const Key('set value'),
               controller: _text,
               focusNode: _typing,

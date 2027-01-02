@@ -30,7 +30,11 @@ enum FileWrite() {
   failed,
 }
 
-typedef OpenEditor = ({VoidCallback flush, ValueGetter<String> text});
+typedef OpenEditor = ({
+  VoidCallback flush,
+  ValueGetter<String> text,
+  ValueGetter<double> offset,
+});
 
 double _gutter(BuildContext context) =>
     MediaQuery.textScalerOf(context).scale(44);
@@ -58,6 +62,7 @@ class const FileEditor({
   final bool conflict = false,
   required final int? line,
   required final int opens,
+  final double offset = 0,
   final Future<FileWrite> Function(String text, String baseline)? write,
   final ValueChanged<bool>? unsaved,
   final ValueChanged<OpenEditor>? register,
@@ -80,10 +85,16 @@ class _FileEditorState() extends State<FileEditor> with Owns {
   late final _colours = LineColours(languageOf(widget.path));
   final _field = GlobalKey<LineFieldState>();
   late final _focus = own(FocusNode(debugLabel: 'File text'));
-  late final _vertical = own(ScrollController());
+  late final _vertical = own(
+    ScrollController(initialScrollOffset: widget.offset),
+  );
   final _draft = GlobalKey();
   late final _pointer = own(ValueNotifier(false));
-  late final OpenEditor _open = (flush: _flush, text: () => _text.text);
+  late final OpenEditor _open = (
+    flush: _flush,
+    text: () => _text.text,
+    offset: () => _vertical.hasClients ? _vertical.offset : 0,
+  );
   LineRange? _commenting;
   TextSelection? _dismissed;
   var _within = false;

@@ -283,8 +283,7 @@ class _ConversationBlockState()
 
   Future<void> _openDiff(int turn) async {
     final onDiff = widget.conversations.onDiff;
-    await _held.openInMain();
-    onDiff(turn);
+    if (await _held.openInMain()) onDiff(turn);
   }
 
   Widget _state(String text, [List<Widget> actions = const []]) => Center(

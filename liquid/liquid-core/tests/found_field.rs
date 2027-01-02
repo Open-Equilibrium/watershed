@@ -752,3 +752,16 @@ fn copied_amounts_in_two_currencies_do_not_fit_a_plain_number() {
     let asked = (&questions[0].problem, questions[0].count);
     assert_eq!(asked, (&PasteMisfit::OtherCurrency, 2));
 }
+
+#[test]
+fn a_percent_field_keeps_its_unit_when_retyping_its_only_value() {
+    let mut s = sheet();
+    s.typed(0, "5%").unwrap();
+    s.typed(0, "12").unwrap();
+    s.typed(1, "7").unwrap();
+    assert_eq!(
+        s.cells(),
+        [Some(Cell::Number(0.12)), Some(Cell::Number(0.07)), None]
+    );
+    assert_eq!(s.read().format.style, NumberStyle::Percent);
+}

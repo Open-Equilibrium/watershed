@@ -130,14 +130,21 @@ impl<S: Store> Workspace<S> {
         let place = place.map(|(area, parent)| ImportPlace::Area { area, parent });
         let mut choices = self.sheet_choices(call, into.as_ref(), import.sheets.len())?;
         let place = place.as_ref();
-        let mut check = self.check_import(import, place, &choices, &region)?;
+        let maps = call.strings("map")?;
+        let mut check = if maps.is_empty() || into.is_none() {
+            self.check_import(import, place, &choices, &region)?
+        } else {
+            let mut headings = choices.clone();
+            headings.sheets[0].same = Some(SameRows::AddAll);
+            self.check_import(import, place, &headings, &region)?
+        };
         let mut sheets = check.sheets.iter();
         if let Some((line, file)) = sheets.find_map(|it| Some((it.unclosed?, &it.file))) {
             let file = quoted(file);
             let told = format!("{file} ends inside a quoted text that opens in line {line}.");
             return Err(Error::Refused(told).into());
         }
-        if self.columns_chosen(call, (into.as_ref(), &check), &mut choices)? {
+        if self.columns_chosen(call, maps, (into.as_ref(), &check), &mut choices)? {
             check = self.check_import(import, place, &choices, &region)?;
         }
         if !check.fits {
@@ -212,11 +219,12 @@ impl<S: Store> Workspace<S> {
     fn columns_chosen(
         &mut self,
         call: &Call,
+        maps: Vec<&str>,
         (into, check): (Option<&BlockId>, &ImportCheck),
         choices: &mut ImportChoices,
     ) -> Result<bool, Failure> {
         let mut asked = Vec::new();
-        for pair in call.strings("map")? {
+        for pair in maps {
             let (column, field) = split(pair)?;
             let table = into.ok_or_else(|| usage("--map goes with --into."))?;
             let database = self.database(table)?.ok_or_else(|| missing("Table"))?;

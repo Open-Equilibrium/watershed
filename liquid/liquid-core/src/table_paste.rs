@@ -435,6 +435,9 @@ impl<S: Store> Workspace<S> {
                         other
                     };
                 }
+                let percent =
+                    region.percent_input(&plan.columns[column].field, given, orders.number);
+                let given = percent.as_ref().unwrap_or(given);
                 let place = (&mut plan.columns[column], &plan.links);
                 let fit = self.fit(place, given, &orders, region)?;
                 if let (Fit::Not(PasteMisfit::NoFile), Some(target)) = (&fit, &plan.targets[row]) {

@@ -69,6 +69,7 @@ class _ThreadPanel() {
   final tabs = PanelTabs();
   final files = FilesController();
   final keptTerminals = <String>{};
+  String? _shownTerminal;
   SessionBackend? _asked;
   Future<Set<String>?>? _running;
 
@@ -132,7 +133,7 @@ class RightPanels({
     (session) => ThreadTerminals(
       session,
       onError: _fail,
-      onExit: closeTerminal,
+      onExit: (id) => unawaited(closeTerminal(id)),
       onLost: (text, back) => state.notify(.warning, text, until: back),
       running: (id) => _keptRuns(session, id),
     ),
@@ -239,9 +240,13 @@ class RightPanels({
 
   FilesController get files => _panel.files;
 
-  Future<Set<UnsavedFile>> saveEdits(Duration wait) async => {
+  Future<Set<UnsavedFile>> saveEdits(
+    Duration wait, [
+    bool Function(ThreadKey)? closing,
+  ]) async => {
     for (final unsaved in await Future.wait([
-      for (final panel in _threads.values) panel.files.saveEdits(wait),
+      for (final MapEntry(:key, :value) in _threads.entries)
+        if (closing == null || closing(key)) value.files.saveEdits(wait),
     ]))
       ...unsaved,
   };
@@ -281,8 +286,20 @@ class RightPanels({
         files.browse();
       default:
     }
-    if (panel.tabs.shown && identical(panel, _threads[state.thread.key])) {
-      _dock(panel.tabs.active);
+    final current = identical(panel, _threads[state.thread.key]);
+    if (panel.tabs.shown && current) _dock(panel.tabs.active);
+    final ended = panel._shownTerminal;
+    panel._shownTerminal = switch (panel.tabs.active) {
+      TerminalPanelTab(:final active) => active,
+      _ => null,
+    };
+    if (ended != null &&
+        current &&
+        focus.hasFocus &&
+        !panel.tabs.all.whereType<TerminalPanelTab>().any(
+          (tab) => tab.terminals.contains(ended),
+        )) {
+      takeFocus();
     }
     final ids = {for (final tab in panel.tabs.all) tab.id};
     if (!picked.value.every(ids.contains)) picked.value = const {};
@@ -622,18 +639,13 @@ class RightPanels({
       switch (tab) {
         case ServerPanelTab(:final tab):
           unawaited(serverTabs?.close(tab));
-        case TerminalPanelTab(terminals: final ids):
-          for (final id in ids) {
-            _panel.keptTerminals.remove(id);
-            unawaited(terminals?.close(id));
-          }
         case ThreadPanelTab(:final thread):
           _closeSide(thread);
         case LinkedThreadPanelTab(:final id):
           _dropRead([id]);
         case FilePanelTab(:final path):
           _unsaved(state.thread.key, path);
-        case SinglePanelTab():
+        case SinglePanelTab() || TerminalPanelTab():
       }
     }
   }
@@ -653,10 +665,15 @@ class RightPanels({
     return false;
   }
 
-  void closeTerminal(String id) {
-    unawaited(terminals?.close(id));
-    _dropTerminal(_panel, id);
-    if (focus.hasFocus) takeFocus();
+  Future<bool> closeTerminal(String id) async {
+    final panel = _panel;
+    final shells = terminals;
+    if (shells == null || !await shells.of(id).close() || _disposed) {
+      return false;
+    }
+    if (!_threads.containsValue(panel)) return false;
+    _dropTerminal(panel, id);
+    return identical(panel, _panel);
   }
 
   void runCommand(String command) {
@@ -931,6 +948,8 @@ class const ThreadRightPanel({
         final address = thread.address;
         return FilesPanel(
           key: ObjectKey(panels.files),
+          changes: thread.fileChanges,
+          root: thread.root,
           changedBy: (path) {
             final agent = state.agents.hostedOf(thread);
             if (agent == null) return null;

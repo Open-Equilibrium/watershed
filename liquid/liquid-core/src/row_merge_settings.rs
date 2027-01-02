@@ -216,7 +216,8 @@ impl<S: Store> Workspace<S> {
             let hidden = match target {
                 TabTarget::View { page, view } => {
                     let plan = self.joined_plan(reader, page, view)?;
-                    plan.from.incomplete || filters.iter().any(|f| plan.withholding(&f.field).0 > 0)
+                    plan.shown.incomplete
+                        || filters.iter().any(|f| plan.withholding(&f.field).0 > 0)
                 }
                 TabTarget::Table { block } => {
                     let area = self.live_table_area(block)?;

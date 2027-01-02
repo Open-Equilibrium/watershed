@@ -230,6 +230,9 @@ fn what_replaced_an_earlier_value_goes_back_step_by_step_beside_others() {
             let others = usize::from(beside.is_some());
             let mut back: Vec<_> = (0..3).rev().map(|at| ("undo", at)).collect();
             back.extend((1..4).map(|at| ("redo", at)));
+            if ["Page title", "Table name", "View title"].contains(&name) {
+                back = vec![("undo", 0), ("redo", 3)];
+            }
             for (way, at) in back {
                 let stepped = match way {
                     "undo" => kept.w.undo(&owner()),

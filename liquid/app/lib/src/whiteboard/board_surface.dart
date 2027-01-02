@@ -467,55 +467,38 @@ class BoardSurfaceState() extends State<BoardSurface> {
 
   void _commitText(BridgeElement element) {
     final text = _typed.text.trimRight();
-    if (element.kind == .note) {
-      if (element.id == null) {
-        unawaited(board.edit(add: [copyElement(element, text: text)]));
-      } else if (text != element.text) {
-        unawaited(board.edit(change: [changeOf(element, text: text)]));
+    if (element.id != null) {
+      if (text == element.text) return;
+      final current = board.current(element.id!);
+      if (current == null || current.text != element.text) {
+        board.views.state.report(
+          'The text changed or was removed. Reopen it to edit.',
+        );
+        return;
       }
+      element = current;
+    }
+    if (element.kind == .text && text.isEmpty) {
+      if (element.id case final id?) unawaited(board.edit(remove: [id]));
       return;
     }
-    final height = BoardPainter.textHeight(
-      text,
-      element.w,
-      element.width,
-      board.handDrawn,
-    );
-    final box = centreShapeOf(board.elements, element.binding.centredIn);
-    final frame = box == null
-        ? Rect.fromLTWH(element.x, element.y, element.w, height)
-        : Rect.fromCenter(
-            center: frameOf(box).center,
-            width: element.w,
-            height: height,
-          );
+    final frame = element.kind == .note
+        ? frameOf(element)
+        : BoardPainter.textFrame(board, element, text, element.width);
     if (element.id == null) {
-      if (text.isEmpty) return;
-      unawaited(board.edit(add: [_withText(element, frame, text)]));
-    } else if (text.isEmpty) {
-      unawaited(board.edit(remove: [element.id!]));
-    } else if (text != element.text || frame.height != element.h) {
-      unawaited(
-        board.edit(
-          change: [changeOf(element, frame: frame, text: text)],
-        ),
+      final added = copyElement(
+        element,
+        x: frame.left,
+        y: frame.top,
+        h: frame.height,
+        text: text,
       );
+      unawaited(board.edit(add: [added]));
+    } else {
+      final change = changeOf(element, frame: frame, text: text);
+      unawaited(board.edit(change: [change]));
     }
   }
-
-  static BridgeElement _withText(
-    BridgeElement element,
-    Rect frame,
-    String text,
-  ) => copyElement(
-    element,
-    x: frame.left,
-    y: frame.top,
-    w: frame.width,
-    h: frame.height,
-    arrowhead: false,
-    text: text,
-  );
 
   KeyEventResult key(KeyEvent event) {
     if (_text != null) {

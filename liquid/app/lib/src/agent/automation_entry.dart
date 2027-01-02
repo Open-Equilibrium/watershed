@@ -183,7 +183,7 @@ AutomationEntry _hostEntry(
       _ => 'Starts a thread',
     },
     icon: webhook ? LucideIcons.webhook : LucideIcons.calendarClock,
-    starts: scheduleLabel(task.schedule),
+    starts: scheduleLabel(task.schedule, host.timeZone),
     next: task.enabled ? nextLine(task, .now()) : task.blockedByPolicy,
     runsOn: runsOn,
     run: switch (task.lastRun) {

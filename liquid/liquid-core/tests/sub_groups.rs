@@ -781,3 +781,21 @@ fn liq_tells_what_each_column_of_a_board_holds_and_its_limit() {
     b.empty_groups(&epic, true);
     assert_eq!(read(&mut b, scribe), json!([]));
 }
+
+#[test]
+fn formula_errors_belong_to_the_empty_group_but_fail_the_empty_filter() {
+    let (mut w, _, page) = private_page("Rates");
+    let (table, _) = table(&mut w, &page, "Rates");
+    let rate = field(&mut w, &table, "Rate", FieldKind::Formula);
+    set_formula(&mut w, &table, &rate, "1/0");
+    let id = row(&mut w, &table);
+    let mut query = all();
+    let groups = w.groups(&table, &query, &rate).unwrap().groups;
+    assert_eq!(groups[0].value, Empty);
+    query.within.push(filter(&rate, Match::Empty));
+    let answer = w.rows(&table, &query).unwrap();
+    assert_eq!(answer.rows.len(), groups[0].count);
+    assert_eq!(answer.rows[0].id, id);
+    query.filters = query.within.clone();
+    assert_eq!(w.rows(&table, &query).unwrap().count, 0);
+}

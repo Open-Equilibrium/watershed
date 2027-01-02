@@ -40,6 +40,13 @@ impl RowQuery {
         }
     }
 
+    pub(crate) fn conditions(&self) -> impl Iterator<Item = (&Filter, bool)> {
+        self.filters
+            .iter()
+            .map(|filter| (filter, false))
+            .chain(self.within.iter().map(|filter| (filter, true)))
+    }
+
     pub(crate) fn asked(&self) -> impl Iterator<Item = &Filter> {
         self.filters.iter().chain(&self.within)
     }
@@ -244,9 +251,19 @@ pub(crate) fn fulfils(
     field: &FieldId,
     wanted: &Match,
     gone: Option<&HashSet<RowId>>,
+    within: bool,
 ) -> bool {
-    if matches!(row.computed(field), Some(crate::Value::Error(_))) {
-        return false;
+    if let Some(value) = row.computed(field) {
+        if within {
+            match wanted {
+                Match::Empty | Match::Is(Cell::Empty) => return value_cell(value).is_none(),
+                Match::Is(cell) => return value_cell(value).as_ref() == Some(cell),
+                _ => {}
+            }
+        }
+        if matches!(value, crate::Value::Error(_)) {
+            return false;
+        }
     }
     let cell = row.value(field);
     if let (Some(gone), Some(Cell::Links(linked))) = (gone, cell.as_deref())
@@ -264,6 +281,10 @@ pub(crate) trait QueryRow {
     fn stored(&self, field: &FieldId) -> Option<&Cell>;
     fn computed(&self, field: &FieldId) -> Option<&crate::Value>;
 
+    fn linked(&self, _: &FieldId) -> &[crate::LinkedRow] {
+        &[]
+    }
+
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
         match self.computed(field) {
             Some(value) => value_cell(value).map(Cow::Owned),
@@ -278,6 +299,10 @@ pub(crate) trait QueryRow {
 
 impl<R: QueryRow> QueryRow for &R {
     const COMPUTED: bool = R::COMPUTED;
+
+    fn linked(&self, field: &FieldId) -> &[crate::LinkedRow] {
+        (**self).linked(field)
+    }
 
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         (**self).stored(field)
@@ -302,6 +327,13 @@ impl QueryRow for Indexed {
 
 impl QueryRow for Row {
     const COMPUTED: bool = true;
+
+    fn linked(&self, field: &FieldId) -> &[crate::LinkedRow] {
+        self.links
+            .iter()
+            .find(|(id, _)| id == field)
+            .map_or(&[], |(_, linked)| linked)
+    }
 
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         self.cell(field)
@@ -428,7 +460,11 @@ pub(crate) fn in_force(database: &Database, filter: &Filter) -> Option<Filter> {
     let mut filter = trimmed(database, filter);
     numbered(database, std::slice::from_mut(&mut filter)).ok()?;
     whole_id(database, &mut filter);
-    (check_filter(database, &filter) != Err(Error::WrongKind)).then_some(filter)
+    let gone = matches!(
+        check_filter(database, &filter),
+        Err(Error::WrongKind | Error::NotFound)
+    );
+    (!gone).then_some(filter)
 }
 
 pub(crate) fn check_new(
@@ -475,9 +511,9 @@ pub(crate) fn matching<R: QueryRow>(
             .any(|f| f.id == *field && (f.kind == FieldKind::Formula) == R::COMPUTED)
     };
     let filters: Vec<_> = query
-        .asked()
-        .filter(|filter| applies(&filter.field))
-        .map(|filter| (filter, gone.of(database, filter)))
+        .conditions()
+        .filter(|(filter, _)| applies(&filter.field))
+        .map(|(filter, within)| (filter, gone.of(database, filter), within))
         .collect();
     let sorts: Vec<_> = query
         .sorts
@@ -487,9 +523,9 @@ pub(crate) fn matching<R: QueryRow>(
     let mut rows: Vec<_> = rows
         .enumerate()
         .filter(|(_, row)| {
-            filters
-                .iter()
-                .all(|(filter, gone)| fulfils(row, &filter.field, &filter.matches, *gone))
+            filters.iter().all(|(filter, gone, within)| {
+                fulfils(row, &filter.field, &filter.matches, *gone, *within)
+            })
         })
         .collect();
     if !R::COMPUTED

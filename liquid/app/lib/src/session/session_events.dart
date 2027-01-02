@@ -73,7 +73,10 @@ extension ThreadEvents on ThreadSession {
   )..update(item);
 
   void _setTurns(List<BridgeTurn> read) {
+    final before = lastFinished;
     turns.value = read;
+    final after = lastFinished;
+    if (after != null && after != before) fileChanges.value = [];
     queued.value = [
       for (final turn in read)
         if (turn.status == .queued && turn.queued?.source != .completion) turn,
@@ -153,8 +156,18 @@ extension ThreadEvents on ThreadSession {
       return;
     }
     if (event.sequence <= _sequence) return;
-    if (event.kind == .itemCompleted && event.item!.kind == .dynamicToolCall) {
-      unawaited(readAgentChanges());
+    if (event.kind == .itemCompleted) {
+      final item = event.item!;
+      if (item.kind == .dynamicToolCall) unawaited(readAgentChanges());
+      final used = item.used;
+      if (used != null &&
+          used.action == .edit &&
+          used.files.isNotEmpty &&
+          !item.failed &&
+          !item.declined &&
+          !item.stopped) {
+        fileChanges.value = [...used.files];
+      }
     }
     if (_isUnread(event)) {
       _late?.add(event);

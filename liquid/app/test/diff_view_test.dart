@@ -330,6 +330,14 @@ void main() {
     final field = find.byKey(const Key('diff-comment-field'));
     await tap(tester, find.bySemanticsLabel('Comment on line 2'));
     await typeInto(tester, field, 'Keep this');
+    for (var i = 0; i < 2; i++) {
+      await tester.sendKeyDownEvent(.metaLeft);
+      await tester.sendKeyEvent(.keyD);
+      await tester.sendKeyUpEvent(.metaLeft);
+      await tester.pumpAndSettle();
+      if (i == 0) expectNone(field);
+    }
+    expect(textIn(tester, field).controller.text, 'Keep this');
     Future<void> read(String patch) async {
       project.session.patches = {'a.txt': patch};
       await state.thread.readChanges();

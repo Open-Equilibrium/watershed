@@ -255,6 +255,7 @@ class BridgeMention {
   final String text;
   final int createdMs;
   final bool answered;
+  final String? outcome;
   final String answer;
 
   const BridgeMention({
@@ -267,6 +268,7 @@ class BridgeMention {
     required this.text,
     required this.createdMs,
     required this.answered,
+    this.outcome,
     required this.answer,
   });
 
@@ -281,6 +283,7 @@ class BridgeMention {
       text.hashCode ^
       createdMs.hashCode ^
       answered.hashCode ^
+      outcome.hashCode ^
       answer.hashCode;
 
   @override
@@ -297,5 +300,6 @@ class BridgeMention {
           text == other.text &&
           createdMs == other.createdMs &&
           answered == other.answered &&
+          outcome == other.outcome &&
           answer == other.answer;
 }

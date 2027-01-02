@@ -111,6 +111,32 @@ void main() {
     );
   }
 
+  for (final edited in [false, true]) {
+    testWidgets('a concurrent label rename survives blur (edited $edited)', (
+      t,
+    ) async {
+      await kit.show(t, [
+        CalculationPart([setup('Price', '7')]),
+      ]);
+      await tapAndPump(t, field('Label'));
+      if (edited) await type(t, 'Unit price');
+      kit.change(
+        mutation(
+          .setLine,
+          page: kit.page,
+          block: blockOf(0),
+          line: linesOf(0).single.id,
+          lineSetup: setup('Cost', '9'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expectOne(inBlock(find.text('9')));
+      await tap(t, find.byKey(const Key('page-title')));
+      expect(linesOf(0).single.label, 'Cost');
+      expectOne(inBlock(find.text('Cost')));
+    });
+  }
+
   testWidgets('Enter keeps an existing function call', (tester) async {
     await kit.show(tester, [
       CalculationPart([setup('SUM(1,2)', '999'), setup('Total', 'SUM(1,2)')]),
@@ -130,6 +156,29 @@ void main() {
     await type(tester, '00124');
     await key(tester, .enter);
     expect(linesOf(0).single.formula, '"00124"');
+  });
+
+  testWidgets('replacing a reference by completion recalculates the line', (
+    t,
+  ) async {
+    await kit.show(t, [
+      CalculationPart([
+        setup('First', '7'),
+        setup('Second', '9'),
+        setup('Answer', ''),
+      ]),
+    ]);
+    final answer = find.byKey(ValueKey('value ${kit.id('line 2')}'));
+    await tap(t, answer);
+    await type(t, '=First*2');
+    await key(t, .enter);
+    expect(linesOf(0).last.value, '14');
+    await tap(t, answer);
+    await type(t, '=Sec');
+    await key(t, .tab);
+    await type(t, '${textIn(t, value()).controller.text}*2');
+    await key(t, .enter);
+    expect(linesOf(0).last.value, '18');
   });
 
   testWidgets('Calculation values accept decimal commas and local names', (
@@ -175,6 +224,41 @@ void main() {
       expect(await kit.workspace.mayClose(() {}), isTrue);
     });
   }
+
+  testWidgets('a copied Calculation keeps siblings and follows its own lines', (
+    t,
+  ) async {
+    await kit.show(t, [
+      CalculationPart([setup('Rate', '7')]),
+      CalculationPart([setup('Count', '2'), setup('Total', '')]),
+    ]);
+    String first(int i) => '{${kit.page}.${blockOf(i)}.${linesOf(i).first.id}}';
+    kit.change(
+      mutation(
+        .setLine,
+        page: kit.page,
+        block: blockOf(1),
+        line: linesOf(1).last.id,
+        lineSetup: setup('Total', '${first(0)}*${first(1)}'),
+      ),
+    );
+    final page = kit
+        .change(
+          mutation(.createPage, area: kit.core.areas.single.id, text: 'Other'),
+        )
+        .page!;
+    final copy = kit.change(
+      mutation(.copyBlock, source: kit.page, view: kit.views[1].id, page: page),
+    );
+    final lines = kit.core
+        .ask(.calculation, page: page, block: copy.block)
+        .lines;
+    expect(lines.last.value, '14');
+    expect(
+      lines.last.formula,
+      '${first(0)}*{$page.${copy.block}.${lines.first.id}}',
+    );
+  });
 
   testWidgets('a name shared by two lines never picks one', (tester) async {
     await kit.show(tester, [
@@ -303,6 +387,23 @@ void main() {
     expectOne(value());
     expect(linesOf(0).single.formula, '45');
   }, variant: TargetPlatformVariant.only(.linux));
+
+  testWidgets('a rejected draft stays with the original Calculation', (
+    t,
+  ) async {
+    await kit.show(t, [
+      CalculationPart([setup('Rate', '7')]),
+    ]);
+    await kit.workspace.currentPage.value!.duplicateBlock(kit.views.first);
+    await t.pumpAndSettle();
+    final values = find.byKey(ValueKey('value ${linesOf(0).single.id}'));
+    await tap(t, values.first);
+    await type(t, '=1 +');
+    await key(t, .enter);
+    expect(linesOf(0).single.value, '7');
+    await tap(t, values.last);
+    expect(textIn(t, value().last).controller.text, '7');
+  });
 
   testWidgets('/calc adds a Calculation Block whose line takes a label and a '
       'value', (tester) async {
