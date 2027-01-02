@@ -879,3 +879,13 @@ fn import_matching_by_amount_keeps_the_regional_target() {
     d.import();
     assert_eq!(d.texts(&table, "Name")[0], "Small");
 }
+
+#[test]
+fn repeating_a_misfit_reuses_its_text() {
+    let (mut desk, table) = invoices();
+    let file = "No.,Amount\nINV-201,unknown\n";
+    desk.aim(&table, file);
+    desk.import();
+    desk.aim(&table, file);
+    assert_eq!(desk.check().sheets[0].changed, 0);
+}
