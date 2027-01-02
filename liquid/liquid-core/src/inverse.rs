@@ -310,6 +310,14 @@ pub(crate) fn take_back(
     let start = doc.get_heads();
     let mut taken = Taken::default();
     let mut left = Left {
+        redirects: undone
+            .redirects
+            .iter()
+            .filter_map(|(by, original)| {
+                let change = doc.get_change_meta_by_hash(original)?;
+                Some((*by, change.deps.to_vec()))
+            })
+            .collect(),
         ends,
         cells: plan.refused.iter().cloned().collect(),
         ..Left::default()
@@ -483,6 +491,7 @@ pub(crate) type Cell = (String, String);
 
 #[derive(Default)]
 struct Left {
+    redirects: HashMap<ChangeHash, Vec<ChangeHash>>,
     ends: bool,
     notices: BTreeSet<&'static str>,
     roles_stay: bool,
@@ -492,6 +501,24 @@ struct Left {
 }
 
 impl Left {
+    fn prior(&self, then: &Moment, map: &ObjId, path: &[Step], key: &str) -> Option<Held> {
+        let tab = matches!(path, [_, _, Step::Key(tabs), _] if tabs == tab::TABS);
+        if self.redirects.is_empty()
+            || !(tab || matches!(key, crate::chart::SETUP | automation::SETUP))
+        {
+            return then.held(map, key);
+        }
+        let doc = then.doc;
+        let mut stored = then.standing(map, key);
+        while let [(_, id)] = stored.as_slice()
+            && let Some(by) = doc.hash_for_opid(id)
+            && let Some(before) = self.redirects.get(&by)
+        {
+            stored = Moment::of(doc, Some(before)).standing(map, key);
+        }
+        stored.pop().map(|(value, _)| value)
+    }
+
     fn writes_on(&self, row: &[Step]) -> bool {
         let [
             Step::Key(blocks),
@@ -728,7 +755,9 @@ impl Inverse {
                     continue;
                 }
                 let made = since.held(id, key);
-                let was = (!found.made).then(|| then.held(id, key)).flatten();
+                let was = (!found.made)
+                    .then(|| left.prior(then, id, &found.path, key))
+                    .flatten();
                 let was = was.filter(|was| !is_open(key, was));
                 let hidden = hidden(then, chosen, (id, &here), key);
                 let hidden = hidden.filter(|hidden| !is_open(key, hidden));

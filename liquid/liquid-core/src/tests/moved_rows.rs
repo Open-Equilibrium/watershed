@@ -652,8 +652,12 @@ impl World {
                     return "purge refused".into();
                 }
                 let left = self.w.documents_of_gone_rows(&table).unwrap();
-                assert!(left.is_empty(), "a purge left {left:?}");
-                for document in gone {
+                assert!(left.documents.is_empty(), "a purge left {left:?}");
+                for document in gone.documents {
+                    assert!(
+                        !self.w.is_stored(&document).unwrap(),
+                        "a purge left {document:?}"
+                    );
                     if let Document::Page(page) | Document::Comments(page) = document {
                         assert!(!before.contains(&page), "a living row lost its Page");
                         self.purged.insert(page);

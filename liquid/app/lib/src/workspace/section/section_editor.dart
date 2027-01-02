@@ -285,6 +285,13 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
 
   void place(Pos at) => select(at);
 
+  void placeAt(Offset point) {
+    final field = _field;
+    if (field == null) return;
+    focus.requestFocus();
+    place(model.at(field.offsetAt(point)));
+  }
+
   int lineAt(Offset point) => switch (_field) {
     final field? => field.lines.lineAt(field.offsetAt(point)),
     null => 0,

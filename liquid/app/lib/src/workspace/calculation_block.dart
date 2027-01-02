@@ -178,7 +178,7 @@ class _CalculationBlockState() extends State<CalculationBlock> {
           local: true,
         ),
     ..._references,
-    const Suggestion('ABOVE', 'The lines above, up to a heading'),
+    Suggestion('ABOVE', 'The lines above, up to a heading'),
     ...formulaFunctions,
   ];
 

@@ -237,6 +237,51 @@ fn a_linked_name_with_a_comma_is_written_in_quotes() {
 }
 
 #[test]
+fn joined_exports_identify_the_table_of_each_row() {
+    let mut desk = desk();
+    let title = desk.title();
+    desk.row(&[(&title, text("Same"))]);
+    let (mut range, mut names) = desk.w.whole_table(&desk.table).unwrap();
+    let other = table_in_area(&mut desk.w, &desk.area, "Receipts");
+    row(&mut desk.w, &other);
+    let (second, _) = desk.w.whole_table(&other).unwrap();
+    range.tables.extend(second.tables);
+    range.rows.push(liquid_core::RangeRow {
+        table: 1,
+        row: second.rows[0].row.clone(),
+    });
+    let hidden = desk
+        .w
+        .export_cells(&Permission::Owner, &range, &names)
+        .unwrap();
+    assert_eq!(hidden.fields, names.len());
+    for table in &mut range.tables {
+        table.fields.insert(1, None);
+    }
+    names.insert(1, "Table".into());
+    let mut part = || desk.w.export_part(&Permission::Owner, &range).unwrap();
+    let csv = part()
+        .write(&range, &names, liquid_core::ExportFormat::Csv)
+        .unwrap()
+        .0;
+    assert_eq!(csv.fields, names.len());
+    let lines = read_csv(csv.text.as_bytes(), Some(','), 10).rows;
+    assert!(lines[1].contains(&"Invoices".into()));
+    assert!(lines[2].contains(&"Receipts".into()));
+    let book = part()
+        .write(
+            &range,
+            &names,
+            liquid_core::ExportFormat::Excel("All".into()),
+        )
+        .unwrap()
+        .1
+        .unwrap();
+    let xml = sheet(&book, "xl/worksheets/sheet1.xml");
+    assert!(xml.contains("Invoices") && xml.contains("Receipts"));
+}
+
+#[test]
 fn workbook_keeps_untrusted_text_inert_and_dates_civil() {
     let mut desk = desk();
     let title = desk.title();
