@@ -1012,6 +1012,7 @@ Widget caretMenu(
     child: TextFieldTapRegion(
       child: ConstrainedBox(
         constraints: BoxConstraints(
+          maxWidth: window.width,
           maxHeight: math.max(0, room.up ? room.above : room.below),
         ),
         child: menu,

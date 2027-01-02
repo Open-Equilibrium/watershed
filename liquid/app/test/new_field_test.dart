@@ -118,6 +118,22 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('Undo takes back the submitted name before the new field', (
+    tester,
+  ) async {
+    await show(tester);
+    final held = kit.core.holds['add_found_field'] = Completer<void>();
+    await add(tester, 'Discount');
+    unawaited(kit.workspace.undo());
+    await letArrive(tester, held);
+    expect(fields(), hasLength(3));
+    expect(fields().last.name, isNot('Discount'));
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(fields().last.name, 'Discount');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
   testWidgets('a concurrent field rename survives a delayed local save', (
     tester,
   ) async {

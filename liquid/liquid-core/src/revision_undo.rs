@@ -156,18 +156,35 @@ impl Past {
             changes.map(|(_, hash)| *hash).collect::<Vec<_>>()
         };
         let mut merged = Vec::new();
-        for action in actions {
+        let mut redirected = HashMap::new();
+        for action in actions.iter().rev() {
             let changes = on(action);
             let [was, is] = [&before, &after].map(|of| of.contains(&action.id));
             if let Operation::Mutation(mutation) = &action.operation
                 && let Some((table, merge)) = mutation.merging()
             {
+                if is && let [by] = changes.as_slice() {
+                    redirected.insert(&action.id, *by);
+                }
                 if was != is {
                     undone.merge_edits.extend(&changes);
                 }
                 if !was && matches!(document, Document::Table(id) if id == table) {
                     merged.push((&action.id, &merge.other));
                 }
+            }
+            if let Some((id, [original])) = reverted_by(action)
+                && let Some(&by) = redirected.get(original)
+            {
+                redirected.insert(id, by);
+            }
+            if let Some(&by) = redirected.get(&action.id) {
+                undone
+                    .redirects
+                    .extend(changes.iter().map(|hash| (*hash, by)));
+            }
+            if !matches!(document, Document::Table(_)) {
+                continue;
             }
             if is {
                 undone.after.extend(&changes);
@@ -181,7 +198,9 @@ impl Past {
                 undone.reach.extend(&changes);
             }
         }
-        if !undone.merge_edits.is_empty() && !merged.is_empty() {
+        if undone.merge_edits.is_empty() {
+            undone.redirects.clear();
+        } else if !merged.is_empty() {
             let undos = Undos::of(actions);
             let by_id: HashMap<_, _> = actions.iter().map(|a| (&a.id, a)).collect();
             for (id, row) in merged {
@@ -1554,6 +1573,9 @@ impl<S: Store> Workspace<S> {
         let none = Copies::none();
         let mut touched = documents.to_vec();
         let mut all = Taken::default();
+        let merging = past.actions[..past.until].iter().any(
+            |action| matches!(&action.operation, Operation::Mutation(m) if m.merging().is_some()),
+        );
         for document in documents {
             let mut gone = self.gone_from(document)?;
             if !matches!(document, Document::Area(_)) {
@@ -1595,9 +1617,10 @@ impl<S: Store> Workspace<S> {
                 }
                 _ => None,
             };
-            let undone = match document {
-                Document::Table(_) => past.undone(document, actions),
-                _ => Undone::default(),
+            let undone = if merging || matches!(document, Document::Table(_)) {
+                past.undone(document, actions)
+            } else {
+                Undone::default()
             };
             let taken = inverse::take_back(
                 doc,

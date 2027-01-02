@@ -112,19 +112,21 @@ extension _TableBlockEdits on _TableBlockState {
       if (named == null) throw data.entryRefusal(_block, field);
       final target = entry.target!;
       if (entry.from != null) {
-        final row = await target.id;
-        if (row == null) throw 'The preceding row was not saved.';
-        await data.write(
-          data.change(
-            .setCell,
-            row: row,
-            field: field.id,
-            cell: named[field.id],
-            from: entry.from as BridgeCell?,
-          ),
-        );
-        target.cells.addAll(named);
-        return row;
+        return _state.pendingValues.after(target.id, (row) async {
+          if (row == null) throw 'The preceding row was not saved.';
+          await data.write(
+            data.change(
+              .setCell,
+              row: row,
+              field: field.id,
+              cell: named[field.id],
+              from: entry.from as BridgeCell?,
+            ),
+            inTurn: true,
+          );
+          target.cells.addAll(named);
+          return row;
+        });
       }
       cells.addAll(named);
       target.cells.addAll(cells);

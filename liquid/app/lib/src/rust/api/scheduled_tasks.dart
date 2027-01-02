@@ -18,6 +18,16 @@ import 'session.dart';
 String taskUnavailable() =>
     RustLib.instance.api.crateApiScheduledTasksTaskUnavailable();
 
+String? zonedTaskTime({
+  required String zone,
+  required String value,
+  required bool toHost,
+}) => RustLib.instance.api.crateApiScheduledTasksZonedTaskTime(
+  zone: zone,
+  value: value,
+  toHost: toHost,
+);
+
 class BridgeNewTask {
   final String id;
   final String title;
@@ -105,12 +115,14 @@ class BridgeScheduledTask {
 }
 
 class BridgeScheduledTasks {
+  final String? timeZone;
   final List<BridgeScheduledTask> tasks;
   final List<MissingRoutines> mayMiss;
   final List<BridgeWaitingRoutine> waiting;
   final int outside;
 
   const BridgeScheduledTasks({
+    this.timeZone,
     required this.tasks,
     required this.mayMiss,
     required this.waiting,
@@ -119,13 +131,18 @@ class BridgeScheduledTasks {
 
   @override
   int get hashCode =>
-      tasks.hashCode ^ mayMiss.hashCode ^ waiting.hashCode ^ outside.hashCode;
+      timeZone.hashCode ^
+      tasks.hashCode ^
+      mayMiss.hashCode ^
+      waiting.hashCode ^
+      outside.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeScheduledTasks &&
           runtimeType == other.runtimeType &&
+          timeZone == other.timeZone &&
           tasks == other.tasks &&
           mayMiss == other.mayMiss &&
           waiting == other.waiting &&

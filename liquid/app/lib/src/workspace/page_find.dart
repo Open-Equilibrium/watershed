@@ -75,6 +75,7 @@ class PageFind(final PageViews views) extends FileFind {
           ),
       ];
       final texts = [state.titleOf(page), for (final row in rows) row.text];
+      _revealed = null;
       final wanted = _wanted;
       _wanted = null;
       if (wanted == null || wanted.step != steps) {

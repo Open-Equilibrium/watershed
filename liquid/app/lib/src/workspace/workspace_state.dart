@@ -729,26 +729,26 @@ class WorkspaceState(
 
   final working = ValueNotifier<Working?>(null);
   bool get revising => _revising != null;
-  Future<void>? _revising;
+  (Future<void>, Future<void>?, String)? _revising;
   var revised = 0;
 
   Future<void> _revise(
     Future<BridgeRevised?> Function() revise,
     String what,
   ) async {
-    if (identical(_revising, _applied)) return;
+    if (_revising == (_applied, input, what)) return;
     final doing = what == 'undo' ? 'Undoing…' : 'Redoing…';
     Future<void> run() =>
         inTurn(doing, (_) => _revised(revise), cancel: workspace.stopChange);
     _retryText();
     final done = input == null ? run() : textStep(run);
-    final place = _revising = _applied;
+    final place = _revising = (_applied, input, what);
     try {
       await done;
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
     } finally {
-      if (identical(_revising, place)) _revising = null;
+      if (_revising == place) _revising = null;
     }
   }
 

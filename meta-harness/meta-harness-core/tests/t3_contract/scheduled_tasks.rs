@@ -346,6 +346,7 @@ async fn liquid_manages_only_the_task_created_here_across_reconnect_and_id_reuse
     let liquid = connected_liquid(&home).await;
     let mut watch = liquid.watch_scheduled_tasks().await.unwrap();
     assert!(watch.current().tasks.is_empty());
+    assert!(watch.current().time_zone.is_some());
     let saved = liquid.add_task(task.clone()).await.unwrap();
     let id = &saved.id;
     let shown = tokio::time::timeout(std::time::Duration::from_secs(10), watch.changed())
