@@ -136,9 +136,7 @@ fn relative(from: &str, to: &str) -> String {
 
 fn value_text(value: &crate::Value) -> String {
     match value {
-        crate::Value::Blank | crate::Value::Error(_) => String::new(),
         crate::Value::Number(number) => crate::formula::round15(*number).to_string(),
-        crate::Value::Text(text) => text.clone(),
         crate::Value::Bool(done) => {
             if *done {
                 "x".into()
@@ -146,6 +144,7 @@ fn value_text(value: &crate::Value) -> String {
                 String::new()
             }
         }
+        _ => value.to_string(),
     }
 }
 

@@ -619,3 +619,42 @@ fn exact_markdown_extensions_win_over_the_shared_stem() {
     let links = &w.export_markdown(&index, false).unwrap().files[0].text;
     assert!(links.contains("[one](Short.md) [two](Long.md)"), "{links}");
 }
+
+fn exported_table(w: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
+    let file = &w.export_markdown(page, false).unwrap().files[0];
+    liquid_core::parse_markdown(&file.text)
+        .into_iter()
+        .find_map(|item| match item {
+            MarkdownItem::Table(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn markdown_shows_the_same_calculation_error_as_the_table() {
+    use liquid_core::{Cell, FieldKind, Value};
+    let (mut w, _, page) = private_page("Report");
+    let (table, _) = table(&mut w, &page, "Costs");
+    let count = field(&mut w, &table, "Units", FieldKind::Number);
+    let price = field(&mut w, &table, "Price", FieldKind::Formula);
+    apply(
+        &mut w,
+        formula_change(&table, &price, &format!("100 / {{{count}}}")),
+    )
+    .unwrap();
+    for n in [2.0, 0.0] {
+        filled_row(&mut w, &table, &count, Cell::Number(n));
+    }
+    let rows = w.rows(&table, &all()).unwrap().rows;
+    let error = &rows[1]
+        .computed
+        .iter()
+        .find(|(id, _)| id == &price)
+        .unwrap()
+        .1;
+    assert!(matches!(error, Value::Error(_)));
+    let table = exported_table(&mut w, &page);
+    assert_eq!(table[1][2], "50");
+    assert_eq!(table[2][2], error.to_string());
+}
