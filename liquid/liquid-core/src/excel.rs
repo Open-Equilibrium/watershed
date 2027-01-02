@@ -179,10 +179,16 @@ impl Workbook {
         n: usize,
         row: &Row,
         fields: impl Iterator<Item = Option<&'a Field>>,
+        source: Option<(usize, &str)>,
     ) -> Result<(), String> {
         self.line.clear();
         let _ = write!(self.line, r#"<row r="{n}">"#);
-        for (letter, field) in self.columns.iter().zip(fields) {
+        for (at, (letter, field)) in self.columns.iter().zip(fields).enumerate() {
+            if let Some((_, name)) = source.filter(|(index, _)| *index == at) {
+                let _ = write!(self.line, r#"<c r="{letter}{n}""#);
+                text(&mut self.line, name)?;
+                continue;
+            }
             let Some(field) = field else { continue };
             let start = self.line.len();
             let _ = write!(self.line, r#"<c r="{letter}{n}""#);
