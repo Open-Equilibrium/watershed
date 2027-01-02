@@ -864,3 +864,17 @@ fn row_history_includes_the_initial_values_of_a_duplicated_table() {
     assert_eq!(w.row_page(&t.table, &t.row).unwrap(), source);
     assert!(!listed(&mut w, &source, &then));
 }
+
+#[test]
+fn showing_the_destination_table_keeps_versions_from_before_the_move() {
+    let mut t = tickets();
+    let then = latest(&mut t.w);
+    let page = t.w.row_page(&t.table, &t.row).unwrap();
+    let to = table_in_area(&mut t.w, &t.area, "Archive");
+    set_cell(&mut t.w, &t.table, &t.row, &t.name, text_cell("Fixed"));
+    super::moved_rows::move_rows(&mut t.w, &t.table, &[t.row], &to, vec![]);
+    assert!(listed(&mut t.w, &page, &then));
+    table_view(&mut t.w, &page, &to);
+    let mut w = Workspace::open(t.w.into_store()).unwrap();
+    assert!(listed(&mut w, &page, &then));
+}
