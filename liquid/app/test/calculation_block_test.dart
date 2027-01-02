@@ -132,6 +132,29 @@ void main() {
     expect(linesOf(0).single.formula, '"00124"');
   });
 
+  testWidgets('replacing a reference by completion recalculates the line', (
+    t,
+  ) async {
+    await kit.show(t, [
+      CalculationPart([
+        setup('First', '7'),
+        setup('Second', '9'),
+        setup('Answer', ''),
+      ]),
+    ]);
+    final answer = find.byKey(ValueKey('value ${kit.id('line 2')}'));
+    await tap(t, answer);
+    await type(t, '=First*2');
+    await key(t, .enter);
+    expect(linesOf(0).last.value, '14');
+    await tap(t, answer);
+    await type(t, '=Sec');
+    await key(t, .tab);
+    await type(t, '${textIn(t, value()).controller.text}*2');
+    await key(t, .enter);
+    expect(linesOf(0).last.value, '18');
+  });
+
   testWidgets('Calculation values accept decimal commas and local names', (
     tester,
   ) async {
