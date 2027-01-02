@@ -404,8 +404,16 @@ fn an_agent_proposes_a_move_and_learns_nothing_of_a_table_it_may_not_open() {
     w.cli(actor.clone(), "row move", moving(true)).unwrap();
     assert_eq!(w.history(None, 100).unwrap().len(), steps);
     let asked = w.cli(actor.clone(), "row move", moving(false)).unwrap().0;
-    let proposal = asked["proposal"].as_str().and_then(ProposalId::parse);
-    let moved = w.approve(&owner(), &Permission::Owner, &proposal.unwrap());
+    let proposal = ProposalId::parse(asked["proposal"].as_str().unwrap()).unwrap();
+    set_cell(&mut w, &tickets, &id, &internal, text("Call first"));
+    let stale = w.approve(&owner(), &Permission::Owner, &proposal);
+    assert!(matches!(stale, Err(Error::Refused(_))));
+    assert_eq!(
+        w.rows(&tickets, &all()).unwrap().rows[0].cell(&internal),
+        Some(&text("Call first"))
+    );
+    w.undo(&owner()).unwrap();
+    let moved = w.approve(&owner(), &Permission::Owner, &proposal);
     let moved = moved.unwrap().action;
     let there = w.rows(&requests, &all()).unwrap().rows;
     assert_eq!(there[0].cell(&weight), Some(&Cell::Number(5.0)));

@@ -164,6 +164,17 @@ fn replaced<'a>(steps: &'a [Staged]) -> Replaced<'a> {
                     }
                 }
             }
+            Mutation::MoveRows {
+                from, rows, fields, ..
+            } => {
+                for (field, how) in fields {
+                    if *how == crate::FieldMove::LeaveOut {
+                        for row in rows {
+                            note(from, row, Input::Cell(field));
+                        }
+                    }
+                }
+            }
             Mutation::RemoveRow { block, row } => note(block, row, Input::Row),
             Mutation::RemoveRows { block, rows } => {
                 for row in rows {
