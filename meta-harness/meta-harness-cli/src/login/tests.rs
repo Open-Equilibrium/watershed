@@ -10,6 +10,37 @@ fn plan(dir: &Path, home: &str) -> Plan {
     .unwrap()
 }
 
+fn active(arguments: String) -> Task {
+    Task {
+        arguments,
+        active: true,
+    }
+}
+
+impl Manager {
+    pub(crate) fn existing_task(local: &Path, plan: &Plan) -> Self {
+        Self::simulated_task(local, Some(plan)).0
+    }
+
+    pub(crate) fn simulated_task(
+        local: &Path,
+        plan: Option<&Plan>,
+    ) -> (Self, impl Fn(Option<&Plan>) + use<>) {
+        use std::sync::{Arc, Mutex};
+        let live = Arc::new(Mutex::new(None));
+        let query = live.clone();
+        let manager = Self::task_scheduler(local, move || Ok(query.lock().unwrap().clone()));
+        let register = move |plan: Option<&Plan>| {
+            *live.lock().unwrap() = plan.map(|plan| active(task_arguments(plan)));
+        };
+        register(plan);
+        if let Some(plan) = plan {
+            put(&manager.file, manager.encode(&task_of(plan)));
+        }
+        (manager, register)
+    }
+}
+
 fn attempt(
     manager: &Manager,
     plan: &Plan,
@@ -122,7 +153,7 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
             })
             .unwrap();
         assert_eq!(
-            manager.recorded_home(),
+            manager.recorded_home(&plan.program),
             Ok(Some(plan.home)),
             "{:?}",
             manager.file
@@ -130,7 +161,7 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
     }
     let systemd = Manager::systemd(&dir.join("config"));
     put(&systemd.file, "[Service]\nExecStart=/bin/meta serve\n");
-    assert!(systemd.recorded_home().is_err());
+    assert!(systemd.recorded_home(&dir.join("bin/meta")).is_err());
 }
 
 #[cfg(unix)]
@@ -303,7 +334,7 @@ fn a_failed_replacement_restores_and_restarts_the_previous_service() {
             .unwrap()
             .ends_with("restart meta-harness.service")
     );
-    assert_eq!(manager.recorded_home(), Ok(Some(old.home)));
+    assert_eq!(manager.recorded_home(&old.program), Ok(Some(old.home)));
 }
 
 #[test]
@@ -327,7 +358,9 @@ fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded
     assert_eq!(std::fs::read(&task.file).unwrap(), saved);
     let args = task_arguments(&plan);
     let deleted = dir.join("deleted");
-    let task = Manager::task_scheduler(&dir, move || Ok((!deleted.exists()).then(|| args.clone())));
+    let task = Manager::task_scheduler(&dir, move || {
+        Ok((!deleted.exists()).then(|| active(args.clone())))
+    });
     let warnings = task
         .uninstall(launcher, |step| {
             if step.args[0] == "/Delete" {
@@ -458,7 +491,7 @@ fn the_registered_task_must_match_the_recorded_action_and_installation() {
     assert!(manager.checked_task(None).is_err());
     let other = Plan::new(dir.join("elsewhere/meta"), plan.home, |_| None).unwrap();
     let saved = std::fs::read(&manager.file).unwrap();
-    let manager = Manager::task_scheduler(&dir, move || Ok(Some(args.clone())));
+    let manager = Manager::task_scheduler(&dir, move || Ok(Some(active(args.clone()))));
     assert!(
         manager
             .install(&other, |_| panic!("the task stays"))
@@ -470,26 +503,20 @@ fn the_registered_task_must_match_the_recorded_action_and_installation() {
 #[test]
 fn an_interrupted_task_replacement_is_carried_on_from_either_definition() {
     use std::panic::{AssertUnwindSafe, catch_unwind};
-    use std::sync::{Arc, Mutex};
     for (registered, removes) in [(false, false), (false, true), (true, false), (true, true)] {
         let dir = Dir::new();
         let (old, new) = (plan(&dir, "old"), plan(&dir, "new"));
-        Manager::existing_task(&dir, &old);
-        let live = Arc::new(Mutex::new(Some(task_arguments(&old))));
-        let asked = Arc::clone(&live);
-        let manager = Manager::task_scheduler(&dir, move || Ok(asked.lock().unwrap().clone()));
+        let (manager, register) = Manager::simulated_task(&dir, Some(&old));
         let act = |step: &Step| {
-            let mut live = live.lock().unwrap();
             match step.args[0].as_str() {
                 "/Create" => {
                     let xml = std::fs::read(&step.args[4]).unwrap();
-                    let known = [&old, &new].map(task_arguments);
-                    let made = known
-                        .iter()
-                        .find(|args| manager.encode(&task_xml(args)) == xml);
-                    *live = Some(made.unwrap().clone());
+                    let made = [&old, &new]
+                        .into_iter()
+                        .find(|plan| manager.encode(&task_of(plan)) == xml);
+                    register(Some(made.unwrap()));
                 }
-                "/Delete" => *live = None,
+                "/Delete" => register(None),
                 _ => {}
             }
             Ok(())
@@ -503,17 +530,24 @@ fn an_interrupted_task_replacement_is_carried_on_from_either_definition() {
         }));
         assert!(cut.is_err());
         let home = if registered { &new.home } else { &old.home };
-        assert_eq!(manager.recorded_home().unwrap().as_ref(), Some(home));
-        assert_eq!(manager.task_launcher().unwrap(), Some(new.program.clone()));
+        assert_eq!(
+            manager.recorded_home(&new.program).unwrap().as_ref(),
+            Some(home)
+        );
+        assert_eq!(
+            manager.launcher(|| Ok(new.program.clone())).unwrap(),
+            Some(new.program.clone())
+        );
         if removes {
             manager.uninstall(|| Ok(new.program.clone()), act).unwrap();
-            assert_eq!(*live.lock().unwrap(), None);
+            assert_eq!(manager.launcher(|| Ok(new.program.clone())).unwrap(), None);
         } else {
             manager.install(&new, act).unwrap();
-            assert_eq!(manager.recorded_home().unwrap(), Some(new.home));
+            assert_eq!(manager.recorded_home(&new.program).unwrap(), Some(new.home));
         }
         let left = std::fs::read_dir(manager.file.parent().unwrap()).unwrap();
-        assert_eq!(left.count(), usize::from(!removes));
+        assert!(manager.file.with_extension("lock").is_file());
+        assert_eq!(left.count(), 1 + usize::from(!removes));
     }
 }
 
@@ -525,8 +559,8 @@ fn only_an_explicit_successful_absence_allows_a_fresh_task() {
         assert!(task_reply(true, reply).is_err());
     }
     let args = task_arguments(&plan(&Dir::new(), "data"));
-    let reply = serde_json::to_string(&args).unwrap();
-    assert_eq!(task_reply(true, &reply), Ok(Some(args)));
+    let reply = serde_json::json!({"arguments":args,"active":true});
+    assert_eq!(task_reply(true, &reply.to_string()), Ok(Some(active(args))));
 }
 
 #[test]
@@ -548,8 +582,8 @@ fn only_the_registered_task_of_this_installation_is_removed() {
         }
         let manager = Manager::task_scheduler(&dir, move || match change {
             "query failed" => Err("unavailable".to_owned()),
-            "foreign" => Ok(Some(args.replace("data", "elsewhere"))),
-            _ => Ok(Some(args.clone())),
+            "foreign" => Ok(Some(active(args.replace("data", "elsewhere")))),
+            _ => Ok(Some(active(args.clone()))),
         });
         let mut ran = Vec::new();
         let result = manager.uninstall(
@@ -604,7 +638,7 @@ fn an_unconfirmed_task_deletion_keeps_the_ownership_record() {
         let attempted = dir.join("attempted");
         let manager = Manager::task_scheduler(&dir, move || {
             if !attempted.exists() {
-                return Ok(Some(args.clone()));
+                return Ok(Some(active(args.clone())));
             }
             if confirmed {
                 Ok(None)
@@ -633,4 +667,125 @@ fn an_unconfirmed_task_deletion_keeps_the_ownership_record() {
             assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
         }
     }
+}
+
+#[test]
+fn a_failed_install_never_registers_a_retired_task_from_saved_xml() {
+    let dir = Dir::new();
+    Manager::existing_task(&dir, &plan(&dir, "retired"));
+    let (manager, register) = Manager::simulated_task(&dir, None);
+    let saved = std::fs::read(&manager.file).unwrap();
+    let mut actions = Vec::new();
+    let new = plan(&dir, "new");
+    let failed = manager.install(&new, |step| {
+        actions.push(step.args[0].clone());
+        match step.args[0].as_str() {
+            "/Create" => register(Some(&new)),
+            "/Delete" => register(None),
+            "/Run" => return Err("start failed".into()),
+            _ => {}
+        }
+        Ok(())
+    });
+    assert!(failed.is_err());
+    assert_eq!(actions, ["/Create", "/Run", "/End", "/Delete"]);
+    assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
+}
+
+#[test]
+fn a_damaged_login_file_stays_in_place_with_steps_to_recover() {
+    let dir = Dir::new();
+    for (manager, inspect, stop) in [
+        (
+            Manager::launchd(&dir, 501),
+            "launchctl print",
+            "launchctl bootout",
+        ),
+        (
+            Manager::systemd(&dir),
+            "systemctl --user show",
+            "systemctl --user stop",
+        ),
+    ] {
+        let launcher = dir.join("Pat's install/bin/meta");
+        put(&manager.file, "<");
+        for error in [
+            manager.recorded_home(&launcher).unwrap_err(),
+            manager
+                .uninstall(|| Ok(launcher.clone()), |_| unreachable!())
+                .unwrap_err(),
+        ] {
+            let command = format!(
+                r"'{}' service install",
+                launcher.display().to_string().replace('\'', r"'\''")
+            );
+            for step in [inspect, stop, "META_HARNESS_HOME", &command] {
+                assert!(error.contains(step), "{error}");
+            }
+        }
+        assert_eq!(read(&manager.file), "<");
+    }
+}
+
+#[test]
+fn rollback_leaves_a_replacement_task_alone() {
+    for changed_after in ["/Run", "/End", "/Delete", "/Create"] {
+        let dir = Dir::new();
+        let old = plan(&dir, "old");
+        let new = plan(&dir, "new");
+        let other = plan(&dir.join("other"), "data");
+        let (manager, register) = Manager::simulated_task(&dir, Some(&old));
+        let mut rollback = false;
+        let mut changed = false;
+        let failure = manager
+            .install(&new, |step| {
+                assert!(!changed, "{step:?}");
+                let command = step.args[0].as_str();
+                match command {
+                    "/Create" => register(Some(if rollback { &old } else { &new })),
+                    "/Delete" => register(None),
+                    "/Run" => rollback = true,
+                    _ => {}
+                }
+                if rollback && command == changed_after {
+                    changed = true;
+                    register(Some(&other));
+                    put(&manager.file, manager.encode(&task_of(&other)));
+                }
+                if command == "/Run" {
+                    Err("start failed".into())
+                } else {
+                    Ok(())
+                }
+            })
+            .unwrap_err();
+        assert!(failure.contains("task"), "{failure}");
+        assert!(manager.locked_task_at(&other.program).unwrap().1.is_some());
+    }
+}
+
+#[test]
+fn two_prefixes_cannot_replace_the_same_pending_task() {
+    let dir = Dir::new();
+    let manager = Manager::task_scheduler(&dir, || Ok(None));
+    let other = Manager::task_scheduler(&dir, || Ok(None));
+    let first = plan(&dir, "first");
+    manager
+        .install(&first, |step| {
+            if step.args[0] == "/Create" {
+                let second = plan(&dir.join("other"), "second");
+                assert!(other.install(&second, |_| Ok(())).is_err());
+                assert!(
+                    other
+                        .uninstall(|| Ok(second.program.clone()), |_| Ok(()))
+                        .is_err()
+                );
+            }
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        manager.recorded_home(&first.program).unwrap(),
+        Some(first.home)
+    );
 }
