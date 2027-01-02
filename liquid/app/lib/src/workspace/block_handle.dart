@@ -465,6 +465,17 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
         child: OverlayPortal.overlayChildLayoutBuilder(
           controller: _handle,
           overlayChildBuilder: (context, info) {
+            final slot = this.context.findRenderObject()!;
+            final viewport = RenderAbstractViewport.of(slot);
+            final center = MatrixUtils.transformPoint(
+              slot.getTransformTo(viewport),
+              Offset(0, _line),
+            );
+            if (!viewport.paintBounds
+                .deflate(_handleSize / 2)
+                .contains(center)) {
+              return const SizedBox.shrink();
+            }
             afterBuild(_measure);
             final Offset(:dx, :dy) = MatrixUtils.transformPoint(
               info.childPaintTransform,

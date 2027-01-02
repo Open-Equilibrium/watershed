@@ -79,6 +79,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('a selected handle stays inside the Page viewport', (
+    tester,
+  ) async {
+    await kit.show(tester, [const TextPart('Plan'), TextPart('Line\n' * 100)]);
+    final first = views().first;
+    await select(tester, first);
+    final scroll = Scrollable.of(tester.element(slot(first)));
+    final top = tester.getTopLeft(find.byWidget(scroll.widget)).dy;
+    scroll.position.jumpTo(tester.getCenter(handle(first)).dy - top + 8);
+    await tester.pumpAndSettle();
+    expectNone(handle(first).hitTestable());
+  });
+
   List<String> order() => [for (final view in views()) view.id];
 
   testWidgets('dragging the handle moves the Block between others in Page '
