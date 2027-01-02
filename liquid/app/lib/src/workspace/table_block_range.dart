@@ -179,6 +179,7 @@ extension _TableBlockRange on _TableBlockState {
     final CellRange(:top, :left, :height, :width) = range;
     final picked = _picked(range);
     final into = _cells.target;
+    final following = _cells.following;
     final state = _state;
     final tab = _tab.id;
     final fill = _newRowCells();
@@ -223,9 +224,17 @@ extension _TableBlockRange on _TableBlockState {
           height: height,
           width: width,
         );
-        final (:ids, :queries) = await picked.picture.span(top, size);
+        final BridgeCellRange cells;
+        if (following == null) {
+          final (:ids, :queries) = await picked.picture.span(top, size);
+          cells = _rangeOver(ids, fields, queries);
+        } else {
+          final row = await following;
+          if (row == null || size > 1) throw changedRows();
+          cells = _rangeOver([BridgeRowId(row: row)], fields);
+        }
         final target = BridgePasteTarget(
-          range: _rangeOver(ids, fields, queries),
+          range: cells,
           height: height,
           width: width,
           grows: !_overTables,

@@ -103,7 +103,6 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   int? _pointed;
   final _entries = <_Entry>[];
   bool _leaving = false;
-  Future<void> _adding = Future.value();
   late final VoidCallback _finished;
 
   TableData get _data => widget.data;
@@ -238,9 +237,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
     });
     final cells = {...?widget.offered[table], ...named};
     final (data, filters) = (_data, widget.filters);
-    _adding = data.views.state.track(
-      _adding.then((_) => _send(entry, data, table, cells, filters)),
-    );
+    data.views.state.track(_send(entry, data, table, cells, filters));
   }
 
   Future<void> _send(

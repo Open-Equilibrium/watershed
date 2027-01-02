@@ -73,8 +73,8 @@ class const TableWriter(
   Future<BridgeApplied> write(BridgeMutation change, {bool inTurn = false}) =>
       views.write(change, const [], inTurn: inTurn);
 
-  Future<BridgeApplied> ask(BridgeMutation change) =>
-      views.write(change, const [], shouldReport: unreported);
+  Future<BridgeApplied> ask(BridgeMutation change, {bool inTurn = false}) =>
+      views.write(change, const [], inTurn: inTurn, shouldReport: unreported);
 
   Future<void> _pending(
     String row,
@@ -82,6 +82,7 @@ class const TableWriter(
     BridgeCell? cell,
     Future<BridgeApplied?> Function(BridgeCell? from) write, {
     bool whole = true,
+    bool inTurn = false,
     BridgeCell? from,
     String? typed,
   }) => views.state.pendingValues.add(
@@ -90,6 +91,7 @@ class const TableWriter(
     cell,
     write,
     whole: whole,
+    inTurn: inTurn,
     kind: from == null
         ? null
         : switch (this) {
@@ -106,6 +108,7 @@ class const TableWriter(
     BridgeCell cell, {
     BridgeCell? from,
     String? typed,
+    bool inTurn = false,
   }) async {
     BridgeApplied? applied;
     await _pending(
@@ -120,6 +123,7 @@ class const TableWriter(
       ),
       from: from,
       typed: typed,
+      inTurn: inTurn,
     );
     return applied;
   }
@@ -551,16 +555,24 @@ class TableData(
     String row,
     BridgeField field,
     String text,
-    BridgeCell? from, [
+    BridgeCell? from, {
     BridgeCell? value,
-  ]) async {
+    bool inTurn = false,
+  }) async {
     if (!field.found) {
       value ??= text.isEmpty ? emptyValue : textValue(.text, text);
-      await setCell(row, field.id, value, from: from, typed: text);
+      await setCell(
+        row,
+        field.id,
+        value,
+        from: from,
+        typed: text,
+        inTurn: inTurn,
+      );
       return;
     }
     try {
-      await typeFound(row, field.id, text, from: from);
+      await typeFound(row, field.id, text, from: from, inTurn: inTurn);
     } on Object catch (error) {
       views.state.refused(error);
       rethrow;
@@ -572,6 +584,7 @@ class TableData(
     String field,
     String text, {
     BridgeCell? from,
+    bool inTurn = false,
   }) async {
     BridgeTyped? typed;
     await _pending(
@@ -594,6 +607,7 @@ class TableData(
       )).applied,
       from: from,
       typed: text,
+      inTurn: inTurn,
     );
     return typed;
   }
