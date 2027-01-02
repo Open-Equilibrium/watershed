@@ -163,7 +163,9 @@ async fn carrier(home: &remote::Host, url: &str) -> remote::Host {
     let host = remote::Host::connect_to(url, &paired.token, "carrier")
         .await
         .unwrap();
-    host.t3_pairing("Another machine").await.unwrap();
+    host.t3_pairing("Another machine", Access::Auto)
+        .await
+        .unwrap();
     host
 }
 

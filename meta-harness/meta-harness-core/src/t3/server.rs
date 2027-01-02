@@ -106,6 +106,15 @@ impl Server {
         ))
     }
 
+    pub fn running(&self) -> impl Fn() -> bool + Send + Sync + 'static {
+        let stage = self.process.stage.clone();
+        let pid = self.process.pid;
+        move || {
+            *stage.borrow() == Stage::Running
+                && matches!(crate::platform::process(pid), Ok(Some(_)))
+        }
+    }
+
     pub fn issuer(
         &self,
     ) -> impl Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync + 'static {

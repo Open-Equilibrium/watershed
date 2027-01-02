@@ -238,9 +238,11 @@ async fn a_refused_connection_says_why_and_is_not_retried() {
         let url = refusing_peer(reply).await;
         let home = Dir::new();
         let reply = if local {
+            let lock = std::fs::File::create(home.join("service.lock")).unwrap();
+            lock.try_lock().unwrap();
             put(
                 home.join(crate::service::CONNECTION_FILE),
-                json!({"url":url,"token":"token"}).to_string(),
+                json!({"url":url,"token":"token","pid":std::process::id()}).to_string(),
             );
             Host::connect(&home, "test").await
         } else {
@@ -403,4 +405,24 @@ async fn a_host_that_starts_a_requested_thread_under_another_id_is_refused() {
             && error.contains("not as thread-0123456789abcdef01234567")
             && error.contains("update")
     );
+}
+
+#[tokio::test]
+async fn a_connection_file_requires_the_service_lock() {
+    let home = Dir::new();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    put(
+        home.join(crate::service::CONNECTION_FILE),
+        json!({"url":url,"token":"test","pid":std::process::id()}).to_string(),
+    );
+    let lock = std::fs::File::create(home.join("service.lock")).unwrap();
+    tokio::select! {
+        result = Host::connect(&home, "test") => assert!(result.err().unwrap().contains("not running")),
+        _ = listener.accept() => panic!("connected without a service lock"),
+    }
+    lock.try_lock().unwrap();
+    std::fs::remove_file(home.join(crate::service::CONNECTION_FILE)).unwrap();
+    let error = Host::connect(&home, "test").await.err().unwrap();
+    assert!(connection_lost(&error) && !error.contains("not running"));
 }

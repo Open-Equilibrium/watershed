@@ -1,15 +1,19 @@
 import base64
+import fcntl
 import hashlib
 import json
+import os
 import pathlib
 import socket
 import struct
 import sys
 
 home = pathlib.Path(sys.argv[1])
+lock = (home / "service.lock").open("a")
+fcntl.flock(lock, fcntl.LOCK_EX)
 listener = socket.create_server(("127.0.0.1", 0))
 port = listener.getsockname()[1]
-connection = {"url": f"ws://127.0.0.1:{port}", "token": "test"}
+connection = {"url": f"ws://127.0.0.1:{port}", "token": "test", "pid": os.getpid()}
 (home / "connection.json").write_text(json.dumps(connection))
 print("ready", flush=True)
 stream = listener.accept()[0].makefile("rwb")

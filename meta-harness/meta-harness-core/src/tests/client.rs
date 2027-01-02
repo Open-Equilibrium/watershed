@@ -39,7 +39,7 @@ async fn closing_a_client_drops_a_reconnect_that_is_still_opening() {
     let origin = format!("http://{}", listener.local_addr().unwrap());
     let issue = || -> BoxFuture<'static, _> { Box::pin(async { Ok("token".to_owned()) }) };
     let first = async { accept_async(listener.accept().await.unwrap().0).await };
-    let (client, socket) = tokio::join!(Client::connect(&origin, issue), first);
+    let (client, socket) = tokio::join!(Client::connect(&origin, issue, || true), first);
     drop(socket);
     let mut next = listener.accept().await.unwrap().0;
     assert!(next.read(&mut [0; 4096]).await.unwrap() > 0);

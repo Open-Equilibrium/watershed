@@ -210,7 +210,7 @@ impl Fake {
     #[cfg(test)]
     pub(crate) async fn client(&self) -> Client {
         let issue = || -> BoxFuture<'static, _> { Box::pin(async { Ok("token".to_owned()) }) };
-        let client = Client::connect(&self.origin, issue).await.unwrap();
+        let client = Client::connect(&self.origin, issue, || true).await.unwrap();
         self.clients.lock().unwrap().push(client.clone());
         client
     }

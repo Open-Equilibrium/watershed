@@ -5,7 +5,7 @@ use crate::{AgentCarry, CarriedTools, Secret};
 
 requests! {
     HostsCall of Host {
-        [Nothing] T3Pairing { label: String } => t3_pairing -> T3Pairing;
+        [Nothing] T3Pairing { label: String, access: Access } => t3_pairing -> T3Pairing;
         [Nothing] Carry { thread: String, job: String, carry: Box<AgentCarry> } => submit_agent -> crate::AutomationTransferStatus;
         [Nothing] CarryTools { thread: String, tools: CarriedTools } => carry_tools -> ();
         [Nothing] Adopted { thread: String, handoff: String, job: String }
