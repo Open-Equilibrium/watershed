@@ -3,9 +3,9 @@ use std::sync::Arc;
 use liquid_channel::Failure;
 use serde_json::{Value, json};
 
-use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
+use crate::cli::{Answer, Call, answer, missing, sorting, usage};
 use crate::cli_table::{readable_field, sorted_by};
-use crate::cli_view::{column_named, wanted};
+use crate::cli_view::{chosen_tab, column_named, wanted};
 use crate::database::{Database, Field};
 use crate::database_query::Filter;
 use crate::joined_query::Plan;
@@ -71,9 +71,17 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn shape(&mut self, call: &Call, shown: &Shown, setup: &mut TabSetup) -> Result<(), Failure> {
+    fn shape(
+        &mut self,
+        call: &Call,
+        shown: &Shown,
+        setup: &mut TabSetup,
+        new: bool,
+    ) -> Result<(), Failure> {
+        let layout = setup.layout;
         let group = setup.group.clone();
-        for cleared in call.strings("clear")? {
+        let cleared = call.strings("clear")?;
+        for &cleared in &cleared {
             match cleared {
                 "group" => setup.group = None,
                 "date" => setup.date = None,
@@ -113,9 +121,14 @@ impl<S: Store> Workspace<S> {
         if setup.group != group {
             setup.folded.clear();
         }
+        let needs = |key| new || setup.layout != layout || cleared.contains(&key);
         match setup.layout {
-            Layout::Board if setup.group.is_none() => Err(usage("A board needs --group.")),
-            Layout::Calendar if setup.date.is_none() => Err(usage("A calendar needs --date.")),
+            Layout::Board if needs("group") && setup.group.is_none() => {
+                Err(usage("A board needs --group."))
+            }
+            Layout::Calendar if needs("date") && setup.date.is_none() => {
+                Err(usage("A calendar needs --date."))
+            }
             _ => Ok(()),
         }
     }
@@ -125,7 +138,7 @@ impl<S: Store> Workspace<S> {
             .text("layout")?
             .map_or(Ok(Layout::Table), layout_named)?;
         let mut setup = TabSetup::of(layout);
-        self.shape(call, shown, &mut setup)?;
+        self.shape(call, shown, &mut setup, true)?;
         Ok(setup)
     }
 
@@ -170,18 +183,13 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn view_set(&mut self, call: &mut Call) -> Answer {
         let (page, view) = self.view_named(call)?;
         let (shown, tabs) = self.shown_in(call, &page, &view)?;
-        let named = tabs
-            .iter()
-            .map(|tab| (tab.id.clone(), tab.setup.name.clone()));
-        let tab = match (call.text("tab")?, tabs.as_slice()) {
-            (Some(given), _) => pick(given, "tab", named.collect())?,
-            (None, [only]) => only.id.clone(),
-            (None, _) => return Err(usage("This View has several tabs. Name one with --tab.")),
-        };
-        let known = tabs.into_iter().find(|known| known.id == tab);
-        let was = known.map_or_else(|| TabSetup::of(Layout::Table), |known| known.setup);
+        let Tab {
+            id: tab,
+            setup: was,
+            ..
+        } = chosen_tab(call, tabs)?;
         let mut now = was.clone();
-        self.shape(call, &shown, &mut now)?;
+        self.shape(call, &shown, &mut now, false)?;
         if let Some(name) = call.text("name")? {
             now.name = name.to_owned();
         }
