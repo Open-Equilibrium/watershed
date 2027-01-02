@@ -1070,7 +1070,7 @@ class SectionBlockState()
         break;
       }
       final lower = source.toLowerCase();
-      final used = known.where((s) => lower.contains(s.name.toLowerCase()));
+      final used = known.where((s) => lower.contains(s.lower));
       _issue = resolveNames(source, used).$2;
     } on Object catch (error) {
       if (!mounted || !identical(_expression, range)) return;
