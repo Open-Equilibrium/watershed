@@ -827,6 +827,12 @@ fn only_a_person_on_this_device_switches_it_on() {
         "{told}"
     );
     let all = liquid_core::Permission::Owner;
+    assert!(matches!(
+        t.w.approve(&owner(), &all, &held),
+        Err(Error::Refused(_))
+    ));
+    assert!(t.stored().on);
+    allow_role(&mut t.w, Template::CanView.id());
     t.w.approve(&owner(), &all, &held).unwrap();
     assert!(!t.stored().on, "approving is not switching on");
     t.switch(true);

@@ -378,6 +378,9 @@ fn an_agent_builds_nothing_on_a_table_its_role_cannot_read() {
     let (tasks, _) = table(&mut desk.w, &page, "Tasks");
     let boss = field(&mut desk.w, &tasks, "Boss", FieldKind::Link);
     set_field_link(&mut desk.w, &tasks, &boss, &pay);
+    let linked = Cell::Links(vec![row(&mut desk.w, &pay)]);
+    let filled = filled_row(&mut desk.w, &tasks, &boss, linked.clone());
+    let empty = row(&mut desk.w, &tasks);
     let cost = field(&mut desk.w, &tasks, "Cost", FieldKind::Formula);
     let formula = formula_change(&tasks, &cost, &format!("SUM({{{boss}}}.{{{rate}}})"));
     apply(&mut desk.w, formula).unwrap();
@@ -385,6 +388,15 @@ fn an_agent_builds_nothing_on_a_table_its_role_cannot_read() {
     let narrow = role(&mut desk.w, vec![grant], Sensitive::ALL.into());
     allow_role(&mut desk.w, narrow);
     let actions = desk.w.history(None, 100).unwrap().len();
+    for id in [filled, empty] {
+        let line = json!({"id": id, "cells": {"Boss": null}});
+        let args = json!({"table": "Tasks", "text": line.to_string()});
+        assert_eq!(desk.liq("row set", args).unwrap_err().code, "denied");
+    }
+    assert_eq!(
+        desk.w.rows(&tasks, &all()).unwrap().rows[0].cell(&boss),
+        Some(&linked)
+    );
     let formula = |formula: &str| json!({"table": "Tasks", "name": "F", "kind": "formula", "formula": formula});
     let view = json!({"page": page.to_string(), "table": "Tasks"});
     let shown = |key: &str, value: Value| {
@@ -839,4 +851,61 @@ fn an_id_says_which_field_a_condition_turns_round() {
     let rows = desk.liq("table rows", rows).unwrap();
     assert_eq!(rows["rows"].as_array().unwrap().len(), 1);
     assert_eq!(rows["rows"][0]["cells"]["Ticket"], "Door");
+}
+
+#[test]
+fn a_role_cannot_remove_or_replace_hidden_view_settings() {
+    for joined in [false, true] {
+        let mut desk = Desk::new(Template::CanEdit);
+        let page = desk.page.clone();
+        let (tasks, view) = table(&mut desk.w, &page, "Tasks");
+        let secrets = area(&mut desk.w, "Secrets");
+        let pay = table_in_area(&mut desk.w, &secrets, "Pay");
+        let rate = field(&mut desk.w, &pay, "Rate", FieldKind::Number);
+        let boss = field(&mut desk.w, &tasks, "Boss", FieldKind::Link);
+        set_field_link(&mut desk.w, &tasks, &boss, &pay);
+        let cost = field(&mut desk.w, &tasks, "Cost", FieldKind::Formula);
+        let formula = formula_change(&tasks, &cost, &format!("SUM({{{pay}.{rate}}})"));
+        apply(&mut desk.w, formula).unwrap();
+        field(&mut desk.w, &tasks, "Hours", FieldKind::Number);
+        if joined {
+            let bugs = table_in_area(&mut desk.w, &desk.area, "Bugs");
+            apply(&mut desk.w, view_tables(&page, &view, vec![tasks, bugs])).unwrap();
+        }
+        let setup =
+            json!({"view": view, "group": "Boss", "where": ["Cost:above=1"], "sort": ["Cost"]});
+        desk.liq("view set", setup).unwrap();
+        let grant = grant(Target::Area(desk.area.clone()), EDIT);
+        let narrow = role(&mut desk.w, vec![grant], vec![]);
+        allow_role(&mut desk.w, narrow);
+        let before = desk.w.view(&page, &view).unwrap().unwrap().tabs;
+        for (key, value) in [
+            ("where", json!(["Hours=1"])),
+            ("sort", json!(["Hours"])),
+            ("group", json!("Hours")),
+        ] {
+            for args in [
+                json!({"view": view, "clear": [key]}),
+                json!({"view": view, (key): value}),
+            ] {
+                assert_eq!(desk.liq("view set", args).unwrap_err().code, "denied");
+            }
+        }
+        assert_eq!(desk.w.view(&page, &view).unwrap().unwrap().tabs, before);
+    }
+}
+
+#[test]
+fn a_page_omits_the_name_of_an_unreadable_table_view() {
+    let mut desk = Desk::new(Template::CanEdit);
+    let secrets = area(&mut desk.w, "Secrets");
+    table_in_area(&mut desk.w, &secrets, "Payroll");
+    desk.liq("view new", json!({"page": desk.page, "table": "Payroll"}))
+        .unwrap();
+    let grant = grant(Target::Area(desk.area.clone()), EDIT);
+    let narrow = role(&mut desk.w, vec![grant], vec![]);
+    allow_role(&mut desk.w, narrow);
+    let read = desk.liq("page read", json!({"page": desk.page})).unwrap();
+    assert_eq!(read["left_out"].as_array().unwrap().len(), 1);
+    assert!(!read.to_string().contains("Payroll"));
 }
