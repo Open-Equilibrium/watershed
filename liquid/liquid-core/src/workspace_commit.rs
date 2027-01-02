@@ -566,13 +566,21 @@ impl<S: Store> Workspace<S> {
         }
         #[cfg(debug_assertions)]
         let returns = !matches!(action.operation, Operation::Mutation(_));
+        let writer = if recorded.app_pressed {
+            Some(crate::history::DateWriter::Person)
+        } else {
+            action.date_writer()
+        };
         for document in touched {
             let Some(loaded) = self.docs.get_mut(document) else {
                 continue;
             };
             let options = || {
                 CommitOptions::default()
-                    .with_message(header(&action, matches!(document, Document::Table(_))))
+                    .with_message(header(
+                        &action,
+                        writer.filter(|_| matches!(document, Document::Table(_))),
+                    ))
                     .with_time(time)
             };
             let is_new = loaded.chunks == 0
@@ -592,7 +600,7 @@ impl<S: Store> Workspace<S> {
             crate::root_map::check(document, &mut loaded.doc, &hash, returns);
             action.changes.push((document.clone(), hash));
             if !action.quiet
-                && action.date_writer().is_none()
+                && writer.is_none()
                 && let Document::Table(table) = document
             {
                 let mut fields = std::collections::HashSet::new();

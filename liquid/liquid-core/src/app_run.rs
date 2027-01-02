@@ -14,7 +14,7 @@ use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::row_json::row_fields;
 use crate::store::Store;
-use crate::workspace::{Loaded, Workspace, Written};
+use crate::workspace::{Loaded, Recorded, Workspace, Written};
 use crate::workspace_commit::trigger;
 use crate::zone::Moment;
 use crate::{
@@ -442,7 +442,7 @@ impl<S: Store> Workspace<S> {
             unasked,
             ..
         } = pending;
-        let starts = !unasked && starts_automations(&call.actor);
+        let starts = !unasked && approver.is_none() && starts_automations(&call.actor);
         touched.sort_by_key(Document::key);
         touched.dedup();
         let unchanged = touched.iter().all(|document| {
@@ -486,7 +486,17 @@ impl<S: Store> Workspace<S> {
         if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);
         }
-        self.record(record, &touched, Vec::new(), index, &mut changed)?;
+        let recorded = Recorded {
+            app_pressed: starts,
+            ..Recorded::default()
+        };
+        self.record_noted(
+            record,
+            &touched,
+            (Vec::new(), recorded),
+            index,
+            &mut changed,
+        )?;
         self.settle_files(&mut changed);
         let ran = self.run_fired(starts, &fired, &id, &mut changed);
         Ok(Some(Applied {

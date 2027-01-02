@@ -2371,3 +2371,34 @@ fn one_app_action_triggers_each_rule_once_on_the_final_value() {
         assert_eq!(run.applied.unwrap().ran.len(), runs);
     }
 }
+
+#[cfg(feature = "test-clock")]
+#[test]
+fn only_a_persons_press_in_an_app_schedules_a_date() {
+    let (mut w, _, page) = app_workspace();
+    let later = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(48);
+    let date = jiff::tz::TimeZone::UTC.to_datetime(later).date();
+    let source = LABELLED.replace("name:\"x\"", &format!("name:\"x\",due:\"{date}\""));
+    let (app, _) = create_app(&mut w, &page, &source);
+    let table = table_id(&mut w, "Tickets");
+    let fields = w.database(&table).unwrap().unwrap().fields;
+    let due = fields.into_iter().find(|f| f.name == "due").unwrap().id;
+    let trigger = Trigger::DateComes(table.clone(), due, 540);
+    let id = automate(&mut w, rule("Remind", trigger, vec![notify("Due")]));
+    apply(&mut w, switch_on(&id)).unwrap();
+    let args = json!({"labels":[]});
+    let mut lease = w
+        .lease_action(&page, &app, &owner_call(), "add", args.clone(), None)
+        .unwrap();
+    let worker = lease.prepare().unwrap();
+    let insert = json!({"op":"insert","table":"Tickets","values":{"due":date.to_string()}});
+    let result = w.answer_app(&mut lease, &insert);
+    w.finish_action(lease, Some(worker), result, false).unwrap();
+    let agent = agent_call(&mut w, Vec::new(), &app);
+    for call in [agent, owner_call()] {
+        w.run_action(&page, &app, &call, "add", args.clone())
+            .unwrap();
+    }
+    assert_eq!(w.rows(&table, &all()).unwrap().count, 3);
+    assert_eq!(w.due_after(4 * 24 * 60).unwrap().len(), 1);
+}

@@ -7,7 +7,7 @@ use automerge::transaction::Transactable;
 use automerge::{ActorId, AutoCommit, Change, ChangeHash, Patch, ROOT, ReadDoc};
 
 use crate::app::{AppRuntime, AppRuntimeSource, Hosted};
-use crate::history::Header;
+use crate::history::{DateWriter, Header};
 use crate::id::{random_bytes, taken};
 use crate::link_index;
 use crate::model::{self, AREAS, NAME, OWNER, PAGES, TABLES};
@@ -251,6 +251,7 @@ impl Written {
 
 #[derive(Default)]
 pub(crate) struct Recorded {
+    pub(crate) app_pressed: bool,
     pub(crate) merged: Vec<(Document, automerge::ChangeHash, Vec<u8>)>,
     pub(crate) writes: Vec<Write>,
     pub(crate) redact: Vec<Action>,
@@ -259,8 +260,8 @@ pub(crate) struct Recorded {
     pub(crate) edited: Vec<(BlockId, RowId)>,
 }
 
-pub(crate) fn header(action: &Action, table: bool) -> String {
-    serde_json::to_string(&Header::of(action, table)).expect("a serializable header")
+pub(crate) fn header(action: &Action, date_writer: Option<DateWriter>) -> String {
+    serde_json::to_string(&Header::of(action, date_writer)).expect("a serializable header")
 }
 
 fn table_of(document: &Document) -> Option<&BlockId> {
