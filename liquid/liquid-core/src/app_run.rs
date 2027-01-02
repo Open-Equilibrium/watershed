@@ -15,12 +15,12 @@ use crate::role::Scope;
 use crate::row_json::row_fields;
 use crate::store::Store;
 use crate::workspace::{Loaded, Recorded, Workspace, Written};
-use crate::workspace_commit::trigger;
+use crate::workspace_commit::Events;
 use crate::zone::Moment;
 use crate::{
     Action, ActionId, Actor, Allows, Applied, AreaId, BlockId, Capability, Cell, Changed, Created,
     Document, Error, Field, FieldId, FieldKind, IndexWrite, MemoryStore, Mutation, Operation,
-    OptionId, Origin, PageId, Permission, Place, Row, RowId, Trigger, Write,
+    OptionId, Origin, PageId, Permission, Place, Row, RowId, Write,
 };
 
 pub use liquid_channel::APP_PAGE_ROWS;
@@ -438,7 +438,7 @@ impl<S: Store> Workspace<S> {
             mut touched,
             mut changed,
             mut index,
-            mut fired,
+            events,
             unasked,
             ..
         } = pending;
@@ -460,8 +460,7 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         changed.dedup();
-        let mut seen = HashSet::new();
-        fired.retain(|event| seen.insert(event.clone()));
+        let fired = events.finish(self).inspect_err(|_| self.rollback())?;
         let id = ActionId::new()?;
         let record = Action {
             id: id.clone(),
@@ -656,7 +655,7 @@ struct Pending {
     touched: Vec<Document>,
     changed: Vec<Changed>,
     index: Vec<IndexWrite>,
-    fired: Vec<(Trigger, RowId)>,
+    events: Events,
     steps: Vec<Staged>,
     held: bool,
     unasked: bool,
@@ -667,13 +666,14 @@ fn track<S: Store>(
     pending: &mut Pending,
     mutation: &Mutation,
 ) -> Result<Option<Created>, Error> {
+    pending.events.before(workspace, mutation)?;
     let written = workspace.write(mutation, false)?;
     if written.touched.is_empty() {
         return Ok(written.created);
     }
     let index = workspace.index_writes(mutation, &written, None)?;
     let created = written.created;
-    pending.fired.extend(trigger(mutation, created.as_ref()));
+    pending.events.created(mutation, created.as_ref());
     pending.touched.extend(written.touched);
     pending.changed.extend(written.changed);
     pending.index.extend(index);
