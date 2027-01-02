@@ -154,7 +154,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     if (value == null && !field.found) return false;
     held.edited = false;
     _data
-        .saveTyped(widget.row.id, field, text, _before[field.id], value)
+        .saveTyped(widget.row.id, field, text, _before[field.id], value: value)
         .onError((_, _) {
           if (mounted && _nodeOf(field.id).hasFocus) held.edited = true;
         });

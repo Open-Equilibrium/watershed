@@ -461,6 +461,7 @@ class CellSelection({
   }
 
   PendingRow? _following;
+  Future<String?>? get following => _following?.id;
   UnsentText? _retry;
   int editVersion = 0;
 

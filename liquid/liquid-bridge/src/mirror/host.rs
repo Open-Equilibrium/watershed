@@ -83,7 +83,7 @@ mirrors! {
         applies,
         created_ms,
     }
-    (list: ScheduledTasks) -> BridgeScheduledTasks { tasks, may_miss, waiting, outside }
+    (list: ScheduledTasks) -> BridgeScheduledTasks { time_zone, tasks, may_miss, waiting, outside }
     (waiting: WaitingRoutine) -> BridgeWaitingRoutine { agent, arrived }
     (task: ScheduledTask) -> BridgeScheduledTask {
         automation: convert::automation(task.automation),

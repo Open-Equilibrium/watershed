@@ -606,7 +606,7 @@ fn spelled(text: &str, order: Order) -> Option<(String, Option<&str>, bool)> {
     let spaced = |it: char| it == '\u{a0}' || it == '\u{202f}' || it == '’' || it == '\'';
     let group = |it: char| match it {
         '.' => order.decimal == ',',
-        ' ' if spaced(order.group) => true,
+        ' ' if spaced(order.group) || decimals.is_some() => true,
         _ => it == order.group || spaced(it),
     };
     let mut separators = whole.chars().filter(|it| !it.is_ascii_digit());

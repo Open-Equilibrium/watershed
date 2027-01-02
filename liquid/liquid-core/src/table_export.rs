@@ -111,13 +111,19 @@ impl ExportPart {
                 .get(range.tables[table].fields[at].as_ref()?)
                 .copied()
         };
+        let source = (0..range.width()).find(|at| {
+            names[*at] == crate::joined::TABLE_NAME
+                && range.tables.iter().all(|table| table.fields[*at].is_none())
+        });
         let columns: Vec<_> = (0..range.width())
             .filter(|at| {
-                (0..shown.len())
-                    .filter_map(|table| field(table, *at))
-                    .any(|field| field.kind != FieldKind::Button)
+                Some(*at) == source
+                    || (0..shown.len())
+                        .filter_map(|table| field(table, *at))
+                        .any(|field| field.kind != FieldKind::Button)
             })
             .collect();
+        let source = columns.iter().position(|at| Some(*at) == source);
         let rows = range.distinct();
         let csv = matches!(format, ExportFormat::Csv);
         let mut book = match format {
@@ -144,19 +150,29 @@ impl ExportPart {
             book.header(&columns, names)?;
         }
         for RangeRow { table, row } in rows {
+            let name = &shown[*table].database.name;
             let row = &shown[*table].rows[row];
             export.pages += usize::from(row.page);
             export.rows += 1;
             let cells = columns.iter().map(|at| field(*table, *at));
             if let Some(book) = &mut book {
-                book.row(export.rows + 1, row, cells.clone())?;
+                book.row(
+                    export.rows + 1,
+                    row,
+                    cells.clone(),
+                    source.map(|at| (at, name.as_str())),
+                )?;
             }
             if csv {
                 write_line(
                     &mut export.text,
-                    cells
-                        .clone()
-                        .map(|field| field.map_or_else(String::new, |field| plain(field, row))),
+                    cells.clone().enumerate().map(|(at, field)| {
+                        if Some(at) == source {
+                            name.clone()
+                        } else {
+                            field.map_or_else(String::new, |field| plain(field, row))
+                        }
+                    }),
                 );
             }
             for field in cells.flatten() {

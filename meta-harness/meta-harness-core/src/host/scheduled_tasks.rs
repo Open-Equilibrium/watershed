@@ -60,6 +60,7 @@ impl TaskEdit {
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct ScheduledTasks {
+    pub time_zone: Option<String>,
     pub tasks: Vec<ScheduledTask>,
     pub may_miss: Vec<MissingRoutines>,
     pub waiting: Vec<WaitingRoutine>,
@@ -95,6 +96,26 @@ impl TaskChange {
     }
 }
 
+pub(crate) fn task_zone(list: &Value) -> Option<String> {
+    let name = list["timeZone"].as_str()?;
+    jiff::tz::TimeZone::get(name)
+        .ok()?
+        .iana_name()
+        .map(str::to_owned)
+}
+
+pub fn zoned_task_time(zone: &str, value: &str, to_host: bool) -> Option<String> {
+    let zone = jiff::tz::TimeZone::get(zone).ok()?;
+    let format = "%Y-%m-%d %H:%M";
+    if to_host {
+        let at = value.parse::<jiff::Timestamp>().ok()?;
+        return Some(zone.to_datetime(at).strftime(format).to_string());
+    }
+    let wall = jiff::civil::DateTime::strptime(format, value).ok()?;
+    let at = zone.to_ambiguous_zoned_datetime(wall).unambiguous().ok()?;
+    Some(at.strftime("%Y-%m-%dT%H:%M:00%:z").to_string())
+}
+
 pub(crate) fn tasks(list: &Value) -> Result<&[Value], String> {
     let tasks = list["tasks"].as_array().ok_or("T3 sent no task list.")?;
     let mut ids = std::collections::HashSet::with_capacity(tasks.len());
@@ -116,6 +137,7 @@ impl Host {
         Watch::follow(stream, |list| {
             let tasks = tasks(list).ok()?.iter();
             Some(ScheduledTasks {
+                time_zone: task_zone(list),
                 tasks: tasks.filter_map(scheduled_task).collect(),
                 may_miss: Vec::new(),
                 waiting: Vec::new(),
