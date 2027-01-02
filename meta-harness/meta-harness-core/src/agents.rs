@@ -680,13 +680,16 @@ pub(crate) fn heading(instructions: &str) -> Option<&str> {
     check_title(name).ok().map(|()| name)
 }
 
-pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
-    let body = match instructions.split_once('\n') {
+pub(crate) fn body(instructions: &str) -> &str {
+    match instructions.split_once('\n') {
         Some((first, rest)) if first.starts_with("# ") => rest,
         None if instructions.starts_with("# ") => "",
         _ => instructions,
-    };
-    format!("# {name}\n{}", body)
+    }
+}
+
+pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
+    format!("# {name}\n{}", body(instructions))
 }
 
 pub(crate) fn create(
