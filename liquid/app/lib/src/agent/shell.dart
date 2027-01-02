@@ -1356,7 +1356,12 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                         _overlaying.isNotEmpty) {
                       return .ignored;
                     }
-                    _findPage.value();
+                    if (_sidebarOver) {
+                      _uncover();
+                      afterBuild(_findPage.value);
+                    } else {
+                      _findPage.value();
+                    }
                     return .handled;
                   },
                   autofocus: true,

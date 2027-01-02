@@ -1,9 +1,10 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
 import 'core_kit.dart';
-import 'focus_kit.dart' show chord;
+import 'focus_kit.dart' show chord, tap;
 
 void main() {
   final kit = CoreKit();
@@ -60,5 +61,22 @@ void main() {
     editor.place(editor.model.end(0));
     await typeIn(t, '-I`');
     expect(editor.model.paras.first.marksAt(5).keys, [BridgeMarkKind.code]);
+  });
+  testWidgets('Find uncovers the Page', (t) async {
+    await kit.show(t, const [TextPart('Page')]);
+    await t.binding.setSurfaceSize(const Size(640, 480));
+    await t.pumpAndSettle();
+    await tap(t, find.byTooltip('Show sidebar'));
+    expect(find.byKey(const Key('sidebar over')), findsOneWidget);
+    await chord(t, .metaLeft, .keyF);
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('sidebar over')), findsNothing);
+    expect(
+      t
+          .widget<TextField>(find.byKey(const Key('document find field')))
+          .focusNode!
+          .hasFocus,
+      isTrue,
+    );
   });
 }
