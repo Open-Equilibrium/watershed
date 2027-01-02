@@ -1318,11 +1318,15 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   Widget _build(BuildContext context, ShortcutSettings keys) {
     final ws = context.ws;
+    final entryWidth = _narrow
+        ? WsMetrics.sizeButton
+        : _width -
+              WsMetrics.space1 -
+              WsMetrics.space2 -
+              WsMetrics.sizeButton -
+              WsMetrics.space4;
     final toggleStart =
-        railWidth +
-        WsMetrics.space3 +
-        CommandCenterEntry.widthOf(compact: _narrow) +
-        WsMetrics.space2;
+        railWidth + WsMetrics.space1 + entryWidth + WsMetrics.space2;
     return AppMenuBar(
       keys: keys,
       actions: _actions,
@@ -1437,8 +1441,9 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                                         ),
                                         if (widget.workspace != null)
                                           PositionedDirectional(
-                                            start: railWidth + WsMetrics.space3,
+                                            start: railWidth + WsMetrics.space1,
                                             top: WsMetrics.space3,
+                                            width: entryWidth,
                                             child: CommandCenterEntry(
                                               compact: _narrow,
                                               onPressed: _showCommandCenter,
