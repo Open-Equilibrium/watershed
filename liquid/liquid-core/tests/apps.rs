@@ -1497,6 +1497,29 @@ fn an_agents_app_action_waits_for_review_after_a_page_it_changed_is_purged() {
 }
 
 #[test]
+fn restore_a_version_that_no_longer_uses_tasks() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let tasks = table(&mut w, &page, "Tasks").0;
+    bind_tasks(&mut w, &page, &app, Some(&tasks));
+    draft_file(&mut w, &page, &app, "app.ts", NAMES_ONLY);
+    let v2 = apply_draft(&mut w, &page, &app, 2, "Names only", false).unwrap();
+    assert!(w.app(&page, &app).unwrap().connections.is_empty());
+    draft_file(&mut w, &page, &app, "notes.ts", "export const n = 1;");
+    apply_draft(&mut w, &page, &app, 3, "Notes", false).unwrap();
+    delete_table(&mut w, &tasks);
+    let restore = Mutation::RestoreAppVersion {
+        page: page.clone(),
+        block: app.clone(),
+        action: Some(v2.action),
+        number: 2,
+        confirm: false,
+    };
+    apply(&mut w, restore).unwrap();
+    assert_eq!(query_value(&mut w, &page, &app, "names"), json!([]));
+}
+
+#[test]
 fn restoring_a_version_that_binds_nothing_disconnects_the_app() {
     let (mut w, _, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, HABITS);

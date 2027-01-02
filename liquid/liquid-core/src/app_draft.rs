@@ -553,7 +553,10 @@ impl<S: Store> Workspace<S> {
         if number != next {
             return Err(Error::App(format!("the next version is v{next}")));
         }
+        let mut bindings = draft_bindings(doc, &draft);
         let declaration = self.open_app(&entry, &files)?;
+        bindings.retain(|alias, _| declaration.connections.contains(alias));
+        connect(self.app_doc(block)?, &bindings)?;
         let mut written = Written::app(block);
         let template = self.app_template(block)?;
         let tables = self.reconcile_app(block, &area, &declaration, confirm, template.as_ref())?;
@@ -570,11 +573,13 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Written, Error> {
         self.end_checks(block);
         let area = self.app_area(block)?;
-        let (entry, files, connections) = self.version_files(page, block, action)?;
+        let (entry, files, mut connections) = self.version_files(page, block, action)?;
         let doc = self.app_doc(block)?;
         if model::string(doc, &ROOT, IN_USE).as_deref() == Some(action.as_str()) {
             return Err(Error::NoChange);
         }
+        let declaration = self.open_app(&entry, &files)?;
+        connections.retain(|alias, _| declaration.connections.contains(alias));
         for (alias, table) in &connections {
             if self.table_name(table)?.is_none() {
                 return Err(Error::App(format!(
@@ -582,7 +587,6 @@ impl<S: Store> Workspace<S> {
                 )));
             }
         }
-        let declaration = self.open_app(&entry, &files)?;
         let doc = self.app_doc(block)?;
         doc.put(ROOT, ENTRY, entry.as_str())?;
         put_files(doc, &ROOT, &files)?;
@@ -668,10 +672,8 @@ impl<S: Store> Workspace<S> {
                     Some(summary) => summary,
                     None => derived_summary(&changes(&read_files(doc, &ROOT)?, &files)),
                 };
-                let bindings = draft_bindings(doc, &draft);
                 put_files(doc, &ROOT, &files)?;
                 end_draft(doc)?;
-                connect(doc, &bindings)?;
                 self.record_version(block, action, &summary)
             }
             Mutation::SetAppDraftFile { page, block, .. }
