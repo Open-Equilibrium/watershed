@@ -183,6 +183,17 @@ void main() {
     expect(failures.single, isA<StateError>());
   });
 
+  testWidgets('an absent follower is visible until checked after startup', (
+    tester,
+  ) async {
+    links.up.remove(laptop);
+    final s = await opened(tester);
+    expect(s.foot.single.address, laptop);
+    expect(hosts.capabilitiesResults.value[laptop], isNotNull);
+    await reach(tester, laptop);
+    expect(s.foot, isEmpty);
+  });
+
   testWidgets('a host that is offline waits for the change and gets it when '
       'it is back', (tester) async {
     model.sets = _sets();
