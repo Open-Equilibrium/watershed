@@ -79,7 +79,7 @@ function begin(node) {
   const start = `${startOf(props) ?? ""}`;
   const wanted = kindOf(node) === "number" ? clean("number", props, start) : start;
   const held = valueOf(node);
-  const numeric = kindOf(node) === "number" && held !== "" && Number(held) === Number(wanted);
+  const numeric = kindOf(node) === "number" && held !== "" && wanted !== "" && Number(held) === Number(wanted);
   if (held !== wanted && !numeric || !controls(node, "value")) Object.assign(own, { text: wanted, part: "" });
 }
 

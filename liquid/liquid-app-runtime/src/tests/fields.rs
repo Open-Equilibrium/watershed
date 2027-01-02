@@ -135,6 +135,34 @@ export default function View() {
 }"#;
 
 #[test]
+fn clearing_a_controlled_quantity_clears_zero_too() {
+    let ui = r#"import {useState} from "liquid:app";
+export default function View() {
+  const [amount, setAmount] = useState("");
+  const [said, say] = useState("");
+  return <form onSubmit={e=>say("sent:"+new FormData(e.currentTarget).get("amount"))}>
+    <input id="amount" type="number" name="amount" value={amount} onInput={e=>setAmount(e.target.value)}/>
+    <button id="clear" type="button" onClick={()=>setAmount("")}>Clear</button>
+    <button id="save">Save</button>
+    <p id="said">{said}</p>
+  </form>;
+}"#;
+    for value in ["5", "0"] {
+        let seen = says(
+            ui,
+            &[
+                ("onInput", "amount", json!({"value":value})),
+                ("onClick", "save", json!({})),
+                ("onClick", "clear", json!({})),
+                ("onClick", "save", json!({})),
+            ],
+        );
+        assert_eq!(seen[2], format!("sent:{value}"));
+        assert_eq!(seen[4], "sent:");
+    }
+}
+
+#[test]
 fn fields_without_code_keep_what_people_enter_and_controlled_ones_go_back() {
     let seen = acts(
         LOOSE,
