@@ -1,7 +1,7 @@
 use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
-use crate::cli::{Answer, Call, missing, pick, sorting};
+use crate::cli::{Answer, Call, missing, pick, sorting, usage};
 use crate::cli_table::{Asked, any_of, cell_of, fitting, moving, sorted_by, tell_days};
 use crate::database_query::{Filter, Match, RowQuery, usable};
 use crate::joined::table_column;
@@ -11,7 +11,7 @@ use crate::row_json::{cell_json, empty_json, value_json};
 use crate::store::Store;
 use crate::{
     BlockKind, Cell, Document, Error, FieldId, JoinedColumn, JoinedRow, Layout, MeantDays, PageId,
-    RowId, Tab, TabSetup, View, ViewId, Workspace, moving_date, tab,
+    RowId, Tab, View, ViewId, Workspace, moving_date, tab,
 };
 
 const GROUPS_MAX: usize = 100;
@@ -127,6 +127,20 @@ fn row_listed(
     listed
 }
 
+pub(crate) fn chosen_tab(call: &Call, tabs: Vec<Tab>) -> Result<Tab, Failure> {
+    let named = tabs
+        .iter()
+        .map(|tab| (tab.id.clone(), tab.setup.name.clone()));
+    let tab = match (call.text("tab")?, tabs.as_slice()) {
+        (Some(given), _) => pick(given, "tab", named.collect())?,
+        (None, [only]) => only.id.clone(),
+        (None, _) => return Err(usage("This View has several tabs. Name one with --tab.")),
+    };
+    tabs.into_iter()
+        .find(|known| known.id == tab)
+        .ok_or_else(|| missing("tab"))
+}
+
 impl<S: Store> Workspace<S> {
     pub(crate) fn view_named(&mut self, call: &Call) -> Result<(PageId, ViewId), Failure> {
         let given = call.required("view")?;
@@ -153,29 +167,6 @@ impl<S: Store> Workspace<S> {
         let shown = Document::Page(page.clone());
         let found = self.visiting(shown, |w| w.view(page, view))?;
         Ok(found.is_some_and(|found| found.kind == BlockKind::Database))
-    }
-
-    fn tab_setup(
-        &mut self,
-        call: &Call,
-        page: &PageId,
-        view: &ViewId,
-    ) -> Result<Option<TabSetup>, Failure> {
-        let Some(given) = call.text("tab")? else {
-            return Ok(None);
-        };
-        let shown = self.view(page, view)?.ok_or_else(|| missing("View"))?;
-        let named = shown
-            .tabs
-            .iter()
-            .map(|tab| (tab.id.clone(), tab.setup.name.clone()))
-            .collect();
-        let tab = pick(given, "tab", named)?;
-        Ok(shown
-            .tabs
-            .into_iter()
-            .find(|known| known.id == tab)
-            .map(|known| known.setup))
     }
 
     pub(crate) fn boards_described(
@@ -268,21 +259,19 @@ impl<S: Store> Workspace<S> {
         let window = call.window("view rows", holds, ROWS_MAX, ROWS_DEFAULT)?;
         let (page, view) = self.view_named(call)?;
         let plan = self.joined_plan(call.permission, &page, &view)?;
-        let setup = self.tab_setup(call, &page, &view)?;
-        let groups = setup.as_ref().map(|setup| {
-            let group = match setup.layout {
-                Layout::Board => tab::board_group(&plan.database, setup),
-                _ => None,
-            };
-            let group = group.map(|field| field.id.clone());
-            [group.or(setup.group.clone()), setup.sub_group.clone()]
-        });
-        let groups = groups.unwrap_or_default();
-        let (sorts, filters) =
-            setup.map_or_else(Default::default, |setup| (setup.sorts, setup.filters));
+        let shown = self.view(&page, &view)?.ok_or_else(|| missing("View"))?;
+        let setup = chosen_tab(call, shown.tabs)?.setup;
+        let group = match setup.layout {
+            Layout::Board => tab::board_group(&plan.database, &setup),
+            _ => None,
+        };
+        let groups = [
+            group.map(|field| field.id.clone()).or(setup.group),
+            setup.sub_group,
+        ];
         let shown = RowQuery {
-            sorts,
-            filters,
+            sorts: setup.sorts,
+            filters: setup.filters,
             unit: crate::GroupUnit::default(),
             within: Vec::new(),
             start: window.start,

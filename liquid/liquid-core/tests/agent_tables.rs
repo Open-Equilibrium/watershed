@@ -871,3 +871,28 @@ fn empty_filters_use_presence_in_tables_and_views() {
         assert_eq!(d.liq(command, args).unwrap()["count"], 1);
     }
 }
+
+#[test]
+fn view_rows_uses_the_only_tab_and_requires_a_choice_for_several() {
+    let mut d = Desk::new(Template::CanEdit);
+    let (table, view) = table(&mut d.w, &d.page, "Jobs");
+    let cost = field(&mut d.w, &table, "Cost", FieldKind::Number);
+    for n in [1., 3., 2.] {
+        filled_row(&mut d.w, &table, &cost, Cell::Number(n));
+    }
+    let view = view.to_string();
+    d.liq(
+        "view set",
+        json!({"view":view,"where":["Cost:above=1"],"sort":["Cost:desc"]}),
+    )
+    .unwrap();
+    let rows = d.liq("view rows", json!({"view":view})).unwrap();
+    assert_eq!(rows["count"], 2);
+    assert_eq!(rows["rows"][0]["cells"]["Cost"], 3.);
+    d.liq("view tab", json!({"view":view,"name":"All"}))
+        .unwrap();
+    assert_eq!(
+        d.liq("view rows", json!({"view":view})).unwrap_err().code,
+        "usage"
+    );
+}

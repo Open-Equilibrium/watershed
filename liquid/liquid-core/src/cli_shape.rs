@@ -3,9 +3,9 @@ use std::sync::Arc;
 use liquid_channel::Failure;
 use serde_json::{Value, json};
 
-use crate::cli::{Answer, Call, answer, missing, pick, sorting, usage};
+use crate::cli::{Answer, Call, answer, missing, sorting, usage};
 use crate::cli_table::{readable_field, sorted_by};
-use crate::cli_view::{column_named, wanted};
+use crate::cli_view::{chosen_tab, column_named, wanted};
 use crate::database::{Database, Field};
 use crate::database_query::Filter;
 use crate::joined_query::Plan;
@@ -170,16 +170,11 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn view_set(&mut self, call: &mut Call) -> Answer {
         let (page, view) = self.view_named(call)?;
         let (shown, tabs) = self.shown_in(call, &page, &view)?;
-        let named = tabs
-            .iter()
-            .map(|tab| (tab.id.clone(), tab.setup.name.clone()));
-        let tab = match (call.text("tab")?, tabs.as_slice()) {
-            (Some(given), _) => pick(given, "tab", named.collect())?,
-            (None, [only]) => only.id.clone(),
-            (None, _) => return Err(usage("This View has several tabs. Name one with --tab.")),
-        };
-        let known = tabs.into_iter().find(|known| known.id == tab);
-        let was = known.map_or_else(|| TabSetup::of(Layout::Table), |known| known.setup);
+        let Tab {
+            id: tab,
+            setup: was,
+            ..
+        } = chosen_tab(call, tabs)?;
         let mut now = was.clone();
         self.shape(call, &shown, &mut now)?;
         if let Some(name) = call.text("name")? {
