@@ -384,7 +384,9 @@ impl<'a> Asked<'a> {
                     }
                     None => {
                         answer.dependents = workspace.table_dependents(&table)?.mirror();
-                        answer.count = workspace.written_row_pages(&table)?.len().mirror();
+                        if workspace.table_header(&table)?.is_some() {
+                            answer.count = workspace.written_row_pages(&table)?.len().mirror();
+                        }
                     }
                 }
             }

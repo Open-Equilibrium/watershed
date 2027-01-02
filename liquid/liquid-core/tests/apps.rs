@@ -2538,3 +2538,30 @@ fn only_a_persons_press_in_an_app_schedules_a_date() {
     assert_eq!(w.rows(&table, &all()).unwrap().count, 3);
     assert_eq!(w.due_after(4 * 24 * 60).unwrap().len(), 1);
 }
+
+#[test]
+fn a_connected_app_is_named_before_and_after_trashing_its_table() {
+    let (mut w, area, page) = app_workspace();
+    let (app, view) = create_app(&mut w, &page, HABITS);
+    apply(
+        &mut w,
+        Mutation::RenameView {
+            page: page.clone(),
+            view,
+            title: "Agenda".into(),
+        },
+    )
+    .unwrap();
+    let tasks = table_in_area(&mut w, &area, "Tasks");
+    apply(&mut w, bind_app(&page, &app, "tasks", &tasks)).unwrap();
+    let deletion = table_deletion(&tasks);
+    let loss = w.deletion(&deletion).unwrap().1.remove(0);
+    assert_eq!(
+        loss.dependents,
+        [liquid_core::Dependent::App("Agenda".into())]
+    );
+    apply(&mut w, deletion).unwrap();
+    assert_eq!(w.table_dependents(&tasks).unwrap(), loss.dependents);
+    let error = app_error(w.run_query_with(&page, &app, &owner_call(), "peek", Value::Null));
+    assert!(error.contains("Agenda"), "{error}");
+}

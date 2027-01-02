@@ -172,7 +172,9 @@ impl<S: Store> Workspace<S> {
             let (read, owned) = self
                 .app_allows(&lease.call.permission, &lease.area, &lease.block, None)
                 .and_then(|allows| Ok((allows.read, self.owned_tables(&lease.block)?)))
-                .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))?;
+                .map_err(|error| {
+                    AppError::new(AppErrorKind::Run, refusal(self, &lease.block, error))
+                })?;
             let mut access = Access {
                 workspace: self,
                 permission: &lease.call.permission,
@@ -184,7 +186,7 @@ impl<S: Store> Workspace<S> {
                 reads: &mut lease.reads,
                 pending: None,
             };
-            return access.request(request);
+            return access.request(&lease.block, request);
         };
         if let Some(failed) = &acting.failed {
             return Err(failed.clone());
@@ -204,7 +206,7 @@ impl<S: Store> Workspace<S> {
                 reads: &mut lease.reads,
                 pending: Some(&mut acting.pending),
             };
-            access.request(request)
+            access.request(&lease.block, request)
         });
         (self.read_at, self.reader) = (day, reader);
         if let Err(error) = &answer {
@@ -1057,12 +1059,11 @@ impl<S: Store> Access<'_, S> {
         }
         Ok(database)
     }
-}
 
-impl<S: Store> Host for Access<'_, S> {
-    fn request(&mut self, request: &Value) -> Result<Value, AppError> {
-        self.handle(request)
-            .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))
+    fn request(&mut self, block: &BlockId, request: &Value) -> Result<Value, AppError> {
+        self.handle(request).map_err(|error| {
+            AppError::new(AppErrorKind::Run, refusal(self.workspace, block, error))
+        })
     }
 }
 
@@ -1076,11 +1077,22 @@ fn track_tables(reads: &mut Vec<BlockId>, uses: Vec<Used>) {
     }
 }
 
-fn refusal(error: Error) -> String {
+fn refusal<S: Store>(workspace: &mut Workspace<S>, block: &BlockId, error: Error) -> String {
     match error {
         Error::App(message) => message,
         Error::Denied { capability, table } => format!("{capability} on {table} is not allowed"),
-        Error::NotFound => "the App refers to a Table, row or field that does not exist".into(),
+        Error::NotFound => {
+            let name = workspace
+                .doc(&Document::Workspace)
+                .ok()
+                .and_then(|doc| {
+                    let app = crate::model::shown(doc, crate::model::APPS, block.as_str())?;
+                    crate::model::string(doc, &app, crate::model::NAME)
+                })
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| block.to_string());
+            format!("the App “{name}” refers to a Table, row or field that does not exist")
+        }
         other => format!("the App's request failed: {other:?}"),
     }
 }

@@ -709,6 +709,7 @@ enum BridgeDependentKind {
   ownAutomation,
   workspaceAutomation,
   unreadable,
+  app,
 }
 
 class BridgeDraftConnection {
