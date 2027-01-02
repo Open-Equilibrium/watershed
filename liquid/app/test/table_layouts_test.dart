@@ -146,6 +146,20 @@ void main() {
     },
   );
 
+  testWidgets('Undo takes back the last submitted List row', (tester) async {
+    await layout(.list, tester, []);
+    await tap(tester, keyed('list new'));
+    final held = kit.core.gate = Completer<void>();
+    for (final title in ['First', 'Second']) {
+      await tester.enterText(keyed('new row title'), title);
+      await key(tester, .enter);
+    }
+    unawaited(kit.workspace.undo());
+    await letArrive(tester, held);
+    final saved = kit.core.rowsOf(view().block);
+    expect(saved.single.cells.single.value.text, 'First');
+  });
+
   testWidgets('the next List title can start before the next frame', (
     tester,
   ) async {
@@ -586,6 +600,28 @@ void main() {
     return held;
   }
 
+  testWidgets('Undo takes back a submitted title before the new card', (
+    tester,
+  ) async {
+    final held = await startTitle(tester);
+    final block = view().block;
+    unawaited(kit.workspace.undo());
+    await letArrive(tester, held);
+    final undone = kit.core.rowsOf(block);
+    expect(undone, hasLength(rows.length + 1));
+    expect(
+      undone.last.cells.map((c) => c.value.text),
+      isNot(contains('Dinner')),
+    );
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(
+      kit.core.rowsOf(block).last.cells.map((c) => c.value.text),
+      contains('Dinner'),
+    );
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
   for (final mode in [
     'pending',
     'retry',
@@ -765,6 +801,8 @@ void main() {
       await letArrive(tester, added);
       expectOne(find.text('Dinner'));
       expect(await kit.workspace.mayClose(() {}), isFalse);
+      await tap(tester, find.text('Try again'));
+      expectOne(find.text('Dinner'));
       kit.core.refuseKinds.clear();
       await tap(tester, find.text('Try again'));
       expectOne(textIn(column('Food'), 'Dinner'));
