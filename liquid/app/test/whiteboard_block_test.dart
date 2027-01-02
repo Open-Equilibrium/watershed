@@ -542,36 +542,48 @@ void main() {
     );
   });
 
-  testWidgets('queued style edits cannot undo a concurrent move', (t) async {
-    await showFocused(t, [
-      box(const Rect.fromLTWH(100, 100, 80, 80), InkName.yellow),
-    ]);
-    final board = kit.boardOf(t);
-    final shape = stored().single;
-    final gate = kit.core.gate = Completer<void>();
-    kit.core.gatedKinds = {.editDrawing};
-    final edits = [
-      for (final width in [2, 0])
-        board.edit(change: [changeOf(shape, width: width)]),
-    ];
+  void elsewhere({
+    List<BridgeElement> add = const [],
+    List<BridgeElementChange> change = const [],
+  }) {
     kit.change(
       mutation(
         .editDrawing,
         page: kit.page,
         block: kit.views.single.block,
-        drawing: BridgeDrawingEdit(
-          add: const [],
-          remove: const [],
-          change: [
-            changeOf(shape, frame: frameOf(shape).shift(const Offset(90, 0))),
-          ],
-        ),
+        drawing: BridgeDrawingEdit(add: add, remove: const [], change: change),
       ),
     );
-    gate.complete();
-    await t.pumpAndSettle();
-    await Future.wait(edits);
+  }
+
+  Rect frameAt(double x) => Rect.fromLTWH(x, 100, 80, 80);
+
+  Future<BoardController> heldShape(WidgetTester t) async {
+    await showFocused(t, [box(frameAt(100), InkName.yellow)]);
+    kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.editDrawing};
+    return kit.boardOf(t);
+  }
+
+  testWidgets('moving a shape keeps another writer’s new shape', (t) async {
+    final board = await heldShape(t);
+    final move = changeOf(stored().single, frame: frameAt(190));
+    unawaited(board.edit(change: [move]));
+    elsewhere(add: [box(frameAt(300), InkName.yellow)]);
+    await letArrive(t, kit.core.gate!);
+    expect(stored().map((e) => e.x), [190, 300]);
+  });
+
+  testWidgets('queued style edits cannot undo a concurrent move', (t) async {
+    final board = await heldShape(t);
+    final shape = stored().single;
+    for (final width in [2, 0]) {
+      unawaited(board.edit(change: [changeOf(shape, width: width)]));
+    }
+    elsewhere(change: [changeOf(shape, frame: frameAt(190))]);
+    await letArrive(t, kit.core.gate!);
     expect(stored().single.x, 190);
+    expect(stored().single.width, 0);
   });
 
   for (final conflict in [false, true]) {
@@ -596,18 +608,7 @@ void main() {
         frame: frameOf(note).shift(const Offset(90, 0)),
         text: conflict ? 'Other' : null,
       );
-      kit.change(
-        mutation(
-          .editDrawing,
-          page: kit.page,
-          block: kit.views.single.block,
-          drawing: BridgeDrawingEdit(
-            add: const [],
-            remove: const [],
-            change: [change],
-          ),
-        ),
-      );
+      elsewhere(change: [change]);
       await t.pumpAndSettle();
       expect(kit.boardOf(t).elements.single.x, 190);
       await key(t, .escape);

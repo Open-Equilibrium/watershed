@@ -116,17 +116,7 @@ class _BoardToolBarsState() extends State<BoardToolBars> {
             changeOf(
               element,
               frame: width != null && element.kind == .text
-                  ? .fromLTWH(
-                      element.x,
-                      element.y,
-                      element.w,
-                      BoardPainter.textHeight(
-                        element.text,
-                        element.w,
-                        width,
-                        board.handDrawn,
-                      ),
-                    )
+                  ? BoardPainter.textFrame(board, element, element.text, width)
                   : null,
               color: color,
               width: width,

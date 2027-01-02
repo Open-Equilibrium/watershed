@@ -478,55 +478,27 @@ class BoardSurfaceState() extends State<BoardSurface> {
       }
       element = current;
     }
-    if (element.kind == .note) {
-      if (element.id == null) {
-        unawaited(board.edit(add: [copyElement(element, text: text)]));
-      } else {
-        unawaited(board.edit(change: [changeOf(element, text: text)]));
-      }
+    if (element.kind == .text && text.isEmpty) {
+      if (element.id case final id?) unawaited(board.edit(remove: [id]));
       return;
     }
-    final height = BoardPainter.textHeight(
-      text,
-      element.w,
-      element.width,
-      board.handDrawn,
-    );
-    final box = centreShapeOf(board.elements, element.binding.centredIn);
-    final frame = box == null
-        ? Rect.fromLTWH(element.x, element.y, element.w, height)
-        : Rect.fromCenter(
-            center: frameOf(box).center,
-            width: element.w,
-            height: height,
-          );
+    final frame = element.kind == .note
+        ? frameOf(element)
+        : BoardPainter.textFrame(board, element, text, element.width);
     if (element.id == null) {
-      if (text.isEmpty) return;
-      unawaited(board.edit(add: [_withText(element, frame, text)]));
-    } else if (text.isEmpty) {
-      unawaited(board.edit(remove: [element.id!]));
-    } else {
-      unawaited(
-        board.edit(
-          change: [changeOf(element, frame: frame, text: text)],
-        ),
+      final added = copyElement(
+        element,
+        x: frame.left,
+        y: frame.top,
+        h: frame.height,
+        text: text,
       );
+      unawaited(board.edit(add: [added]));
+    } else {
+      final change = changeOf(element, frame: frame, text: text);
+      unawaited(board.edit(change: [change]));
     }
   }
-
-  static BridgeElement _withText(
-    BridgeElement element,
-    Rect frame,
-    String text,
-  ) => copyElement(
-    element,
-    x: frame.left,
-    y: frame.top,
-    w: frame.width,
-    h: frame.height,
-    arrowhead: false,
-    text: text,
-  );
 
   KeyEventResult key(KeyEvent event) {
     if (_text != null) {

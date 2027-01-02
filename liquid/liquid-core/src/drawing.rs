@@ -321,6 +321,26 @@ fn elements_for_writing(doc: &AutoCommit, block: &BlockId) -> Result<(ObjId, Obj
     Ok((entry, elements))
 }
 
+impl<S: crate::Store> crate::Workspace<S> {
+    pub fn keep_drawing_frames(
+        &mut self,
+        page: &crate::PageId,
+        block: &BlockId,
+        changes: &mut [ElementChange],
+    ) -> Result<(), Error> {
+        let doc = self.page_doc(page)?;
+        let (_, elements) = elements_for_writing(doc, block)?;
+        for change in changes {
+            let id = change.id.as_str();
+            let obj = model::live_in(doc, &elements, id).ok_or(Error::NotFound)?;
+            let stored = Stored::read(doc, id.to_owned(), obj);
+            change.frame = stored.frame().ok_or(Error::WrongKind)?;
+            change.binding = stored.binding();
+        }
+        Ok(())
+    }
+}
+
 pub(crate) fn set_style(
     doc: &mut AutoCommit,
     block: &BlockId,
@@ -836,14 +856,18 @@ impl Stored {
         (self.doc_page(), self.count(), self.erased)
     }
 
-    fn element(&self, doc: &AutoCommit) -> Option<Element> {
-        let frame = Frame {
+    fn frame(&self) -> Option<Frame> {
+        Some(Frame {
             x: self.number(X)?,
             y: self.number(Y)?,
             width: self.number(W)?,
             height: self.number(H)?,
             rotation: self.number(ROTATION)?,
-        };
+        })
+    }
+
+    fn element(&self, doc: &AutoCommit) -> Option<Element> {
+        let frame = self.frame()?;
         let color = InkColor::parse(self.text(COLOR)?)?;
         let text = self.text(KIND) == Some(TEXT);
         let width = self

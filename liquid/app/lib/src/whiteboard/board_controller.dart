@@ -114,7 +114,6 @@ Future<BridgeDrawing?> readDrawing(
   BridgeView view, [
   int start = 0,
   int end = 1,
-  ValueChanged<int>? onVersion,
 ]) async {
   final elements = <BridgeElement>[];
   BridgeDrawing? drawing;
@@ -128,7 +127,6 @@ Future<BridgeDrawing?> readDrawing(
         limit: end - next,
       ),
     );
-    if (next == start) onVersion?.call(answer.drawnFrom.single.seq + 1);
     drawing = answer.drawing;
     if (drawing == null || answer.count <= next) break;
     elements.addAll(drawing.elements);
@@ -206,7 +204,6 @@ class BoardController(final PageViews views, final BridgeView view)
   }
 
   int _reads = 0;
-  int _version = 0;
   var _disposed = false;
 
   late final pictures = DrawnImages<BridgeMedia>(
@@ -326,14 +323,7 @@ class BoardController(final PageViews views, final BridgeView view)
     final announced = _followed.seen.announced;
     try {
       final (start, count) = paged ? window : (0, 1);
-      late final int version;
-      final board = await readDrawing(
-        views,
-        view,
-        start,
-        start + count,
-        (value) => version = value,
-      );
+      final board = await readDrawing(views, view, start, start + count);
       if (_disposed || asked != _reads) return;
       final pending = views.pending(view.block) > 0;
       if (pending || sent != views.sent(view.block)) {
@@ -350,7 +340,6 @@ class BoardController(final PageViews views, final BridgeView view)
         notifyListeners();
         return;
       }
-      _version = version;
       _followed.seen.shows(announced);
       removed = false;
       _write([for (final element in board.elements) ?_onBoard(element)]);
@@ -380,7 +369,6 @@ class BoardController(final PageViews views, final BridgeView view)
     List<String> remove = const [],
   }) async {
     if (add.isEmpty && change.isEmpty && remove.isEmpty) return;
-    final guard = change.isNotEmpty || remove.isNotEmpty;
     if (paged) {
       final moved = <BridgeElementChange>[];
       for (final changed in change) {
@@ -414,6 +402,14 @@ class BoardController(final PageViews views, final BridgeView view)
     }
     final removed = remove.toSet();
     final changes = {for (final changed in change) changed.id: changed};
+    final keepFrames =
+        change.isNotEmpty &&
+        elements.every((e) {
+          final c = changes[e.id];
+          return c == null ||
+              (c.x, c.y, c.w, c.h, c.rotation, c.binding) ==
+                  (e.x, e.y, e.w, e.h, e.rotation, e.binding);
+        });
     final pending = [for (final _ in add) '$pendingPrefix${_pending++}'];
     final fresh = {
       for (final (at, element) in add.indexed)
@@ -432,28 +428,21 @@ class BoardController(final PageViews views, final BridgeView view)
     ]);
     selected = selected.difference(removed);
     notifyListeners();
-    final drawing = BridgeDrawingEdit(
-      add: [for (final element in add) _onPage(element)],
-      change: [for (final changed in change) _changeOnPage(changed)],
-      remove: remove,
-    );
-    hold();
-    final writing = _state.turn(() async {
-      final result = await views.write(
-        mutation(
-          .editDrawing,
-          version: guard ? _version : 0,
-          page: views.page,
-          block: view.block,
-          drawing: drawing,
+    final writing = views.write(
+      mutation(
+        .editDrawing,
+        on: keepFrames,
+        page: views.page,
+        block: view.block,
+        drawing: BridgeDrawingEdit(
+          add: [for (final element in add) _onPage(element)],
+          change: [for (final changed in change) _changeOnPage(changed)],
+          remove: remove,
         ),
-        [view.block],
-        inTurn: true,
-        shownIn: paged ? null : _followed.seen,
-      );
-      _version++;
-      return result;
-    });
+      ),
+      [view.block],
+      shownIn: paged ? null : _followed.seen,
+    );
     _drawingWrites.add(writing);
     try {
       final applied = await writing;
@@ -461,7 +450,6 @@ class BoardController(final PageViews views, final BridgeView view)
     } on Object catch (_) {
     } finally {
       _drawingWrites.remove(writing);
-      if (!_disposed) release();
     }
   }
 
@@ -596,7 +584,6 @@ class BoardController(final PageViews views, final BridgeView view)
         [view.block],
         shownIn: _followed.seen,
       );
-      _version++;
     } on Object catch (_) {}
   }
 
