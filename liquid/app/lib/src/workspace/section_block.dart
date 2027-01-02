@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -69,6 +70,7 @@ class SectionBlockState()
 
   String? _block;
   Caret? _wanted;
+  Offset? _loadingClick;
   String? _view;
   late bool _loaded = widget.view == null;
   late final _views = widget.views;
@@ -383,6 +385,10 @@ class SectionBlockState()
         }
       }
       _takeCaret();
+      if (_loadingClick case final point?) {
+        _loadingClick = null;
+        editor?.placeAt(point);
+      }
     });
   }
 
@@ -1064,7 +1070,7 @@ class SectionBlockState()
         break;
       }
       final lower = source.toLowerCase();
-      final used = known.where((s) => lower.contains(s.name.toLowerCase()));
+      final used = known.where((s) => lower.contains(s.lower));
       _issue = resolveNames(source, used).$2;
     } on Object catch (error) {
       if (!mounted || !identical(_expression, range)) return;
@@ -1181,7 +1187,15 @@ class SectionBlockState()
 
   void _takeName(int index) {
     final Suggestion(:name, :reference) = _suggestions[index];
-    editor?.typeText(reference == null ? '$name(' : name, _word);
+    final function = reference == null;
+    final reuse =
+        function &&
+        _word.end < _expression!.end &&
+        model.field.text.startsWith('(', _word.end);
+    editor?.typeText(
+      function ? '$name(' : name,
+      reuse ? TextRange(start: _word.start, end: _word.end + 1) : _word,
+    );
   }
 
   Picker get _picker => Picker(
@@ -1196,6 +1210,7 @@ class SectionBlockState()
   Object? _formulaOpening;
 
   void _forgetPending() {
+    _loadingClick = null;
     _formulaOpening = null;
     _valueAt = null;
   }
@@ -1211,10 +1226,18 @@ class SectionBlockState()
 
   void _commitFormula(ValueRun run, String formula) {
     final at = (para: run.para, offset: run.start);
+    if (at.para >= model.paras.length || model.valueAt(at) != run) {
+      throw 'The expression changed.';
+    }
     final start = model.flat(at);
     model.write([
-      edit(.splice, at: start, end: start + run.end - run.start),
-      if (formula.isNotEmpty) edit(.value, at: start, text: formula),
+      edit(
+        formula.isEmpty ? .splice : .value,
+        at: start,
+        end: start + 1,
+        text: formula,
+        marks: [BridgeMark(kind: .value, formula: run.formula)],
+      ),
     ]);
     if (formula.isNotEmpty) _valueAt = at;
   }
@@ -1295,7 +1318,20 @@ class SectionBlockState()
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (!_loaded) return const SizedBox(height: WsMetrics.lhProse);
+    if (!_loaded) {
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) {
+          if (event.buttons == kPrimaryButton) {
+            scheduleMicrotask(() => _loadingClick = event.position);
+          }
+        },
+        child: const SizedBox(
+          width: double.infinity,
+          height: WsMetrics.lhProse,
+        ),
+      );
+    }
     Widget editor = SectionEditor(
       key: _editor,
       workspace: _state,

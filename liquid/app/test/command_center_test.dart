@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart' show Menu;
@@ -218,6 +219,50 @@ void _search() {
           .contains(line.rectOf(mark)!.center),
       isTrue,
     );
+  });
+
+  testWidgets('Page find follows a match pushed down by another block', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan'), TextPart('Refunds')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    await startFind(tester);
+    expectOne(sectionText('Refunds').hitTestable());
+    kit.change(
+      mutation(
+        .editSection,
+        page: kit.page,
+        block: kit.blockAt(0),
+        edits: [edit(.insert, at: 1, text: 'Menu ' * 900)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(sectionText('Refunds').hitTestable());
+  });
+
+  testWidgets('Page find stays where a person scrolled to', (tester) async {
+    await kit.show(tester, [
+      TextPart('Menu ' * 2000),
+      const TextPart('Refunds'),
+    ]);
+    await place(tester, 0, (para: 0, offset: 0));
+    await startFind(tester);
+    final page = tester.getCenter(find.byType(WorkspacePage));
+    await tester.sendEventToBinding(
+      PointerScrollEvent(position: page, scrollDelta: const Offset(0, -2000)),
+    );
+    await tester.pumpAndSettle();
+    expect(sectionText('Refunds').hitTestable(), findsNothing);
+    kit.change(
+      mutation(
+        .editSection,
+        page: kit.page,
+        block: kit.blockAt(0),
+        edits: [edit(.insert, at: 1, text: 'Plan')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(sectionText('Refunds').hitTestable(), findsNothing);
   });
 
   testWidgets('Page find counts a late Page title', (tester) async {

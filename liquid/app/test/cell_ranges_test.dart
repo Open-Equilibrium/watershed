@@ -171,6 +171,44 @@ void main() {
   Future<void> command(WidgetTester tester, LogicalKeyboardKey pressed) =>
       chord(tester, .metaLeft, pressed);
 
+  for (final (text, refused, expected) in [
+    ('42', false, ['a 42']),
+    ('42', true, <String>[]),
+    ('42\n43', false, ['a ']),
+  ]) {
+    testWidgets(
+      'paste after Tab, lines=${text.split('\n').length}, refused=$refused',
+      (tester) async {
+        await show(tester, rows: []);
+        await tabTo(tester, keyed('table grid'));
+        final gate = kit.core.gate = Completer<void>();
+        if (refused) kit.core.refuseKinds = {.addRow};
+        await pressKeys(tester, [.keyA, .tab]);
+        held = Pasted(text: text);
+        await command(tester, .keyV);
+        await letArrive(tester, gate);
+        expect(stored().map((row) => row.take(2).join(' ')), expected);
+        expect(await kit.workspace.mayClose(() {}), !refused);
+      },
+    );
+  }
+
+  testWidgets('Undo takes back the value submitted after Tab before the row', (
+    tester,
+  ) async {
+    await show(tester, rows: []);
+    await tabTo(tester, keyed('table grid'));
+    final held = kit.core.gate = Completer<void>();
+    await pressKeys(tester, [.keyA, .tab, .digit4, .enter]);
+    unawaited(kit.workspace.undo());
+    await letArrive(tester, held);
+    expect(stored().single.take(2), ['a', '']);
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(stored().single.take(2), ['a', '4']);
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
   testWidgets('a late paste cannot add a row after the draft changes', (
     tester,
   ) async {

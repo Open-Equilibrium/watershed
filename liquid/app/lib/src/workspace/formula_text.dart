@@ -24,12 +24,14 @@ final formulaFunctions = [
 
 class const Reference(final String token, final String name);
 
-class const Suggestion(
+class Suggestion(
   final String name,
   final String detail, {
   final Reference? reference,
   final bool local = false,
-});
+}) {
+  late final lower = name.toLowerCase();
+}
 
 Suggestion suggestReference(
   String name,
@@ -321,10 +323,11 @@ List<Suggestion> suggestionsFor(String word, List<Suggestion> known) {
   final starting = <Suggestion>[];
   final containing = <Suggestion>[];
   for (final suggestion in known) {
-    final name = suggestion.name.toLowerCase();
+    final name = suggestion.lower;
     if (name.startsWith(typed)) {
       starting.add(suggestion);
-    } else if (name.contains(typed)) {
+      if (starting.length == 6) return starting;
+    } else if (containing.length < 6 && name.contains(typed)) {
       containing.add(suggestion);
     }
   }

@@ -105,6 +105,19 @@ extension _TableBlockRange on _TableBlockState {
     return _rangeOver(ids, _fieldsOf(picked), queries);
   }
 
+  Future<T> _writeRange<T>(
+    WriteInTurn write,
+    Future<T> Function(LiquidWorkspace) change,
+    BridgeApplied? Function(T) applied,
+  ) async {
+    final done = await _state.pendingValues.localChange(
+      () => write(change, applied),
+      applied: (result) => applied(result) != null,
+    );
+    if (mounted && applied(done) != null) await _cells.followRange();
+    return done;
+  }
+
   Future<void> _work(
     String what,
     String doing,
@@ -133,7 +146,8 @@ extension _TableBlockRange on _TableBlockState {
       );
       await writeCells(copied);
       if (cut) {
-        await write(
+        await _writeRange(
+          write,
           (workspace) =>
               workspace.cutCells(range: cells, region: _region, copied: copied),
           (applied) => applied,
@@ -145,7 +159,8 @@ extension _TableBlockRange on _TableBlockState {
   Future<void> _clearCells() =>
       _work('clear the cells', 'Clearing…', (picked, write) async {
         final cells = await _cellsIn(picked);
-        await write(
+        await _writeRange(
+          write,
           (workspace) => workspace.clearCells(range: cells),
           (applied) => applied,
         );
@@ -179,6 +194,7 @@ extension _TableBlockRange on _TableBlockState {
     final CellRange(:top, :left, :height, :width) = range;
     final picked = _picked(range);
     final into = _cells.target;
+    final following = _cells.following;
     final state = _state;
     final tab = _tab.id;
     final fill = _newRowCells();
@@ -223,9 +239,17 @@ extension _TableBlockRange on _TableBlockState {
           height: height,
           width: width,
         );
-        final (:ids, :queries) = await picked.picture.span(top, size);
+        final BridgeCellRange cells;
+        if (following == null) {
+          final (:ids, :queries) = await picked.picture.span(top, size);
+          cells = _rangeOver(ids, fields, queries);
+        } else {
+          final row = await following;
+          if (row == null || size > 1) throw changedRows();
+          cells = _rangeOver([BridgeRowId(row: row)], fields);
+        }
         final target = BridgePasteTarget(
-          range: _rangeOver(ids, fields, queries),
+          range: cells,
           height: height,
           width: width,
           grows: !_overTables,
@@ -272,7 +296,8 @@ extension _TableBlockRange on _TableBlockState {
       final done = await _state.inTurn(doing, (write) async {
         final sent = send ??= await prepare();
         if (sent == null) return null;
-        return write(
+        return _writeRange(
+          write,
           (workspace) => sent(workspace, answers),
           (done) => done.report?.applied,
         );

@@ -124,7 +124,7 @@ class const NameField({
   final String label = 'Name',
   required final WorkspaceState? owner,
   required final String stored,
-  required final Future<void> Function(String name) rename,
+  required final Future<void> Function(String before, String name) rename,
   final FocusNode? focusNode,
   final bool live = true,
   final bool enabled = true,
@@ -144,7 +144,7 @@ class _NameFieldState() extends State<NameField> {
     _seen,
     view: widget.view,
     live: widget.live,
-    rename: (_, name) => widget.rename(name),
+    rename: (before, name) => widget.rename(before, name),
     restore: () async => mounted ? widget.stored : null,
     quitting: () => widget.owner?.quitting ?? false,
     replaced: () {

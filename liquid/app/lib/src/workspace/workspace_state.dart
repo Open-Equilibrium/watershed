@@ -729,26 +729,26 @@ class WorkspaceState(
 
   final working = ValueNotifier<Working?>(null);
   bool get revising => _revising != null;
-  Future<void>? _revising;
+  (Future<void>, Future<void>?, String)? _revising;
   var revised = 0;
 
   Future<void> _revise(
     Future<BridgeRevised?> Function() revise,
     String what,
   ) async {
-    if (identical(_revising, _applied)) return;
+    if (_revising == (_applied, input, what)) return;
     final doing = what == 'undo' ? 'Undoing…' : 'Redoing…';
     Future<void> run() =>
         inTurn(doing, (_) => _revised(revise), cancel: workspace.stopChange);
     _retryText();
     final done = input == null ? run() : textStep(run);
-    final place = _revising = _applied;
+    final place = _revising = (_applied, input, what);
     try {
       await done;
     } on Object catch (error) {
       report('Liquid did not $what this: $error');
     } finally {
-      if (identical(_revising, place)) _revising = null;
+      if (_revising == place) _revising = null;
     }
   }
 
@@ -757,7 +757,7 @@ class WorkspaceState(
   Future<void> _revised(Future<BridgeRevised?> Function() revise) async {
     final from = open.value;
     try {
-      final done = await revise();
+      final done = await pendingValues.localChange(revise);
       if (done == null) return;
       tellLeft(done.left);
       await _tellReverts();
@@ -1723,9 +1723,15 @@ class WorkspaceState(
   late final pendingValues = PendingValues(
     () => _closing,
     (at, field) async {
-      final answer = await read(query(.rows, block: at.table, row: at.row));
-      final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
-      return row == null ? null : cellOf(row, field) ?? emptyValue;
+      try {
+        final answer = await read(query(.rows, block: at.table, row: at.row));
+        final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
+        return row == null
+            ? null
+            : (cellOf(row, field) ?? emptyValue, answer.revision);
+      } on Object {
+        return null;
+      }
     },
     turn,
     track,
@@ -2132,7 +2138,7 @@ class WorkspaceState(
     checkDue();
   }
 
-  Future<void> rename(String page, String title) {
+  Future<void> rename(String page, String title, {String? before}) {
     if (unsaved.holds(page)) {
       return title.isEmpty ? Future.value() : unsaved.store(page, title: title);
     }
@@ -2143,8 +2149,14 @@ class WorkspaceState(
     } else {
       _unlisted[page] = title;
     }
-    return apply(mutation(.renamePage, page: page, text: title))
-        .whenComplete(() => _settled(page));
+    return apply(
+      mutation(
+        .renamePage,
+        page: page,
+        text: title,
+        named: before == null ? null : [before],
+      ),
+    ).whenComplete(() => _settled(page));
   }
 
   void _settled(String page) {

@@ -87,8 +87,8 @@ class PendingValue(
 
 class PendingValues(
   final bool Function() _keeps,
-  final Future<BridgeCell?> Function(RowPlace, String) _read,
-  final Future<void> Function(Future<void> Function() work) _turn,
+  final Future<(BridgeCell, int)?> Function(RowPlace, String) _read,
+  final Future<T> Function<T>(Future<T> Function() work) _turn,
   final void Function(Future<void>) _track,
 ) extends ChangeNotifier {
   final _rows = <RowPlace, Map<String, PendingValue>>{};
@@ -145,10 +145,13 @@ class PendingValues(
     final entry = UnsentText(data.block, text, from, target: row, field: id);
     send(entry, row.id, row.create, (id) async {
       if (entry.text != (from.text ?? '')) {
-        await data.saveTyped(id!, field, entry.text, from);
+        await data.saveTyped(id!, field, entry.text, from, inTurn: true);
       }
     });
   }
+
+  Future<R> after<T, R>(Future<T> creating, Future<R> Function(T) write) =>
+      _turn(() => creating.then(write));
 
   void send<T>(
     UnsentText draft,
@@ -160,9 +163,10 @@ class PendingValues(
     Future<void> save() async {
       var created = false;
       try {
-        final target = await creating;
-        created = true;
-        await write(target);
+        await after(creating, (target) {
+          created = true;
+          return write(target);
+        });
         drafts.remove(draft);
       } on Object catch (error) {
         draft.refusal = '$error';
@@ -197,12 +201,50 @@ class PendingValues(
     for (final (_, _, why) in refused) why: why.message,
   };
 
+  final _queued = <PendingValue, (RowPlace, String)>{};
+
+  Future<BridgeCell?> afterRange(String table, BridgeRow row, String field) =>
+      _after((table: table, row: row.id), field, _readAt[row]);
+
+  Future<BridgeCell?> _after(RowPlace at, String field, int? before) async {
+    if (before == null) return null;
+    if (await _read(at, field) case (final cell, final revision)
+        when revision == before + 1) {
+      return cell;
+    }
+    return null;
+  }
+
+  Future<T> localChange<T>(
+    Future<T> Function() change, {
+    bool Function(T)? applied,
+  }) async {
+    final queued = <(RowPlace, String), PendingValue>{};
+    _queued.forEach((value, at) => queued.putIfAbsent(at, () => value));
+    final following = <(RowPlace, String, PendingValue, int)>[];
+    for (final MapEntry(key: (at, field), value: first) in queued.entries) {
+      if (await _read(at, field) case (final cell, final revision)
+          when sameContent(cell, first.from)) {
+        following.add((at, field, first, revision));
+      }
+    }
+    final done = await change();
+    if (applied?.call(done) ?? done != null) {
+      for (final (at, field, first, before) in following) {
+        first.from = await _after(at, field, before) ?? first.from;
+      }
+    }
+    return done;
+  }
+
   Future<void> add(
     RowPlace at,
     String field,
     BridgeCell? cell,
     Future<BridgeApplied?> Function(BridgeCell? from) write, {
     required bool whole,
+    required bool inTurn,
+    bool reportInvalid = false,
     required FieldKind? kind,
     BridgeCell? from,
     String? typed,
@@ -218,14 +260,27 @@ class PendingValues(
         value._unsaved = before;
       }
     }
-    return _send(at, field, value);
+    return _send(
+      at,
+      field,
+      value,
+      inTurn: inTurn,
+      reportInvalid: reportInvalid,
+    );
   }
 
-  Future<void> _send(RowPlace at, String field, PendingValue value) {
+  Future<void> _send(
+    RowPlace at,
+    String field,
+    PendingValue value, {
+    bool inTurn = false,
+    bool reportInvalid = false,
+  }) {
     final again = value._refused != null;
     value._refused = null;
     _put(at, field, value);
-    return _turn(() async {
+    Future<void> save() async {
+      _queued.remove(value);
       try {
         await _save(value);
         final last = _rows[at]?[field];
@@ -235,17 +290,22 @@ class PendingValues(
       } on Object catch (error) {
         BridgeCell? conflict;
         if (value.from != null && _rows[at]?[field] == value) {
-          final current = await _read(at, field).onError((_, _) => null);
+          final current = (await _read(at, field))?.$1;
           if (!sameContent(current, value.from)) conflict = current;
         }
         final last = _rows[at]?[field] == value;
-        final keeps =
-            value.from != null || again || value._unsaved != null || _keeps();
+        final guarded =
+            value.from != null && (!reportInvalid || conflict != null);
+        final keeps = guarded || again || value._unsaved != null || _keeps();
         if (keeps) value._refused = CellRefusal(error, value, conflict);
         if (last) _put(at, field, keeps ? value : value._stored);
-        if (!again && value.from == null && !(last && keeps)) rethrow;
+        if (!again && !guarded && !(last && keeps)) rethrow;
       }
-    });
+    }
+
+    if (inTurn) return save();
+    if (value.from != null) _queued[value] = (at, field);
+    return _turn(save);
   }
 
   Future<void> _save(PendingValue value) async {

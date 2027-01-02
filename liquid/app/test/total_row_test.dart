@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/database.dart';
 
@@ -29,6 +32,33 @@ void main() {
       contains('Sum 49,942,639,612,345'),
     );
     expectOne(kit.inTable(find.text('49,942,639,612,345')));
+  });
+
+  testWidgets('a held footer formula keeps a newer expression', (tester) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    void set(String formula) => kit.retab(
+      (tab) => copiedTab(
+        tab,
+        totals: [
+          BridgeFieldTotal(
+            field: kit.id('amount'),
+            total: .formula,
+            formula: formula,
+          ),
+        ],
+      ),
+    );
+    set('1+2');
+    await tester.pumpAndSettle();
+    await tap(tester, totalOf('amount'));
+    await tap(tester, inMenu(find.text('Formula')));
+    tester.testTextInput.enterText('=2+3');
+    await tester.pump();
+    final gate = kit.core.gate = Completer<void>();
+    await key(tester, .enter);
+    set('6*7');
+    await letArrive(tester, gate);
+    expect(kit.views.single.tabs.single.totals.single.formula, '6*7');
   });
 
   testWidgets('quit saves the focused footer formula', (tester) async {

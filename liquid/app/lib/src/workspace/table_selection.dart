@@ -37,6 +37,7 @@ class CellSelection({
     BridgeRow row,
     BridgeField field,
     String text,
+    BridgeCell from,
   )
   typeFound,
   required final void Function(int row, int field) reveal,
@@ -295,7 +296,7 @@ class CellSelection({
   }
 
   bool enterDay({bool stay = true, bool confirm = false}) {
-    if (target case (final row, final field, _)) {
+    if (_edited case (final row, final field, final from)) {
       final data = dataOf(row);
       if (pickText.text == _openedDay &&
           (!confirm || _openedDay != data?.shownDay(target?.$3))) {
@@ -306,8 +307,9 @@ class CellSelection({
         row,
         field,
         pickText,
+        from: from ?? emptyValue,
         confirm: confirm,
-        onFound: (typed) => _type(row, field, typed),
+        onFound: (typed) => _type(row, field, typed, from ?? emptyValue),
       );
       if (problem != null) {
         error = problem;
@@ -442,6 +444,14 @@ class CellSelection({
       (picked?.kind != .date || enterDay(stay: false)) &&
       (!editing || commit(stay: false));
 
+  Future<void> followRange() async {
+    final editing = _edited;
+    if (editing == null) return;
+    final (row, field, _) = editing;
+    final cell = await pending.afterRange(row.table ?? table(), row, field.id);
+    if (cell != null && _edited == editing) _edited = (row, field, cell);
+  }
+
   void _startEdit(String text) {
     editVersion++;
     _edited = target;
@@ -461,6 +471,7 @@ class CellSelection({
   }
 
   PendingRow? _following;
+  Future<String?>? get following => _following?.id;
   UnsentText? _retry;
   int editVersion = 0;
 
@@ -507,10 +518,10 @@ class CellSelection({
       _endEdit(stay: stay);
       return true;
     }
-    final (row, field, _) = target;
+    final (row, field, from) = target;
     final typed = edit.text;
     if (field.found) {
-      _type(row, field, typed, retry: stay);
+      _type(row, field, typed, from ?? emptyValue, retry: stay);
       _endEdit(stay: stay);
       return true;
     }
@@ -521,7 +532,9 @@ class CellSelection({
       if (stay) editFocus.requestFocus();
       return false;
     }
-    _write(row, field, cell);
+    dataOf(row)
+        ?.saveTyped(row.id, field, typed, from ?? emptyValue, value: cell)
+        .ignore();
     _endEdit(stay: stay);
     return true;
   }
@@ -529,14 +542,15 @@ class CellSelection({
   void _type(
     BridgeRow row,
     BridgeField field,
-    String typed, {
+    String typed,
+    BridgeCell from, {
     bool retry = false,
   }) {
     final origin = retry ? selected : null;
     final inputs = dataOf(row)?.views.state.pendingPlacementsDropped;
     final before = inputs?.value;
     final at = (rowKey(row), field.id);
-    typeFound(row, field, typed).then(
+    typeFound(row, field, typed, from).then(
       (_) {},
       onError: (Object problem) {
         final refusal = 'Liquid did not write “$typed”: $problem';

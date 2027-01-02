@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -36,6 +38,38 @@ void main() {
     for (final rename in kit.applied(.renameField))
       (kit.nameOf(rename.field), rename.text),
   ];
+
+  testWidgets('a held field formula keeps a newer expression', (tester) async {
+    await kit.show(tester, [
+      TablePart(
+        [],
+        fields: [
+          expenseFields.first,
+          const BridgeField(
+            id: 'gross',
+            name: 'Gross',
+            kind: .formula,
+            options: [],
+            formula: '1+2',
+          ),
+        ],
+      ),
+    ]);
+    await open(tester, 'Gross');
+    await tester.enterText(inMenu(find.byType(TextField)).last, '=2+3');
+    final gate = kit.core.gate = Completer<void>();
+    await key(tester, .enter);
+    kit.change(
+      mutation(
+        .setFieldFormula,
+        block: kit.blockAt(0),
+        field: kit.id('gross'),
+        text: '6*7',
+      ),
+    );
+    await letArrive(tester, gate);
+    expect(kit.core.database(kit.blockAt(0)).fields.last.formula, '6*7');
+  });
 
   testWidgets('Options adds the first Select option', (tester) async {
     await kit.show(tester, [

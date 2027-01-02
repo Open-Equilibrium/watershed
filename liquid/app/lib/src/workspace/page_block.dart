@@ -74,8 +74,14 @@ class const ViewTitle({
     view: view.id,
     owner: views.state,
     stored: view.title,
-    rename: (name) => views.write(
-      mutation(.renameView, page: views.page, view: view.id, text: name),
+    rename: (before, name) => views.write(
+      mutation(
+        .renameView,
+        page: views.page,
+        view: view.id,
+        text: name,
+        named: [before],
+      ),
       [view.id],
     ),
     focusNode: focusNode,

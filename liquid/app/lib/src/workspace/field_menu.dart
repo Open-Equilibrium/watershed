@@ -538,7 +538,8 @@ class FieldMenus({
   required final BridgeField? Function(String? id) fieldOf,
   required final List<BridgeField> Function() fields,
   required final (String, String) Function() table,
-  required final Future<void> Function(String field, String formula) formula,
+  required final Future<void> Function(BridgeField field, String formula)
+  formula,
   required final List<Suggestion> Function(String field) linked,
   required final void Function(String field, String name) rename,
   required final Future<bool> Function(
@@ -687,7 +688,7 @@ class FieldMenus({
         }),
         linked: linked,
         known: () => [...fieldNames(fields(), field.id), ...formulaFunctions],
-        write: (formula) => this.formula(field.id, formula),
+        write: (formula) => this.formula(field, formula),
       ),
     );
   }

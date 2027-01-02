@@ -423,6 +423,31 @@ void main() {
     expect(await left, isTrue);
   });
 
+  for (final conflict in [true, false]) {
+    testWidgets(
+      'Tab keeps the draft after a ${conflict ? "conflict" : "refusal"}',
+      (tester) async {
+        await show(tester);
+        await edit(tester, 'name');
+        await tester.enterText(editor, 'mine');
+        if (conflict) {
+          hold();
+        } else {
+          kit.core.refuseNext = 1;
+        }
+        await key(tester, .tab);
+        if (conflict) {
+          elsewhere('theirs');
+          await release(tester);
+          expect(stored('name'), 'theirs');
+        }
+        expect(await leave(tester), false);
+        await tap(tester, offered('Try again'));
+        expect(stored('name'), 'mine');
+      },
+    );
+  }
+
   testWidgets('a conflicting edit shows the stored value before retry', (
     tester,
   ) async {

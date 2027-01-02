@@ -112,17 +112,21 @@ class _CalculationBlockState() extends State<CalculationBlock> {
     );
   }
 
-  Future<void> Function() _set(String line, LineSetup setup) =>
-      widget.views.writing(
-        mutation(
-          .setLine,
-          page: _page,
-          block: _block,
-          line: line,
-          lineSetup: setup,
-        ),
-        [_block],
-      );
+  Future<void> Function() _set(
+    String line,
+    LineSetup before,
+    LineSetup setup,
+  ) => widget.views.writing(
+    mutation(
+      .setLine,
+      page: _page,
+      block: _block,
+      line: line,
+      lineSetup: setup,
+      named: [before.label, before.formula, before.style.name],
+    ),
+    [_block],
+  );
 
   void _forgetAdd() => _adding = null;
 
@@ -178,7 +182,7 @@ class _CalculationBlockState() extends State<CalculationBlock> {
           local: true,
         ),
     ..._references,
-    const Suggestion('ABOVE', 'The lines above, up to a heading'),
+    Suggestion('ABOVE', 'The lines above, up to a heading'),
     ...formulaFunctions,
   ];
 
@@ -216,7 +220,7 @@ class _CalculationBlockState() extends State<CalculationBlock> {
                 if (_references.isEmpty) unawaited(_loadReferences());
               },
               onLabelled: () => _labelled = null,
-              set: (setup) => _set(line.id, setup),
+              set: (before, setup) => _set(line.id, before, setup),
               onSettled: () {
                 if (mounted) setState(() {});
               },
@@ -243,7 +247,11 @@ class const _Line({
   required final List<Suggestion>? Function(String token) linked,
   required final VoidCallback onEdit,
   required final VoidCallback onLabelled,
-  required final Future<void> Function() Function(LineSetup setup) set,
+  required final Future<void> Function() Function(
+    LineSetup before,
+    LineSetup setup,
+  )
+  set,
   required final VoidCallback onSettled,
   required final VoidCallback remove,
 }) extends StatefulWidget {
@@ -317,17 +325,19 @@ class _LineState() extends State<_Line> with Owns {
 
   LineSetup get _setup => widget.pending.value;
 
-  Future<void> _set({String? label, String? formula, LineStyle? style}) =>
-      widget.pending
-          .edit(
-            (now) => LineSetup(
-              label: label ?? now.label,
-              formula: formula ?? now.formula,
-              style: style ?? now.style,
-            ),
-            widget.set,
-          )
-          .whenComplete(widget.onSettled);
+  Future<void> _set({String? label, String? formula, LineStyle? style}) {
+    final before = _setup;
+    return widget.pending
+        .edit(
+          (now) => LineSetup(
+            label: label ?? now.label,
+            formula: formula ?? now.formula,
+            style: style ?? now.style,
+          ),
+          (next) => widget.set(before, next),
+        )
+        .whenComplete(widget.onSettled);
+  }
 
   @override
   void initState() {

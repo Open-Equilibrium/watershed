@@ -59,6 +59,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   late final NumberFormat _numbers;
   bool _done = false;
   String? _loaded;
+  late String _original;
   late final _drafts = widget.line?.drafts;
   UnsentText? _draft;
 
@@ -73,6 +74,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       numbers: _numbers,
       always: widget.always,
     );
+    _original = widget.formula;
     _loaded = text;
     _text.always = widget.always;
     final held = _draft = _drafts
@@ -93,7 +95,12 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
 
   @override
   void dispose() {
-    if (widget.saveOnDispose && _text.text != _loaded) _submit();
+    if (widget.saveOnDispose &&
+        !_done &&
+        _text.text != _loaded &&
+        _text.text != _draft?.text) {
+      unawaited(_save(closing: true));
+    }
     super.dispose();
   }
 
@@ -155,7 +162,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     return known == null ? const [] : suggestionsFor(word.substring(1), known);
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool closing = false}) async {
     final text = _text.text;
     final saving = _draft?.refusal == null ? _draft : null;
     if (saving?.text == text) return;
@@ -174,14 +181,18 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       return;
     }
     try {
+      if (widget.formula != _original) {
+        throw 'The formula changed in the meantime.';
+      }
       await widget.onCommit(formula);
+      _original = formula;
       if (_draft != draft) return;
       _clearDraft();
       _loaded = text;
       if (mounted && _text.text == text) _finish();
     } on Object catch (error) {
       draft.refusal = messageOf(error);
-      if (!mounted || _draft != draft || _text.text != text) return;
+      if (closing || !mounted || _draft != draft || _text.text != text) return;
       setState(() {
         _invalid = true;
         _issue = draft.refusal;

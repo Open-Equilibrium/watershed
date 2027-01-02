@@ -73,17 +73,21 @@ fn lines_of(doc: &AutoCommit, block: &BlockId) -> Option<ObjId> {
     model::child(doc, &entry, LINES)
 }
 
+fn setup_of(entry: &model::Entry) -> LineSetup {
+    LineSetup {
+        label: entry.get(LABEL).unwrap_or_default().to_string(),
+        formula: entry.get(FORMULA).unwrap_or_default().to_string(),
+        style: entry.get(STYLE).and_then(LineStyle::of).unwrap_or_default(),
+    }
+}
+
 fn stored(doc: &AutoCommit, block: &BlockId) -> Option<Vec<Stored>> {
     let lines = lines_of(doc, block)?;
     Some(
         model::sorted_in(doc, &lines)
             .into_iter()
             .map(|entry| Stored {
-                setup: LineSetup {
-                    label: entry.get(LABEL).unwrap_or_default().to_string(),
-                    formula: entry.get(FORMULA).unwrap_or_default().to_string(),
-                    style: entry.get(STYLE).and_then(LineStyle::of).unwrap_or_default(),
-                },
+                setup: setup_of(&entry),
                 id: entry.id,
             })
             .collect(),
@@ -145,6 +149,16 @@ pub(crate) fn add_line(
     let id = LineId::new()?;
     write(doc, &lines, &id, &sort, setup)?;
     Ok(id)
+}
+
+pub(crate) fn line_setup(
+    doc: &AutoCommit,
+    block: &BlockId,
+    line: &LineId,
+) -> Result<LineSetup, Error> {
+    let lines = lines_of(doc, block).ok_or(Error::NotFound)?;
+    let entry = model::entry_in(doc, &lines, line.as_str()).ok_or(Error::NotFound)?;
+    Ok(setup_of(&entry))
 }
 
 pub(crate) fn set_line(

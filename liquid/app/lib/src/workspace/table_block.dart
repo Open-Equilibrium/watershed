@@ -638,8 +638,13 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     fieldOf: (id) => _database?.fields.byId(id),
     fields: () => _database?.fields ?? const [],
     table: () => (_block, _database?.name ?? ''),
-    formula: (field, formula) => _writeField(
-      _table.change(.setFieldFormula, field: field, text: formula),
+    formula: (field, formula) => _table.write(
+      _table.change(
+        .setFieldFormula,
+        field: field.id,
+        text: formula,
+        named: [field.formula],
+      ),
     ),
     rename: (field, name) => unawaited(
       _writeField(

@@ -16,6 +16,7 @@ use crate::{Error, FieldKind, OptionId, Outside, RowId, model, patch};
 #[derive(Default)]
 pub(crate) struct Undone {
     pub(crate) after: HashSet<ChangeHash>,
+    pub(crate) redirects: HashMap<ChangeHash, ChangeHash>,
     pub(crate) merge_edits: HashSet<ChangeHash>,
     pub(crate) merged: HashMap<String, HashSet<ChangeHash>>,
     pub(crate) turned: HashSet<ChangeHash>,

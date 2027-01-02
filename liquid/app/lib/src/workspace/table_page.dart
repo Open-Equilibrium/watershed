@@ -201,7 +201,7 @@ class _TablePageState() extends State<TablePage> with Owns {
                       field: const Key('table page name'),
                       owner: widget.state,
                       stored: table.name,
-                      rename: (name) => widget.state.apply(
+                      rename: (_, name) => widget.state.apply(
                         mutation(
                           .renameDatabase,
                           block: widget.table,

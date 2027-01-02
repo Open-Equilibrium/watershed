@@ -93,10 +93,21 @@ extension _TableBlockNewField on _TableBlockState {
     return .handled;
   }
 
-  Future<void> _typeFound(BridgeRow row, BridgeField field, String text) async {
+  Future<void> _typeFound(
+    BridgeRow row,
+    BridgeField field,
+    String text,
+    BridgeCell from,
+  ) async {
     final data = _dataOf(row);
     if (data == null) return;
-    final typed = await data.typeFound(row.id, field.id, text);
+    final typed = await data.typeFound(
+      row.id,
+      field.id,
+      text,
+      from: from,
+      reportInvalid: from.kind == .empty && text.trimLeft().startsWith('='),
+    );
     if (!mounted || typed == null) return;
     if (!typed.first && typed.turned == null) return;
     _update(
@@ -312,7 +323,7 @@ void _nameField(TableWriter table, Future<BridgeNewField> adding, String name) {
         text: name,
         named: [id, conflict ?? field.name],
       );
-      if ((await table.ask(change)).action.isNotEmpty) return;
+      if ((await table.ask(change, inTurn: true)).action.isNotEmpty) return;
       final database = (await state.read(query(.database, block: table.block)))
           .database;
       final current = database?.fields.byId(id)?.name;

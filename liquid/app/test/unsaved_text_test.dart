@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/editing/line_field.dart';
 import 'package:liquid/src/editing/text_change.dart';
 import 'package:liquid/src/rust/api/chart.dart';
+import 'package:liquid/src/rust/api/workspace.dart' show BridgeMutationKind;
 import 'package:liquid/src/workspace/calculation_block.dart';
 import 'package:liquid/src/workspace/chart_block.dart';
 import 'package:liquid/src/workspace/math_block.dart';
@@ -312,6 +313,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(codeIn(tester, code).selection.baseOffset, 5);
   });
+
+  for (final name in ['a Page title', 'a Chart title']) {
+    testWidgets('a held edit of $name keeps a concurrent rename', (
+      tester,
+    ) async {
+      final writing = writings[name]!;
+      await kit.show(tester, writing.parts);
+      final page = name == 'a Page title';
+      final kind = page
+          ? BridgeMutationKind.renamePage
+          : BridgeMutationKind.renameView;
+      final gate = kit.core.gate = Completer<void>();
+      await typeInto(tester, writing.field, 'mine');
+      kit.change(
+        mutation(
+          kind,
+          page: kit.page,
+          view: page ? null : kit.views.first.id,
+          text: 'theirs',
+        ),
+      );
+      await letArrive(tester, gate);
+      expect(writing.stored(), 'theirs');
+    });
+  }
 
   testWidgets('a refused title is taken back unless newer text replaced it', (
     tester,

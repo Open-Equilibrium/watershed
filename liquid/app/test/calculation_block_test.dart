@@ -86,6 +86,40 @@ void main() {
     });
   }
 
+  for (final saving in [false, true]) {
+    testWidgets('a held formula keeps a newer value (saving $saving)', (
+      tester,
+    ) async {
+      await kit.show(tester, [
+        CalculationPart([setup('Cost', '7')]),
+      ]);
+      final id = kit.id('line 0');
+      await tap(tester, find.byKey(ValueKey('value $id')));
+      await type(tester, '42');
+      if (saving) {
+        kit.core.gate = Completer<void>();
+        await key(tester, .enter);
+      }
+      kit.change(
+        mutation(
+          .setLine,
+          page: kit.page,
+          block: blockOf(0),
+          line: id,
+          lineSetup: setup('Cost', '9'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (saving) {
+        await letArrive(tester, kit.core.gate!);
+      } else {
+        await key(tester, .enter);
+      }
+      expect(linesOf(0).single.formula, '9');
+      expect(textIn(tester, value()).controller.text, '42');
+    });
+  }
+
   for (final submitEarly in [false, true]) {
     testWidgets(
       'a delayed save keeps the correction (early Enter $submitEarly)',

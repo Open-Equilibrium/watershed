@@ -58,7 +58,7 @@ Future<void> renamePage(
   final title = await _askName(context, 'Rename page', page.title);
   if (title == null) return;
   try {
-    await state.rename(page.id, title);
+    await state.rename(page.id, title, before: page.title);
   } on Object catch (_) {
     if (state.areaOfPage(page.id) case final area?) {
       try {
@@ -132,7 +132,7 @@ class const WorkspaceGeneralPane({
                     label: 'Workspace name',
                     owner: state,
                     stored: named.name,
-                    rename: state.renameWorkspace,
+                    rename: (_, name) => state.renameWorkspace(name),
                     decoration: const InputDecoration(),
                   ),
                 ),

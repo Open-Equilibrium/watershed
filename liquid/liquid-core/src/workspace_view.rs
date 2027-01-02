@@ -524,6 +524,22 @@ impl<S: Store> Workspace<S> {
         })
     }
 
+    pub(crate) fn stored_tab_setup(
+        &mut self,
+        target: &TabTarget,
+        tab: &TabId,
+    ) -> Result<TabSetup, Error> {
+        let tabs = match target {
+            TabTarget::View { page, view } => self.view(page, view)?.ok_or(Error::NotFound)?.tabs,
+            TabTarget::Table { block } => self.own_tabs(block)?,
+        };
+        Ok(tabs
+            .into_iter()
+            .find(|shown| &shown.id == tab)
+            .ok_or(Error::NotFound)?
+            .setup)
+    }
+
     pub(crate) fn write_set_tab(
         &mut self,
         target: &TabTarget,
@@ -531,15 +547,7 @@ impl<S: Store> Workspace<S> {
         change: &TabChange,
     ) -> Result<Written, Error> {
         let database = self.tabs_database(target)?;
-        let tabs = match target {
-            TabTarget::View { page, view } => self.view(page, view)?.ok_or(Error::NotFound)?.tabs,
-            TabTarget::Table { block } => self.own_tabs(block)?,
-        };
-        let before = tabs
-            .into_iter()
-            .find(|shown| &shown.id == tab)
-            .ok_or(Error::NotFound)?
-            .setup;
+        let before = self.stored_tab_setup(target, tab)?;
         let mut change = change.clone();
         if let Some(filters) = &mut change.filters {
             database_query::numbered(&database, filters)?;

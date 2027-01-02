@@ -118,6 +118,22 @@ void main() {
     await tester.pump();
   }
 
+  testWidgets('Undo takes back the submitted name before the new field', (
+    tester,
+  ) async {
+    await show(tester);
+    final held = kit.core.holds['add_found_field'] = Completer<void>();
+    await add(tester, 'Discount');
+    unawaited(kit.workspace.undo());
+    await letArrive(tester, held);
+    expect(fields(), hasLength(3));
+    expect(fields().last.name, isNot('Discount'));
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(fields().last.name, 'Discount');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
   testWidgets('a concurrent field rename survives a delayed local save', (
     tester,
   ) async {
@@ -312,6 +328,30 @@ void main() {
     await tap(tester, find.text('Change…'));
     await tap(tester, inside(menu, find.byKey(const Key('kind number'))));
     expect(fields().last.kind, FieldKind.number);
+  });
+
+  testWidgets('a held edit in an inferred field keeps the newer cell', (
+    tester,
+  ) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    await type(tester, 'first');
+    await tapCell(tester, 0);
+    final held = kit.core.holds['type_found'] = Completer<void>();
+    await type(tester, 'mine');
+    final table = kit.blockAt(0);
+    kit.change(
+      mutation(
+        .setCell,
+        block: table,
+        row: kit.core.rowsOf(table).first.id,
+        field: fields().last.id,
+        cell: textValue(.text, 'theirs'),
+      ),
+    );
+    await letArrive(tester, held);
+    expect(last().first, 'theirs');
+    expect(await kit.workspace.mayClose(() {}), isFalse);
   });
 
   testWidgets('a late refusal leaves the next selection alone', (tester) async {

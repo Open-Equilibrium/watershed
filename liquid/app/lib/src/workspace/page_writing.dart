@@ -212,8 +212,15 @@ class PageDraft(
         version = 0;
         return;
       }
-      if (edits case [final e] when e.kind == .value && e.at < e.end) {
-        edits = [edit(.splice, at: e.at, end: e.end), e.move(e.at, e.at)];
+      if (edits.any((e) => e.kind == .value && e.at < e.end)) {
+        edits = [
+          for (final e in edits)
+            if (e.kind == .value && e.at < e.end) ...[
+              edit(.splice, at: e.at, end: e.end),
+              e.move(e.at, e.at),
+            ] else
+              e,
+        ];
       }
       final change = _section
           ? mutation(
@@ -261,7 +268,8 @@ class PageDraft(
           if (at == added.start && added.end < end) at = added.end;
         }
         String? removed = was.substring(e.at, e.end);
-        if (e.marks case [final value] when e.kind == .splice) {
+        if (e.marks case [final value]
+            when e.kind == .splice || e.kind == .value) {
           final pos = at + removed.indexOf('\uFFFC');
           final old = now == original
               ? pos

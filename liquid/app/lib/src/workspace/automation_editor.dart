@@ -414,7 +414,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                   owner: _state,
                   stored: automation.setup.name,
                   live: false,
-                  rename: (name) =>
+                  rename: (_, name) =>
                       _write((now) => _with(now, name: name), rename: true),
                 ),
               ),

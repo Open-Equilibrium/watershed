@@ -199,7 +199,45 @@ impl<S: Store> Workspace<S> {
     }
 
     pub fn apply_named(&mut self, request: Request, named: &[String]) -> Result<Applied, Error> {
+        let changed = || Error::Refused("the value changed in the meantime".into());
+        let check = |held: &[&str]| {
+            if named == held {
+                Ok(())
+            } else {
+                Err(changed())
+            }
+        };
         match &request.mutation {
+            Mutation::RenamePage { page, .. } => {
+                let (_, title) = self.any_page(page).ok_or(Error::NotFound)?;
+                check(&[&title])?;
+            }
+            Mutation::RenameView { page, view, .. } => {
+                let view = self.view(page, view)?.ok_or(Error::NotFound)?;
+                check(&[&view.title])?;
+            }
+            Mutation::SetLine {
+                page, block, line, ..
+            } => {
+                let kept = crate::calculation::line_setup(self.page_doc(page)?, block, line)?;
+                check(&[&kept.label, &kept.formula, kept.style.word()])?;
+            }
+            Mutation::SetFieldFormula { block, field, .. } => {
+                let database = self.database(block)?.ok_or(Error::NotFound)?;
+                check(&[&database.field(field)?.formula])?;
+            }
+            Mutation::SetTab { target, tab, .. } => {
+                let [field, _] = named else {
+                    return Err(changed());
+                };
+                let setup = self.stored_tab_setup(target, tab)?;
+                let held = setup.totals.iter().find(|t| t.field.as_str() == field);
+                let formula = match held.map(|t| &t.total) {
+                    Some(crate::Total::Formula(text)) => text.as_str(),
+                    _ => "",
+                };
+                check(&[field, formula])?;
+            }
             Mutation::SetFieldSeveral {
                 block,
                 field,

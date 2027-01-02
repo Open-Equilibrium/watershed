@@ -54,7 +54,11 @@ class const _ColumnMenuButton({
 const _rowSeam = 3.0;
 
 extension _TableBlockGrid on _TableBlockState {
-  BridgeMutation _totalled(String field, BridgeFieldTotal? total) {
+  BridgeMutation _totalled(
+    String field,
+    BridgeFieldTotal? total, {
+    String? before,
+  }) {
     BridgeTab holding(BridgeFieldTotal? own) => copiedTab(
       _tab,
       totals: [
@@ -66,6 +70,7 @@ extension _TableBlockGrid on _TableBlockState {
     final ended = BridgeFieldTotal(field: field, total: .count);
     return _tabWrite(
       .setTab,
+      named: before == null ? null : [field, before],
       tabs: [holding(total == null ? ended : null), holding(total)],
     );
   }
@@ -77,7 +82,11 @@ extension _TableBlockGrid on _TableBlockState {
     ),
   );
 
-  Future<void> _setFormulaTotal(BridgeField field, String formula) => _write(
+  Future<void> _setFormulaTotal(
+    BridgeField field,
+    String before,
+    String formula,
+  ) => _table.write(
     _totalled(
       field.id,
       formula.isEmpty
@@ -87,6 +96,7 @@ extension _TableBlockGrid on _TableBlockState {
               total: .formula,
               formula: formula,
             ),
+      before: before,
     ),
   );
 
@@ -191,7 +201,7 @@ extension _TableBlockGrid on _TableBlockState {
       formula: formula,
       names: _footerNames(formula),
       known: _footerSuggestions,
-      onCommit: (text) => _setFormulaTotal(field, text),
+      onCommit: (text) => _setFormulaTotal(field, formula, text),
       onDone: onDone,
       always: true,
     );
