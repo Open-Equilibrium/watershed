@@ -199,6 +199,41 @@ void main() {
     });
   }
 
+  testWidgets('a copied Calculation keeps siblings and follows its own lines', (
+    t,
+  ) async {
+    await kit.show(t, [
+      CalculationPart([setup('Rate', '7')]),
+      CalculationPart([setup('Count', '2'), setup('Total', '')]),
+    ]);
+    String first(int i) => '{${kit.page}.${blockOf(i)}.${linesOf(i).first.id}}';
+    kit.change(
+      mutation(
+        .setLine,
+        page: kit.page,
+        block: blockOf(1),
+        line: linesOf(1).last.id,
+        lineSetup: setup('Total', '${first(0)}*${first(1)}'),
+      ),
+    );
+    final page = kit
+        .change(
+          mutation(.createPage, area: kit.core.areas.single.id, text: 'Other'),
+        )
+        .page!;
+    final copy = kit.change(
+      mutation(.copyBlock, source: kit.page, view: kit.views[1].id, page: page),
+    );
+    final lines = kit.core
+        .ask(.calculation, page: page, block: copy.block)
+        .lines;
+    expect(lines.last.value, '14');
+    expect(
+      lines.last.formula,
+      '${first(0)}*{$page.${copy.block}.${lines.first.id}}',
+    );
+  });
+
   testWidgets('a name shared by two lines never picks one', (tester) async {
     await kit.show(tester, [
       CalculationPart([
