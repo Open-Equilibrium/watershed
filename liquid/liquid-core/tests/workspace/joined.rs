@@ -361,6 +361,49 @@ fn everything_read(desk: &mut Desk, actor: &Actor, reader: &Permission) -> Strin
 }
 
 #[test]
+fn a_saved_table_filter_excludes_other_tables_when_its_table_is_closed() {
+    let rows = |both: bool| {
+        let mut desk = Desk::new();
+        let column = desk.column("Table").field;
+        let requested = column
+            .options
+            .iter()
+            .find(|it| it.name == "Requests")
+            .unwrap();
+        let only = filter(&column.id, Match::Is(Cell::Select(requested.id.clone())));
+        let tab = desk.w.view(&desk.page, &desk.view).unwrap().unwrap().tabs[0]
+            .id
+            .clone();
+        let change = Mutation::SetTab {
+            target: (desk.page.clone(), desk.view.clone()).into(),
+            tab: tab.clone(),
+            change: tab_change(|it| it.filters = Some(vec![only])),
+        };
+        apply(&mut desk.w, change).unwrap();
+        let (product, support) = (desk.product.clone(), desk.support.clone());
+        let mut areas = vec![&product];
+        if both {
+            areas.push(&support);
+        }
+        let (actor, _) = desk.scribe(&areas);
+        let args = json!({"view": desk.view.to_string(), "tab": tab.to_string()});
+        desk.liq(&actor, "view rows", args).unwrap()
+    };
+    let answer = rows(true);
+    assert_eq!(answer["count"], 2);
+    assert!(
+        answer["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["tableName"] == "Requests")
+    );
+    let answer = rows(false);
+    assert_eq!(answer["incomplete"], true);
+    assert_eq!(answer["rows"], json!([]));
+}
+
+#[test]
 fn a_closed_table_shows_in_no_answer_and_changing_it_changes_none() {
     keeps_requests_closed(Desk::new());
     let mut desk = Desk::new();

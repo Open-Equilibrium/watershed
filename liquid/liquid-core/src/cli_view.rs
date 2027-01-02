@@ -3,7 +3,7 @@ use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, missing, pick, sorting, usage};
 use crate::cli_table::{Asked, any_of, cell_keys, cell_of, fitting, moving, sorted_by, tell_days};
-use crate::database_query::{Filter, Match, RowQuery, usable};
+use crate::database_query::{Filter, Match, RowQuery};
 use crate::joined::table_column;
 use crate::joined_query::{Plan, Source};
 use crate::role::Scope;
@@ -283,7 +283,7 @@ impl<S: Store> Workspace<S> {
         };
         let mut asked = shown.filters.clone();
         let today = self.today();
-        let mut query = usable(&plan.database, shown, today);
+        let mut query = plan.usable(shown, today);
         for pair in call.strings("where")? {
             let mut filter = wanted(&plan, pair)?;
             asked.push(filter.clone());

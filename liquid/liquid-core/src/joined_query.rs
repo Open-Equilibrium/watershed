@@ -41,7 +41,7 @@ pub(crate) struct Sources {
     pub(crate) title: String,
     pub(crate) stored: Option<Arc<Joined>>,
     pub(crate) members: Vec<Member>,
-    pub(crate) incomplete: bool,
+    pub(crate) closed: Vec<BlockId>,
 }
 
 pub(crate) struct Plan {
@@ -100,12 +100,12 @@ enum Test<'a> {
 impl Plan {
     pub(crate) fn new(from: Sources) -> Self {
         let shown = match (&from.stored, from.members.first()) {
-            (Some(stored), _) => joined::resolve(stored, &from.members, from.incomplete),
+            (Some(stored), _) => joined::resolve(stored, &from.members, !from.closed.is_empty()),
             (None, Some(only)) => joined::single(only),
             (None, None) => JoinedTables {
                 tables: Vec::new(),
                 columns: Vec::new(),
-                incomplete: from.incomplete,
+                incomplete: !from.closed.is_empty(),
             },
         };
         let members = from
@@ -155,6 +155,27 @@ impl Plan {
             },
             members,
         }
+    }
+
+    pub(crate) fn usable(&self, query: RowQuery, today: crate::moving_date::Today) -> RowQuery {
+        let mut database = Cow::Borrowed(&self.database);
+        if !self.from.closed.is_empty()
+            && query.filters.iter().any(|it| it.field == table_column())
+            && let Some(field) = database
+                .to_mut()
+                .fields
+                .iter_mut()
+                .find(|it| it.id == table_column())
+        {
+            field
+                .options
+                .extend(self.from.closed.iter().map(|id| crate::SelectOption {
+                    id: OptionId::stored(id.as_str()),
+                    name: String::new(),
+                    color: 0,
+                }));
+        }
+        database_query::usable(&database, query, today)
     }
 
     pub(crate) fn alike(&self, other: &Self) -> bool {
