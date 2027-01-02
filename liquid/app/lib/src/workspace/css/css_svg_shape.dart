@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/painting.dart';
 import 'package:vector_math/vector_math_64.dart' show Matrix4;
 
+import '../../oval.dart';
 import 'css_border.dart';
 import 'css_box.dart';
 import 'css_metered.dart';
