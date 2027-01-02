@@ -86,7 +86,6 @@ abstract final class WsMetrics {
   static const double widthTime = 140;
   static const double widthAuthor = 192;
   static const double widthConnection = 120;
-  static const double widthCommandEntry = 178;
   static const double heightCommandEntry = 28;
   static const double rowHeader = 44;
   static const double rowTable = 34;

@@ -46,6 +46,12 @@ bool sameWebText(
 
 class _Element(final String name, final Map<String, String> attributes) {
   final body = StringBuffer();
+  late final bool strike =
+      name == 's' ||
+      name == 'del' ||
+      name == 'strike' ||
+      RegExp(r'text-decoration(?:-line)?:[^;]*line-through').hasMatch(style);
+
   late final String style = (attributes['style'] ?? '')
       .toLowerCase()
       .replaceAll(_space, '');
@@ -120,6 +126,7 @@ String? pageMarkdown(String? html, {String plain = ''}) {
     final uri = name == 'a' && href != null ? Uri.tryParse(href) : null;
     String item() =>
         text.replaceFirstMapped(RegExp(r'^\[([ x])\] *'), (m) => '[${m[1]}] ');
+    final marked = '$mark$text$mark';
     final value = switch (name) {
       'table' => block(text),
       'pre' || 'code' => code(),
@@ -143,7 +150,10 @@ String? pageMarkdown(String? html, {String plain = ''}) {
               !_invisible.hasMatch(href) &&
               !href.contains(RegExp(r'[\r\n<>]')) =>
         wrap('[$text](${_destination(href)})'),
-      _ when mark.isNotEmpty => wrap('$mark$text$mark'),
+      _ when element.strike && !stack.any((e) => e.strike) => wrap(
+        '~~$marked~~',
+      ),
+      _ when mark.isNotEmpty => wrap(marked),
       _ => raw,
     };
     if (value != raw) structured = true;

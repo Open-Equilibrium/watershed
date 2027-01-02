@@ -26,7 +26,8 @@ import '../page_find.dart';
 import '../comments.dart';
 import '../host_names.dart';
 import '../writing_mentions.dart';
-import '../paste.dart' show Pasted, readClipboard, writeClipboard;
+import '../paste.dart'
+    show PageCopy, Pasted, readClipboard, writeClipboard, writePageCopy;
 import '../workspace_state.dart';
 import '../slash_commands.dart' show SlashCommand;
 import '../turn_into.dart';
@@ -57,12 +58,7 @@ const mathShortcut = r'$$';
 
 typedef _Anchor = ({Para from, int fromAt, Para to, int toAt, String text});
 
-typedef SectionCopy = ({
-  String text,
-  String own,
-  List<BridgeRun>? part,
-  Future<int?> change,
-});
+typedef SectionCopy = ({PageCopy copy, String own, List<BridgeRun>? part});
 
 abstract final class SectionMarkdown() {
   static (String, String) Function(List<BridgeParagraph> paragraphs) write = (
@@ -88,16 +84,14 @@ abstract final class SectionMarkdown() {
     return writeClipboard(text);
   }
 
-  static Future<void> check(Pasted pasted) async {
-    final copy = _last;
-    if (copy == null) return;
-    if (copy.text != pasted.text || await copy.change != pasted.change) {
-      if (_last == copy) _last = null;
-    }
+  static SectionCopy? checked(Pasted pasted) {
+    if (_last?.copy != pasted.pageCopy) _last = null;
+    return _last;
   }
 
   static Future<void> copy(
     (String, String) pair, {
+    String? plain,
     List<BridgeRun>? part,
   }) async {
     String line(String text) {
@@ -106,20 +100,9 @@ abstract final class SectionMarkdown() {
       return trimmed.isEmpty ? part.map((run) => run.text).join() : trimmed;
     }
 
-    final text = line(pair.$1);
-    await copyText(text);
-    final change = readClipboard().then(
-      (c) => c.change,
-      onError: (Object _) => null,
-    );
-    _last = (text: text, own: line(pair.$2), part: part, change: change);
-  }
-
-  static SectionCopy? copied(String text) => _last?.text == text ? _last : null;
-
-  static List<BridgePasted> pasted(String text) {
-    final copy = copied(text);
-    return read(copy?.own ?? text, copy != null);
+    _last = null;
+    final copy = await writePageCopy(plain ?? pair.$1);
+    if (copy != null) _last = (copy: copy, own: line(pair.$2), part: part);
   }
 }
 
@@ -422,12 +405,56 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
   void typeText(String text, [TextRange? range]) =>
       _field?.replace(range ?? _text.selection, text, .keyboard);
 
+  static final _addressEnd = RegExp(
+    r'(?:^|\s)(https?://\S+)$',
+    caseSensitive: false,
+  );
+
+  void _linkBefore(Pos end) {
+    final para = model.paras[end.para];
+    final before = para.text.substring(0, end.offset);
+    final raw = _addressEnd.firstMatch(before)?[1];
+    if (raw == null || '`'.allMatches(before).length.isOdd) return;
+    final start = end.offset - raw.length;
+    final extra = {
+      for (final (open, close) in [('(', ')'), ('[', ']'), ('{', '}')])
+        close: close.allMatches(raw).length - open.allMatches(raw).length,
+    };
+    var length = raw.length;
+    while (length > 0) {
+      final last = raw[length - 1];
+      if ((extra[last] ?? 0) > 0) {
+        extra[last] = extra[last]! - 1;
+      } else if (!'.,;:!?…’”'.contains(last)) {
+        break;
+      }
+      length--;
+    }
+    final url = pastedAddress(raw.substring(0, length));
+    if (url == null) return;
+    end = (para: end.para, offset: start + length);
+    for (final span in para.marks) {
+      if (span.start < end.offset &&
+          span.end > start &&
+          (span.mark.kind == .code || span.mark.kind == .link)) {
+        return;
+      }
+    }
+    model.mark(
+      (para: end.para, offset: start),
+      end,
+      BridgeMark(kind: .link, url: url),
+      on: true,
+    );
+  }
+
   void _shortcut() {
     if (!collapsed) return;
     final at = caret;
     final Pos(para: index, :offset) = at;
     final para = model.paras[index];
     final before = para.text.substring(0, offset);
+    if (before.endsWith(' ')) _linkBefore((para: index, offset: offset - 1));
     final start = (para: index, offset: 0);
     if (para.style == .paragraph) {
       if (shortcuts[before] case final style?) {
@@ -487,8 +514,16 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       model.change(() {
         model
           ..delete((para: index, offset: close), at)
-          ..delete(from, (para: index, offset: open + mark.length))
-          ..mark(from, to, BridgeMark(kind: kind), on: true);
+          ..delete(from, (para: index, offset: open + mark.length));
+        if (kind == BridgeMarkKind.code) {
+          for (final link in para.spansOf(.link)) {
+            if (link.start < to.offset && link.end > open) {
+              model.mark(from, to, link.mark, on: false);
+              break;
+            }
+          }
+        }
+        model.mark(from, to, BridgeMark(kind: kind), on: true);
       });
       select(to);
       return _settle(inside: false);
@@ -507,6 +542,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     }
     select(
       model.change(() {
+        if (a == b) _linkBefore(a);
         final at = model.delete(a, b);
         final leaves = para.style != .paragraph || model.ends[at.para];
         if (left.isNotEmpty || !leaves) {
@@ -879,22 +915,28 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     }
   }
 
-  void paste(String text, {String? linkTitle, List<BridgePasted>? parsed}) {
-    if (pastedAddress(text) case final url?) {
+  void paste(
+    String text, {
+    String? linkTitle,
+    List<BridgePasted>? parsed,
+    SectionCopy? copy,
+  }) {
+    final plain = text.replaceAll('\r\n', '\n');
+    if (pastedAddress(text) case final url? when !collapsed || copy == null) {
       return _pasteLink(url, title: linkTitle);
     }
-    final plain = text.replaceAll('\r\n', '\n');
     final (a, b) = ordered;
-    if (SectionMarkdown.copied(plain)?.part case final runs?
+    if (copy?.part case final runs?
         when !runs.any((it) => it.marks.any((mark) => mark.kind == .value))) {
       return select(model.change(() => _insertRuns(model.delete(a, b), runs)));
     }
     final Para(:style, :callout) = model.paras[caret.para];
-    final items = parsed ?? SectionMarkdown.pasted(plain);
+    final items =
+        parsed ?? SectionMarkdown.read(copy?.own ?? plain, copy != null);
     select(
       model.change(() {
         var at = _insertPasted(model.delete(a, b), items);
-        if (!plain.endsWith('\n')) return at;
+        if (!(copy?.own ?? plain).endsWith('\n')) return at;
         at = model.split(at);
         model.restyle(at.para, style);
         if (model.paras[at.para].callout != callout) {
@@ -985,16 +1027,37 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       else
         ...lines,
     ]);
-    await SectionMarkdown.copy(markdown, part: part);
+    String shown(int i, BridgeParagraph line) {
+      final index = a.para + i;
+      final text = Para.shownRuns(line.runs);
+      if (index == a.para && a.offset != 0 ||
+          index == b.para && b.offset != model.paras[index].text.length) {
+        return text;
+      }
+      return switch (line.style) {
+        .done => '- [x] $text',
+        .todo => '- [ ] $text',
+        .bullet => '• $text',
+        .numbered => '${model.numbers[index]}. $text',
+        _ => text,
+      };
+    }
+
+    await SectionMarkdown.copy(
+      markdown,
+      plain: [for (final (i, line) in lines.indexed) shown(i, line)].join('\n'),
+      part: part,
+    );
     if (cut && mounted && _text.value == at) typeText('');
   }
 
   Future<void> _pastePlain() async {
     final at = _text.value;
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
+    final data = await readClipboard();
+    final copy = SectionMarkdown.checked(data);
+    final text = data.text;
     if (text != null && text.isNotEmpty && mounted && _text.value == at) {
-      paste(text);
+      paste(text, copy: copy);
     }
   }
 

@@ -62,15 +62,10 @@ pub(crate) fn trigger(
             .zip(rows)
             .flat_map(|(row, cells)| added(block, row, cells))
             .collect(),
-        (Mutation::SetRows { block, sets, .. }, _) => sets
-            .iter()
-            .flat_map(|(rows, cells)| rows.iter().flat_map(|row| changed(block, row, cells)))
-            .collect(),
         (Mutation::MoveRows { to, .. }, Some(Created::Rows(rows))) => rows
             .iter()
             .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
             .collect(),
-        (Mutation::SetCells { block, row, cells }, _) => changed(block, row, cells),
         (Mutation::ChangeTables { tables }, _) => {
             let rows = |change: &crate::TableChange| {
                 let rows = change.rows.iter().filter(|row| !row.kept).flat_map(|row| {
@@ -86,42 +81,14 @@ pub(crate) fn trigger(
             };
             tables.iter().flat_map(rows).collect()
         }
-        (
-            Mutation::ChangeValues {
-                block,
-                row,
-                cells,
-                values,
-            },
-            _,
-        ) => {
-            let mut fired = changed(block, row, cells);
-            fired.extend(values.iter().map(|change| {
-                let field = change.field.clone();
-                let fired = crate::Trigger::FieldChanged(block.clone(), field);
-                (fired, row.clone())
-            }));
+        _ => {
+            let mut fired = Vec::new();
+            mutation.edited_cells(|table, row, field, _| {
+                let trigger = crate::Trigger::FieldChanged(table.clone(), field.clone());
+                fired.push((trigger, row.clone()));
+            });
             fired
         }
-        (
-            Mutation::SetCell {
-                block, row, field, ..
-            },
-            _,
-        ) => vec![(
-            crate::Trigger::FieldChanged(block.clone(), field.clone()),
-            row.clone(),
-        )],
-        (Mutation::MoveRow { block, row, .. } | Mutation::MoveViewRow { block, row, .. }, _) => {
-            let fields = mutation.regrouped().into_iter();
-            fields
-                .map(|(field, ..)| {
-                    let changed = crate::Trigger::FieldChanged(block.clone(), field.clone());
-                    (changed, row.clone())
-                })
-                .collect()
-        }
-        _ => Vec::new(),
     }
 }
 
@@ -566,13 +533,21 @@ impl<S: Store> Workspace<S> {
         }
         #[cfg(debug_assertions)]
         let returns = !matches!(action.operation, Operation::Mutation(_));
+        let writer = if recorded.app_pressed {
+            Some(crate::history::DateWriter::Person)
+        } else {
+            action.date_writer()
+        };
         for document in touched {
             let Some(loaded) = self.docs.get_mut(document) else {
                 continue;
             };
             let options = || {
                 CommitOptions::default()
-                    .with_message(header(&action, matches!(document, Document::Table(_))))
+                    .with_message(header(
+                        &action,
+                        writer.filter(|_| matches!(document, Document::Table(_))),
+                    ))
                     .with_time(time)
             };
             let is_new = loaded.chunks == 0
@@ -592,7 +567,7 @@ impl<S: Store> Workspace<S> {
             crate::root_map::check(document, &mut loaded.doc, &hash, returns);
             action.changes.push((document.clone(), hash));
             if !action.quiet
-                && action.date_writer().is_none()
+                && writer.is_none()
                 && let Document::Table(table) = document
             {
                 let mut fields = std::collections::HashSet::new();

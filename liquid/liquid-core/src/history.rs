@@ -173,7 +173,7 @@ impl Action {
     }
 }
 
-#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum DateWriter {
     Person,
     Carried,
@@ -210,9 +210,9 @@ pub(crate) struct Header {
 }
 
 impl Header {
-    pub(crate) fn of(action: &Action, table: bool) -> Self {
+    pub(crate) fn of(action: &Action, date_writer: Option<DateWriter>) -> Self {
         Self {
-            date_writer: action.date_writer().filter(|_| table),
+            date_writer,
             action: action.id.clone(),
             actor: action.actor.clone(),
             origin: action.origin.clone(),

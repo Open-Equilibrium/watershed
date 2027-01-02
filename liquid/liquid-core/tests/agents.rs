@@ -75,6 +75,48 @@ impl Office {
 }
 
 #[test]
+fn a_waiting_cell_edit_checks_only_the_value_it_replaces() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let table = office.expenses.clone();
+    let name = first_field(&mut office.w, &table);
+    let note = field(&mut office.w, &table, "Note", FieldKind::Text);
+    let row = titled(&mut office.w, &table, "Original");
+    let [stale, valid] = [&name, &note].map(|field| {
+        let edit = cell_change(&table, &row, field, Cell::Text("New".into()));
+        office.proposed(&agent, edit)
+    });
+    let mine = Cell::Text("Mine".into());
+    set_cell(&mut office.w, &table, &row, &name, mine.clone());
+    office.w = Workspace::open(office.w.into_store()).unwrap();
+    office
+        .w
+        .approve(&owner(), &Permission::Owner, &valid)
+        .unwrap();
+    let result = office.w.approve(&owner(), &Permission::Owner, &stale);
+    assert!(matches!(result, Err(Error::Refused(_))));
+    assert_eq!(
+        office.w.rows(&table, &all()).unwrap().rows[0].cell(&name),
+        Some(&mine)
+    );
+    assert_eq!(office.proposals()[0].id, stale);
+}
+
+#[test]
+fn a_waiting_edit_names_a_removed_field_even_if_it_was_empty() {
+    let mut office = Office::new();
+    let agent = scribe(&mut office.w, Template::CanSuggest);
+    let table = office.expenses.clone();
+    let note = field(&mut office.w, &table, "Note", FieldKind::Text);
+    let row = row(&mut office.w, &table);
+    let edit = cell_change(&table, &row, &note, Cell::Text("Call".into()));
+    let id = office.proposed(&agent, edit);
+    office.edit(remove_field(&table, &note)).unwrap();
+    let result = office.w.approve(&owner(), &Permission::Owner, &id);
+    assert!(matches!(result, Err(Error::Refused(reason)) if reason.contains("Note")));
+}
+
+#[test]
 fn an_agent_deleting_a_page_proposes_and_approval_deletes_it_and_undo_restores_it() {
     let mut office = Office::new();
     let scribe = scribe(&mut office.w, Template::CanManage);

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/workspace/paste.dart';
 
+import 'page_clipboard.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -11,8 +11,6 @@ void main() {
   final kit = CoreKit();
 
   String? copied;
-
-  var change = 0;
 
   List<BridgeView> views() => kit.views;
 
@@ -55,11 +53,7 @@ void main() {
 
   setUp(() {
     copied = null;
-    writeClipboard = (text) async {
-      copied = text;
-      change++;
-    };
-    readClipboard = () async => Pasted(text: copied, change: change);
+    pageClipboard((value) => copied = value.text);
   });
 
   testWidgets('⌘X leaves a Block range with a Table intact', (tester) async {

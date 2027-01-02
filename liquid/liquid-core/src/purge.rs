@@ -960,7 +960,7 @@ impl<S: Store> Workspace<S> {
             quiet: false,
             turn: None,
         };
-        let message = header(&action, false);
+        let message = header(&action, None);
         let mut under = Vec::new();
         under.extend(owned.iter().cloned().map(Document::Table));
         under.extend(apps.iter().cloned().map(Document::App));

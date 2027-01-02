@@ -347,6 +347,39 @@ void main() {
 
   Finder onDay(String date, String text) => textIn(dayCell(date), text);
 
+  testWidgets('Calendar distinguishes equal clocks in different zones', (
+    tester,
+  ) async {
+    final date = day(0, 3);
+    await layout(.calendar, tester, [
+      expenseRow('r1', 'Lunch', '${date}T12:00[Asia/Tokyo]', 'food', 1, true),
+      expenseRow(
+        'r2',
+        'Call',
+        '${date}T12:00[America/New_York]',
+        'home',
+        2,
+        true,
+      ),
+    ]);
+    final place = find.textContaining(RegExp('Tokyo|New York'));
+    await tester.binding.setSurfaceSize(const Size(1500, 900));
+    await tester.pumpAndSettle();
+    await tap(tester, keyed('arrange'));
+    expect(inside(dayCell(date), place), findsWidgets);
+    await key(tester, .escape);
+    await tester.binding.setSurfaceSize(const Size(700, 500));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(dayCell(date));
+    await tester.pumpAndSettle();
+    await tap(tester, dayCell(date));
+    final list = keyed('day list');
+    expectOne(textIn(list, 'Lunch'));
+    expectOne(textIn(list, 'Call'));
+    expect(inside(list, place), findsWidgets);
+    expect(inside(list, find.byTooltip(RegExp(r'\d+:\d+'))), findsWidgets);
+  });
+
   testWidgets('a month marks today independently of selection', (tester) async {
     await pumpApp(tester, MonthDays(locale: 'en_US', day: null, onDay: (_) {}));
     expectOne(find.bySemanticsLabel(RegExp('Today')));

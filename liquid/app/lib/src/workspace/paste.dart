@@ -2,9 +2,12 @@ import 'dart:convert';
 
 import 'package:flutter/services.dart';
 
+import '../random_hex.dart';
 import '../pasted_html.dart' show maxPageHtml;
 import '../rust/api/cells.dart';
 import 'language_picker.dart';
+
+typedef PageCopy = ({String text, String id, int change});
 
 class const Pasted({
   final List<String> files = const [],
@@ -16,8 +19,25 @@ class const Pasted({
   final String? html,
   final String? cells,
   final int? change,
+  final String? copyId,
   final int skipped = 0,
 }) {
+  PageCopy? get pageCopy {
+    if (text == null ||
+        copyId == null ||
+        change == null ||
+        html != null ||
+        cells != null ||
+        image != null ||
+        code != null ||
+        files.isNotEmpty ||
+        linkTitle != null ||
+        skipped != 0) {
+      return null;
+    }
+    return (text: text!, id: copyId!, change: change!);
+  }
+
   String? get skippedNotice => switch (skipped) {
     0 => null,
     1 => '1 file was not pasted because its name is not valid UTF-8.',
@@ -36,13 +56,31 @@ Future<void> writeRichClipboard({
   String? text,
   String? html,
   String? cells,
+  String? copyId,
   Uint8List? image,
 }) => _clipboard.invokeMethod<void>('write', {
   'text': ?text,
   'html': ?html,
   'cells': ?cells,
+  'copyId': ?copyId,
   'image': ?image,
 });
+
+Future<PageCopy?> writePageCopy(String text) async {
+  final id = randomHex(16);
+  try {
+    await writeRichClipboard(text: text, copyId: id);
+  } on MissingPluginException {
+    await writeClipboard(text);
+    return null;
+  }
+  try {
+    final copy = (await readClipboard()).pageCopy;
+    return copy?.id == id && copy?.text == text ? copy : null;
+  } on Object {
+    return null;
+  }
+}
 
 Future<void> Function(BridgeClipboard copied) writeCells = (copied) async {
   try {
@@ -83,6 +121,7 @@ Pasted pastedFrom(Map<String, Object?> read) {
     html: read['html'] as String?,
     cells: read['cells'] as String?,
     change: change,
+    copyId: read['copyId'] as String?,
     skipped: read['skipped'] as int? ?? 0,
   );
 }
