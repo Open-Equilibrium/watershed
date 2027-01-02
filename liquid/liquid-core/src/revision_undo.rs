@@ -1814,7 +1814,7 @@ impl<S: Store> Workspace<S> {
                 past.undone.extend(reverted.iter().cloned());
                 past.skipped.extend(passed.iter().cloned());
             }
-            if by(action) == actor && action.origin == Origin::Ui {
+            if action.origin == Origin::Ui && (by(action) == actor || run_of(action).is_some()) {
                 return Ok(Some(action.clone()));
             }
             let documents = action.changes.iter().map(|(document, _)| document.clone());
@@ -1884,6 +1884,12 @@ impl<S: Store> Workspace<S> {
                 return Ok(None);
             }
             match self.revert_actions(actor, &group, *kind, &mut past) {
+                Err(error) if group.iter().any(|a| run_of(a).is_some()) => {
+                    return Err(match error {
+                        Error::NoChange => Error::Conflict,
+                        other => other,
+                    });
+                }
                 Err(error) => self.pass(error, &group, &mut past)?,
                 Ok(mut applied) => {
                     applied.left.notices.extend(past.stood);
@@ -1971,9 +1977,10 @@ impl<S: Store> Workspace<S> {
             let undoes = !past.done_with(&action.id)
                 && match &action.operation {
                     Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
-                    Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
-                        true
-                    }
+                    Operation::Mutation(_)
+                    | Operation::Restore { .. }
+                    | Operation::App { .. }
+                    | Operation::Run { .. } => true,
                     Operation::Revert { kind, .. } => {
                         *kind != RevertKind::Undo && !action.changes.is_empty()
                     }
@@ -1981,11 +1988,16 @@ impl<S: Store> Workspace<S> {
                 };
             let counts = undoes
                 && match self.kept(&action) {
+                    Ok(false) if group.is_empty() && run_of(&action).is_some() => {
+                        return Err(Error::Purged);
+                    }
                     Err(_) if !group.is_empty() => false,
                     kept => kept?,
                 };
             let joins = counts
-                && one_step(&group, &action)
+                && (one_step(&group, &action)
+                    || run_of(&action)
+                        .is_some_and(|id| group.first().and_then(run_of) == Some(id)))
                 && !matches!(&action.operation, Operation::Mutation(Mutation::AddComment { page, id: Some(id), .. })
                     if self.comment(page, id)?.is_some_and(|comment| comment.quote.is_some()))
                 && !(group.iter().flat_map(|member| &member.changes))

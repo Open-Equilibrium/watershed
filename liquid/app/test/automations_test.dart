@@ -609,6 +609,81 @@ void main() {
     expect(saved(kit).steps.first.message, 'Check receipts');
   });
 
+  testWidgets('Undo of a switch from a Page opens Automations', (tester) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(tester, kit);
+    final id = addAutomation(kit, 'Flag expenses');
+    kit.change(mutation(.setAutomationOn, automation: id, on: false));
+    await tester.pumpAndSettle();
+    await kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(automation(kit).on_, isTrue);
+    expectOne(find.text('Flag expenses'));
+  });
+
+  for (final button in [true, false]) {
+    testWidgets('Undo follows a manual run by ${button ? "button" : "Test"}', (
+      tester,
+    ) async {
+      final kit = CoreKit(statusBar: true);
+      final table = await showBudget(tester, kit, rows: expenseRows);
+      addAutomation(
+        kit,
+        'Mark expense',
+        trigger: button
+            ? BridgeTrigger(kind: .clicked, table: table, field: kit.id('flag'))
+            : null,
+        steps: [
+          BridgeStep(
+            kind: .set_,
+            field: kit.id('amount'),
+            value: cell(.number, number: 7),
+            cells: const [],
+          ),
+        ],
+      );
+      double amount() => kit.core
+          .rowsOf(table)[button ? 0 : 2]
+          .cells
+          .firstWhere((c) => c.field == kit.id('amount'))
+          .value
+          .number;
+      final before = amount();
+      await tester.pumpAndSettle();
+      if (button) {
+        await kit.showLastColumn(tester);
+        await tapAndPump(tester, kit.inTable(find.byType(CellButton)).first);
+      } else {
+        await openAutomations(tester);
+        await tap(tester, find.text('Mark expense'));
+        expectOne(mentioning(['Test', 'Rent']));
+        await tapAndPump(tester, find.text('Test'));
+        expectOne(mentioning(['Succeeded', 'Rent']));
+      }
+      expect(amount(), 7);
+      if (button) {
+        await chord(tester, .controlLeft, .keyZ);
+      } else {
+        await kit.workspace.undo();
+      }
+      await tester.pumpAndSettle();
+      expect(amount(), before);
+      expect(automation(kit).on_, isTrue);
+    }, variant: const TargetPlatformVariant({TargetPlatform.linux}));
+  }
+
+  testWidgets('a button without an Automation offers the Automations', (
+    tester,
+  ) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(tester, kit, rows: expenses);
+    await kit.showLastColumn(tester);
+    await tapAndPump(tester, kit.inTable(find.byType(CellButton)).first);
+    expectOne(mentioning(['button', 'Automation']));
+    await tap(tester, find.byKey(const Key('status open')));
+    expectOne(find.text('New Automation'));
+  });
+
   testWidgets(
     'a button cell runs its Automations and their notices and '
     'failures show as status-bar notices; Test and the switch reach the core',
