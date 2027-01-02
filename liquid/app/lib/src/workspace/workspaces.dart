@@ -131,7 +131,7 @@ class Workspaces._(
     final opened = json?['open'];
     final at = entries.indexWhere((entry) => entry.dir == opened);
     final workspaces = Workspaces._(root, file, open, entries);
-    workspaces._listed = known.keys.toSet();
+    workspaces._listed = known;
     if (drafts != null) workspaces._drafts = drafts;
     workspaces._trashed.addAll(
       deleted..sort((a, b) => b.deletedAt.compareTo(a.deletedAt)),
@@ -213,7 +213,7 @@ class Workspaces._(
   Future<bool> _deletedElsewhere(WorkspaceEntry entry) async {
     await _saving;
     final kept = await _file?.kept();
-    if (kept == null || !_listed.contains(entry.dir)) return false;
+    if (kept == null || !_listed.containsKey(entry.dir)) return false;
     final list = _listIn(kept);
     if (list.any((e) => e.dir == entry.dir)) return false;
     final at = _entries.indexOf(entry);
@@ -455,7 +455,7 @@ class Workspaces._(
     _save();
   }
 
-  Set<String> _listed = const {};
+  Map<String, WorkspaceEntry> _listed = const {};
 
   Future<bool> _saving = Future.value(true);
 
@@ -470,10 +470,17 @@ class Workspaces._(
     _saving = _saving
         .then((_) async {
           final kept = await file.kept();
+          final latest = {for (final entry in _listIn(kept)) entry.dir: entry};
           final list = mergedList(
-            entries,
-            kept == null ? null : _listIn(kept),
-            _listed,
+            [
+              for (final entry in entries)
+                if (entry == _listed[entry.dir])
+                  latest[entry.dir] ?? entry
+                else
+                  entry,
+            ],
+            kept == null ? null : latest.values,
+            _listed.keys.toSet(),
             (entry) => entry.dir,
           );
           await file.save({
@@ -483,7 +490,7 @@ class Workspaces._(
                 {'dir': dir, 'name': name, 'icon': icon},
             ],
           });
-          _listed = {for (final entry in entries) entry.dir};
+          _listed = {for (final entry in entries) entry.dir: entry};
         })
         .then(
           (_) => true,

@@ -203,6 +203,41 @@ void main() {
     );
   });
 
+  test('another Workspace rename survives restarting the switcher', () async {
+    final first = await load();
+    await first.create('Trip');
+    await first.saved;
+    final trip = first.selected!.dir;
+    await first.switchTo(0);
+    await first.saved;
+    final other = await Workspaces.load(dir.path, (path) async {
+      if (path.endsWith('/Workspace')) {
+        return (state: null, problem: 'Already open', unopened: null);
+      }
+      return open(path);
+    }, file: file());
+    loaded.add(other);
+    await other.switchTo(1);
+    await other.current!.renameWorkspace('Holiday');
+    await pumpEventQueue();
+    await other.saved;
+    Future<String> inSwitcher() async {
+      final next = await Workspaces.load(
+        dir.path,
+        (_) async => (state: null, problem: 'Already open', unopened: null),
+        file: file(),
+      );
+      loaded.add(next);
+      return next.entries.singleWhere((entry) => entry.dir == trip).name;
+    }
+
+    expect(await inSwitcher(), 'Holiday');
+    await first.current!.renameWorkspace('Home');
+    await pumpEventQueue();
+    await first.saved;
+    expect(await inSwitcher(), 'Holiday');
+  });
+
   test('a Workspace another Liquid deleted never comes back', () async {
     final workspaces = await load();
     await workspaces.create();
