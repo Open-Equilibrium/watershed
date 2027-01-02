@@ -14,7 +14,7 @@ use crate::{
 };
 
 pub struct ChartName {
-    page: PageId,
+    pub(crate) page: PageId,
     chart: BlockId,
     title: String,
     may_change: bool,

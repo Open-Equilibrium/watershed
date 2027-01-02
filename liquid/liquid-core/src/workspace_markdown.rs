@@ -975,7 +975,7 @@ impl<S: Store> Workspace<S> {
                 if incomplete {
                     left_out.push(LeftOut {
                         kind: BlockKind::Database,
-                        name: view.title.clone(),
+                        name: String::new(),
                     });
                 }
             }
@@ -989,7 +989,7 @@ impl<S: Store> Workspace<S> {
                 } else {
                     left_out.push(LeftOut {
                         kind: BlockKind::Database,
-                        name: view.title.clone(),
+                        name: String::new(),
                     });
                 }
             }

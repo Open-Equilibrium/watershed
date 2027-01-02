@@ -207,7 +207,11 @@ fn a_chart_is_read_over_the_channel_with_the_rights_of_the_thread() {
     let area = area.area.unwrap();
     let page = workspace.make(mutation!(CreatePage, area = &area, text = "Sprint 12"));
     let page = page.page.unwrap();
-    let table = workspace.make(mutation!(CreateTable, area = &area, text = "Tickets"));
+    let other = workspace
+        .make(mutation!(CreateArea, text = "Backlog"))
+        .area
+        .unwrap();
+    let table = workspace.make(mutation!(CreateTable, area = &other, text = "Tickets"));
     let table = table.block.unwrap();
     workspace.row(&table);
     let chart = workspace.make(mutation!(AddChartBlock, page = &page));
@@ -247,6 +251,35 @@ fn a_chart_is_read_over_the_channel_with_the_rights_of_the_thread() {
         (&json!("Tickets"), &json!(true), &json!(1.0))
     );
     assert_eq!(answer.get("problem"), None);
+    let drawing = std::cell::Cell::new(false);
+    let args = json!({"page": page, "chart": chart});
+    let result = workspace.door().chart_for(
+        &|inner| {
+            let profile = liquid_core::AgentProfileId::new("scribe");
+            if drawing.replace(true) {
+                let mutation = Mutation::AllowAgentGrant {
+                    host: DESK.into(),
+                    thread: "thread-1".into(),
+                    profile: profile.clone(),
+                    role: Template::CanView.id(),
+                    area: AreaId::parse(&area),
+                    expires: None,
+                };
+                let actor = inner.owner();
+                inner.workspace.apply(liquid_core::Request {
+                    actor,
+                    origin: liquid_core::Origin::Ui,
+                    mutation,
+                })?;
+            }
+            inner
+                .workspace
+                .known_agent(DESK, "thread-1", Some(&profile))
+        },
+        &args,
+    );
+    assert_eq!(result.unwrap_err().code, "denied");
+    served.allow("thread-1", "scribe", None);
     workspace.make(mutation!(DeleteTable, block = &table));
     let problem = read("thread-1").unwrap()["problem"].clone();
     let problem = problem.as_str().unwrap();
