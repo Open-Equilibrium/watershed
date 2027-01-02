@@ -558,12 +558,17 @@ impl Manager {
         run: &mut impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<(), String> {
         verify_task(query, Some(new))?;
-        run(&self.stop[1])?;
+        let deleted = run(&self.stop[1]);
+        if let Some(old) = old
+            && self.read_file(&self.file)? != Some(self.encode(&task_xml(&old.arguments)))
+        {
+            return Err("The saved login task changed.".to_owned());
+        }
+        verify_task(query, None).map_err(|why| match deleted {
+            Ok(()) => why,
+            Err(error) => format!("{error}. {why}"),
+        })?;
         if let Some(old) = old {
-            if self.read_file(&self.file)? != Some(self.encode(&task_xml(&old.arguments))) {
-                return Err("The saved login task changed.".to_owned());
-            }
-            verify_task(query, None)?;
             run(&self.restart[0])?;
             verify_task(query, Some(&old.arguments))?;
             run(&self.restart[1])?;

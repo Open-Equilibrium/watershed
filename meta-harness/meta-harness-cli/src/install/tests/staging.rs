@@ -30,6 +30,7 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
         "success",
         "fresh prefix",
         "lost start",
+        "lost delete",
         "concurrent install",
         "missing program",
     ] {
@@ -96,7 +97,12 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
                             steps.push(step.args[0].clone());
                             match step.args[0].as_str() {
                                 "/Create" => register(Some(&plan)),
-                                "/Delete" => register(None),
+                                "/Delete" => {
+                                    register(None);
+                                    if outcome == "lost delete" {
+                                        return Err("delete reply lost".into());
+                                    }
+                                }
                                 _ => {}
                             }
                             if step.args[0] == "/Run" {
@@ -104,9 +110,11 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
                                 let launchers =
                                     launchers.map(|name| read(super::program(&prefix, name)));
                                 started.push((current(), launchers));
-                            }
-                            if outcome == "lost start" && step.args[0] == "/Run" {
-                                return Err("lost reply".to_owned());
+                                if outcome == "lost start"
+                                    || (outcome == "lost delete" && started.len() == 1)
+                                {
+                                    return Err("lost reply".to_owned());
+                                }
                             }
                             Ok(())
                         },
