@@ -999,7 +999,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
           at.offset == 0 &&
               (line.style != .paragraph || line.callout != null)) {
         model.restyle(at.para, line.style);
-        if (line.indent > 0) model.indentTo(at.para, line.indent);
+        if (index > 0 || line.indent > 0) model.indentTo(at.para, line.indent);
         var callout = home;
         if (line.callout case BridgeCallout(:final kind, :final id)) {
           callout = fresh[id] ??= BridgeCallout(kind: kind, id: randomHex(16));

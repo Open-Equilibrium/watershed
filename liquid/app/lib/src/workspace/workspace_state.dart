@@ -276,7 +276,7 @@ typedef CopiedView = ({
   List<BridgeTab> tabs,
 });
 
-typedef CopiedBlock = ({PageCopy copy, String page, String view});
+typedef CopiedBlock = ({PageCopy copy, String page, String view, int version});
 
 bool unreported(Object _) => false;
 

@@ -114,4 +114,29 @@ void main() {
     await chord(t, .metaLeft, .keyC);
     expect(board.text, '- [x] Send\n- [ ] Call\n1. One\n2. Two\n• More');
   });
+
+  testWidgets('list paste returns to the top level after a child', (t) async {
+    await kit.show(t, const [TextPart('Parent\nChild\nPeer'), TextPart('')]);
+    await place(t, 0, start);
+    final source = editorOf(t, 0);
+    for (var i = 0; i < 3; i++) {
+      source.model.restyle(i, .bullet);
+    }
+    source.model.indentTo(1, 1);
+    await t.pumpAndSettle();
+    source.selectAll();
+    await chord(t, .metaLeft, .keyC);
+    await t.pumpAndSettle();
+    await place(t, 1, start);
+    await paste(t);
+    final lines = kit.core
+        .ask(.section, page: kit.page, block: kit.views.last.block)
+        .section;
+    expect(lines.take(3).map((line) => line.runs.single.text), [
+      'Parent',
+      'Child',
+      'Peer',
+    ]);
+    expect(lines.take(3).map((line) => line.indent), [0, 1, 0]);
+  });
 }
