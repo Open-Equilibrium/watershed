@@ -42,6 +42,30 @@ void main() {
   final kit = CoreKit(statusBar: true);
 
   test(
+    'Markdown export keeps the last report when a subfolder is blocked',
+    () async {
+      final folder = await Directory.systemTemp.createTemp();
+      addTearDown(() => folder.delete(recursive: true));
+      final prior = await File('${folder.path}/Report.md').writeAsString('old');
+      final clash = await File('${folder.path}/Report').writeAsString('keep');
+      const export = BridgeExport(
+        files: [
+          MarkdownFile(path: 'Report.md', text: 'new'),
+          MarkdownFile(path: 'Report/Day.md', text: 'day'),
+        ],
+        leftOut: [],
+      );
+      Future<bool> save(bool allow) =>
+          ExportPlatform.writeFolder(folder.path, export, () async => allow);
+      expect(await save(false), isFalse);
+      expect(await prior.readAsString(), 'old');
+      await expectLater(save(true), throwsA(isA<FileSystemException>()));
+      expect(await clash.readAsString(), 'keep');
+      expect(await prior.readAsString(), 'old');
+    },
+  );
+
+  test(
     'declining a subpage collision leaves the entire export untouched',
     () async {
       final folder = await Directory.systemTemp.createTemp();

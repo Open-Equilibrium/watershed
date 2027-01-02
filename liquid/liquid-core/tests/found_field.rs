@@ -106,6 +106,14 @@ fn the_first_value_gives_the_kind_and_one_that_does_not_fit_makes_it_text() {
 }
 
 #[test]
+fn a_typed_mark_remains_as_written_beside_a_word() {
+    let mut s = sheet();
+    s.typed(0, "x").unwrap();
+    s.typed(1, "later").unwrap();
+    assert_eq!(s.shown(0), "x");
+}
+
+#[test]
 fn a_typed_address_gives_its_kind_until_a_value_is_none() {
     let mut s = sheet();
     let turned = s.typed(0, "https://adler.example").unwrap().turned;
@@ -186,6 +194,7 @@ fn an_equals_sign_first_makes_a_formula_for_every_row() {
     s.typed(0, "7").unwrap();
     assert!(s.typed(0, "= Amount * (").is_err());
     assert_eq!(s.kind(0, "= Amount * 2"), Some(FieldKind::Formula));
+    assert_eq!(s.typed(1, "late entry"), Err(Error::WrongKind));
     let rows = s.w.rows(&s.table, &all()).unwrap().rows;
     assert!(rows.iter().all(|row| row.cell(&s.field).is_none()));
     assert!(

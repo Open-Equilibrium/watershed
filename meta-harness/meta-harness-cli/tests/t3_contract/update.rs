@@ -4,6 +4,7 @@ use std::process::{Child, Stdio};
 use std::sync::Arc;
 
 use meta_harness_core::release::testing::{Keys, RELEASES, recovery, signed};
+use tokio::io::AsyncReadExt as _;
 use tokio::process::Command;
 use tokio::sync::Notify;
 
@@ -127,6 +128,7 @@ impl Host {
     }
 
     fn command(&self, folder: &str, args: &[&str]) -> Result<Command, String> {
+        eprintln!("{folder} meta {}", args.join(" "));
         let program = self.installation.program(folder, "meta")?;
         let mut command = Command::from(isolated_command(&program, self.dir.path()));
         let fails = args.contains(&"try") && self.path("fails").exists();
@@ -157,9 +159,20 @@ impl Host {
         let mut input = child.stdin.take().unwrap();
         input.write_all(answer.as_bytes()).await.unwrap();
         drop(input);
-        let ended = tokio::time::timeout(Duration::from_secs(120), child.wait_with_output());
-        let ended = ended.await.expect("the command ends").unwrap();
-        let said = String::from_utf8([ended.stdout, ended.stderr].concat()).unwrap();
+        let mut stdout = child.stdout.take().unwrap();
+        let mut said = Vec::new();
+        let wait =
+            async { tokio::try_join!(child.wait_with_output(), stdout.read_to_end(&mut said)) };
+        let ended = tokio::time::timeout(Duration::from_secs(120), wait).await;
+        let Ok(ended) = ended else {
+            panic!(
+                "command timed out after reporting {}",
+                String::from_utf8_lossy(&said)
+            );
+        };
+        let (ended, _) = ended.unwrap();
+        said.extend(ended.stderr);
+        let said = String::from_utf8(said).unwrap();
         (ended.status.success(), said)
     }
 
@@ -218,18 +231,26 @@ const PLATFORM: &str = if cfg!(target_os = "macos") {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_person_updates_from_a_signed_release_and_goes_back() {
     let host = Arc::new(Host::new());
-    let stop = Arc::new(Notify::new());
-    let launched = tokio::spawn({
-        let (host, stop) = (host.clone(), stop.clone());
-        async move {
-            let launcher = Launcher {
-                installation: host.installation.clone(),
-                command: |folder: &str, verb: &str| host.command(folder, &["launch", verb]),
-                limits: Limits::default(),
-            };
-            launcher.run(stop.notified()).await
-        }
-    });
+    let launcher = Launcher {
+        installation: host.installation.clone(),
+        command: |folder: &str, verb: &str| host.command(folder, &["launch", verb]),
+        limits: Limits::default(),
+    };
+    let stop = Notify::new();
+    let check = async {
+        let result = tokio::spawn(check_update(host.clone())).await;
+        stop.notify_one();
+        result
+    };
+    let (checked, ended) = tokio::join!(check, launcher.run(stop.notified()));
+    drop(host);
+    if let Err(error) = checked {
+        std::panic::resume_unwind(error.into_panic());
+    }
+    assert_eq!(ended, Ok(0));
+}
+
+async fn check_update(host: Arc<Host>) {
     host.runs().await;
     host.mark("before_it");
     assert_eq!(
@@ -324,7 +345,4 @@ async fn a_person_updates_from_a_signed_release_and_goes_back() {
     assert_eq!(host.marked("since_then"), [false; 2]);
     host.refuses(&["update", "back"], "no update to go back from")
         .await;
-
-    stop.notify_one();
-    assert_eq!(launched.await.unwrap(), Ok(0));
 }

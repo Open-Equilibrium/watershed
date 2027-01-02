@@ -147,6 +147,27 @@ pub(crate) fn add_line(
     Ok(id)
 }
 
+pub(crate) fn keep_other_parts(
+    doc: &AutoCommit,
+    block: &BlockId,
+    line: &LineId,
+    setup: &mut LineSetup,
+    part: &str,
+) -> Result<(), Error> {
+    let lines = lines_of(doc, block).ok_or(Error::NotFound)?;
+    let entry = model::stored_in(doc, &lines, line.as_str()).ok_or(Error::NotFound)?;
+    if part != LABEL {
+        setup.label = entry.get(LABEL).unwrap_or_default().into();
+    }
+    if part != FORMULA {
+        setup.formula = entry.get(FORMULA).unwrap_or_default().into();
+    }
+    if part != STYLE {
+        setup.style = entry.get(STYLE).and_then(LineStyle::of).unwrap_or_default();
+    }
+    Ok(())
+}
+
 pub(crate) fn set_line(
     doc: &mut AutoCommit,
     block: &BlockId,

@@ -27,6 +27,7 @@ fn range(table: &str, fields: &[&String], rows: &[&String]) -> BridgeCellRange {
             table: table.into(),
             fields: fields.iter().map(|&field| Some(field.clone())).collect(),
         }],
+        version: 0,
         queries: vec![],
         rows: rows.collect(),
     }
@@ -117,6 +118,51 @@ fn a_range_is_pasted_filled_copied_and_cleared_through_one_call_each() {
 }
 
 #[test]
+fn a_large_paste_checks_only_the_cells_it_will_replace() {
+    let space = Space::new("range-writers");
+    let table = space.table("Invoices");
+    let amount = space.field(&table, "Amount", FieldKind::Number);
+    let tax = space.field(&table, "Tax", FieldKind::Number);
+    let row = space.row(&table);
+    let version = space.find(query!(Rows, block = &table)).revision;
+    let target = |fields: &[&String]| BridgePasteTarget {
+        range: BridgeCellRange {
+            version,
+            ..range(&table, fields, &[&row])
+        },
+        height: 1,
+        width: 1,
+        grows: true,
+        fill: Vec::new(),
+    };
+    let other = space.door().open().unwrap();
+    let outside = |field| {
+        let mut to = target(&[field]);
+        to.range.version = 0;
+        other
+            .paste_cells(copied("7"), to, region(), None, true)
+            .unwrap();
+    };
+    let paste = || {
+        space.paste_cells(
+            copied(&"5\n".repeat(65)),
+            target(&[&amount, &tax]),
+            region(),
+            None,
+            true,
+        )
+    };
+    outside(&tax);
+    assert!(paste().unwrap().report.is_some());
+    outside(&amount);
+    assert!(paste().is_err());
+    let shown = space
+        .range_summary(range(&table, &[&amount, &tax], &[&row]))
+        .unwrap();
+    assert_eq!(shown.sum, Some(14.0));
+}
+
+#[test]
 fn a_call_about_cells_ends_typing_first() {
     let space = Space::new("range-typing");
     let table = space.table("Invoices");
@@ -179,7 +225,7 @@ fn a_call_about_cells_ends_typing_first() {
         }),
         ("typed value", &|| {
             let typed = BridgeTypedCell {
-                from: None,
+                version: 0,
                 table: table.clone(),
                 row: rows[0].clone(),
                 field: found.clone(),

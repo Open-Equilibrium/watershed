@@ -178,7 +178,7 @@ fn an_export_and_an_agent_reading_the_page_get_only_the_title() {
         name: "Fix the login".into(),
     };
     assert_eq!(export.left_out, [left_out]);
-    let copied = desk.w.block_markdown(&desk.page, &desk.block).unwrap();
+    let copied = desk.w.block_markdown(&desk.page, &desk.view).unwrap();
     assert_eq!(copied, "Fix the login");
 
     let reader = scribe(&mut desk.w, Template::CanView);

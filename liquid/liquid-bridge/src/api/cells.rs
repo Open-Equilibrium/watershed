@@ -28,6 +28,8 @@ pub struct BridgeRangeRow {
 #[frb]
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeCellRange {
+    #[frb(default = 0)]
+    pub version: i64,
     #[frb(default = "const []")]
     pub queries: Vec<BridgeQuery>,
     pub tables: Vec<BridgeRangeTable>,
@@ -196,7 +198,7 @@ pub struct BridgeNewField {
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct BridgeTypedCell {
-    pub from: Option<BridgeCell>,
+    pub version: i64,
     pub table: String,
     pub row: String,
     pub field: String,
@@ -323,6 +325,7 @@ impl LiquidWorkspace {
         let picked = range.to_core()?;
         self.change_with(|workspace, owner| {
             range.check(workspace, None)?;
+            workspace.protect_range(range.version);
             cleared(workspace.clear_cells(owner.clone(), Origin::Ui, &picked))
         })
     }
@@ -388,6 +391,7 @@ impl LiquidWorkspace {
             .max(paste.target.range.rows.len());
         self.large_with(if_large(size), |workspace, owner| {
             target.range.check(workspace, None)?;
+            workspace.protect_range(target.range.version);
             let pasted = workspace.paste_cells_as(owner.clone(), Origin::Ui, &paste, plain)?;
             Ok((applied(&pasted), pasted.mirror()))
         })
@@ -405,6 +409,7 @@ impl LiquidWorkspace {
             if_large(picked.onto.len().saturating_add(picked.added)),
             |workspace, owner| {
                 fill.from.check(workspace, Some(&fill))?;
+                workspace.protect_range(fill.from.version);
                 let (actor, answers) = (owner.clone(), answers.as_ref());
                 let filled = workspace.fill_cells(actor, Origin::Ui, &picked, &region, answers)?;
                 let written = BridgePastedCells {
@@ -527,7 +532,7 @@ impl LiquidWorkspace {
         typed: BridgeTypedCell,
         region: BridgeRegion,
     ) -> Result<BridgeTyped, String> {
-        let from = typed.from.as_ref();
+        let version = typed.version;
         let typed = liquid_core::TypedCell {
             table: given(&typed.table, "table")?,
             row: given(&typed.row, "row")?,
@@ -536,16 +541,10 @@ impl LiquidWorkspace {
         };
         let region = region.mirror();
         let mut inner = self.writable().map_err(message)?;
-        if let Some(from) = from {
-            crate::state::check_cell(
-                &mut inner.workspace,
-                &typed.table,
-                &typed.row,
-                &typed.field,
-                from,
-            )
+        inner
+            .workspace
+            .check_cell_edit(version, &typed.table, &typed.row, &typed.field)
             .map_err(message)?;
-        }
         let owner = inner.owner();
         let made = inner
             .workspace
@@ -553,7 +552,7 @@ impl LiquidWorkspace {
             .map(|made| (made.applied, (made.turned, made.first)));
         let (applied, (turned, first)) = inner.settle(made).map_err(message)?;
         Ok(BridgeTyped {
-            applied: applied.map(|applied| stamped((applied, inner.revision))),
+            applied: applied.map(|applied| stamped((applied, inner.workspace.edit_revision()))),
             address: turned.as_ref().and_then(|(_, format)| format.address()),
             turned: turned.map(|(kind, _)| kind),
             first,

@@ -98,6 +98,60 @@ void main() {
       ),
   ];
 
+  testWidgets('a second New cell keeps the revision from its first key', (
+    tester,
+  ) async {
+    await startNew(tester);
+    kit.core.gate = Completer();
+    await pressKeys(tester, [.keyA, .tab, .digit4]);
+    await releaseWrite(tester);
+    final table = kit.blockAt(0);
+    kit.change(
+      mutation(
+        .setCell,
+        block: table,
+        row: kit.core.rowsOf(table).single.id,
+        field: kit.id('amount'),
+        cell: cell(.number, number: 77),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(entries(), [('a', 77.0)]);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+  });
+
+  for (final follow in [false, true]) {
+    testWidgets(
+      'New keeps its destination when a field returns, follow=$follow',
+      (tester) async {
+        await startNew(tester);
+        if (follow) kit.core.gate = Completer();
+        await pressKeys(tester, [
+          if (follow) ...[.keyA, .tab] else .arrowRight,
+          .digit4,
+        ]);
+        if (follow) await releaseWrite(tester);
+        kit.change(
+          mutation(
+            .removeField,
+            block: kit.blockAt(0),
+            field: kit.id('amount'),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expectNone(editor());
+        kit.core.now((b) => b.undo());
+        await tester.pumpAndSettle();
+        await pressKeys(tester, [.arrowRight, if (follow) .arrowDown, .f2]);
+        expect(tester.widget<TextField>(editor()).controller!.text, '4');
+        await key(tester, .enter);
+        expect(entries(), [(follow ? 'a' : null, 4.0)]);
+        expect(await kit.workspace.mayClose(() {}), isTrue);
+      },
+    );
+  }
+
   for (final (typed, expected) in [('1.234,50', 1234.5), ('12,5%', 0.125)]) {
     testWidgets('New reads $typed in a German region', (tester) async {
       final prior = systemFormats;
@@ -131,6 +185,18 @@ void main() {
       expect(entries(), [move == 'Shift+Tab' ? ('b', null) : ('a', 4.0)]);
     });
   }
+
+  testWidgets('Shift+Tab at the left edge leaves New ready for another row', (
+    tester,
+  ) async {
+    await startNew(tester);
+    kit.core.gate = Completer();
+    await key(tester, .keyA);
+    await chord(tester, .shiftLeft, .tab);
+    await pressKeys(tester, [.keyB, .enter]);
+    await releaseWrite(tester);
+    expect(entries(), [('a', null), ('b', null)]);
+  });
 
   testWidgets('an older close warning cannot discard a later refusal', (
     tester,
@@ -196,6 +262,61 @@ void main() {
     expect(kit.core.rowsOf(kit.blockAt(0)).single.cells.single.value.text, 'b');
     await key(tester, .f2);
     expect(tester.widget<TextField>(editor()).controller!.text, 'a');
+  });
+
+  testWidgets('Tab finishes successive rows while the first save waits', (
+    tester,
+  ) async {
+    const note = BridgeField(
+      id: 'note',
+      name: 'Note',
+      kind: .text,
+      options: [],
+      formula: '',
+    );
+    await kit.show(tester, [
+      TablePart([], fields: [expenseFields.first, expenseFields[3], note]),
+    ]);
+    await tabTo(tester, keyed('table grid'));
+    kit.core.gate = Completer();
+    const names = ['a', 'b', 'c'];
+    const gap = Duration(milliseconds: 25);
+    for (final name in names) {
+      for (final text in [name, '4', name * 30]) {
+        await tester.sendKeyEvent(.keyA, character: text[0]);
+        await tester.pump(gap);
+        for (var i = 2; i <= text.length; i++) {
+          tester.testTextInput.enterText(text.substring(0, i));
+          await (i.isEven ? tester.pump(gap) : tester.binding.delayed(gap));
+        }
+        await tester.sendKeyEvent(.tab);
+        await tester.binding.delayed(gap);
+      }
+    }
+    await releaseWrite(tester);
+    expect(entries(), [for (final name in names) (name, 4.0)]);
+    expect(
+      kit.core
+          .rowsOf(kit.blockAt(0))
+          .map((row) => data.cellOf(row, kit.id('note'))?.text),
+      names.map((name) => name * 30),
+    );
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  }, variant: TargetPlatformVariant.only(.linux));
+
+  testWidgets('a refused New amount stays visible after moving away', (
+    tester,
+  ) async {
+    await startNew(tester);
+    await pressKeys(tester, [.arrowRight, .keyQ, .enter, .arrowLeft]);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    expectOne(kit.inTable(find.text('q')));
+    await pressKeys(tester, [.arrowRight, .f2]);
+    expect(tester.widget<TextField>(editor()).controller!.text, 'q');
+    await tester.enterText(editor(), '4');
+    await key(tester, .enter);
+    expect(entries(), [(null, 4.0)]);
+    expect(await kit.workspace.mayClose(() {}), isTrue);
   });
 
   testWidgets('a slow Tab saves the amount alongside its name', (tester) async {

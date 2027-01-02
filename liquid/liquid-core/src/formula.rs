@@ -343,6 +343,28 @@ pub fn typed_formula(formula: &str, names: Vec<(String, String)>) -> (String, Op
     (made, issue)
 }
 
+pub(crate) fn map_fields(
+    source: &str,
+    field: impl Fn(&crate::FieldId) -> Option<crate::FieldId>,
+) -> String {
+    let Ok(tokens) = lex(source) else {
+        return source.to_owned();
+    };
+    let mut text: Vec<char> = source.chars().collect();
+    let mut linked = false;
+    for (token, at) in tokens {
+        if !linked
+            && let Token::Ref(ids) = &token
+            && let [id] = ids.as_slice()
+            && let Some(mapped) = field(&crate::FieldId::stored(id))
+        {
+            text.splice(at + 1..at + 1 + id.len(), mapped.as_str().chars());
+        }
+        linked = matches!(token, Token::Op('.'));
+    }
+    text.into_iter().collect()
+}
+
 fn lex(source: &str) -> Result<Vec<(Token, usize)>, Syntax> {
     let chars: Vec<char> = source.chars().collect();
     let mut tokens = Vec::new();

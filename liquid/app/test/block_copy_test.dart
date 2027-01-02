@@ -130,6 +130,35 @@ void main() {
     expect(copied, isNull);
   });
 
+  testWidgets('Copy uses the chosen Table View', (tester) async {
+    await kit.show(tester, [
+      TablePart([expenseRow('r1', 'Lunch', '2026-11-01', 'food', 5, true)]),
+      TablePart([
+        expenseRow('r2', 'Dinner', '2026-11-02', 'food', 8, true),
+      ], name: 'Evening'),
+    ]);
+    final ids = [for (final view in tables()) view.block];
+    await kit.workspace.apply(
+      mutation(.addTableView, page: kit.page, block: ids.first, text: 'Both'),
+    );
+    final pair = tables().where((v) => v.block == ids.first).toList();
+    expect(pair, hasLength(2));
+    await kit.workspace.apply(
+      mutation(.setViewTables, page: kit.page, view: pair.last.id, tables: ids),
+    );
+    await tester.pumpAndSettle();
+    final page = kit.workspace.currentPage.value!;
+    await page.copyBlock(tables().firstWhere((v) => v.id == pair.first.id));
+    expect(copied, contains('Lunch'));
+    expect(copied, isNot(contains('Dinner')));
+    final joined = tables().firstWhere((v) => v.id == pair.last.id);
+    expect(joined.tables, ids);
+    copied = null;
+    await page.copyBlock(joined);
+    expect(copied, contains('Lunch'));
+    expect(copied, contains('Dinner'));
+  });
+
   testWidgets('Copy in a Block menu gives other apps the day', (tester) async {
     await kit.show(tester, const [TextPart('Due ')]);
     await place(tester, 0, (para: 0, offset: 4));

@@ -30,6 +30,49 @@ void main() {
 
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
 
+  testWidgets('typing below the last whiteboard creates a paragraph', (
+    tester,
+  ) async {
+    await kit.show(tester, const [WhiteboardPart()]);
+    await tester.ensureVisible(keyed('whiteboard'));
+    await tester.pumpAndSettle();
+    await tapAt(
+      tester,
+      tester.getBottomLeft(keyed('whiteboard')) + const Offset(60, 16),
+    );
+    await typeIn(tester, 'After');
+    expect(kit.texts, ['After']);
+  });
+
+  testWidgets('a drop below the last whiteboard adds a file after it', (
+    tester,
+  ) async {
+    await kit.show(tester, const [WhiteboardPart()]);
+    final tail = keyed('page end');
+    await tester.ensureVisible(tail);
+    await tester.pumpAndSettle();
+    final zone = find
+        .ancestor(
+          of: tail,
+          matching: find.byWidgetPredicate((w) => w is DropTarget && w.enable),
+        )
+        .first;
+    final file = File(kit.core.file('notes.txt'))..writeAsStringSync('Notes');
+    tester.widget<DropTarget>(zone).onDragDone!(
+      DropDoneDetails(
+        files: [DropItemFile(file.path)],
+        localPosition: Offset.zero,
+        globalPosition: tester.getTopLeft(tail),
+      ),
+    );
+    await answer(
+      tester,
+      'The file',
+      () => kinds().contains(BridgeBlockKind.media),
+    );
+    expect(kinds(), [BridgeBlockKind.whiteboard, BridgeBlockKind.media]);
+  });
+
   testWidgets('a file dropped above a blank Section preserves it', (
     tester,
   ) async {

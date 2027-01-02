@@ -12,6 +12,7 @@ import 'package:liquid/src/workspace/math_block.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/table_block.dart';
 import 'package:liquid/src/workspace/text_edit.dart';
+import 'package:liquid/src/workspace/workspace_general.dart' show renamePage;
 import 'package:liquid/src/workspace/workspace_state.dart';
 
 import 'core_kit.dart';
@@ -338,6 +339,144 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(codeIn(tester, code).selection.baseOffset, 5);
+  });
+
+  for (final name in ['a Page title', 'a Chart title']) {
+    testWidgets('review saves latest $name after first refusal', (
+      tester,
+    ) async {
+      final writing = writings[name]!;
+      await kit.show(tester, writing.parts);
+      final gate = kit.core.gate = Completer<void>();
+      kit.core.refuseNext = 1;
+      await typeInto(tester, writing.field, 'draft');
+      await typeInto(tester, writing.field, 'draft plus');
+      await letArrive(tester, gate);
+      expect(
+        (
+          writing.stored(),
+          shown(tester, writing.field),
+          await kit.workspace.mayClose(() {}),
+        ),
+        ('draft plus', 'draft plus', true),
+      );
+    });
+  }
+
+  testWidgets('a Table name keeps its draft across later renames', (
+    tester,
+  ) async {
+    final writing = writings['a Table name']!;
+    await kit.show(tester, writing.parts);
+    final table = kit.blockAt(0);
+    await writing.open(tester);
+    final gate = kit.core.gate = Completer<void>();
+    await typeInto(tester, writing.field, 'mine');
+    void other(String name) =>
+        kit.change(mutation(.renameDatabase, block: table, text: name));
+    other('theirs');
+    await letArrive(tester, gate);
+    expect(writing.stored(), 'theirs');
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    other('newer');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Try again'));
+    expect(writing.stored(), 'newer');
+    await tap(tester, find.text('Try again'));
+    expect(writing.stored(), 'mine');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
+  for (final name in ['a Page title', 'a Chart title']) {
+    for (final discard in [false, true]) {
+      testWidgets('review saves retains conflicting $name, discard=$discard', (
+        tester,
+      ) async {
+        final writing = writings[name]!;
+        await kit.show(tester, writing.parts);
+        final page = name == 'a Page title';
+        final gate = kit.core.gate = Completer<void>();
+        await typeInto(tester, writing.field, 'mine');
+        void other(String name) => kit.change(
+          mutation(
+            page ? .renamePage : .renameView,
+            page: kit.page,
+            view: page ? null : kit.views.first.id,
+            text: name,
+          ),
+        );
+        other('theirs');
+        await letArrive(tester, gate);
+        expect(writing.stored(), 'theirs');
+        expect(
+          (shown(tester, writing.field), await kit.workspace.mayClose(() {})),
+          ('mine', false),
+        );
+        other('newer');
+        await tester.pumpAndSettle();
+        if (discard) {
+          await tap(tester, find.text('Discard change'));
+          expect(shown(tester, writing.field), 'newer');
+          expect(await kit.workspace.mayClose(() {}), isTrue);
+          return;
+        }
+        await tap(tester, find.text('Try again'));
+        expect(writing.stored(), 'newer');
+        expect(await kit.workspace.mayClose(() {}), isFalse);
+        expectOne(
+          inside(
+            find.byKey(const Key('unsaved value')),
+            find.textContaining('newer'),
+          ),
+        );
+        await tap(tester, find.text('Try again'));
+        expect(writing.stored(), 'mine');
+        expect(await kit.workspace.mayClose(() {}), isTrue);
+      });
+    }
+    testWidgets('a matching rename settles $name', (tester) async {
+      final writing = writings[name]!;
+      await kit.show(tester, writing.parts);
+      final page = name == 'a Page title';
+      final gate = kit.core.gate = Completer<void>();
+      await typeInto(tester, writing.field, 'mine');
+      kit.change(
+        mutation(
+          page ? .renamePage : .renameView,
+          page: kit.page,
+          view: page ? null : kit.views.first.id,
+          text: 'mine',
+        ),
+      );
+      await letArrive(tester, gate);
+      expect(
+        (writing.stored(), await kit.workspace.mayClose(() {})),
+        ('mine', true),
+      );
+    });
+  }
+
+  testWidgets('the Page rename dialog keeps a refused title until retry', (
+    tester,
+  ) async {
+    final writing = writings['a Page title']!;
+    await kit.show(tester, writing.parts);
+    final done = renamePage(
+      tester.element(writing.field),
+      kit.workspace,
+      kit.pages.firstWhere((p) => p.id == kit.page),
+    );
+    await tester.pumpAndSettle();
+    tester.testTextInput.enterText('mine');
+    kit.change(mutation(.renamePage, page: kit.page, text: 'theirs'));
+    await tester.pumpAndSettle();
+    await key(tester, .enter);
+    expect(writing.stored(), 'theirs');
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await tap(tester, find.text('Rename'));
+    await done;
+    expect(writing.stored(), 'mine');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
   });
 
   testWidgets('a refused title is taken back unless newer text replaced it', (

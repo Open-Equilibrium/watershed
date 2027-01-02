@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/status_bar.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -64,5 +65,23 @@ void main() {
     await bench.choose('Write docs', ['Settle thread']);
     await tap(tester, _undo);
     expect(undone(bench), containsAll(['undo settle one', 'undo settle two']));
+  });
+
+  testWidgets('undo restores a settled thread after reconnecting', (
+    tester,
+  ) async {
+    final bench = await showThreads(tester);
+    await bench.choose('Write docs', ['Settle thread']);
+
+    bench.state.failHost(null, 'offline');
+    await tester.pump();
+    final live = FakeAgentHost()
+      ..environment = bench.host.environment
+      ..threadList = bench.host.threadList;
+    await bench.state.addHost(null, live);
+    await tester.pumpAndSettle();
+    await bench.press(.keyZ);
+    expect(live.calls, contains('undo settle two'));
+    expectOne(find.text('Write docs'));
   });
 }

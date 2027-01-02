@@ -141,12 +141,17 @@ fn found(database: &Database, row: &Row, search: &str) -> bool {
 }
 
 fn read_anew(database: &Database, all: &[Row], query: &RowQuery) -> Vec<Row> {
+    let compared = |row: &Row, id: &FieldId| {
+        shown(row, id).or_else(|| {
+            (database.field(id).ok()?.kind == FieldKind::Checkbox).then_some(Cell::Checkbox(false))
+        })
+    };
     let mut rows: Vec<Row> = all
         .iter()
         .filter(|row| {
             query.filters.iter().all(|filter| {
                 !matches!(row.computed(&filter.field), Some(crate::Value::Error(_)))
-                    && matches(shown(row, &filter.field).as_ref(), &filter.matches)
+                    && matches(compared(row, &filter.field).as_ref(), &filter.matches)
             })
         })
         .filter(|row| match &query.search {
@@ -156,7 +161,7 @@ fn read_anew(database: &Database, all: &[Row], query: &RowQuery) -> Vec<Row> {
         .cloned()
         .collect();
     rows.sort_by(|a, b| {
-        let one = |sort: &Sort| match (shown(a, &sort.field), shown(b, &sort.field)) {
+        let one = |sort: &Sort| match (compared(a, &sort.field), compared(b, &sort.field)) {
             (None, None) => Ordering::Equal,
             (None, Some(_)) => Ordering::Greater,
             (Some(_), None) => Ordering::Less,

@@ -20,6 +20,8 @@ import 'field_panel.dart';
 import 'formula_field.dart';
 import 'formula_text.dart';
 import 'menu_field.dart';
+import 'pending_values.dart';
+import 'workspace_state.dart';
 import 'row_id.dart';
 import 'several_values.dart';
 
@@ -72,7 +74,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
         if (!_option.value.composing.isCollapsed) return .skipRemainingHandlers;
         if (event.logicalKey == .arrowDown || event.logicalKey == .arrowUp) {
           _focus.requestFocus();
-          return _keys.key(event);
+          return _keys(event);
         }
         if (event.logicalKey != .enter && event.logicalKey != .numpadEnter) {
           return .ignored;
@@ -90,7 +92,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
     });
   }
 
-  late Picker _keys;
+  late KeyEventResult Function(KeyEvent) _keys;
   var _at = 0;
   late _Open? _open = widget.kinds ? .kind : null;
   var _numbering = false;
@@ -110,7 +112,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
   KeyEventResult _key(FocusNode _, KeyEvent event) =>
       switch (event.logicalKey) {
         .home || .end when _at == 0 => .ignored,
-        _ => _keys.key(event),
+        _ => _keys(event),
       };
 
   void _toggle(_Open section) {
@@ -250,7 +252,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
     return BlurEdit(
       key: ValueKey(option.id),
       autofocus: true,
-      finishing: widget.formula?.finishing,
+      finishing: widget.formula?.state.finishing,
       value: option.name,
       save: (text) => save(text, option.color),
       builder: (name, focus) => TextFieldTapRegion(
@@ -328,6 +330,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
     final ws = context.ws;
     final kind = widget.field.kind;
     final shown = widget.field.shown;
+    final id = draftAt(widget.table, field: widget.field.id, view: 'formula');
     final ids = widget.ids;
     if (ids != null && _numbering) {
       return IdForm(
@@ -380,8 +383,10 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
           Padding(
             padding: const .all(WsMetrics.space1),
             child: FormulaField(
-              finishing: formula.finishing,
-              key: ValueKey(widget.field.formula),
+              finishing: formula.state.finishing,
+              key: ValueKey(id),
+              target: formula.state.pendingValues.editing(id, widget.field),
+              saveOnDispose: true,
               formula: widget.field.formula,
               names: formula.names,
               known: formula.known,
@@ -472,7 +477,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
     ];
     if (!rows.contains(_at)) _at = 0;
     void highlight(int at) => setState(() => _at = at);
-    _keys = Picker(
+    final picker = Picker(
       field: widget.name,
       count: rows.length,
       chosen: rows.indexOf(_at),
@@ -481,6 +486,7 @@ class _FieldMenuState() extends State<FieldMenu> with Owns {
       onTake: (i) =>
           i == 0 ? widget.onClose() : (entries[rows[i]] as MenuRow).onTap!(),
     );
+    _keys = (event) => picker.key(event, current: rows.indexOf(_at));
     return Menu(
       key: const Key('field menu'),
       width: 230,
@@ -524,21 +530,26 @@ Future<bool> confirmDeleteField(
 );
 
 class const FieldFormula({
-  required final Finishing finishing,
+  required final WorkspaceState state,
   required final List<String?> names,
   required final List<Suggestion> Function() known,
   required final List<Suggestion> Function(String field) linked,
-  required final Future<void> Function(String formula) write,
+  required final Future<void> Function(String formula, int version) write,
 });
 
 class FieldMenus({
-  required final Finishing finishing,
+  required final WorkspaceState state,
   required final void Function(String field) select,
   required final NewId? Function(BridgeField field) ids,
   required final BridgeField? Function(String? id) fieldOf,
   required final List<BridgeField> Function() fields,
   required final (String, String) Function() table,
-  required final Future<void> Function(String field, String formula) formula,
+  required final Future<void> Function(
+    String field,
+    String formula,
+    int version,
+  )
+  formula,
   required final List<Suggestion> Function(String field) linked,
   required final void Function(String field, String name) rename,
   required final Future<bool> Function(
@@ -665,7 +676,7 @@ class FieldMenus({
       onPrefix: (prefix) => this.prefix(field.id, prefix),
       onSeveral: (several) => this.several(field, several),
       formula: FieldFormula(
-        finishing: finishing,
+        state: state,
         names: tokenNames(field.formula, (ids, link) {
           final (id, name) = table();
           if (link case [final source]) {
@@ -687,7 +698,7 @@ class FieldMenus({
         }),
         linked: linked,
         known: () => [...fieldNames(fields(), field.id), ...formulaFunctions],
-        write: (formula) => this.formula(field.id, formula),
+        write: (formula, version) => this.formula(field.id, formula, version),
       ),
     );
   }

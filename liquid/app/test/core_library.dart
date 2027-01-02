@@ -178,6 +178,12 @@ class CoreLibrary._() {
     return workspace;
   }
 
+  LiquidWorkspace window(LiquidWorkspace workspace) =>
+      LiquidWorkspaceImpl.frbInternalSseDecode(
+        .from(ask(workspace, {'window': true})! as int),
+        0,
+      );
+
   Object? ask(LiquidWorkspace workspace, Map<String, Object?> asked) =>
       _askOn(_ports[workspace]!, asked);
 

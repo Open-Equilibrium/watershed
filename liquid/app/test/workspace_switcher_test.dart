@@ -89,7 +89,8 @@ void main() {
     await settle(tester);
     final state = spaces.current!;
     state.pendingValues.keep(
-      UnsentText('table', 'pending text', null)..refusal = 'The field is gone.',
+      UnsentText(draftAt('table'), 'pending text')
+        ..refusal = 'The field is gone.',
     );
     await tap(tester, keyed('workspace 0'));
     expect(spaces.at, 2);

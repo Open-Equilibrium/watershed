@@ -14,6 +14,7 @@ use crate::state::{Inner, locked, open_state};
 
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BridgePart {
+    pub revision: i64,
     pub at: u32,
     pub removed: u32,
     pub more: bool,
@@ -61,7 +62,11 @@ impl BridgeReader {
                 let (part, pages) = kept.part(changes, || {
                     Ok(workspace.pages(area).map_err(message)?.mirror())
                 })?;
-                BridgePart { pages, ..part }
+                BridgePart {
+                    revision: workspace.edit_revision(),
+                    pages,
+                    ..part
+                }
             }
             Given::Section(page, block, kept) => {
                 let (part, paragraphs) = kept.part(changes, || {

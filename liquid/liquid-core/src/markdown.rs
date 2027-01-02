@@ -1057,7 +1057,12 @@ fn quoted(text: &str) -> String {
 
 pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String) -> String {
     let mut out = title.map_or_else(String::new, |title| {
-        format!("# {}", escape(title, false, true, false))
+        let mut heading = format!("# {}", escape(title, false, true, false));
+        let end = heading.trim_end();
+        if end.ends_with('#') && end.trim_end_matches('#').ends_with([' ', '\t']) {
+            heading.insert(end.len() - 1, '\\');
+        }
+        heading
     });
     let mut previous: Option<(TextStyle, u8)> = None;
     let mut levels: Vec<Level> = Vec::new();

@@ -773,3 +773,13 @@ fn table_cells_keep_literal_codes_and_link_destinations() {
     assert_eq!(rows[1][1], "A123");
     assert_eq!(rows[2][1], "*123*|x");
 }
+
+#[test]
+fn heading_preserves_closing_hashes() {
+    for title in ["Order #42", "Order #", "Order ###", "#"] {
+        let (mut w, _, page) = private_page(title);
+        let file = &w.export_markdown(&page, false).unwrap().files[0];
+        let heading = lines(liquid_core::parse_markdown(&file.text));
+        assert_eq!(heading[0].runs[0].0, title);
+    }
+}

@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
+import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/joined.dart';
@@ -383,6 +384,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   ) async {
     calls.add((name: name, args: args));
     if (holds[name] case final hold?) await hold.future;
+    if (args['preview'] == false) await holds['$name:write']?.future;
     if (failures[name] case final failure?) throw failure;
     final answer = run();
     return answers.containsKey(name) ? answers[name] as T : answer;
@@ -480,6 +482,16 @@ BridgeAiMark _markAt(BridgeAiMark mark, String computer) => BridgeAiMark(
 abstract class _Answer() extends Fake implements BridgeAnswer {
   @override
   int get revision => 0;
+  @override
+  List<BridgePage> get pages => const [];
+  @override
+  List<BridgeTable> get tables => const [];
+  @override
+  List<BridgeView> get views => const [];
+  @override
+  List<BridgeLine> get lines => const [];
+  @override
+  BridgeDatabase? get database => null;
   @override
   List<BridgeRow> get rows => const [];
   @override

@@ -190,7 +190,9 @@ class _TrashDialogState() extends State<TrashDialog> {
     }
   }
 
-  Future<void> _bringBack(_Row row) async {
+  Future<void> _bringBack() async {
+    final row = _rows.elementAtOrNull(_at);
+    if (row == null || row.entry?.restoreBlocker != null) return;
     if (row.space case final space?) {
       final spaces = widget.spaces!;
       await spaces.restore(space);
@@ -563,6 +565,10 @@ class _TrashDialogState() extends State<TrashDialog> {
     final ws = context.ws;
     final rehome = e?.fallback == true && e?.item.kind == .app;
     final blocked = e?.restoreBlocker != null;
+    void forPreview(Future<void> Function() action) {
+      if (_rows.elementAtOrNull(_at) == row) unawaited(_run(action));
+    }
+
     final where =
         e?.restoreBlocker ??
         (e == null
@@ -601,15 +607,14 @@ class _TrashDialogState() extends State<TrashDialog> {
                   if (unavailable == true && space != null)
                     SecondaryButton(
                       label: 'Show folder',
-                      onPressed: () => unawaited(
-                        _run(() => widget.spaces!.showFolder(space)),
-                      ),
+                      onPressed: () =>
+                          forPreview(() => widget.spaces!.showFolder(space)),
                     )
                   else if (unavailable == false)
                     SecondaryButton(
                       label: 'Delete for good…',
                       color: ws.danger,
-                      onPressed: () => unawaited(_run(() => _delete(row))),
+                      onPressed: () => forPreview(() => _delete(row)),
                     ),
                   PrimaryButton(
                     label: 'Restore',
@@ -617,7 +622,7 @@ class _TrashDialogState() extends State<TrashDialog> {
                     disabledReason: blocked ? where : null,
                     onPressed: blocked
                         ? null
-                        : () => unawaited(_run(() => _bringBack(row))),
+                        : () => unawaited(_run(_bringBack)),
                   ),
                 ],
               ),

@@ -47,6 +47,26 @@ void main() {
     return chat;
   }
 
+  testWidgets('next thread skips other addresses of the same thread', (
+    tester,
+  ) async {
+    final chat = await showChat(
+      tester,
+      threads: threads,
+      shortcuts: _bound({.nextThread: const Keys(_keyR, control: true)}),
+    );
+    await chat.state.addHost(
+      'again',
+      FakeAgentHost()
+        ..environment = chat.host.environment
+        ..threadList = threads,
+    );
+    await tester.pumpAndSettle();
+    await chord(tester, _control, _keyR);
+    await tester.pumpAndSettle();
+    expect(chat.state.thread.key.thread, 'thread-2');
+  });
+
   testWidgets('a tap of a ⌃ key opens the last thread, a hold lists the recent '
       'ones to step through, and letting go opens the chosen one', (
     tester,

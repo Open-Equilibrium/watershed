@@ -191,9 +191,9 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
 
   late final CellSelection _cells = CellSelection(
     rowAt: _rows.at,
-    rowNamed: _rowNamed,
     rowCount: () => _rows.count ?? 0,
     fields: () => _fields,
+    naming: () => _addingField == null ? null : _newName,
     dataOf: _dataOf,
     typeFound: _typeFound,
     reveal: _reveal,
@@ -209,8 +209,8 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     ),
     pending: _state.pendingValues,
     table: () => _block,
-    saveNew: (field, draft, next) =>
-        _state.track(_addRow(draft: (field, draft), field: next, edit: false)),
+    saveNew: (draft, next) =>
+        _state.track(_addRow(draft: draft, field: next, edit: false)),
     removeRow: (row) => unawaited(_removeRow(row)),
     openRow: _openRow,
     openAgent: (row) => openRowAgent(_state, row.table ?? _block, row),
@@ -354,9 +354,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   void _follow(void Function(VoidCallback change) redraw) {
     if (!mounted) return;
     final previous = _cells.selected;
-    _cells
-      ..relocate(_indexOf)
-      ..read(_indexOf);
+    _cells.relocate(_indexOf);
     if (_tab.layout == .list &&
         previous != null &&
         _cells.selected == null &&
@@ -630,7 +628,7 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
   final _linkedFields = <String, List<Suggestion>>{};
 
   late final _fieldMenus = FieldMenus(
-    finishing: _state.finishing,
+    state: _state,
     select: _selectColumn,
     ids: _newId,
     custom: _overTables ? _columnMenu : null,
@@ -638,8 +636,13 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
     fieldOf: (id) => _database?.fields.byId(id),
     fields: () => _database?.fields ?? const [],
     table: () => (_block, _database?.name ?? ''),
-    formula: (field, formula) => _writeField(
-      _table.change(.setFieldFormula, field: field, text: formula),
+    formula: (field, formula, version) => _table.write(
+      _table.change(
+        .setFieldFormula,
+        field: field,
+        text: formula,
+        version: version,
+      ),
     ),
     rename: (field, name) => unawaited(
       _writeField(
@@ -748,7 +751,12 @@ class _TableBlockState() extends State<TableBlock> implements CellDrop {
                       0,
                       (_) => _setupLine(database, sorts, days),
                     ),
-                  unsavedDraft(_state, _block, database?.fields),
+                  unsavedDraft(
+                    _state,
+                    _block,
+                    database?.fields,
+                    _cells.refused,
+                  ),
                   if (_showsTable &&
                       filters.isNotEmpty &&
                       _rows.count != null &&

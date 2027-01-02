@@ -863,6 +863,14 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        if stepped.iter().any(|doc| matches!(doc, Document::Code(_)))
+            || (stepped.iter().any(area)
+                && self
+                    .capabilities_area()?
+                    .is_some_and(|id| stepped.contains(&Document::Area(id))))
+        {
+            self.check_restored_names()?;
+        }
         if let Some(repositories) = &repositories {
             self.refuse_repository_clash(repositories)?;
         }

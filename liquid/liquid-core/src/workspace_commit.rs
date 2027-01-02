@@ -701,6 +701,10 @@ impl<S: Store> Workspace<S> {
             }
             return Err(error);
         }
+        let local = merged.is_empty()
+            && matches!(action.actor, Actor::Person(_))
+            && action.origin == Origin::Ui;
+        self.writers.push(if local { self.window } else { 0 });
         self.end_checks_after(&action);
         self.joined_turn(&action);
         if redacts {

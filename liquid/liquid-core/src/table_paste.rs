@@ -348,6 +348,32 @@ impl<S: Store> Workspace<S> {
                     .collect(),
             );
         }
+        let detect = |at: usize, tables: &[RowNames]| {
+            let cells: Vec<Given> = source[at % width].iter().copied().cloned().collect();
+            find_kind(&cells, region, tables)
+        };
+        if grows {
+            let (_, index) = self.table_index(&range.tables[0].table)?;
+            for (at, place) in places[0].iter().enumerate() {
+                let Some(place) = place else { continue };
+                let column = &mut columns[*place];
+                let field = &mut column.field;
+                if field.found
+                    && field.kind == FieldKind::Text
+                    && field.format.address().is_none()
+                    && index.rows.iter().all(|row| {
+                        matches!(row.cells.get(field.id.as_str()), None | Some(Cell::Empty))
+                    })
+                {
+                    let found = detect(at, &[]);
+                    if found.kind == FieldKind::Number {
+                        field.kind = found.kind;
+                        field.format = found.format;
+                        column.changed = true;
+                    }
+                }
+            }
+        }
         let mut taken: Vec<String> = first.fields.iter().map(|it| it.name.clone()).collect();
         let wanted = across.saturating_sub(there);
         let room = match grows {
@@ -369,8 +395,7 @@ impl<S: Store> Workspace<S> {
                     if tables.is_none() {
                         tables = Some(self.names_to_link(&range.tables[0].table)?);
                     }
-                    let cells: Vec<Given> = source[at].iter().copied().cloned().collect();
-                    find_kind(&cells, region, tables.as_deref().unwrap_or_default())
+                    detect(at, tables.as_deref().unwrap_or_default())
                 }
             };
             let named = names.as_ref().map(|names| short_name(&names[at].text));

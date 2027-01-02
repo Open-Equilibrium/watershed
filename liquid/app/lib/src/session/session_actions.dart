@@ -296,8 +296,9 @@ extension SessionActions on SessionState {
     final HostThread(:host, thread: BridgeThreadSummary(:id, :placement)) =
         listed;
     threadUndo.offer(action, _keyOn(host, id), () async {
-      final root = (listedThread(id, host) ?? listed).root;
-      await host.undoThread(root, id, undo, placement);
+      final current = connectedThread(listed);
+      if (current == null) return _unanswered(listed.address);
+      await current.host.undoThread(current.root, id, undo, placement);
       await loadThreadsOf(listed.address);
       return null;
     });
