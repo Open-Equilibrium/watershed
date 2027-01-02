@@ -184,3 +184,15 @@ fn written_dates_in_formulas() {
     assert_eq!(shown("DAYS(DATE(2024,3,1),DATE(2024,2,28))"), "2");
     assert_eq!(shown("DAYS(NOW(),TODAY())"), "0");
 }
+
+#[test]
+fn numeric_text_criteria_match_across_types() {
+    assert_eq!(shown(r#"COUNTIF($R,"10") + COUNTIF($R,10)"#), "2");
+    assert_eq!(shown(r#"COUNTIF($R,"<>10")"#), "0");
+    assert_eq!(shown(r#"SUMIF($R,"=10",$A)"#), "900");
+    assert_eq!(shown("AVERAGEIF($R,10,$A)"), "900");
+    assert_eq!(
+        shown(r#"COUNTIF(FALSE,"false") + COUNTIF(TRUE,"TRUE")"#),
+        "2"
+    );
+}

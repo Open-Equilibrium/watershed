@@ -1288,6 +1288,21 @@ impl Criterion {
                 let hit = wildcard(&pattern.to_lowercase(), &text.to_lowercase());
                 return hit == (self.op == Op::Eq);
             }
+            (Value::Number(_), Value::Text(text)) => {
+                let Some(n) = numeric(text) else {
+                    return self.op == Op::Ne;
+                };
+                apply(self.op, &Value::Number(n), &self.against)
+            }
+            (Value::Text(text), Value::Bool(_))
+                if text.eq_ignore_ascii_case("true") || text.eq_ignore_ascii_case("false") =>
+            {
+                apply(
+                    self.op,
+                    value,
+                    &Value::Bool(text.eq_ignore_ascii_case("true")),
+                )
+            }
             (Value::Number(_), Value::Number(_))
             | (Value::Text(_), Value::Text(_))
             | (Value::Bool(_), Value::Bool(_))
