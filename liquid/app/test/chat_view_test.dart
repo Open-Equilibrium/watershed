@@ -23,6 +23,20 @@ void main() {
         ],
       );
 
+  testWidgets('a failed response does not credit the viewer with stopping it', (
+    tester,
+  ) async {
+    await showChat(
+      tester,
+      transcript: [command(10, 1, 'build')],
+      turns: [turnOf(1, status: .aborted, startedMs: 0, endedMs: 240000)],
+    );
+    expectOne(find.textContaining('4m'));
+    expectNone(
+      find.textContaining(RegExp(r'\byou\b.*4m', caseSensitive: false)),
+    );
+  });
+
   testWidgets('Edit from here rewinds the chat and returns the prompt, and '
       'Revert files too also undoes the turn’s files', (tester) async {
     final chat = await showFinished(tester, files: 1);
