@@ -50,6 +50,7 @@ class ThreadSession._(
   final renaming = ValueNotifier<bool>(false);
   final sessionBuiltIn = ValueNotifier(false);
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
+  final fileChanges = ValueNotifier<List<String>>([]);
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
   (int, int?)? get lastFinished {
     for (final turn in turns.value.reversed) {

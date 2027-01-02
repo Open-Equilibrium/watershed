@@ -1,3 +1,5 @@
+import 'package:liquid/src/rust/api/events.dart';
+
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
@@ -39,6 +41,48 @@ void main() {
     await tap(tester, tab, buttons: kSecondaryButton);
     await tap(tester, find.text(entry));
   }
+
+  testWidgets('an open file follows completed edits and turns until typing', (
+    tester,
+  ) async {
+    final chat = await showChat(tester, turns: [runningTurn(1)]);
+    final lines = 'line\n' * 200;
+    final session = chat.session..files['a.dart'] = '${lines}old';
+    await chat.openPanel('Files');
+    await tap(tester, find.text('a.dart'));
+    final editor = find.byKey(const Key('file editor'));
+    ScrollController scroll() =>
+        linesIn(tester, editor).widget.scrollController!;
+    scroll().jumpTo(200);
+    await tester.pump();
+    const edit = BridgeToolUse(
+      action: .edit,
+      files: ['a.dart'],
+      operation: .edit,
+      integration: false,
+    );
+    session.files['a.dart'] = '${lines}edited';
+    session.tell(
+      BridgeEvent(
+        kind: .itemCompleted,
+        sequence: 1,
+        turns: const [],
+        item: item(4, .fileChange, used: edit, ended: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(codeIn(tester, editor).text, '${lines}edited');
+    expect(scroll().offset, 200);
+    session.files['a.dart'] = 'done';
+    session.tell(turnsChanged(2, [turnOf(1)]));
+    await tester.pumpAndSettle();
+    expect(codeIn(tester, editor).text, 'done');
+    await enterCode(tester, editor, 'mine');
+    session.files['a.dart'] = 'other';
+    session.tell(turnsChanged(3, [turnOf(2)]));
+    await tester.pumpAndSettle();
+    expect(codeIn(tester, editor).text, 'mine');
+  });
 
   testWidgets('⌘⌥B opens the launcher, whose letters and arrows open a '
       'surface, and hides and shows the panel with its tabs', (tester) async {
