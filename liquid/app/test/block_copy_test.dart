@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/workspace/paste.dart';
 
 import 'page_clipboard.dart';
 import 'core_kit.dart';
@@ -11,6 +12,20 @@ import 'focus_kit.dart';
 
 void main() {
   final kit = CoreKit();
+
+  testWidgets(
+    'window focus changes preserve a Linux copy but a new ID does not',
+    (tester) async {
+      Pasted read(int change, String id) =>
+          pastedFrom({'change': change, 'text': 'Plan', 'copyId': id});
+      final copy = read(1, 'a').pageCopy;
+      expect(copy, isNotNull);
+      expect(read(2, 'a').pageCopy, copy);
+      expect(const Pasted(text: 'Plan', copyId: 'a').pageCopy, copy);
+      expect(read(2, 'b').pageCopy, isNot(copy));
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.linux),
+  );
 
   String? copied;
 

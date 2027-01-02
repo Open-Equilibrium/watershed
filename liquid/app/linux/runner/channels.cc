@@ -26,7 +26,6 @@ void clipboard_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
         return;
       }
       g_autoptr(FlValue) result = fl_value_new_map();
-      fl_value_set_string_take(result, "change", fl_value_new_int(paste.change));
       for (auto& [key, value] : paste.values)
         fl_value_set_string_take(
             result, key.c_str(),

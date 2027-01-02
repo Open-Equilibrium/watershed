@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
+import '../save_location.dart';
 import '../ticked.dart';
 import '../held.dart';
 import '../print_files.dart';
@@ -32,8 +34,26 @@ abstract final class ExportPlatform() {
     return await channel.invokeMethod<bool>('printPage', file.path) == true;
   }
 
-  static Future<String?> Function(String name) saveLocation = (name) async =>
-      (await getSaveLocation(suggestedName: name))?.path;
+  static var saveLocation = chooseSaveLocation;
+
+  static Future<bool> writeFolder(
+    String target,
+    BridgeExport export,
+    Future<bool> Function()? replace,
+  ) async {
+    if (replace != null) {
+      for (final file in export.files) {
+        if (await File('$target/${file.path}').exists()) {
+          if (!await replace()) return false;
+          break;
+        }
+      }
+    }
+    for (final file in export.files) {
+      await write('$target/${file.path}', file.text);
+    }
+    return true;
+  }
 
   static Future<void> Function(String path, String text) write =
       (path, text) async {
@@ -84,13 +104,27 @@ Future<void> exportPage(
       subpages: subpages,
     );
     final named = titled(title);
-    final target = await ExportPlatform.saveLocation(
-      subpages ? named : '$named.md',
-    );
+    final folder = subpages && defaultTargetPlatform == .linux;
+    final target = folder
+        ? await SourcePlatform.pickFolder()
+        : await ExportPlatform.saveLocation(subpages ? named : '$named.md');
     if (target == null) return;
     if (subpages) {
-      for (final file in export.files) {
-        await ExportPlatform.write('$target/${file.path}', file.text);
+      Future<bool> replace() async =>
+          context.mounted &&
+          await confirmDanger(
+            context,
+            title: 'Replace existing files in “$target”?',
+            text: 'This replaces only files with the same names as the exported Pages.',
+            action: 'Replace',
+            cancelFirst: true,
+          );
+      if (!await ExportPlatform.writeFolder(
+        target,
+        export,
+        folder ? replace : null,
+      )) {
+        return;
       }
     } else {
       await ExportPlatform.write(target, export.files.first.text);

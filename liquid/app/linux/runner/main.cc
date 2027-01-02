@@ -62,6 +62,24 @@ static void answer_window_call(FlMethodChannel*, FlMethodCall* call, gpointer da
   const gchar* name = fl_method_call_get_name(call);
   if (g_strcmp0(name, "open") == 0) return open_target(call);
   if (g_strcmp0(name, "showFile") == 0) return show_file(window, call);
+  if (g_strcmp0(name, "saveLocation") == 0) {
+    auto dialog = gtk_file_chooser_native_new("Save", window, GTK_FILE_CHOOSER_ACTION_SAVE, nullptr, nullptr);
+    auto chooser = GTK_FILE_CHOOSER(dialog);
+    gtk_file_chooser_set_current_name(chooser, fl_value_get_string(fl_method_call_get_args(call)));
+    gtk_file_chooser_set_do_overwrite_confirmation(chooser, TRUE);
+    gtk_native_dialog_set_modal(GTK_NATIVE_DIALOG(dialog), TRUE);
+    g_signal_connect(dialog, "response", G_CALLBACK(+[](GtkNativeDialog* dialog, gint response, FlMethodCall* call) {
+      g_autofree char* path = response == GTK_RESPONSE_ACCEPT
+                                  ? gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog))
+                                  : nullptr;
+      g_autoptr(FlValue) result = path ? fl_value_new_string(path) : nullptr;
+      fl_method_call_respond_success(call, result, nullptr);
+      g_object_unref(call);
+      g_object_unref(dialog);
+    }), g_object_ref(call));
+    gtk_native_dialog_show(GTK_NATIVE_DIALOG(dialog));
+    return;
+  }
   if (g_strcmp0(name, "printPage") == 0) {
     const gchar* path = fl_value_get_string(fl_method_call_get_args(call));
     g_autoptr(GAppInfo) browser = g_app_info_get_default_for_uri_scheme("https");
