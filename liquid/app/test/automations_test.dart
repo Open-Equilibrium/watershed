@@ -594,6 +594,18 @@ void main() {
     expect(saved(kit).steps.first.message, 'Check receipts');
   });
 
+  testWidgets('a button without an Automation offers the Automations', (
+    tester,
+  ) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(tester, kit, rows: expenses);
+    await kit.showLastColumn(tester);
+    await tapAndPump(tester, kit.inTable(find.byType(CellButton)).first);
+    expectOne(mentioning(['button', 'Automation']));
+    await tap(tester, find.byKey(const Key('status open')));
+    expectOne(find.text('New Automation'));
+  });
+
   testWidgets(
     'a button cell runs its Automations and their notices and '
     'failures show as status-bar notices; Test and the switch reach the core',

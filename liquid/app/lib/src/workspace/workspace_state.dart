@@ -887,9 +887,7 @@ class WorkspaceState(
       track(_press(table, row, field));
 
   Future<void> _press(String table, String row, String field) async {
-    if (switchedOff(table, field) case final off?) {
-      return showAutomation?.call(off);
-    }
+    if (!canPress(table, field)) return;
     try {
       ran(
         await direct(
@@ -902,16 +900,25 @@ class WorkspaceState(
     }
   }
 
-  String? switchedOff(String table, String field) {
+  bool canPress(String table, String field) {
     final started = automations.value.where((automation) {
       final trigger = automation.setup.trigger;
       return trigger?.kind == .clicked &&
           trigger?.table == table &&
           trigger?.field == field;
     });
-    return started.any((automation) => automation.on_)
-        ? null
-        : started.firstOrNull?.id;
+    if (started.any((automation) => automation.on_)) return true;
+    if (started.firstOrNull case final off?) {
+      showAutomation?.call(off.id);
+    } else {
+      _notify(
+        .info,
+        'This button has no Automation.',
+        open: showAutomation,
+        openLabel: 'Automations',
+      );
+    }
+    return false;
   }
 
   Future<void> choosePairing(String automation) => track(() async {
