@@ -66,7 +66,10 @@ class const HostSettingsPane({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsPane(
-    title: title,
+    title: switch (context.dependOnInheritedWidgetOfExactType<LiveHost>()) {
+      final live? => '$title · ${live.place}',
+      null => title,
+    },
     children: [
       HostSettingList(
         host: host,

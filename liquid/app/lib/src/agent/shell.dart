@@ -1829,6 +1829,11 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     );
   }
 
+  String? get _settingsAddress => switch (_settingsAt) {
+    final place? => place.address,
+    null => widget.state?.viewAddress,
+  };
+
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
@@ -1836,10 +1841,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       _settingsAt = null;
       _shownProvider = null;
     }
-    final address = switch (_settingsAt) {
-      final place? => place.address,
-      null => state?.startHostAddress,
-    };
+    final address = _settingsAddress;
     final environment = state?.environmentOf(address);
     if (_hosted case (final shown?, final at, final known, _)
         when shown == section && at == address && known != environment) {
@@ -1855,6 +1857,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         when state != null) {
       return LiveHost(
         key: ValueKey((state, address, environment)),
+        place: _hostName(address),
         find: () => state.liveHost(address, environment),
         child: build(host),
       );

@@ -36,6 +36,37 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  testWidgets('thread settings name and change the viewed host', (
+    tester,
+  ) async {
+    final here = FakeAgentHost();
+    final there = FakeAgentHost()
+      ..environment = 'studio'
+      ..hostName = 'Studio';
+    final state = SessionState(here);
+    await state.addHost('studio', there);
+    await state.openThread('thread-1', address: 'studio', root: acmeRoot);
+    await pumpApp(
+      tester,
+      AgentShell(state: state),
+      size: const Size(1600, 1200),
+    );
+    await tap(tester, find.byTooltip('Settings'));
+    await tap(tester, keyed('settings threads'));
+    await tester.ensureVisible(keyed('keep-awake'));
+    await tap(tester, keyed('keep-awake'));
+    expect(
+      (here.hostSettingsValue.keepAwake, there.hostSettingsValue.keepAwake),
+      (true, false),
+    );
+    expectOne(
+      find.descendant(
+        of: find.byType(ThreadsPane),
+        matching: find.textContaining('Studio'),
+      ),
+    );
+  });
+
   testWidgets('Licenses shows the notices of what the app ships', (
     tester,
   ) async {

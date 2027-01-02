@@ -14,11 +14,12 @@ import '../setting_text.dart';
 
 class const LiveHost({
   super.key,
+  required final String place,
   required final HostBackend Function() find,
   required super.child,
 }) extends InheritedWidget {
   @override
-  bool updateShouldNotify(LiveHost oldWidget) => false;
+  bool updateShouldNotify(LiveHost oldWidget) => place != oldWidget.place;
 }
 
 abstract class const HostPane({super.key, required final HostBackend host})
