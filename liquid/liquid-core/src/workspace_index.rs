@@ -19,19 +19,58 @@ pub(crate) fn removed_row(table: &BlockId, row: &RowId) -> IndexWrite {
     removed(Found::Row, &row_key(table, row))
 }
 
+const DATE_MARK: char = '\u{2063}';
+
+pub(crate) fn row_hit(id: String, indexed: String, shown_id: Option<String>) -> Hit {
+    let mut dates = Vec::new();
+    let mut text = String::with_capacity(indexed.len());
+    let mut rest = indexed.as_str();
+    while let Some((before, after)) = rest.split_once(DATE_MARK) {
+        text.push_str(before);
+        if let Some(tail) = after.strip_prefix(DATE_MARK) {
+            text.push(DATE_MARK);
+            rest = tail;
+        } else {
+            rest = after;
+            let date = after.split([',', '…']).next().unwrap_or_default();
+            if let Some(start) = text.len().checked_sub(4)
+                && let Some(year) = text.get(start..)
+                && database::valid_date(&format!("{year}{date}"))
+            {
+                dates.push(start..text.len() + date.len());
+            }
+        }
+    }
+    text.push_str(rest);
+    Hit {
+        found: Found::Row,
+        id,
+        page: None,
+        text,
+        shown_id,
+        dates,
+    }
+}
+
 fn row_text(fields: &[Field], row: &database::Row) -> String {
     fields
         .iter()
         .filter_map(|field| {
             let shown = match row.links.iter().find(|(id, _)| id == &field.id) {
                 Some((_, linked)) => crate::database::joined(linked),
-                None => row
-                    .cell(&field.id)
-                    .filter(|cell| !matches!(cell, Cell::Checkbox(_) | Cell::Id(_)))
-                    .map(|cell| cell.text(field))
-                    .unwrap_or_default(),
+                None => match row.cell(&field.id) {
+                    Some(Cell::Date(value)) => {
+                        let mut marked = value.clone();
+                        marked.insert(4, DATE_MARK);
+                        return Some(marked);
+                    }
+                    cell => cell
+                        .filter(|cell| !matches!(cell, Cell::Checkbox(_) | Cell::Id(_)))
+                        .map(|cell| cell.text(field))
+                        .unwrap_or_default(),
+                },
             };
-            (!shown.is_empty()).then_some(shown)
+            (!shown.is_empty()).then(|| shown.replace(DATE_MARK, "\u{2063}\u{2063}"))
         })
         .collect::<Vec<_>>()
         .join(", ")
@@ -127,7 +166,12 @@ impl<S: Store> Workspace<S> {
                     && named.insert(hit.id.clone())
                     && let Some(text) = self.store.matched_text(&words, *found, &hit.id)?
                 {
+                    if *found == Found::Row {
+                        hits.push(row_hit(hit.id, text, None));
+                        continue;
+                    }
                     hits.push(Hit {
+                        dates: Vec::new(),
                         found: *found,
                         id: hit.id,
                         page: hit.page,

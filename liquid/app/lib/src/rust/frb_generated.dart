@@ -30745,16 +30745,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHit dco_decode_bridge_hit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeHit(
-      found: dco_decode_bridge_found(arr[0]),
-      id: dco_decode_String(arr[1]),
-      page: dco_decode_opt_String(arr[2]),
-      rowPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[3]),
-      author: dco_decode_opt_box_autoadd_bridge_actor(arr[4]),
-      text: dco_decode_String(arr[5]),
-      shownId: dco_decode_opt_String(arr[6]),
+      dates: dco_decode_list_CastedPrimitive_i_64(arr[0]),
+      found: dco_decode_bridge_found(arr[1]),
+      id: dco_decode_String(arr[2]),
+      page: dco_decode_opt_String(arr[3]),
+      rowPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[4]),
+      author: dco_decode_opt_box_autoadd_bridge_actor(arr[5]),
+      text: dco_decode_String(arr[6]),
+      shownId: dco_decode_opt_String(arr[7]),
     );
   }
 
@@ -47164,6 +47165,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   BridgeHit sse_decode_bridge_hit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_dates = sse_decode_list_CastedPrimitive_i_64(deserializer);
     var var_found = sse_decode_bridge_found(deserializer);
     var var_id = sse_decode_String(deserializer);
     var var_page = sse_decode_opt_String(deserializer);
@@ -47172,6 +47174,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_text = sse_decode_String(deserializer);
     var var_shownId = sse_decode_opt_String(deserializer);
     return BridgeHit(
+      dates: var_dates,
       found: var_found,
       id: var_id,
       page: var_page,
@@ -67870,6 +67873,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_bridge_hit(BridgeHit self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_CastedPrimitive_i_64(self.dates, serializer);
     sse_encode_bridge_found(self.found, serializer);
     sse_encode_String(self.id, serializer);
     sse_encode_opt_String(self.page, serializer);

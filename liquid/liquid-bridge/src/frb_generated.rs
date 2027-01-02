@@ -35704,6 +35704,7 @@ impl SseDecode for crate::api::history::BridgeHistory {
 impl SseDecode for crate::api::workspace::BridgeHit {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_dates = <Vec<i64>>::sse_decode(deserializer);
         let mut var_found = <crate::api::workspace::BridgeFound>::sse_decode(deserializer);
         let mut var_id = <String>::sse_decode(deserializer);
         let mut var_page = <Option<String>>::sse_decode(deserializer);
@@ -35713,6 +35714,7 @@ impl SseDecode for crate::api::workspace::BridgeHit {
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_shownId = <Option<String>>::sse_decode(deserializer);
         return crate::api::workspace::BridgeHit {
+            dates: var_dates,
             found: var_found,
             id: var_id,
             page: var_page,
@@ -60090,6 +60092,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::history::BridgeHistory>
 impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeHit {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.dates.into_into_dart().into_dart(),
             self.found.into_into_dart().into_dart(),
             self.id.into_into_dart().into_dart(),
             self.page.into_into_dart().into_dart(),
@@ -75876,6 +75879,7 @@ impl SseEncode for crate::api::history::BridgeHistory {
 impl SseEncode for crate::api::workspace::BridgeHit {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Vec<i64>>::sse_encode(self.dates, serializer);
         <crate::api::workspace::BridgeFound>::sse_encode(self.found, serializer);
         <String>::sse_encode(self.id, serializer);
         <Option<String>>::sse_encode(self.page, serializer);

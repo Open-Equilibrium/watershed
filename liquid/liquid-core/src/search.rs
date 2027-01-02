@@ -3,7 +3,7 @@ use unicode_segmentation::UnicodeSegmentation;
 
 use crate::{BlockId, PageId};
 
-pub const INDEX_VERSION: u32 = 13;
+pub const INDEX_VERSION: u32 = 14;
 
 stored_words::stored_words! {
     #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -48,6 +48,7 @@ pub struct Hit {
     pub page: Option<PageId>,
     pub text: String,
     pub shown_id: Option<String>,
+    pub dates: Vec<std::ops::Range<usize>>,
 }
 
 pub fn search_words(query: &str) -> Vec<String> {

@@ -10,9 +10,7 @@ use crate::shown_id::{self, MAX_NUMBER, MAX_PREFIX, allowed};
 use crate::store::Store;
 use crate::workspace::{Workspace, Written};
 use crate::workspace_table::table_changed;
-use crate::{
-    BlockId, Cell, Created, Document, Error, FieldId, FieldKind, Found, Hit, Place, RowId,
-};
+use crate::{BlockId, Cell, Created, Document, Error, FieldId, FieldKind, Hit, Place, RowId};
 
 const REGISTERED: &str = "prefix:";
 const CARRIED: &str = "carried:";
@@ -640,12 +638,12 @@ impl<S: Store> Workspace<S> {
                 Some(Cell::Id(id)) => Some(id.to_string()),
                 _ => None,
             };
-            hits.extend(writes.into_iter().map(|write| Hit {
-                found: Found::Row,
-                id: write.id,
-                page: None,
-                text: write.entry.map(|entry| entry.text).unwrap_or_default(),
-                shown_id: shown.clone(),
+            hits.extend(writes.into_iter().map(|write| {
+                crate::workspace_index::row_hit(
+                    write.id,
+                    write.entry.map(|entry| entry.text).unwrap_or_default(),
+                    shown.clone(),
+                )
             }));
         }
         Ok(hits)

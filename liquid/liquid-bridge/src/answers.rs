@@ -700,7 +700,20 @@ fn placed(
         .map(|hit| {
             let place = hit_place(workspace, &hit)?;
             let author = hit_author(workspace, &hit)?;
+            let mut last = 0;
+            let mut offset = 0;
+            let dates = hit
+                .dates
+                .into_iter()
+                .flat_map(|date| [date.start, date.end])
+                .map(|end| {
+                    offset += hit.text[last..end].encode_utf16().count();
+                    last = end;
+                    offset.mirror()
+                })
+                .collect();
             Ok(BridgeHit {
+                dates,
                 found,
                 author: author.mirror(),
                 id: hit.id,
