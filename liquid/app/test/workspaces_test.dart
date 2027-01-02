@@ -29,6 +29,7 @@ void main() {
   final told = <String>[];
 
   setUp(() async {
+    CoreLibrary.instance;
     dir = await .systemTemp.createTemp('liquid-workspaces');
     opened = {};
     model = null;
@@ -45,7 +46,8 @@ void main() {
   SettingsFile file() =>
       SettingsFile(File('${dir.path}/workspaces.json'), told.add);
 
-  Future<WorkspaceOpened> open(String path) async {
+  Future<WorkspaceOpened> open(String path, bool create) async {
+    await Directory(path).create();
     final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new)
       ..model = model;
     if (core.bridge.isDisposed) core.reopen();
@@ -55,10 +57,33 @@ void main() {
     return (state: state, problem: null, unopened: null);
   }
 
+  Future<WorkspaceOpened> openReplica(String path, bool create) async {
+    final core = CoreLibrary.instance;
+    if (create) {
+      await Directory(path).create();
+      final key = File('$path/replica.keyname');
+      if (!await key.exists()) await key.writeAsString(newId());
+    }
+    try {
+      final state = WorkspaceState(
+        core.open(path, core.keychain, create: create),
+      );
+      state.open.value = await state.start();
+      return (state: state, problem: null, unopened: null);
+    } on BridgeUnopened catch (error) {
+      return (state: null, problem: null, unopened: error);
+    }
+  }
+
+  Future<void> close(WorkspaceState state) async {
+    await state.dispose();
+    state.workspace.dispose();
+  }
+
   Future<Workspaces> load({PageDrafts? drafts}) async {
     final workspaces = await Workspaces.load(
       dir.path,
-      open,
+      drafts == null ? open : openReplica,
       file: file(),
       drafts: drafts,
     );
@@ -110,15 +135,108 @@ void main() {
   }
 
   test(
+    'a folder swap cannot give the open Workspace someone else’s drafts',
+    () async {
+      final texts = PrivateText(() async => FakePrivateText());
+      await texts.load();
+      for (final name in ['Workspace', 'second']) {
+        final opened = await openReplica('${dir.path}/$name', true);
+        final workspace = opened.state!.workspace;
+        texts.pageDrafts.of(await workspace.localId())['page'] = CommentDraft(
+          name,
+        );
+        await close(opened.state!);
+      }
+      final spaces = await Workspaces.load(
+        dir.path,
+        (path, create) async {
+          final opened = await openReplica(path, create);
+          await Directory(path).rename('${dir.path}/moved');
+          await Directory('${dir.path}/second').rename(path);
+          return opened;
+        },
+        file: file(),
+        drafts: texts.pageDrafts,
+      );
+      loaded.add(spaces);
+      expect(spaces.current!.commentDrafts['page']?.text, 'Workspace');
+      await close(spaces.current!);
+    },
+  );
+
+  Future<Workspaces> failedCreation({required bool first}) async {
+    if (!first) await file().save({'list': []});
+    var refuse = true;
+    final spaces = await Workspaces.load(dir.path, (path, create) async {
+      if (!refuse) return openReplica(path, create);
+      refuse = false;
+      await Directory(path).create();
+      await File('$path/replica.creating').create();
+      const error = BridgeUnopened(
+        why: .other,
+        text: 'locked',
+        untouched: false,
+      );
+      return (state: null, problem: null, unopened: error);
+    }, file: file());
+    loaded.add(spaces);
+    if (!first) await spaces.create('Trip');
+    await spaces.saved;
+    expect((await file().load())?['list'] ?? [], isEmpty);
+    return spaces;
+  }
+
+  test('retry keeps the name of a replacement Workspace', () async {
+    final spaces = await failedCreation(first: false);
+    final path = '${dir.path}/${spaces.selected!.dir}';
+    await Directory(path).rename('${dir.path}/unfinished');
+    final replacement = (await openReplica(path, true)).state!;
+    await replacement.renameWorkspace('Existing');
+    await close(replacement);
+    await spaces.tryAgain();
+    await close(spaces.current!);
+    final reopened = (await openReplica(path, false)).state!;
+    expect((await reopened.read(query(.workspace))).text, 'Existing');
+    await close(reopened);
+  });
+
+  test('retry never recreates a Workspace another window saved', () async {
+    final spaces = await failedCreation(first: true);
+    final other = await Workspaces.load(dir.path, openReplica, file: file());
+    await other.saved;
+    expect((await file().load())?['list'], hasLength(1));
+    await close(other.current!);
+    final folder = Directory('${dir.path}/Workspace');
+    await folder.rename('${dir.path}/away');
+    await spaces.tryAgain();
+    expect(spaces.unopened?.why, BridgeUnopenedWhy.missing);
+    expect(await folder.exists(), isFalse);
+  });
+
+  for (final first in [true, false]) {
+    test(
+      'a failed creation can be retried on ${first ? 'first launch' : 'New Workspace'}',
+      () async {
+        final spaces = await failedCreation(first: first);
+        await spaces.tryAgain();
+        await spaces.saved;
+        expect(spaces.current, isNotNull);
+        expect((await file().load())?['list'], hasLength(1));
+        if (!first) expect(spaces.current!.named.value.name, 'Trip');
+        await close(spaces.current!);
+      },
+    );
+  }
+
+  test(
     'a rename interrupted before saving the list never opens a replacement',
     () async {
       var spaces = await load();
       await spaces.saved;
-      await spaces.current!.dispose();
-      spaces.current!.workspace.dispose();
+      await close(spaces.current!);
       final live = '${dir.path}/Workspace';
       final gone = '${dir.path}/Trash-123-Workspace';
-      await Directory(gone).create();
+      await Directory(live).rename(gone);
       spaces = await load();
       expect(spaces.entries, isEmpty);
       expect(spaces.current, isNull);
@@ -143,9 +261,120 @@ void main() {
         ],
       });
       final spaces = await load();
+      await spaces.recover();
       expect(spaces.trashed, isEmpty);
       expect(spaces.entries, isEmpty);
       expect(await folder.exists(), isFalse);
+    },
+  );
+
+  test(
+    'a failed website deletion is retried before Trash disappears',
+    () async {
+      const gone = 'Trash-123-Workspace';
+      const store = '6C697175-6964-7765-abcd-0123456789ab';
+      final folder = await Directory('${dir.path}/$gone').create();
+      await File('${folder.path}/replica.deleting').writeAsString('a' * 32);
+      final id = (await LiquidWorkspace.deleteTrashedWorkspace(
+        dir: folder.path,
+        resume: true,
+      ))!.workspace;
+      await File('${folder.path}/replica.web').writeAsString('$id $store');
+      await file().save({
+        'list': [
+          {'dir': gone, 'name': 'Trip', 'icon': ''},
+        ],
+      });
+      final stored = FakePrivateText();
+      final before = PrivateText(() async => stored);
+      await before.load();
+      before.pageDrafts.of(id)['page'] = CommentDraft('left');
+      await before.pageDrafts.keep();
+      final texts = PrivateText(() async => stored);
+      final attempts = <Object?>[];
+      const channel = MethodChannel('liquid/web');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method != 'remove') throw MissingPluginException();
+        attempts.add(call.arguments);
+        if (attempts.length == 1) throw PlatformException(code: 'busy');
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final first = await load();
+      await first.recover();
+      expect(first.trashed, hasLength(1));
+      final spaces = await load(drafts: texts.pageDrafts);
+      expect(attempts, hasLength(1));
+      await Future.wait([spaces.recover(), spaces.recover()]);
+      expect(spaces.trashed, isEmpty);
+      expect(await folder.exists(), isFalse);
+      expect(attempts, List.filled(2, {'store': store}));
+      await texts.load();
+      expect(texts.pageDrafts.of(id), isEmpty);
+      expect(stored.files, isEmpty);
+    },
+  );
+
+  test(
+    'recovery waits for a successful read and keeps a reused folder’s drafts',
+    () async {
+      await replica('Workspace');
+      final folder = await Directory('${dir.path}/Trash-123-Workspace')
+          .create();
+      await File('${folder.path}/replica.deleting').writeAsString('a' * 32);
+      final id = (await LiquidWorkspace.deleteTrashedWorkspace(
+        dir: folder.path,
+        resume: true,
+      ))!.workspace;
+      await file().save({
+        'list': [
+          for (final name in ['Workspace', 'Trash-123-Workspace'])
+            {'dir': name, 'name': name, 'icon': ''},
+        ],
+      });
+      final store = FakePrivateText();
+      final saved = utf8.encode(
+        jsonEncode({
+          'drafts': [
+            [id, 'page', 'gone'],
+            ['Workspace', 'page', 'keep me'],
+          ],
+        }),
+      );
+      store.files['page-comments'] = saved;
+      store.failures['read page-comments'] = 'temporary';
+      final gate = store.gates['read page-comments'] = Completer<void>();
+      final first = await load(
+        drafts: PrivateText(() async => store).pageDrafts,
+      );
+      final recovery = first.recover();
+      expect(first.current, isNotNull);
+      gate.complete();
+      await recovery;
+      expect(first.trashed, hasLength(1));
+      expect(store.files['page-comments'], saved);
+      await first.saved;
+      await close(first.current!);
+      store.failures.clear();
+      final next = await load(
+        drafts: PrivateText(() async => store).pageDrafts,
+      );
+      await next.recover();
+      expect(next.trashed, isEmpty);
+      expect(jsonDecode(utf8.decode(store.files['page-comments']!)), {
+        'drafts': [
+          ['Workspace', 'page', 'keep me'],
+        ],
+      });
+      await next.saved;
+      await close(next.current!);
+      final after = PrivateText(() async => store);
+      await after.load();
+      final restarted = await load(drafts: after.pageDrafts);
+      expect(restarted.current!.commentDrafts, isEmpty);
+      await close(restarted.current!);
     },
   );
 
@@ -161,8 +390,7 @@ void main() {
     }
     await workspaces.switchTo(0);
     await workspaces.saved;
-    await workspaces.current!.dispose();
-    workspaces.current!.workspace.dispose();
+    await close(workspaces.current!);
     final list = File('${dir.path}/workspaces.json');
     await list.writeAsString('{"open":');
 
@@ -210,11 +438,11 @@ void main() {
     final trip = first.selected!.dir;
     await first.switchTo(0);
     await first.saved;
-    final other = await Workspaces.load(dir.path, (path) async {
+    final other = await Workspaces.load(dir.path, (path, create) async {
       if (path.endsWith('/Workspace')) {
         return (state: null, problem: 'Already open', unopened: null);
       }
-      return open(path);
+      return open(path, create);
     }, file: file());
     loaded.add(other);
     await other.switchTo(1);
@@ -224,7 +452,7 @@ void main() {
     Future<String> inSwitcher() async {
       final next = await Workspaces.load(
         dir.path,
-        (_) async => (state: null, problem: 'Already open', unopened: null),
+        (_, _) async => (state: null, problem: 'Already open', unopened: null),
         file: file(),
       );
       loaded.add(next);
@@ -288,8 +516,7 @@ void main() {
       await workspaces.create();
       await workspaces.saved;
       final [purged, mine] = workspaces.entries;
-      await workspaces.current!.dispose();
-      workspaces.current!.workspace.dispose();
+      await close(workspaces.current!);
       Future<void> listed(List<WorkspaceEntry> list) => file().save({
         'open': leaves ? mine.dir : purged.dir,
         'list': [
@@ -298,7 +525,7 @@ void main() {
       });
       final core = CoreLibrary.instance;
       final paths = <String>[];
-      Future<WorkspaceOpened> real(String path) async {
+      Future<WorkspaceOpened> real(String path, bool _) async {
         paths.add(path.split('/').last);
         if (paths.last == purged.dir) {
           const missing = BridgeUnopened(
@@ -401,6 +628,7 @@ void main() {
         store.failures.clear();
         await spaces.switchTo(1);
         expect(spaces.current!.commentDrafts.values.single.text, 'Call Jo');
+        await close(spaces.current!);
       },
     );
   }
@@ -447,8 +675,7 @@ void main() {
       await tester.runAsync(() async {
         await workspaces.saved;
         await workspaces.current!.drain();
-        await workspaces.current!.dispose();
-        workspaces.current!.workspace.dispose();
+        await close(workspaces.current!);
         await meanwhile?.call();
         workspaces = await restart();
       });
@@ -458,7 +685,13 @@ void main() {
     await check('Second');
     await tester.runAsync(() => workspaces.switchTo(0));
     await check('First', '');
-    await quitAndStart(() => Directory('${dir.path}/Trash-1-$second').create());
+    await quitAndStart(() async {
+      final folder = await Directory('${dir.path}/$second')
+          .rename('${dir.path}/Trash-1-$second');
+      await File('${folder.path}/replica.keyname')
+          .rename('${folder.path}/replica.deleting');
+      await File('${folder.path}/replica.db').delete();
+    });
     await tester.runAsync(
       () => workspaces.deleteForGood(workspaces.trashed.single),
     );
@@ -563,7 +796,7 @@ void main() {
     );
     final workspaces = await Workspaces.load(
       dir.path,
-      (_) async => (state: null, problem: null, unopened: missing),
+      (_, _) async => (state: null, problem: null, unopened: missing),
     );
     await workspaces.chooseMissingFile();
     expect(workspaces.unopened, missing);

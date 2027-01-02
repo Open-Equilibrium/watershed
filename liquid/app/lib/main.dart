@@ -111,7 +111,12 @@ Future<void> main(List<String> args) async {
     ChannelNotifications(),
   );
   final privateText = PrivateText(
-    () => LiquidPrivateText.open(dir: '$settings/private-text'),
+    () => LiquidPrivateText.open(
+      dir: '$settings/private-text',
+      startEmpty: false,
+    ),
+    startEmpty: () =>
+        LiquidPrivateText.open(dir: '$settings/private-text', startEmpty: true),
     plainComments: File('$settings/pull_request_drafts.json'),
   );
   final launch = launchFromEnvironment(
@@ -141,7 +146,7 @@ Future<void> main(List<String> args) async {
   unawaited(privateText.load());
   final workspaces = await Workspaces.load(
     dataDirectory(Platform.environment, defaultTargetPlatform),
-    (dir) => openWorkspace(dir, show: false),
+    (dir, create) => openWorkspace(dir, show: false, create: create),
     file: kept('workspaces'),
     drafts: privateText.pageDrafts,
   );
@@ -220,5 +225,8 @@ Future<void> main(List<String> args) async {
       ],
       agentHosts: hosts,
     ),
+  );
+  WidgetsBinding.instance.addPostFrameCallback(
+    (_) => unawaited(workspaces.recover()),
   );
 }

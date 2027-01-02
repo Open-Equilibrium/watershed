@@ -51,9 +51,9 @@ void main() {
     });
   });
 
-  Future<Workspaces> load() => Workspaces.load(root, (dir) {
-    Directory(dir).createSync();
-    return openWorkspace(dir, show: true);
+  Future<Workspaces> load() => Workspaces.load(root, (dir, create) {
+    if (create) Directory(dir).createSync();
+    return openWorkspace(dir, show: true, create: create);
   }, file: SettingsFile(File('$root/workspaces.json')));
 
   Future<Workspaces> show(
@@ -88,6 +88,30 @@ void main() {
     expectNone(find.text(title));
     addTearDown(() => workspaces.current!.workspace.dispose());
   }
+
+  testWidgets('a listed Workspace waits for its missing folder', (
+    tester,
+  ) async {
+    File('$root/workspaces.json').writeAsStringSync(
+      jsonEncode({
+        'list': [
+          {'dir': 'Workspace', 'name': 'Trip', 'icon': ''},
+        ],
+      }),
+    );
+    final away = Directory(folder).renameSync('$root/away');
+    final spaces = await show(tester);
+    expect(find.text(title), findsOneWidget);
+    expect(spaces.unopened?.why, BridgeUnopenedWhy.missing);
+    expect(Directory(folder).existsSync(), isFalse);
+    final mount = Directory(folder)..createSync();
+    await tester.runAsync(spaces.tryAgain);
+    expect(spaces.unopened?.why, BridgeUnopenedWhy.missing);
+    expect(mount.listSync(), isEmpty);
+    mount.deleteSync();
+    away.renameSync(folder);
+    await tryAgain(tester, spaces);
+  });
 
   for (final (locales, begins) in const [
     ([Locale('de', 'AT'), Locale('en', 'US')], 0),

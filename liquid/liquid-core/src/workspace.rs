@@ -45,7 +45,7 @@ const BYTES_PER_OPERATION: usize = 26;
 
 pub struct Workspace<S: Store> {
     pub(crate) store: S,
-    pub(crate) base: Option<(u64, Moment)>,
+    pub(crate) base: Option<(u64, Moment, usize)>,
     pub(crate) device: ActorId,
     owner: PersonId,
     pub(crate) docs: HashMap<Document, Loaded>,
@@ -87,6 +87,10 @@ pub struct Workspace<S: Store> {
     pub(crate) stands_in: Option<Zone>,
     pub(crate) past_limit: usize,
     pub(crate) changes: u64,
+    pub(crate) writers: Vec<u32>,
+    pub(crate) window: u32,
+    pub(crate) checked: Option<crate::edit_guard::Checked>,
+    pub(crate) range_version: i64,
     pub(crate) reader: Option<Permission>,
     pub(crate) next_date: Option<(u64, String, i64)>,
     pub(crate) commented: Option<comment::Commented>,
@@ -354,6 +358,10 @@ impl<S: Store> Workspace<S> {
             stands_in: None,
             past_limit: crate::MAX_PAST_BYTES,
             changes: 0,
+            writers: Vec::new(),
+            window: 0,
+            checked: None,
+            range_version: 0,
             reader: Some(Permission::Owner),
             next_date: None,
             commented: None,
@@ -414,7 +422,7 @@ impl<S: Store> Workspace<S> {
             return Err(Error::NotAllowed);
         }
         let mut work = Self::with(store, self.owner.clone())?;
-        work.base = Some((self.changes, self.moment()));
+        work.base = Some((self.changes, self.moment(), self.writers.len()));
         work.device = self.device.clone();
         work.computer = self.computer.clone();
         work.replica = self.replica.clone();
@@ -426,6 +434,8 @@ impl<S: Store> Workspace<S> {
         work.told = self.told.clone();
         work.damaged = self.damaged.clone();
         work.changes = self.changes;
+        work.window = self.window;
+        work.writers.clone_from(&self.writers);
         work.next_date = self.next_date.clone();
         work.turn = self.turn.clone();
         work.turns = self.turns.clone();
@@ -449,7 +459,7 @@ impl<S: Store> Workspace<S> {
             && work
                 .base
                 .as_ref()
-                .is_some_and(|(_, at)| now.zone == at.zone && now.day() == at.day())
+                .is_some_and(|(_, at, _)| now.zone == at.zone && now.day() == at.day())
     }
 
     pub fn publish(
@@ -460,7 +470,7 @@ impl<S: Store> Workspace<S> {
         if !self.still_current(work) {
             return Err(Error::Refused("The Workspace changed. Try again.".into()));
         }
-        let (base, _) = work.base.take().ok_or(Error::NotAllowed)?;
+        let (base, _, start) = work.base.take().ok_or(Error::NotAllowed)?;
         let documents = save(&mut self.store, &mut work.store)?;
         if self.changes == base {
             self.next_date = work.next_date.take();
@@ -482,6 +492,7 @@ impl<S: Store> Workspace<S> {
             }
         }
         self.changes += work.changes - base;
+        self.writers.extend_from_slice(&work.writers[start..]);
         self.replica = work.replica.take();
         self.row_pages.clear();
         self.files_waiting.append(&mut work.files_waiting);

@@ -34,15 +34,23 @@ use super::workspace::{
 #[flutter_rust_bridge::frb(opaque)]
 pub struct LiquidWorkspace {
     pub(crate) inner: Arc<Mutex<Inner>>,
+    pub(crate) created: bool,
     pub(crate) read_only: bool,
     pub(crate) channel: Option<Channel>,
     pub(crate) channel_notice: Option<String>,
     pub(crate) liq_notice: Option<String>,
     pub(crate) registry: Option<PathBuf>,
     pub(crate) owns_threads: bool,
+    pub(crate) window: u32,
     pub(crate) life: Life,
     pub(crate) model: Option<Arc<dyn LocalModel>>,
     pub(crate) pieces: Pieces,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BridgeCleanup {
+    pub workspace: String,
+    pub store: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,9 +77,13 @@ pub fn workspace_trash_key_unavailable(dir: String) -> bool {
 }
 
 impl LiquidWorkspace {
-    pub fn open(dir: String, week_begins: i64) -> Result<LiquidWorkspace, BridgeUnopened> {
+    pub fn open(
+        dir: String,
+        week_begins: i64,
+        create: bool,
+    ) -> Result<LiquidWorkspace, BridgeUnopened> {
         let dir = Path::new(&dir);
-        let mut workspace = Self::open_with(dir, &REPLICA_KEYS)?;
+        let mut workspace = Self::open_local(dir, &REPLICA_KEYS, create)?;
         workspace.state()?.workspace.begin_weeks(week_begins);
         workspace.serve_or_note(
             liquid_channel::socket_path().and_then(|path| Ok((path, crate::threads::folder()?))),
@@ -116,12 +128,19 @@ impl LiquidWorkspace {
         Self::restore_folder(Path::new(&from), Path::new(&to))
     }
 
-    pub fn delete_trashed_workspace(dir: String, resume: bool) -> Result<(), String> {
-        Self::empty_trashed(Path::new(&dir), &REPLICA_KEYS, resume)
+    pub fn delete_trashed_workspace(
+        dir: String,
+        resume: bool,
+        removed: Option<BridgeCleanup>,
+    ) -> Result<Option<BridgeCleanup>, String> {
+        Self::empty_trashed(Path::new(&dir), &REPLICA_KEYS, resume, removed.as_ref())
     }
 
-    pub fn delete_older(dir: String) -> Result<(), String> {
-        Self::delete_older_with(Path::new(&dir), &REPLICA_KEYS)
+    pub fn delete_older(
+        dir: String,
+        removed: Option<BridgeCleanup>,
+    ) -> Result<Option<BridgeCleanup>, String> {
+        Self::delete_older_with(Path::new(&dir), &REPLICA_KEYS, removed.as_ref())
     }
 
     pub fn apply(&self, mutation: BridgeMutation) -> Result<BridgeApplied, String> {
@@ -129,11 +148,10 @@ impl LiquidWorkspace {
             ApplyAppDraft, BindAppConnection, ChangeValues, EditSection, LinkRow,
             RestoreAppVersion, SetAppDraftConnection, SetAutomationOn, SetCell,
         };
-        let guarded = match mutation.kind {
-            SetCell => mutation.from.is_some(),
-            ApplyAppDraft | RestoreAppVersion | SetAutomationOn => true,
-            _ => false,
-        };
+        let guarded = matches!(
+            mutation.kind,
+            ApplyAppDraft | RestoreAppVersion | SetAutomationOn
+        );
         let _opened = match mutation.kind {
             ApplyAppDraft | BindAppConnection | RestoreAppVersion | SetAppDraftConnection => {
                 let change = mutation.to_core()?;
@@ -142,18 +160,14 @@ impl LiquidWorkspace {
             _ => None,
         };
         if mutation.named.is_some() || guarded {
-            let change = mutation.to_core()?;
+            let mut change = mutation.to_core()?;
             return self
                 .change_at(|workspace, owner| {
-                    if let (
-                        Mutation::SetCell {
-                            block, row, field, ..
-                        },
-                        Some(from),
-                    ) = (&change, &mutation.from)
-                    {
-                        crate::state::check_cell(workspace, block, row, field, from)?;
-                    }
+                    workspace.check_edit(
+                        mutation.version,
+                        &mut change,
+                        mutation.field.as_deref(),
+                    )?;
                     let request = liquid_core::Request {
                         actor: owner.clone(),
                         origin: liquid_core::Origin::Ui,
@@ -269,6 +283,23 @@ impl LiquidWorkspace {
         self.ask(|workspace| workspace.block_turns(&page, &views))
     }
 
+    #[flutter_rust_bridge::frb(sync)]
+    pub fn was_created(&self) -> bool {
+        self.created
+    }
+
+    pub fn local_id(&self) -> Result<String, String> {
+        let inner = self.state()?;
+        let (_, id) = inner.session.as_ref().ok_or("No open Workspace")?;
+        Ok(id.clone())
+    }
+
+    pub fn web_store(&self) -> Result<String, String> {
+        let inner = self.writable().map_err(message)?;
+        let (lock, id) = inner.session.as_ref().ok_or("No open Workspace")?;
+        lock.web_store(id)
+    }
+
     pub fn remembered(&self, key: String) -> Result<Option<String>, String> {
         self.ask(|workspace| workspace.remembered(&key))
     }
@@ -310,7 +341,7 @@ impl LiquidWorkspace {
             answer.unsaved = inner.workspace.tell_held().map(message);
         }
         if let Ok(answer) = &mut answer {
-            answer.revision = inner.revision;
+            answer.revision = inner.workspace.edit_revision();
         }
         if matches!(
             query.kind,

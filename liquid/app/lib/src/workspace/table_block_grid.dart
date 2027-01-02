@@ -54,7 +54,12 @@ class const _ColumnMenuButton({
 const _rowSeam = 3.0;
 
 extension _TableBlockGrid on _TableBlockState {
-  BridgeMutation _totalled(String field, BridgeFieldTotal? total) {
+  BridgeMutation _totalled(
+    String field,
+    BridgeTotal? total, {
+    String? formula,
+    int? version,
+  }) {
     BridgeTab holding(BridgeFieldTotal? own) => copiedTab(
       _tab,
       totals: [
@@ -63,32 +68,26 @@ extension _TableBlockGrid on _TableBlockState {
         ?own,
       ],
     );
-    final ended = BridgeFieldTotal(field: field, total: .count);
+    final without = holding(null);
+    final withTotal = holding(
+      BridgeFieldTotal(
+        field: field,
+        total: total ?? .count,
+        formula: total == .formula ? formula : null,
+      ),
+    );
     return _tabWrite(
       .setTab,
-      tabs: [holding(total == null ? ended : null), holding(total)],
+      version: version ?? _state.pendingValues.version(widget.view),
+      tabs: total == null ? [withTotal, without] : [without, withTotal],
     );
   }
 
-  void _setTotal(BridgeField field, BridgeTotal? total) => _setQuery(
-    _totalled(
-      field.id,
-      total == null ? null : BridgeFieldTotal(field: field.id, total: total),
-    ),
-  );
+  void _setTotal(BridgeField field, BridgeTotal? total) =>
+      _setQuery(_totalled(field.id, total));
 
-  Future<void> _setFormulaTotal(BridgeField field, String formula) => _write(
-    _totalled(
-      field.id,
-      formula.isEmpty
-          ? null
-          : BridgeFieldTotal(
-              field: field.id,
-              total: .formula,
-              formula: formula,
-            ),
-    ),
-  );
+  BridgeFieldTotal? _totalOf(BridgeField field) =>
+      _tab.totals.where((total) => total.field == field.id).firstOrNull;
 
   List<String?> _footerNames(String formula) {
     final fields = _database?.fields ?? const <BridgeField>[];
@@ -109,9 +108,7 @@ extension _TableBlockGrid on _TableBlockState {
     NumberFormat numbers,
     double width,
   ) {
-    final set = _tab.totals
-        .where((total) => total.field == field.id)
-        .firstOrNull;
+    final set = _totalOf(field);
     if (set == null) return const SizedBox.shrink();
     final value = group.totals
         .where((total) => total.field == field.id)
@@ -170,9 +167,7 @@ extension _TableBlockGrid on _TableBlockState {
     }
     final label = Text.rich(full, maxLines: 1, overflow: .ellipsis);
     if (value?.kind == .error && text == '#NAME?') {
-      final formula = _tab.totals
-          .firstWhere((item) => item.field == field.id)
-          .formula;
+      final formula = _totalOf(field)?.formula;
       if (resolveNames(formula ?? '', _footerSuggestions()).$2
           case final message?) {
         return FormulaIssue(message, label);
@@ -182,8 +177,7 @@ extension _TableBlockGrid on _TableBlockState {
   }
 
   Widget _totalFormula(BridgeField field, VoidCallback onDone) {
-    final set = _tab.totals.where((total) => total.field == field.id);
-    final formula = set.firstOrNull?.formula ?? '';
+    final formula = _totalOf(field)?.formula ?? '';
     return FormulaField(
       key: ValueKey('footer formula ${field.id}'),
       finishing: _state.finishing,
@@ -191,7 +185,18 @@ extension _TableBlockGrid on _TableBlockState {
       formula: formula,
       names: _footerNames(formula),
       known: _footerSuggestions,
-      onCommit: (text) => _setFormulaTotal(field, text),
+      target: _state.pendingValues.editing(
+        draftAt(_block, view: widget.view.id, row: _tab.id, field: field.id),
+        widget.view,
+      ),
+      onCommit: (text, version) => _table.write(
+        _totalled(
+          field.id,
+          text.isEmpty ? null : .formula,
+          formula: text,
+          version: version,
+        ),
+      ),
       onDone: onDone,
       always: true,
     );
@@ -199,9 +204,7 @@ extension _TableBlockGrid on _TableBlockState {
 
   Widget _totalCell(BridgeField field, NumberFormat numbers, double width) {
     final ws = context.ws;
-    final set = _tab.totals
-        .where((total) => total.field == field.id)
-        .firstOrNull;
+    final set = _totalOf(field);
     if (!calculable(field)) return const SizedBox.shrink();
     final value = _rows.totals[field.id];
     final faint = smallStyle(ws.textFaint);

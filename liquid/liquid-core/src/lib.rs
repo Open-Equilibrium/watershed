@@ -71,6 +71,7 @@ mod distinct;
 mod drawing;
 mod dry_run;
 mod due;
+mod edit_guard;
 mod editors;
 mod embed;
 mod fill;

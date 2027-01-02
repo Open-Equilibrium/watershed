@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use liquid_core::{PrivateText, PrivateTextStore};
 
-use crate::keys::{Keys, PRIVATE_TEXT_KEYS, private_text_key};
+use crate::keys::{Keys, PRIVATE_TEXT_KEYS, private_text_store};
 use crate::opening::SessionLock;
 
 #[flutter_rust_bridge::frb(opaque)]
@@ -18,21 +18,26 @@ pub struct BridgePrivateText {
 }
 
 impl LiquidPrivateText {
-    pub fn open(dir: String) -> Result<LiquidPrivateText, String> {
-        Self::open_with(Path::new(&dir), &PRIVATE_TEXT_KEYS)
+    pub fn open(dir: String, start_empty: bool) -> Result<Option<LiquidPrivateText>, String> {
+        Self::open_with(Path::new(&dir), &PRIVATE_TEXT_KEYS, start_empty)
     }
 
-    pub(crate) fn open_with(dir: &Path, keys: &dyn Keys) -> Result<Self, String> {
+    pub(crate) fn open_with(
+        dir: &Path,
+        keys: &dyn Keys,
+        start_empty: bool,
+    ) -> Result<Option<Self>, String> {
         std::fs::create_dir_all(dir).map_err(|error| error.to_string())?;
         meta_harness_core::owner_only(dir, true)?;
         let lock = SessionLock::take(&dir.join("private-text.lock"))?
             .ok_or("another Liquid session holds the private texts")?;
-        let key = private_text_key(keys)?;
-        let store = PrivateTextStore::open(dir, &key).map_err(|error| error.to_string())?;
-        Ok(Self {
+        let Some(store) = private_text_store(dir, keys, start_empty)? else {
+            return Ok(None);
+        };
+        Ok(Some(Self {
             store: Mutex::new(store),
             _lock: lock,
-        })
+        }))
     }
 
     pub fn names(&self) -> Result<Vec<String>, String> {

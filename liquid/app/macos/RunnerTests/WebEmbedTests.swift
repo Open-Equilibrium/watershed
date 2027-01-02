@@ -209,6 +209,23 @@ final class WebEmbedTests: XCTestCase {
     XCTAssertEqual(answer(read, cleared), "")
   }
 
+  func testRemoveAStoreAfterClosingItsLastPage() throws {
+    let site = try Site { _ in ("text/html", "Done") }
+    let mine = store()
+    try autoreleasepool {
+      let page = try open(site.url("/"), in: mine)
+      XCTAssertEqual(answer("localStorage.kept = 'yes'; return ''", page), "")
+      call("close", ["id": Int64(1)])
+    }
+    call("remove", ["store": mine])
+    call("remove", ["store": mine])
+    var left: [UUID]?
+    WKWebsiteDataStore.fetchAllDataStoreIdentifiers { left = $0 }
+    spin("the stores are listed", until: { left != nil })
+    XCTAssertFalse(try XCTUnwrap(left).contains(try XCTUnwrap(UUID(uuidString: mine))))
+    stores.removeAll { $0 == mine }
+  }
+
   func testEveryStepOfAPageAsksAndARefusedOneLoadsNothing() throws {
     let inside = try Site { _ in ("text/html", "secret") }
     let far = inside.url("/far", on: "localhost")

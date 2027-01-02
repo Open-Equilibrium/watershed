@@ -400,7 +400,8 @@ impl<'a> Asked<'a> {
                 }
             }
             Kind::BlockMarkdown => {
-                answer.text = Some(workspace.block_markdown(&self.page()?, &self.block()?)?);
+                let view = self.view()?.ok_or("view is missing")?;
+                answer.text = Some(workspace.block_markdown(&self.page()?, &view)?);
             }
             Kind::Code => {
                 if let Some(code) = workspace.code(&self.page()?, &self.block()?)? {

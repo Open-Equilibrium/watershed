@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use crate::agent::unreadable;
 use crate::database;
-use crate::database_query::{self, Gone, GroupUnit, QueryRow};
+use crate::database_query::{self, Gone, GroupUnit};
 use crate::grouping::{self, Group, Groups, Places, Split, SubGrouping, SubGroups};
 use crate::joined::{self, Member};
 use crate::joined_query::{self, HELD, Held, Moved, Plan, Sources};
@@ -11,8 +11,8 @@ use crate::role::Scope;
 use crate::store::Store;
 use crate::total::Totalled;
 use crate::{
-    BlockId, BlockKind, Cell, Error, FieldId, FieldTotal, JoinedRow, JoinedRows, JoinedTables,
-    PageId, Permission, Row, RowId, RowQuery, Total, Used, Value, View, ViewId, Workspace,
+    BlockId, BlockKind, Error, FieldId, FieldTotal, JoinedRow, JoinedRows, JoinedTables, PageId,
+    Permission, Row, RowId, RowQuery, Total, Used, View, ViewId, Workspace,
 };
 
 type Pick = (usize, usize);
@@ -190,7 +190,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Places<'_>, Error> {
         let linking = self.positions(plan.linking(column));
         let stride = self.stride(unit);
-        Places::new(plan.database.field(column)?, stride, linking, empty)
+        Places::new(plan.database.field(column)?, stride, linking, empty, None)
     }
 
     fn name_joined<'a>(
@@ -533,68 +533,14 @@ impl<S: Store> Workspace<S> {
             .iter()
             .filter_map(|member| self.held_index(&member.id))
             .collect();
-        let value = |(table, row): Pick, column: &FieldId| -> Option<Cell> {
-            let member = &plan.members[table];
-            if member.withholds(column) {
-                return None;
-            }
-            fn cell(
-                member: &joined_query::Source,
-                column: &FieldId,
-                row: &impl QueryRow,
-            ) -> Option<Cell> {
-                member.cell(column, row).map(std::borrow::Cow::into_owned)
-            }
-            match valued.get(&table) {
-                Some(rows) => cell(member, column, &rows[row]),
-                None => cell(member, column, &&indexes[table].rows[row]),
-            }
-        };
-        let blank = |total: &FieldTotal| total.total.numeric() && plan.currencies(&total.field) > 1;
         let summed: Vec<Totalled> = groups
             .iter()
             .map(|group| {
-                let rows: Vec<Row> = group
+                totals
                     .iter()
-                    .map(|&pick| Row {
-                        id: RowId::stored(""),
-                        cells: totals
-                            .iter()
-                            .filter_map(|total| {
-                                Some((total.field.clone(), value(pick, &total.field)?))
-                            })
-                            .collect(),
-                        computed: totals
-                            .iter()
-                            .filter_map(|total| {
-                                let (table, row) = pick;
-                                let member = &plan.members[table];
-                                if member.withholds(&total.field) {
-                                    return None;
-                                }
-                                let native = member.native(&total.field)?;
-                                let error @ Value::Error(_) =
-                                    valued.get(&table)?[row].computed(native)?
-                                else {
-                                    return None;
-                                };
-                                Some((total.field.clone(), error.clone()))
-                            })
-                            .collect(),
-                        links: Vec::new(),
-                        marks: Vec::new(),
-                        outside: None,
-                        page: false,
-                        authors: [None; 2],
-                        kept_page: None,
-                        comments: 0,
-                    })
-                    .collect();
-                crate::total::compute(&rows, &plan.database.fields, totals)
-                    .into_iter()
-                    .zip(totals)
-                    .map(|((field, shown), total)| {
-                        (field, if blank(total) { Value::Blank } else { shown })
+                    .map(|total| {
+                        let value = plan.summary(group, total, &indexes, &valued);
+                        (total.field.clone(), value)
                     })
                     .collect()
             })

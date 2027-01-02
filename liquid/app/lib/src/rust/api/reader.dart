@@ -23,6 +23,7 @@ abstract class BridgeReader implements RustOpaqueInterface {
 }
 
 class BridgePart {
+  final int revision;
   final int at;
   final int removed;
   final bool more;
@@ -31,6 +32,7 @@ class BridgePart {
   final List<BridgePending> pending;
 
   const BridgePart({
+    required this.revision,
     required this.at,
     required this.removed,
     required this.more,
@@ -44,6 +46,7 @@ class BridgePart {
 
   @override
   int get hashCode =>
+      revision.hashCode ^
       at.hashCode ^
       removed.hashCode ^
       more.hashCode ^
@@ -56,6 +59,7 @@ class BridgePart {
       identical(this, other) ||
       other is BridgePart &&
           runtimeType == other.runtimeType &&
+          revision == other.revision &&
           at == other.at &&
           removed == other.removed &&
           more == other.more &&

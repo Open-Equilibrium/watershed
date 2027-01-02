@@ -188,6 +188,13 @@ class SessionState {
        main = null {
     _current = _newDraft(address: startsOn, environment: null, root: null);
     _start();
+    privateText?.missingKey = (text, start, until) => notify(
+      .error,
+      text,
+      open: start,
+      openLabel: 'Start empty',
+      until: until,
+    );
     if (_unsent case final unsent?) {
       composerDrafts.onChanged = unsent.changed;
       unsent.follow(_unsentEntries, _restoreUnsent);
@@ -543,14 +550,34 @@ class SessionState {
   final finishing = Finishing();
   Future<void> _renamed = .value();
 
-  Future<void> finish() {
+  bool mayLeaveDrafts(VoidCallback quit, String label) {
+    final drafts = _unsent;
+    if (drafts == null || !drafts.unsaved) return true;
+    final pending = drafts.saved;
+    notify(
+      .error,
+      'Some unsent messages are not saved.',
+      until: pending,
+      openLabel: label,
+      open: () {
+        if (!identical(pending, drafts.saved)) return;
+        drafts.leave();
+        quit();
+      },
+    );
+    return false;
+  }
+
+  Future<void> finish() async {
     finishing.run();
-    return Future.wait([
-      _renamed,
-      finishing.saved,
+    await Future.wait([
       ?_unsent?.saved,
-      for (final beside in _beside) beside.finish(),
-    ]).timeout(quitWait, onTimeout: () => const []);
+      Future.wait([
+        _renamed,
+        finishing.saved,
+        for (final beside in _beside) beside.finish(),
+      ]).timeout(quitWait, onTimeout: () => const []),
+    ]);
   }
 
   Future<void> dispose({bool finished = false}) async {

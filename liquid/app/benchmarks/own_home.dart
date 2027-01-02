@@ -28,6 +28,7 @@ void useOwnHome() {
 Future<LiquidWorkspace> openInOwnHome() => LiquidWorkspace.open(
   dir: _home.createTempSync('workspace-').path,
   weekBegins: 0,
+  create: true,
 );
 
 Directory _made() {

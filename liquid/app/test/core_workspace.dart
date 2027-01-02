@@ -5,6 +5,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/automation.dart';
+import 'package:liquid/src/rust/api/calculation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/api/joined.dart';
@@ -44,6 +45,8 @@ ${[for (final AppAction(:name, :description) in actions) '    $name: action({ de
 class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   this {
     CoreLibrary.instance.startClock();
+    final dir = Directory('${_folder.path}/workspace')..createSync();
+    File('${dir.path}/replica.keyname').writeAsStringSync('0a' * 16);
     open();
     addTearDown(dispose);
   }
@@ -56,7 +59,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   late LiquidWorkspace bridge;
 
   void open() => bridge = CoreLibrary.instance.open(
-    (Directory('${_folder.path}/workspace')..createSync()).path,
+    '${_folder.path}/workspace',
     _key,
     calls: this,
     model: model,
@@ -383,6 +386,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   ) async {
     calls.add((name: name, args: args));
     if (holds[name] case final hold?) await hold.future;
+    if (args['preview'] == false) await holds['$name:write']?.future;
     if (failures[name] case final failure?) throw failure;
     final answer = run();
     return answers.containsKey(name) ? answers[name] as T : answer;
@@ -480,6 +484,16 @@ BridgeAiMark _markAt(BridgeAiMark mark, String computer) => BridgeAiMark(
 abstract class _Answer() extends Fake implements BridgeAnswer {
   @override
   int get revision => 0;
+  @override
+  List<BridgePage> get pages => const [];
+  @override
+  List<BridgeTable> get tables => const [];
+  @override
+  List<BridgeView> get views => const [];
+  @override
+  List<BridgeLine> get lines => const [];
+  @override
+  BridgeDatabase? get database => null;
   @override
   List<BridgeRow> get rows => const [];
   @override

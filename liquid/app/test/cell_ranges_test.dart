@@ -10,6 +10,7 @@ import 'package:liquid/src/session/session_state.dart' show NoticeLevel;
 import 'package:liquid/src/rust/api/cells.dart' show changedRows;
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart' show FieldKind;
 import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
@@ -192,6 +193,38 @@ void main() {
       },
     );
   }
+
+  testWidgets('a pending row accepts the existing options, dates and numbers', (
+    tester,
+  ) async {
+    await show(tester, rows: [], fields: const [_customer]);
+    await tabTo(tester, keyed('table grid'));
+    await key(tester, .arrowRight);
+    const values = 'Home\t2026-01-02\t1234';
+    held = const Pasted(text: 'A\t$values\nB\t$values\nC\t$values');
+    await command(tester, .keyV);
+    await click(tester, 2, 0);
+    final gate = kit.core.gate = Completer<void>();
+    await pressKeys(tester, [.arrowDown, .keyD]);
+    for (final value in ['Home', 'tomorrow', '1 234']) {
+      await pressKeys(tester, [.tab, .enter]);
+      tester.testTextInput.enterText(value);
+    }
+    await key(tester, .enter);
+    await letArrive(tester, gate);
+    expect(kit.core.database(table()).fields.map((f) => f.kind), [
+      FieldKind.text,
+      FieldKind.select,
+      FieldKind.date,
+      FieldKind.number,
+    ]);
+    expect(stored().last, [
+      'd',
+      'Home',
+      dateInput('tomorrow', 'en_US'),
+      '1234',
+    ]);
+  });
 
   testWidgets('Undo takes back the value submitted after Tab before the row', (
     tester,
@@ -853,6 +886,79 @@ void main() {
     await key(tester, .enter);
   }
 
+  testWidgets('review saves Enter during Undo', (tester) async {
+    await show(tester);
+    await click(tester, 1, 0);
+    await typeIn(tester, 'a');
+    expect(stored()[1][0], 'a');
+    final writing = hold('undo');
+    final undoing = kit.workspace.undo();
+    await tester.pumpAndSettle();
+    expect(kit.core.called('undo'), isNotEmpty);
+    await click(tester, 1, 0);
+    await typeIn(tester, 'x');
+    await release(tester, writing);
+    await undoing;
+    expect(
+      (stored()[1][0], kit.workspace.pendingValues.refusals.isEmpty),
+      ('x', true),
+    );
+  });
+
+  testWidgets('review saves repeated Undo Redo and close after Tab', (
+    tester,
+  ) async {
+    await show(tester, rows: []);
+    await tabTo(tester, keyed('table grid'));
+    final gate = kit.core.gate = Completer<void>();
+    await pressKeys(tester, [.keyA, .tab, .digit4, .enter]);
+    final work = [
+      for (var i = 0; i < 10; i++) kit.workspace.undo(),
+      for (var i = 0; i < 10; i++) kit.workspace.redo(),
+    ];
+    bool? closed;
+    unawaited(kit.workspace.mayClose(() {}).then((ok) => closed = ok));
+    await tester.pumpAndSettle();
+    expect(closed, isNull);
+    await letArrive(tester, gate);
+    expect(closed, isTrue);
+    await Future.wait(work);
+    expect(stored().single.take(2), ['a', '4']);
+  });
+
+  for (final (keyName, call) in [
+    (LogicalKeyboardKey.delete, 'clear_cells'),
+    (LogicalKeyboardKey.keyV, 'paste_cells'),
+    (LogicalKeyboardKey.keyX, 'cut_cells'),
+    (LogicalKeyboardKey.keyD, 'fill_cells'),
+  ]) {
+    testWidgets('other window during $call', (tester) async {
+      await show(tester);
+      await drag(tester, at(tester, 0, 0), at(tester, 1, 0));
+      held = const Pasted(text: 'u\nv\n');
+      final writing = hold(call);
+      if (keyName == .delete) {
+        await key(tester, keyName);
+      } else {
+        await command(tester, keyName);
+      }
+      expect(kit.core.called(call), isNotEmpty);
+      kit.change(
+        mutation(
+          .setCell,
+          block: table(),
+          row: kit.id('birch'),
+          field: kit.id('customer'),
+          cell: textValue(.text, 'theirs'),
+        ),
+      );
+      expect(stored()[1][0], 'theirs');
+      await release(tester, writing);
+      expect(stored()[1][0], 'theirs');
+      expect(stored()[0][0], 'Aster');
+    });
+  }
+
   testWidgets('Undo pressed while a paste prepares takes the paste back', (
     tester,
   ) async {
@@ -872,6 +978,28 @@ void main() {
     expect(amounts(), [10, 20, 30, 40]);
     expect(stored().last.first, 'x');
   });
+
+  for (final (keyName, call) in [
+    (LogicalKeyboardKey.keyV, 'paste_cells'),
+    (LogicalKeyboardKey.keyX, 'cut_cells'),
+    (LogicalKeyboardKey.keyD, 'fill_cells'),
+  ]) {
+    testWidgets('review saves Enter during $call', (tester) async {
+      await show(tester);
+      await drag(tester, at(tester, 0, 0), at(tester, 1, 0));
+      held = const Pasted(text: 'u\nv\n');
+      final writing = hold(call);
+      await command(tester, keyName);
+      expect(kit.core.calls.any((c) => c.name == call), isTrue);
+      await click(tester, 1, 0);
+      await typeIn(tester, 'x');
+      await release(tester, writing);
+      expect(
+        (stored()[1][0], kit.workspace.pendingValues.refusals.isEmpty),
+        ('x', true),
+      );
+    });
+  }
 
   testWidgets('a value typed while a cut runs is written after it', (
     tester,

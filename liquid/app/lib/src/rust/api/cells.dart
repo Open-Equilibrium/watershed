@@ -108,24 +108,28 @@ class BridgeCellFill {
 }
 
 class BridgeCellRange {
+  final int version;
   final List<BridgeQuery> queries;
   final List<BridgeRangeTable> tables;
   final List<BridgeRangeRow> rows;
 
   const BridgeCellRange({
+    this.version = 0,
     this.queries = const [],
     required this.tables,
     required this.rows,
   });
 
   @override
-  int get hashCode => queries.hashCode ^ tables.hashCode ^ rows.hashCode;
+  int get hashCode =>
+      version.hashCode ^ queries.hashCode ^ tables.hashCode ^ rows.hashCode;
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is BridgeCellRange &&
           runtimeType == other.runtimeType &&
+          version == other.version &&
           queries == other.queries &&
           tables == other.tables &&
           rows == other.rows;
@@ -621,14 +625,14 @@ class BridgeTyped {
 }
 
 class BridgeTypedCell {
-  final BridgeCell? from;
+  final int version;
   final String table;
   final String row;
   final String field;
   final String text;
 
   const BridgeTypedCell({
-    this.from,
+    required this.version,
     required this.table,
     required this.row,
     required this.field,
@@ -637,7 +641,7 @@ class BridgeTypedCell {
 
   @override
   int get hashCode =>
-      from.hashCode ^
+      version.hashCode ^
       table.hashCode ^
       row.hashCode ^
       field.hashCode ^
@@ -648,7 +652,7 @@ class BridgeTypedCell {
       identical(this, other) ||
       other is BridgeTypedCell &&
           runtimeType == other.runtimeType &&
-          from == other.from &&
+          version == other.version &&
           table == other.table &&
           row == other.row &&
           field == other.field &&

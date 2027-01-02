@@ -297,4 +297,35 @@ void main() {
       findsNWidgets(2),
     );
   });
+
+  testWidgets('resolving successive approvals clears all actions', (
+    tester,
+  ) async {
+    final bench = await show(tester, const NotificationSettings(inApp: true));
+    for (final request in ['first', 'second']) {
+      await change(tester, bench, [
+        threadOf(
+          'two',
+          title: 'Write docs',
+          state: .pendingApproval,
+          signals: signalsOf(run: 'run', request: request),
+        ),
+      ]);
+      expect(bench.state.notice.value?.open, isNotNull);
+    }
+    await change(tester, bench, [
+      threadOf('two', title: 'Write docs', running: true),
+    ]);
+    expect(bench.state.notices.value.where((n) => n.open != null), isEmpty);
+  });
+
+  testWidgets('removing a thread withdraws its completion action', (
+    tester,
+  ) async {
+    final bench = await show(tester, const NotificationSettings(inApp: true));
+    await change(tester, bench, [done('two', 'Write docs')]);
+    expect(bench.state.notice.value?.open, isNotNull);
+    await change(tester, bench, []);
+    expect(bench.state.notice.value?.open, isNull);
+  });
 }

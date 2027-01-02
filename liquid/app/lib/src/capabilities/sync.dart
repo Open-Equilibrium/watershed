@@ -1013,7 +1013,11 @@ class CapabilitiesSync({
   }
 
   List<ItemOnHost> _statesOn(String? address) => [
-    for (final block in {..._desired.keys, ...?_hosts[address]?.reports.keys})
+    for (final block in {
+      ..._desired.keys,
+      ...?_hosts[address]?.base?.keys,
+      ...?_hosts[address]?.reports.keys,
+    })
       ?stateOf(address, block),
   ];
 

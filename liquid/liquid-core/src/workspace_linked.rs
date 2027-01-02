@@ -141,7 +141,13 @@ impl<S: Store> Workspace<S> {
         empty: Option<bool>,
     ) -> Result<Places<'_>, Error> {
         let stride = self.stride(unit);
-        Places::new(field, stride, self.positions([(table, field)]), empty)
+        Places::new(
+            field,
+            stride,
+            self.positions([(table, field)]),
+            empty,
+            field.absent(),
+        )
     }
 
     pub(crate) fn both_places(

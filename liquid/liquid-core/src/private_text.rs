@@ -38,6 +38,19 @@ impl PrivateTextStore {
         })
     }
 
+    pub fn has_texts(folder: &Path) -> Result<bool, Error> {
+        for entry in std::fs::read_dir(folder)? {
+            let path = entry?.path();
+            if name_of(&path, SEALED)
+                .or_else(|| name_of(&path, PENDING))
+                .is_some()
+            {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub fn names(&self) -> Result<Vec<String>, Error> {
         let mut names = Vec::new();
         for entry in std::fs::read_dir(&self.folder)? {
@@ -95,7 +108,7 @@ impl PrivateTextStore {
         let path = self.path(name, SEALED)?;
         let mut count = 1;
         let aside = loop {
-            let aside = self.path(name, &format!("unreadable-{count}"))?;
+            let aside = path.with_extension(format!("unreadable-{count}"));
             match std::fs::symlink_metadata(&aside) {
                 Err(error) if error.kind() == ErrorKind::NotFound => break aside,
                 Err(error) => return Err(error),

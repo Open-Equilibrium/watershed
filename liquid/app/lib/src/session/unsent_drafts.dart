@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -7,13 +8,22 @@ typedef SavedDraft = Map<String, Object?>;
 class UnsentDrafts() {
   ValueGetter<List<SavedDraft>>? _read;
   ValueChanged<List<SavedDraft>>? _restore;
-  Future<void> Function(Map<String, Object?> json)? _saveTo;
+  Future<bool> Function(Map<String, Object?> json)? _saveTo;
   List<SavedDraft> _arrived = const [];
-  String? _last;
+  var _attempted = '[]';
+  var _failed = false;
   var _owed = false;
   Future<void> _saving = Future.value();
 
-  Future<void> get saved => _saving;
+  Completer<void>? _pending;
+  Future<void> get saved => _pending?.future ?? Future.value();
+  bool get unsaved => _pending != null;
+  Future<void> Function()? retry;
+
+  void leave() {
+    _pending?.complete();
+    _pending = null;
+  }
 
   void follow(
     ValueGetter<List<SavedDraft>> read,
@@ -28,28 +38,35 @@ class UnsentDrafts() {
 
   void open(
     Map<String, Object?>? saved,
-    Future<void> Function(Map<String, Object?> json) saveTo,
+    Future<bool> Function(Map<String, Object?> json) saveTo,
   ) {
     final drafts = [
       ...?(saved?['drafts'] as List<Object?>?)?.whereType<SavedDraft>(),
     ];
-    _last = jsonEncode(drafts);
-    _saveTo = saveTo;
     final restore = _restore;
     restore == null ? _arrived = drafts : restore(drafts);
+    _attempted = jsonEncode(drafts);
+    _saveTo = saveTo;
     changed();
   }
 
   void changed() {
-    if (_owed || _saveTo == null || _read == null) return;
+    if (_owed || _read == null) return;
+    _pending ??= Completer<void>();
     _owed = true;
     _saving = _saving.then((_) async {
+      if (_saveTo == null && _read!().isNotEmpty) await retry?.call();
       _owed = false;
       final drafts = _read!();
       final next = jsonEncode(drafts);
-      if (next == _last) return;
-      _last = next;
-      await _saveTo!({'drafts': drafts});
+      if (_failed || next != _attempted) {
+        final write = _saveTo;
+        if (write == null) return;
+        _attempted = next;
+        _failed = !await write({'drafts': drafts});
+        if (_failed) return;
+      }
+      if (!_owed) leave();
     });
   }
 }

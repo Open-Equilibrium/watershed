@@ -272,6 +272,18 @@ int main(int argc, char** argv) {
     WAIT(done);
     page = open(web, 4, store, "cleared");
     g_assert(script(page, read) == "data:" && script(second, read) == "data:other=yes");
+    script(page, "localStorage.kept='yes';0");
+    web.close(4);
+    for (int attempt = 0; attempt < 2; ++attempt) {
+      done = false;
+      web.remove(store, [&](const char* error) {
+        g_assert_null(error);
+        done = true;
+      });
+      WAIT(done);
+    }
+    page = open(web, 4, store, "empty");
+    g_assert(script(page, read) == "data:" && script(second, read) == "data:other=yes");
     auto hung = open(web, 5, other, "hang");
     webkit_web_view_evaluate_javascript(hung, "while(true){}", -1, nullptr, nullptr, nullptr, nullptr,
                                         nullptr);

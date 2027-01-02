@@ -713,7 +713,7 @@ impl<S: Store> Workspace<S> {
         if let Some(turned) = turned {
             let own = turned.own.contains(section);
             let input = match value {
-                None => own,
+                None => own && !turned.rebuilt,
                 Some(value) if own && turned.restored || turned.reaches(value) => true,
                 Some(value) if turned.rebuilt => !value.has_files(),
                 Some(value) if own && turned.brings_back(section, &value.formula) => true,

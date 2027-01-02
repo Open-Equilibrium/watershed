@@ -123,6 +123,31 @@ void main() {
     });
   }
 
+  testWidgets('a vanishing App button does not refocus the previous input', (
+    tester,
+  ) async {
+    final kit = CssKit(tester);
+    Map<String, Object?> tree(bool shown) => el('div', 1, 0, [
+      el('input', 2, 1),
+      if (shown) el('button', 3, 1, [], _on({'onClick': 3})),
+    ]);
+    const styles = [
+      _block,
+      {'display': 'block', 'height': 30, 'width': 100},
+    ];
+    await kit.show(tree(true), styles);
+    final input = kit.state.input.focusOf(kit.state.scene.root!.children.first);
+    input.requestFocus();
+    await tester.pump();
+    expect(input.hasFocus, isTrue);
+    await tester.tapAt(_at(tester, 12, 45), kind: .mouse);
+    await tester.pump();
+    expect(kit.events('onClick'), isNotEmpty);
+    kit.answer(tree(false), styles);
+    await tester.pumpAndSettle();
+    expect(input.hasFocus, isFalse);
+  });
+
   testWidgets('keys reach the focused element one by one and climb from it', (
     tester,
   ) async {

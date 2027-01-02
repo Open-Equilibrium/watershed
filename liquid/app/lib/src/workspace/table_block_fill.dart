@@ -27,7 +27,7 @@ extension _TableBlockFill on _TableBlockState {
         ? [...ids.sublist(0, offset).reversed]
         : ids.sublist(at.height);
     final fill = BridgeCellFill(
-      from: _rangeOver(from, fields, queries),
+      from: _rangeOver(from, fields, queries, picked.version),
       onto: _rangeOver(onto, fields).rows,
       added: up || _overTables || _grouping != null ? 0 : rows - onto.length,
       up: up,

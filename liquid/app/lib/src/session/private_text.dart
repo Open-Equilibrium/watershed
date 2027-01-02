@@ -18,11 +18,13 @@ import 'unsent_drafts.dart';
 typedef _Json = Map<String, Object?>;
 
 class PrivateText(
-  final Future<LiquidPrivateText> Function() _openStore, {
+  final Future<LiquidPrivateText?> Function() _openStore, {
+  final Future<LiquidPrivateText?> Function()? startEmpty,
   final File? plainComments,
 }) {
   this {
     searches.clear = _saveSearches;
+    drafts.retry = _retry;
   }
 
   late final stash = PromptStash(_opened);
@@ -30,10 +32,19 @@ class PrivateText(
   final searches = RecentSearches();
   final panels = PanelMemory();
   final drafts = UnsentDrafts();
-  late final PageDrafts pageDrafts = PageDrafts(() async {
+  late final PageDrafts pageDrafts = PageDrafts(
+    _pagesReady,
+    () => _keep(_pageComments, pageDrafts.toJson(), most: mostBytes),
+  );
+
+  var _pagesRead = false;
+
+  Future<void> _pagesReady() async {
     await _opened();
-    await _keep(_pageComments, pageDrafts.toJson(), most: mostBytes);
-  });
+    if (!_pagesRead) {
+      throw StateError('Could not read the unsent Page comments.');
+    }
+  }
 
   late final _savedComments = SavedSettings<_Json>(
     const {},
@@ -77,21 +88,43 @@ class PrivateText(
   _Json? _keptComments;
   var _movesPlain = false;
 
+  void Function(String, VoidCallback, Future<void>)? missingKey;
+
   Future<void> load() async {
     _keepsNoComments('the $keyStoreName has not answered yet');
     try {
       await _opened();
     } on Object catch (error) {
-      _savedComments.problem(
-        'Could not read the stashed prompts, unsent comments, recent '
-        'searches and open panel tabs: $error',
-      );
+      comments.saveTo = (_) => _retry();
+      searches.save = () => unawaited(_retry());
+      panels.saveTo = (_) => unawaited(_retry());
+      if (error is! _MissingKey || missingKey == null) {
+        _savedComments.problem(
+          'Could not read the stashed prompts, unsent comments, recent '
+          'searches and open panel tabs: $error',
+        );
+      }
       _keepsNoComments(error);
     }
   }
 
-  Future<LiquidPrivateText> _opened() async {
-    final opening = _opening ??= _open();
+  Future<void> _retry() async {
+    try {
+      await _opened();
+    } on Object catch (_) {}
+  }
+
+  Future<void> _startEmpty() async {
+    try {
+      if (_opening != null) await _retry();
+      await _opened(reset: true);
+    } on Object catch (error) {
+      _savedComments.problem('Start empty: $error');
+    }
+  }
+
+  Future<LiquidPrivateText> _opened({bool reset = false}) async {
+    final opening = _opening ??= _open(reset);
     try {
       return await opening;
     } on Object {
@@ -100,8 +133,28 @@ class PrivateText(
     }
   }
 
-  Future<LiquidPrivateText> _open() async {
-    final store = await _openStore();
+  Completer<void>? _offered;
+
+  Future<LiquidPrivateText> _open(bool reset) async {
+    final store = await (reset ? startEmpty! : _openStore)();
+    if (store == null) {
+      if (_offered == null && startEmpty != null && missingKey != null) {
+        final offer = _offered = Completer<void>();
+        missingKey!(
+          'The $keyStoreName did not return the key for private texts. '
+          'Unlock it and save again. If the key is lost, Start empty keeps '
+          'the old files separate and uses a new key.',
+          () {
+            if (offer.isCompleted) return;
+            offer.complete();
+            _offered = null;
+            unawaited(_startEmpty());
+          },
+          offer.future,
+        );
+      }
+      throw const _MissingKey();
+    }
     final List<String> names;
     try {
       names = await store.names();
@@ -109,7 +162,13 @@ class PrivateText(
       store.dispose();
       rethrow;
     }
+    _offered?.complete();
+    _offered = null;
     _store = store;
+    comments.saveTo = null;
+    searches.save = null;
+    panels.saveTo = null;
+    drafts.retry = null;
     final unread = await _part('the unsent line comments', () async {
       final saved = await _read(
         store,
@@ -122,7 +181,10 @@ class PrivateText(
     if (unread != null) _keepsNoComments(unread);
     await _part('the unsent Page comments', () async {
       const what = 'the unsent Page comments';
-      pageDrafts.restore(await _read(store, _pageComments, what, _object));
+      final saved = await _read(store, _pageComments, what, _object);
+      if (_aside.containsKey(what)) return;
+      pageDrafts.restore(saved);
+      _pagesRead = true;
     });
     await _part('the recent searches', () async {
       final saved = await _read(
@@ -310,6 +372,11 @@ class PrivateText(
     await plain.delete();
     _movesPlain = false;
   }
+}
+
+class const _MissingKey() implements Exception {
+  @override
+  String toString() => 'the $keyStoreName did not return the private text key';
 }
 
 class const _TooLarge() implements Exception {

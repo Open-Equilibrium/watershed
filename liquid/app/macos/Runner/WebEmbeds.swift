@@ -65,9 +65,24 @@ final class WebEmbeds: NSObject, FlutterPlatformViewFactory {
 
   func call(_ method: String, _ args: [String: Any], done: @escaping (String?) -> Void) {
     guard #available(macOS 14, *) else { return done("Web pages need macOS 14 or later.") }
-    if method == "clear" || method == "open" {
+    if method == "clear" || method == "open" || method == "remove" {
       guard let name = args["store"] as? String, isWebStore(name), let id = UUID(uuidString: name)
       else { return done("The Workspace has no store.") }
+      if method == "remove" {
+        Task { @MainActor in
+          for attempt in 0...30 {
+            do {
+              try await WKWebsiteDataStore.remove(forIdentifier: id)
+              return done(nil)
+            } catch {
+              if !(await WKWebsiteDataStore.allDataStoreIdentifiers).contains(id) { return done(nil) }
+              if attempt == 30 { return done(error.localizedDescription) }
+              try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+          }
+        }
+        return
+      }
       let store = WKWebsiteDataStore(forIdentifier: id)
       if method == "open" { return open(args["id"] as? Int64, in: store, done: done) }
       return store.removeData(

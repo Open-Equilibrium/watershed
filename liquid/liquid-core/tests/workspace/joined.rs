@@ -990,6 +990,38 @@ fn an_unknown_sort_direction_is_refused() {
 }
 
 #[test]
+fn joined_checkbox_totals_exclude_tables_without_the_field_from_filled() {
+    let mut desk = Desk::new();
+    let paid = field(&mut desk.w, &desk.tickets.id, "Paid", FieldKind::Checkbox);
+    set_cell(
+        &mut desk.w,
+        &desk.tickets.id,
+        &desk.tickets.rows[0],
+        &paid,
+        Cell::Checkbox(true),
+    );
+    let id = desk.column("Paid").field.id;
+    for (matches, total, expected) in [
+        (Match::Empty, Total::Empty, 2),
+        (Match::NotEmpty, Total::Filled, 3),
+    ] {
+        let mut query = all();
+        query.filters.push(filter(&id, matches));
+        assert_eq!(desk.rows(&Permission::Owner, &query).count, expected);
+        query.filters.clear();
+        query.totals.push(FieldTotal {
+            field: id.clone(),
+            total,
+        });
+        let rows = desk.rows(&Permission::Owner, &query);
+        assert_eq!(
+            rows.totals[0].1,
+            liquid_core::Value::Number(expected as f64)
+        );
+    }
+}
+
+#[test]
 fn joined_footers_exclude_formula_errors_from_empty_and_filled() {
     let mut desk = Desk::new();
     for table in [&desk.tickets.id, &desk.requests.id] {
@@ -1023,4 +1055,74 @@ fn joined_formula_errors_load_only_through_the_empty_group() {
     assert_eq!(desk.rows(&owner, &query).count, groups[0].group.count);
     query.filters = std::mem::take(&mut query.within);
     assert_eq!(desk.rows(&owner, &query).count, 0);
+}
+
+#[test]
+fn checkbox_group_loads_the_rows_it_counts() {
+    let mut desk = Desk::new();
+    field(&mut desk.w, &desk.tickets.id, "Paid", FieldKind::Checkbox);
+    let mut request = None;
+    for (formula, unchecked) in [(None, 3), (Some("1=2"), 5), (Some("1/0=2"), 3)] {
+        if let Some(formula) = formula {
+            let f = request.get_or_insert_with(|| {
+                field(&mut desk.w, &desk.requests.id, "Paid", FieldKind::Formula)
+            });
+            set_formula(&mut desk.w, &desk.requests.id, f, formula);
+        }
+        let id = desk.column("Paid").field.id;
+        let groups = desk.groups(&Permission::Owner, &all(), &id);
+        for (value, count) in [
+            (Cell::Checkbox(false), unchecked),
+            (Cell::Empty, 5 - unchecked),
+        ] {
+            let mut query = all();
+            query.within.push(filter(&id, Match::Is(value.clone())));
+            let group = groups.iter().find(|g| g.group.value == value);
+            assert_eq!(group.map_or(0, |g| g.group.count), count);
+            assert_eq!(desk.names(&query), group.map_or(&[][..], |g| &g.names));
+        }
+    }
+}
+
+#[test]
+fn footer_tracks_the_remaining_cost_column() {
+    let mut desk = Desk::new();
+    let both = [desk.tickets.id.clone(), desk.requests.id.clone()];
+    desk.choose(&both[..1]);
+    let tab = |desk: &mut Desk| {
+        desk.w
+            .view(&desk.page, &desk.view)
+            .unwrap()
+            .unwrap()
+            .tabs
+            .remove(0)
+    };
+    let cost = desk.tickets.cost.clone();
+    let change = Mutation::SetTab {
+        target: (desk.page.clone(), desk.view.clone()).into(),
+        tab: tab(&mut desk).id,
+        change: tab_change(|it| {
+            it.totals.set.push(FieldTotal {
+                field: cost.clone(),
+                total: Total::Formula(format!("SUM({{{cost}}})")),
+            })
+        }),
+    };
+    apply(&mut desk.w, change).unwrap();
+    let footer = |desk: &mut Desk, table: &BlockId| {
+        let mut query = all();
+        query.totals = tab(desk).setup.totals;
+        desk.w.rows(table, &query).unwrap().totals.remove(0)
+    };
+    desk.choose(&both);
+    desk.choose(&both[..1]);
+    assert_eq!(
+        footer(&mut desk, &both[0]),
+        (cost, liquid_core::Value::Number(8.))
+    );
+    desk.choose(&both);
+    assert_eq!(desk.column("Cost").members.len(), 2);
+    desk.choose(&both[1..]);
+    let expected = (desk.requests.cost.clone(), liquid_core::Value::Number(24.));
+    assert_eq!(footer(&mut desk, &both[1]), expected);
 }

@@ -21,6 +21,13 @@ use crate::{
 const UNTITLED: &str = "Untitled";
 const MAX_ENTRIES: usize = 256;
 
+fn connection(text: &str) -> Option<&'static str> {
+    let server = serde_json::from_str::<serde_json::Value>(text).ok()?;
+    ["command", "url"]
+        .into_iter()
+        .find(|key| server[*key].is_string())
+}
+
 fn mcp_seed(connects: McpConnects) -> &'static str {
     match connects {
         McpConnects::Command => "{\n  \"command\": \"\",\n  \"args\": [],\n  \"env\": {}\n}\n",
@@ -62,6 +69,20 @@ fn check_new(content: &Content, kind: Kind, name: &str) -> Result<(), Error> {
 }
 
 impl<S: Store> Workspace<S> {
+    pub(crate) fn check_restored_names(&mut self) -> Result<(), Error> {
+        let Some(content) = self.capability_content()? else {
+            return Ok(());
+        };
+        let mut names = std::collections::HashSet::new();
+        for held in content.items {
+            let word = held.kind.word();
+            if !names.insert((word, held.parent, held.name)) {
+                return Err(refused(&format!("Another {word} has that name.")));
+            }
+        }
+        Ok(())
+    }
+
     pub(crate) fn write_create_capabilities(
         &mut self,
         id: Option<&AreaId>,
@@ -271,14 +292,14 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    pub(crate) fn check_code_text(&mut self, code: &BlockId, text: &str) -> Result<(), Error> {
+    pub(crate) fn check_code_text(&mut self, code: &BlockId, text: &str) -> Result<Kind, Error> {
         let content = self.content()?;
         let held = content.find(&CapabilityRef::Code(code.clone()))?;
         check_text(text)?;
         if held.kind == Kind::McpServer {
             mcp_value::refuse_values(text)?;
         }
-        Ok(())
+        Ok(held.kind)
     }
 
     pub(crate) fn write_code_text(
@@ -287,10 +308,15 @@ impl<S: Store> Workspace<S> {
         text: &str,
         based_on: Option<&str>,
     ) -> Result<Written, Error> {
-        self.check_code_text(code, text)?;
+        let kind = self.check_code_text(code, text)?;
         let current = self.stored_code_text(code)?;
         let text = match based_on {
-            Some(base) if base != current => self.merged_text(base, text, &current)?,
+            Some(base) if base != current && text != current => {
+                if kind == Kind::McpServer && connection(base) != connection(&current) {
+                    return Err(refused("This MCP server changed elsewhere."));
+                }
+                self.merged_text(base, text, &current)?
+            }
             _ => text.to_owned(),
         };
         self.check_code_text(code, &text)?;

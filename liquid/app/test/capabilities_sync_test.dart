@@ -136,6 +136,25 @@ void main() {
     sync = null;
   });
 
+  testWidgets('offline instruction deletion remains pending', (tester) async {
+    final s = await opened(tester);
+    final remote = links.hosts[laptop]!;
+    expect(remote.blocks[codeReview], 'Review');
+    links.reach(laptop, online: false);
+    await settle(tester);
+    model.removed.add(model.idAt(codeReview));
+    model.config.remove(codeReview);
+    await edited(tester);
+    expect(links.hosts[null]!.blocks.containsKey(codeReview), isFalse);
+    expect(remote.blocks[codeReview], 'Review');
+    final status = resultOn(laptop).text;
+    final foot = s.foot;
+    await reach(tester, laptop);
+    expect(remote.blocks.containsKey(codeReview), isFalse);
+    expect(status, 'Changes wait');
+    expect(foot.single.address, laptop);
+  });
+
   testWidgets('the Workspace goes to every host that follows it, again when '
       'an edit settles, and never to a host that follows another one', (
     tester,

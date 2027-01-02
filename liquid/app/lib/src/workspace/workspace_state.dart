@@ -1739,10 +1739,13 @@ class WorkspaceState(
 
   late final pendingValues = PendingValues(
     () => _closing,
+    () => track(_readNamed()),
     (at, field) async {
       final answer = await read(query(.rows, block: at.table, row: at.row));
       final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
-      return row == null ? null : cellOf(row, field) ?? emptyValue;
+      return row == null
+          ? null
+          : (answer.revision, cellOf(row, field) ?? emptyValue);
     },
     turn,
     track,
@@ -2009,7 +2012,7 @@ class WorkspaceState(
     return true;
   }
 
-  Future<void> _readNamed() async {
+  Future<int> _readNamed() async {
     final answer = await read(query(.workspace));
     if (answer.unsaved case final why?) {
       report('Liquid did not save this change: $why');
@@ -2017,6 +2020,7 @@ class WorkspaceState(
     if (!_disposed) {
       named.value = (name: answer.text ?? '', icon: answer.icon ?? '');
     }
+    return answer.revision;
   }
 
   Future<void> renameWorkspace(String name) =>
@@ -2149,7 +2153,7 @@ class WorkspaceState(
     checkDue();
   }
 
-  Future<void> rename(String page, String title) {
+  Future<void> rename(String page, String title, {int version = 0}) {
     if (unsaved.holds(page)) {
       return title.isEmpty ? Future.value() : unsaved.store(page, title: title);
     }
@@ -2160,8 +2164,9 @@ class WorkspaceState(
     } else {
       _unlisted[page] = title;
     }
-    return apply(mutation(.renamePage, page: page, text: title))
-        .whenComplete(() => _settled(page));
+    return apply(
+      mutation(.renamePage, page: page, text: title, version: version),
+    ).whenComplete(() => _settled(page));
   }
 
   void _settled(String page) {
@@ -2348,7 +2353,10 @@ class WorkspaceState(
     _renamedPages.remove(area);
     final kept = _keptPages[area] ??= KeptRead(
       workspace.pagesReader(area: area),
-      (part) => part.pages,
+      (part) {
+        pendingValues.note(part.revision, part.pages);
+        return part.pages;
+      },
     );
     final read = await kept();
     readSucceeded();

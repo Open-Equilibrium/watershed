@@ -165,4 +165,23 @@ void main() {
     await letArrive(tester, gate);
     expect(left.calls.where((call) => call.startsWith('earlier')).length, 1);
   });
+
+  testWidgets('a message link crosses a tall reply', (tester) async {
+    final chat = await showChat(
+      tester,
+      size: const Size(1600, 600),
+      turns: [for (var n = 1; n <= _turns; n++) turnOf(n)],
+      transcript: _items(
+        1,
+        _turns,
+        (n) => n == 52 ? 'Line of output\n' * 200 : 'Answer $n',
+      ),
+    );
+    chat.state.messageAsked.value = (
+      thread: chat.state.thread.key,
+      message: 'm35',
+    );
+    await tester.pumpAndSettle();
+    expectOne(_row('Message 35').hitTestable());
+  });
 }

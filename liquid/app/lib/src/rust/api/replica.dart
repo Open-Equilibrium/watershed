@@ -43,7 +43,7 @@ import 'thread_tools.dart';
 import 'workspace.dart';
 
 // These functions are ignored because they are not marked as `pub`: `acted`, `app_at`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `eq`, `eq`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`
 
 Future<bool> workspaceTrashKeyUnavailable({required String dir}) =>
     RustLib.instance.api.crateApiReplicaWorkspaceTrashKeyUnavailable(dir: dir);
@@ -359,16 +359,23 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
     required String id,
   });
 
-  static Future<void> deleteOlder({required String dir}) =>
-      RustLib.instance.api.crateApiReplicaLiquidWorkspaceDeleteOlder(dir: dir);
+  static Future<BridgeCleanup?> deleteOlder({
+    required String dir,
+    BridgeCleanup? removed,
+  }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceDeleteOlder(
+    dir: dir,
+    removed: removed,
+  );
 
-  static Future<void> deleteTrashedWorkspace({
+  static Future<BridgeCleanup?> deleteTrashedWorkspace({
     required String dir,
     required bool resume,
+    BridgeCleanup? removed,
   }) =>
       RustLib.instance.api.crateApiReplicaLiquidWorkspaceDeleteTrashedWorkspace(
         dir: dir,
         resume: resume,
+        removed: removed,
       );
 
   Future<String> deny({required String proposal});
@@ -482,6 +489,8 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<void> loadModel();
 
+  Future<String> localId();
+
   Future<BridgeLocalModel?> localModel();
 
   Future<void> locateSource({required String sourceId, required String path});
@@ -528,9 +537,11 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
   static Future<LiquidWorkspace> open({
     required String dir,
     required int weekBegins,
+    required bool create,
   }) => RustLib.instance.api.crateApiReplicaLiquidWorkspaceOpen(
     dir: dir,
     weekBegins: weekBegins,
+    create: create,
   );
 
   Stream<BridgeAppView> openAppView({
@@ -815,9 +826,31 @@ abstract class LiquidWorkspace implements RustOpaqueInterface {
 
   Future<int?> versionsSince({required String page});
 
+  bool wasCreated();
+
+  Future<String> webStore();
+
   Future<BridgeNamedRange> wholeTable({required String table});
 
   Future<BridgeModelTurn> workOnNext();
+}
+
+class BridgeCleanup {
+  final String workspace;
+  final String? store;
+
+  const BridgeCleanup({required this.workspace, this.store});
+
+  @override
+  int get hashCode => workspace.hashCode ^ store.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BridgeCleanup &&
+          runtimeType == other.runtimeType &&
+          workspace == other.workspace &&
+          store == other.store;
 }
 
 class BridgeUnopened implements FrbException {

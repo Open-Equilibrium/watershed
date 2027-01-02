@@ -267,13 +267,21 @@ class RustAgentHostLinks(
   }
 }
 
-Future<WorkspaceOpened> openWorkspace(String dir, {required bool show}) async {
+Future<WorkspaceOpened> openWorkspace(
+  String dir, {
+  required bool show,
+  bool create = false,
+}) async {
   final weekBegins = weekBeginsAfterMonday(
     WidgetsBinding.instance.platformDispatcher.locales,
   );
   final LiquidWorkspace workspace;
   try {
-    workspace = await LiquidWorkspace.open(dir: dir, weekBegins: weekBegins);
+    workspace = await LiquidWorkspace.open(
+      dir: dir,
+      weekBegins: weekBegins,
+      create: create,
+    );
   } on Object catch (error) {
     final unopened = error is BridgeUnopened
         ? error

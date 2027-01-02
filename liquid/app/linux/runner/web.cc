@@ -570,12 +570,16 @@ static WebKitWebContext* isolated(WebKitWebsiteDataManager* data, guint limit) {
   return context;
 }
 
-WebKitWebContext* Web::context(const std::string& name) {
+static char* store_folder(const std::string& name) {
   if (!g_uuid_string_is_valid(name.c_str()) || name.find("6C697175-6964-7765-") != 0) return nullptr;
+  return g_build_filename(g_get_home_dir(), ".local/share/liquid/web", name.c_str(), nullptr);
+}
+
+WebKitWebContext* Web::context(const std::string& name) {
+  g_autofree char* folder = store_folder(name);
+  if (!folder) return nullptr;
   if (!sandbox()) return nullptr;
   if (stores.count(name)) return stores.at(name);
-  g_autofree char* folder =
-      g_build_filename(g_get_home_dir(), ".local/share/liquid/web", name.c_str(), nullptr);
   if (g_mkdir_with_parents(folder, 0700) || g_chmod(folder, 0700)) return nullptr;
   g_autofree char* cache = g_build_filename(folder, "cache", nullptr);
   g_autofree char* cookies = g_build_filename(folder, "cookies.sqlite", nullptr);
@@ -600,6 +604,36 @@ void Web::clear(const std::string& name, Done done) {
         (*done)(error ? error->message : nullptr);
       },
       new Done(done));
+}
+
+void Web::remove(const std::string& name, Done done) {
+  g_autofree char* folder = store_folder(name);
+  if (!folder) return done("Invalid website store.");
+  auto erase = [this, life = alive, name, path = std::string(folder), done](const char* error) {
+    if (error || !*life) return done(error ? error : "Closed.");
+    if (auto held = stores.extract(name); !held.empty()) g_object_unref(held.mapped());
+    g_autoptr(GTask) task = g_task_new(
+        nullptr, nullptr,
+        [](GObject*, GAsyncResult* result, gpointer user) {
+          std::unique_ptr<Done> done(static_cast<Done*>(user));
+          g_autoptr(GError) failure = nullptr;
+          g_task_propagate_boolean(G_TASK(result), &failure);
+          (*done)(failure ? failure->message : nullptr);
+        },
+        new Done(done));
+    g_task_set_task_data(task, g_strdup(path.c_str()), g_free);
+    g_task_run_in_thread(task, [](GTask* job, gpointer, gpointer data, GCancellable*) {
+      std::error_code failure;
+      std::filesystem::remove_all(static_cast<const char*>(data), failure);
+      if (failure) {
+        g_task_return_new_error(job, G_IO_ERROR, G_IO_ERROR_FAILED, "%s", failure.message().c_str());
+      } else {
+        g_task_return_boolean(job, true);
+      }
+    });
+  };
+  if (!stores.count(name)) return erase(nullptr);
+  clear(name, erase);
 }
 
 using Ready = std::function<void(WebKitUserContentFilter*)>;

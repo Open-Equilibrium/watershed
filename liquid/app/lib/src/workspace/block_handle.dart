@@ -446,14 +446,24 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
       },
       child: Focus(
         focusNode: _focus,
-        child: DecoratedBox(
-          position: .foreground,
-          decoration: _selected
-              ? BoxDecoration(
-                  border: .all(color: ws.accent, width: 2),
-                  borderRadius: .circular(WsMetrics.radius),
-                )
-              : const BoxDecoration(),
+        child: ValueListenableBuilder(
+          valueListenable: _views.blockRange,
+          builder: (context, _, child) {
+            final ranged = _views.inRange(_view.id);
+            return DecoratedBox(
+              position: .foreground,
+              decoration: _selected || ranged
+                  ? BoxDecoration(
+                      border: .all(color: ws.accent, width: 2),
+                      borderRadius: .circular(WsMetrics.radius),
+                    )
+                  : const BoxDecoration(),
+              child: ColoredBox(
+                color: ranged ? ws.selected : Colors.transparent,
+                child: child,
+              ),
+            );
+          },
           child: slot,
         ),
       ),

@@ -5,8 +5,8 @@ use liquid_core::Unopened;
 use liquid_storage::Sqlite;
 use plain_files::sync_folder;
 
-use super::{LOCK_FILE, SessionLock, check_own, check_same};
-use crate::api::replica::LiquidWorkspace;
+use super::{LOCK_FILE, SessionLock, check_own, check_same, web};
+use crate::api::replica::{BridgeCleanup, LiquidWorkspace};
 use crate::keys::{
     DATABASE_FILE, DELETING_FILE, KEY_NAME_FILE, Keys, forget_key, read_key_name, read_name,
     write_whole,
@@ -80,7 +80,9 @@ fn leftovers(dir: &Path) -> Result<Vec<std::path::PathBuf>, String> {
                 || sidebar(name)
                 || matches!(
                     name,
-                    "replica.deleting.tmp"
+                    web::FILE
+                        | "replica.web.tmp"
+                        | "replica.deleting.tmp"
                         | "replica.creating"
                         | "replica.creating.tmp"
                         | "replica.keyname.tmp"
@@ -115,9 +117,12 @@ fn lock(dir: &Path) -> Result<SessionLock, String> {
     Ok(lock)
 }
 
-pub(super) fn prepare(dir: &Path) -> Result<(), String> {
+pub(super) fn prepare(dir: &Path, create: bool) -> Result<(), String> {
     if trashed(dir).is_some() {
         return Err("Restore this Workspace before opening it".into());
+    }
+    if !create {
+        return check_own(dir, fs::Metadata::is_dir);
     }
     let failed = |e: std::io::Error| e.to_string();
     if let Some(name) = dir
@@ -146,7 +151,7 @@ impl LiquidWorkspace {
         }
         let mut inner = self.writable().map_err(crate::message::message)?;
         inner.finish_typing().map_err(crate::message::message)?;
-        let lock = inner.lock.as_ref().ok_or("No open Workspace")?;
+        let (lock, _) = inner.session.as_ref().ok_or("No open Workspace")?;
         check_same(&lock.0, &from.join(LOCK_FILE))?;
         inner.closing = true;
         drop(
@@ -215,7 +220,12 @@ impl LiquidWorkspace {
         }
     }
 
-    pub(crate) fn empty_trashed(dir: &Path, keys: &dyn Keys, resume: bool) -> Result<(), String> {
+    pub(crate) fn empty_trashed(
+        dir: &Path,
+        keys: &dyn Keys,
+        resume: bool,
+        removed: Option<&BridgeCleanup>,
+    ) -> Result<Option<BridgeCleanup>, String> {
         trashed(dir).ok_or("Choose a Workspace in Trash")?;
         let root = dir.parent().ok_or("Missing Workspace folder")?;
         let lock = lock(dir)?;
@@ -231,14 +241,14 @@ impl LiquidWorkspace {
         }
         let path = dir.join(DATABASE_FILE);
         if path.try_exists().map_err(failed)? {
-            if resume {
+            if resume || removed.is_some() {
                 return Err("The Workspace changed".into());
             }
             check_own(&path, |file| file.is_file() && file.len() > 0)?;
             let name = name.as_deref().ok_or("Missing Workspace key name")?;
             let key = keys.read(name)?.ok_or("Missing Workspace key")?;
             let file = fs::File::open(&path).map_err(failed)?;
-            drop(Sqlite::open(&path, &key).map_err(crate::message::message)?);
+            drop(Sqlite::open_at(&path, &key, false).map_err(crate::message::message)?);
             own()?;
             check_same(&file, &path)?;
             if begun.is_none() {
@@ -261,7 +271,11 @@ impl LiquidWorkspace {
                 .and_then(|()| fs::remove_dir(dir))
                 .and_then(|()| sync_folder(root))
                 .map_err(failed)?;
-            return Ok(());
+            return Ok(None);
+        }
+        own()?;
+        if let Some(pending) = web::cleanup(dir, removed)? {
+            return Ok(Some(pending));
         }
         for file in leftovers(dir)? {
             own()?;
@@ -296,6 +310,7 @@ impl LiquidWorkspace {
         fs::remove_file(marker).map_err(failed)?;
         fs::remove_dir(dir)
             .and_then(|()| sync_folder(root))
-            .map_err(failed)
+            .map_err(failed)?;
+        Ok(None)
     }
 }

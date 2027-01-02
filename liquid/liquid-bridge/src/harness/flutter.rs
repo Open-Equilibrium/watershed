@@ -169,8 +169,19 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     if let Some(Value::String(folder)) = asked.remove("delete") {
         let key = asked.remove("key").ok_or("no key")?;
         let key = serde_json::from_value(key).map_err(|error| error.to_string())?;
-        LiquidWorkspace::delete_older_with(Path::new(&folder), &Given(key))?;
-        return Ok(Value::Null);
+        let removed =
+            asked["removed"]
+                .as_str()
+                .map(|workspace| crate::api::replica::BridgeCleanup {
+                    workspace: workspace.to_owned(),
+                    store: asked
+                        .get("store")
+                        .and_then(Value::as_str)
+                        .map(str::to_owned),
+                });
+        let pending =
+            LiquidWorkspace::delete_older_with(Path::new(&folder), &Given(key), removed.as_ref())?;
+        return Ok(pending.map_or(Value::Null, |task| json!([task.workspace, task.store])));
     }
     if let Some(Value::String(patch)) = asked.remove("lines") {
         let lines = patch_lines(&patch);
@@ -187,6 +198,13 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     let state = state.ok_or("the Workspace is closed")?;
     let life = locked(&state).life.clone();
     let workspace = LiquidWorkspace::shared(state, life);
+    if asked.contains_key("window") {
+        return Ok(json!(
+            rust_auto_opaque_encode::<_, MoiArc<_>>(workspace)
+                .sse_encode_raw()
+                .0
+        ));
+    }
     if let Some(day) = asked.remove("week") {
         let day = day.as_i64().ok_or("no day")?;
         state_of(&workspace.inner)?.workspace.begin_weeks(day);
@@ -400,20 +418,24 @@ pub unsafe extern "C" fn liquid_test_open(
     folder: *const u8,
     length: usize,
     key: *const [u8; 32],
+    create: bool,
 ) -> usize {
     let (folder, key) = unsafe { (folder_at(folder, length), *key) };
-    let opened = SessionLock::take(&folder.join("replica.lock"))
-        .map_err(BridgeUnopened::from)
-        .and_then(|lock| {
-            let lock = lock.ok_or(Error::Unopened(Unopened::Held))?;
-            refuse_half_deleted(folder)?;
-            LiquidWorkspace::open_replica(
-                || Sqlite::open(&folder.join(DATABASE_FILE), &key)?.unsynced(),
-                lock,
-                app_runtime,
-            )
-            .map_err(|error| BridgeUnopened::at(folder, error))
-        });
+    let opened = (|| {
+        if !create {
+            crate::opening::require_database(folder)?;
+        }
+        let lock = SessionLock::take(&folder.join("replica.lock"))?;
+        let lock = lock.ok_or(Error::Unopened(Unopened::Held))?;
+        refuse_half_deleted(folder)?;
+        LiquidWorkspace::open_replica(
+            || Sqlite::open_at(&folder.join(DATABASE_FILE), &key, create)?.unsynced(),
+            (lock, crate::opening::local_id(folder).unwrap_or_default()),
+            create,
+            app_runtime,
+        )
+        .map_err(|error| BridgeUnopened::at(folder, error))
+    })();
     match opened {
         Ok(mut workspace) => {
             let mut workspaces = locked(&WORKSPACES);

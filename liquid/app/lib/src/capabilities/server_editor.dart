@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../controls.dart';
 import '../dialog_form.dart';
 import '../workspace/choice_anchor.dart';
+import '../workspace/pending_values.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/thread_tools.dart';
@@ -60,12 +61,16 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
   String _shown = '';
   bool? _url;
   bool _finding = false;
+  bool _closing = false;
   String? _base;
   Future<void> _writing = Future.value();
 
-  CapabilitiesState get _caps => widget.caps;
+  late final _caps = widget.caps;
 
-  String get _id => widget.server.id;
+  late final _id = widget.server.id;
+
+  late final _pending = _caps.workspace.pendingValues;
+  late final _place = draftAt(_id, field: 'server');
 
   ServerConfig? get _config => switch (_text) {
     final text? => ServerConfig.read(text),
@@ -87,7 +92,12 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
 
   @override
   void dispose() {
-    _commit();
+    _closing = true;
+    if (!_pending.drafts.any(
+      (d) => d.place == _place && d.text == _target.text.trim(),
+    )) {
+      _commit();
+    }
     super.dispose();
   }
 
@@ -102,12 +112,26 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
       }
       return;
     }
-    _base = text;
     if (!mounted || text == _text) return;
     setState(() {
+      final dirty = _target.text != _shown;
+      final url = _config?.url;
       _text = text;
+      if (dirty && (url != _config?.url || _url != null)) {
+        _url ??= url;
+        return;
+      }
+      _base = text;
       _url = null;
-      if (_target.text == _shown) _show(_config?.line ?? '');
+      if (dirty) return;
+      _show(_config?.line ?? '');
+      final draft = _pending.drafts.where((d) => d.place == _place).firstOrNull;
+      if (draft != null) {
+        final (base, url) = draft.from as (String, bool);
+        _base = base;
+        _url = url == _config?.url ? null : url;
+        _target.text = draft.text;
+      }
     });
   }
 
@@ -126,10 +150,16 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
     }
   }
 
+  void _clearDraft() => _pending.drafts.removeWhere((d) => d.place == _place);
+
   void _commit() {
     final (text, typed) = (_text, _target.text.trim());
     final config = _config;
-    if (text == null || config == null || typed == _shown) return;
+    if (text == null || config == null) return;
+    if (typed == _shown) {
+      _clearDraft();
+      return;
+    }
     final url = _url ?? config.url;
     if (typed.isEmpty && url != config.url) return;
     final next = url ? withUrl(text, typed) : withCommand(text, typed);
@@ -156,17 +186,31 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
 
   Future<void> _save(String text, {String? shown, bool fix = false}) async {
     final before = (text: _text, shown: _shown, url: _url);
+    final from = (_base!, _url ?? _config!.url);
     _shown = shown ?? _shown;
-    if (text == _text) return;
-    if (mounted) {
+    if (text == _text) {
+      _clearDraft();
+      return;
+    }
+    if (!_closing) {
       setState(() {
         _text = text;
         _url = null;
         _finding = fix;
       });
     }
+    final versions = widget.versions;
     final saved = await _write(text);
-    if (fix && saved) await _fix(text);
+    if (shown != null) {
+      _clearDraft();
+      if (!saved) {
+        _pending.keep(
+          UnsentText(_place, shown, from: from)
+            ..refusal = 'Liquid did not save this MCP server.',
+        );
+      }
+    }
+    if (fix && saved) await _fix(text, versions);
     if (!mounted) return;
     setState(() {
       _finding = false;
@@ -177,17 +221,20 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
     });
   }
 
-  Future<void> _fix(String text) async {
-    final args = await widget.versions.fix(text);
-    if (args == null) return;
-    final fixed = withArgs(text, args);
-    if (fixed == text) return;
+  Future<bool> _current(String text) async {
     try {
-      if (await _caps.api.capabilitiesCodeText(code: _id) != text) return;
+      return await _caps.api.capabilitiesCodeText(code: _id) == text;
     } on Object catch (error) {
       _caps.workspace.report('Liquid could not read this MCP server: $error');
-      return;
+      return false;
     }
+  }
+
+  Future<void> _fix(String text, ServerVersions versions) async {
+    final args = await versions.fix(text);
+    if (args == null) return;
+    final fixed = withArgs(text, args);
+    if (fixed == text || !await _current(text)) return;
     if (!mounted) {
       await _caps.api.capabilitiesSetCodeText(
         code: _id,
@@ -203,21 +250,19 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
     final config = _config;
     if (config == null || (_url ?? config.url) == url) return;
     setState(() {
+      _clearDraft();
+      _base = _text;
       _url = url == config.url ? null : url;
       _show(url == config.url ? config.line : '');
     });
     _focus.requestFocus();
   }
 
-  Future<void> _keepUpdate(BridgeServerVersion found, String latest) async {
-    final (text, config) = (_text, _config);
-    if (text == null || config == null) return;
-    final args = withVersion(config.args, found.package, found.current, latest);
-    if (args == null) {
-      _caps.workspace.report('Liquid did not find ${found.current} here.');
-      return;
+  Future<void> _keepUpdate(String text, List<String> args) async {
+    if (await _current(text) && mounted && _text == text) {
+      await _write(withArgs(text, args));
     }
-    if (await _write(withArgs(text, args))) await _read();
+    if (mounted) await _read();
   }
 
   Future<void> _skip(String version) => _caps.change(
@@ -282,10 +327,10 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
 
   Widget _form(BuildContext context, ServerConfig config) {
     final url = _url ?? config.url;
-    final found = widget.versions.of(widget.server);
-    final update = url || _url != null
-        ? null
-        : widget.versions.updateOf(widget.server);
+    final text = _text!;
+    final version = widget.versions.of(widget.server, config);
+    final found = version?.found;
+    final update = url || _url != null ? null : version?.args;
     final section = url ? ValueSection.headers : ValueSection.env;
     return Column(
       crossAxisAlignment: .start,
@@ -298,7 +343,11 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
         ),
         const SizedBox(height: 10),
         if (update != null)
-          _Proposed(config: config, found: found!, latest: update)
+          _Proposed(
+            line: config.commandLine(update),
+            package: found!.package,
+            latest: found.latest!,
+          )
         else
           _TargetField(
             controller: _target,
@@ -310,10 +359,10 @@ class _ServerEditorState() extends State<ServerEditor> with Owns {
         if (update != null)
           _Update(
             found: found!,
-            latest: update,
+            latest: found.latest!,
             keepFocus: _keep,
-            keep: () => unawaited(_keepUpdate(found, update)),
-            revert: () => unawaited(_skip(update)),
+            keep: () => unawaited(_keepUpdate(text, update)),
+            revert: () => unawaited(_skip(found.latest!)),
           )
         else
           _VersionLine(
@@ -442,16 +491,15 @@ class const _TargetField({
 }
 
 class const _Proposed({
-  required final ServerConfig config,
-  required final BridgeServerVersion found,
+  required final String package,
+  required final String line,
   required final String latest,
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ws = context.ws;
     final mono = codeStyle(context).copyWith(color: ws.text);
-    final line = config.line;
-    final at = line.lastIndexOf(found.current);
+    final at = line.indexOf(latest, line.indexOf(package) + package.length);
     return Stack(
       clipBehavior: .none,
       children: [
@@ -480,7 +528,7 @@ class const _Proposed({
                           decorationColor: ws.text,
                         ),
                       ),
-                      TextSpan(text: line.substring(at + found.current.length)),
+                      TextSpan(text: line.substring(at + latest.length)),
                     ],
             ),
             style: mono,

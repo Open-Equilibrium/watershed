@@ -714,7 +714,7 @@ class PageViews(final WorkspaceState state, final String page)
     state.copiedView = null;
     try {
       final answer = await state.read(
-        query(.blockMarkdown, page: page, block: view.block),
+        query(.blockMarkdown, page: page, block: view.block, view: view.id),
       );
       final text = answer.text ?? '';
       final copy = await writePageCopy(text);

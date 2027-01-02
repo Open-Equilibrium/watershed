@@ -23,7 +23,7 @@ void main() {
   Future<Workspaces> show(WidgetTester tester, [SessionState? session]) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     opened = {};
-    workspaces = await Workspaces.load('/workspaces', (path) async {
+    workspaces = await Workspaces.load('/workspaces', (path, _) async {
       final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new);
       if (core.bridge.isDisposed) core.reopen();
       final state = WorkspaceState(core.bridge);
@@ -89,7 +89,8 @@ void main() {
     await settle(tester);
     final state = spaces.current!;
     state.pendingValues.keep(
-      UnsentText('table', 'pending text', null)..refusal = 'The field is gone.',
+      UnsentText(draftAt('table'), 'pending text')
+        ..refusal = 'The field is gone.',
     );
     await tap(tester, keyed('workspace 0'));
     expect(spaces.at, 2);

@@ -39,7 +39,7 @@ fn unserved(folder: &Folder, name: &str) -> LiquidWorkspace {
         let reason = "no App runtime in this test".into();
         Err(liquid_core::Error::App(reason))
     };
-    LiquidWorkspace::open_at(&folder.0.join(name), &Memory::default(), no_runtime).unwrap()
+    LiquidWorkspace::open_at(&folder.0.join(name), &Memory::default(), true, no_runtime).unwrap()
 }
 
 fn channel_path(name: &str) -> (Folder, PathBuf) {

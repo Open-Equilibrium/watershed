@@ -44,7 +44,7 @@ fn opened(home: &Home, keys: &Memory) -> LiquidWorkspace {
             "no App runtime in this test".into(),
         ))
     };
-    LiquidWorkspace::open_at(&home.0.join("replica"), keys, no_runtime).unwrap()
+    LiquidWorkspace::open_at(&home.0.join("replica"), keys, true, no_runtime).unwrap()
 }
 
 fn allow(workspace: &LiquidWorkspace, host: &str, thread: &str) {
