@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 
 use automerge::legacy::Key;
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, Change, ObjId, ReadDoc};
+use automerge::{AutoCommit, Change, ReadDoc};
 use serde::{Deserialize, Serialize};
 
 use crate::ai_mark::{AiMark, Chance, Choice, MarkState, choices};
@@ -56,7 +56,7 @@ pub(crate) struct Moved {
     pub(crate) closed: Option<PageId>,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Kept {
     pub(crate) page: Option<PageId>,
     pub(crate) id: Option<NumberedId>,
@@ -160,15 +160,10 @@ pub(crate) fn left_alone(
 }
 
 pub(crate) fn came_in(doc: &AutoCommit, table: &BlockId) -> Vec<RowId> {
-    let rows =
-        database::any_entry(doc, table).and_then(|entry| model::child(doc, &entry, database::ROWS));
-    let Some(rows) = rows else {
-        return Vec::new();
-    };
-    let brought = |row: &ObjId| matches!(doc.get(row, CAME_FROM), Ok(Some(_)));
-    doc.map_range(&rows, ..)
-        .filter(|item| brought(&item.id()))
-        .map(|item| RowId::stored(&item.key))
+    database::any_rows(doc, table)
+        .into_iter()
+        .filter(|(_, entry)| matches!(doc.get(entry, CAME_FROM), Ok(Some(_))))
+        .map(|(row, _)| row)
         .collect()
 }
 
