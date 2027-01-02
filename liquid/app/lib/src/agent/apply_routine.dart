@@ -9,9 +9,9 @@ import 'card_automations.dart';
 
 const _raise = 'until you give this Automation Full Access in T3 Code.';
 
-String _runs(BridgeSchedule? schedule) {
+String _runs(BridgeSchedule? schedule, String? zone) {
   if (schedule == null) return 'on its schedule.';
-  final label = scheduleLabel(schedule);
+  final label = scheduleLabel(schedule, zone);
   final shown = schedule.kind == .fixedTime && schedule.weekdays.isNotEmpty
       ? label.replaceFirst('Weekdays', 'weekdays')
       : '${label[0].toLowerCase()}${label.substring(1)}';
@@ -22,6 +22,7 @@ Future<bool> confirmApplyLimited(
   BuildContext context,
   BridgeAgentChange change, {
   required String host,
+  required String? zone,
 }) {
   final routine = change.routine;
   final paused = routine?.enabled == false;
@@ -31,7 +32,7 @@ Future<bool> confirmApplyLimited(
   final text = [
     paused
         ? 'It will be added on $host, paused.'
-        : 'It will run on $host ${_runs(routine?.schedule)}',
+        : 'It will run on $host ${_runs(routine?.schedule, zone)}',
     if (change.routineAccess == .limited)
       can
     else

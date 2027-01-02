@@ -1041,19 +1041,28 @@ async fn send_mention(
 
 async fn mentions(shared: &Shared, source: &str) -> Result<Value, String> {
     let mut mentions = agents::mentions(&shared.store.db(), source)?;
-    let mut threads: HashMap<String, Option<Thread>> = HashMap::new();
+    let mut threads = HashMap::new();
     for mention in &mut mentions {
         if !threads.contains_key(&mention.thread) {
             let opened = match shared.agents.followed(&mention.agent, &mention.thread) {
                 Some(thread) => Some(thread),
                 None => existing(shared, &mention.root, &mention.thread).await?,
             };
-            threads.insert(mention.thread.clone(), opened);
+            let deleted = match &opened {
+                Some(thread) => thread.deleted(),
+                None => !crate::host::thread_known(&shared.host.client, &mention.thread).await?,
+            };
+            threads.insert(mention.thread.clone(), (opened, deleted));
         }
-        if let Some(Some(agent)) = threads.get(&mention.thread)
-            && let Some((ended, text)) = agent.reply_to(&mention.message)
+        let (thread, deleted) = &threads[&mention.thread];
+        if *deleted {
+            mention.answered = true;
+            mention.outcome = Some("deleted".into());
+        } else if let Some((outcome, text)) =
+            thread.as_ref().and_then(|t| t.reply_to(&mention.message))
         {
-            mention.answered = ended;
+            mention.answered = outcome.is_some();
+            mention.outcome = outcome;
             mention.answer = text;
         }
     }

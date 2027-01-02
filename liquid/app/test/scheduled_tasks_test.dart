@@ -145,6 +145,20 @@ void main() {
     expect(state.scheduledTasks.hosts.first.mayMiss, isEmpty);
   });
 
+  testWidgets('fixed times identify a distant host in the list and editor', (
+    tester,
+  ) async {
+    await show(tester, [], [scheduledTaskOf('a', 'Morning')]);
+    final place = find.textContaining('New York');
+    final distant = deviceZone() != 'America/New_York';
+    expect(place, distant ? findsOneWidget : findsNothing);
+    await actOn(tester, 'Morning', 'Open');
+    expect(
+      find.descendant(of: find.byType(RoutineDialog), matching: place),
+      distant ? findsOneWidget : findsNothing,
+    );
+  });
+
   testWidgets('a one-time edit follows the host from winter to summer', (
     tester,
   ) async {

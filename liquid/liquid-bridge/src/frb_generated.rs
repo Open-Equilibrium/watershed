@@ -37054,6 +37054,7 @@ impl SseDecode for crate::api::agents::BridgeMention {
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_createdMs = <i64>::sse_decode(deserializer);
         let mut var_answered = <bool>::sse_decode(deserializer);
+        let mut var_outcome = <Option<String>>::sse_decode(deserializer);
         let mut var_answer = <String>::sse_decode(deserializer);
         return crate::api::agents::BridgeMention {
             agent: var_agent,
@@ -37065,6 +37066,7 @@ impl SseDecode for crate::api::agents::BridgeMention {
             text: var_text,
             created_ms: var_createdMs,
             answered: var_answered,
+            outcome: var_outcome,
             answer: var_answer,
         };
     }
@@ -61738,6 +61740,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::agents::BridgeMention {
             self.text.into_into_dart().into_dart(),
             self.created_ms.into_into_dart().into_dart(),
             self.answered.into_into_dart().into_dart(),
+            self.outcome.into_into_dart().into_dart(),
             self.answer.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -76793,6 +76796,7 @@ impl SseEncode for crate::api::agents::BridgeMention {
         <String>::sse_encode(self.text, serializer);
         <i64>::sse_encode(self.created_ms, serializer);
         <bool>::sse_encode(self.answered, serializer);
+        <Option<String>>::sse_encode(self.outcome, serializer);
         <String>::sse_encode(self.answer, serializer);
     }
 }

@@ -686,17 +686,22 @@ impl Thread {
         .await
     }
 
-    pub(crate) fn reply_to(&self, message: &str) -> Option<(bool, String)> {
+    pub(crate) fn reply_to(&self, message: &str) -> Option<(Option<String>, String)> {
         let state = self.state();
         let projection = &state.projection;
         let run = projection
             .runs
             .iter()
             .find(|run| run["userMessageId"] == message)?;
-        let ended = matches!(
-            run["status"].as_str(),
-            Some("completed" | "failed" | "cancelled" | "interrupted" | "rolled_back")
-        );
+        let outcome = run["status"]
+            .as_str()
+            .filter(|status| {
+                matches!(
+                    *status,
+                    "completed" | "failed" | "cancelled" | "interrupted" | "rolled_back"
+                )
+            })
+            .map(str::to_owned);
         let text = projection
             .turn_items
             .iter()
@@ -706,7 +711,7 @@ impl Thread {
             .find_map(|item| item["text"].as_str())
             .unwrap_or_default()
             .to_owned();
-        Some((ended, text))
+        Some((outcome, text))
     }
 
     pub(crate) async fn set_title(&self, title: &str) -> Result<(), String> {

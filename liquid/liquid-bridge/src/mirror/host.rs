@@ -122,6 +122,7 @@ mirrors! {
         text: mention.text.text(),
         created_ms,
         answered,
+        outcome,
         answer: mention.answer.text(),
     }
     (added: AddedRoutine) -> BridgeAddedRoutine { id, webhook }
