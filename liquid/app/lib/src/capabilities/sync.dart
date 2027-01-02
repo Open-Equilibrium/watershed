@@ -1003,8 +1003,11 @@ class CapabilitiesSync({
       return row('Not applied · would lose $sets', .asks);
     }
     if (_failureOn(address) != null) return row('Can’t write', .failed);
-    if (!online(address) && _waits(address)) {
-      return row('Offline · changes wait', .offline);
+    if (!online(address)) {
+      if (_waits(address)) return row('Offline · changes wait', .offline);
+      if (_hosts[address]?.known == null) {
+        return row('Offline · not checked', .offline);
+      }
     }
     return null;
   }
@@ -1050,6 +1053,9 @@ class CapabilitiesSync({
       );
     }
     if (_waits(address)) return const CapabilitiesResult('Changes wait');
+    if (!online(address) && host?.known == null) {
+      return const CapabilitiesResult('Capabilities not checked');
+    }
     if (host?.appliedAt case final at?) {
       return CapabilitiesResult('Capabilities applied ${formatClock(at)}');
     }
