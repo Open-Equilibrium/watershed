@@ -131,12 +131,19 @@ fn proposed_at(doc: &AutoCommit, id: &ProposalId) -> Option<ActionId> {
     )
 }
 
-type Replaced<'a> = HashMap<Document, HashMap<&'a RowId, HashSet<Option<&'a FieldId>>>>;
+#[derive(Eq, Hash, PartialEq)]
+enum Input<'a> {
+    Row,
+    Cell(&'a FieldId),
+    Values(&'a FieldId),
+}
+
+type Replaced<'a> = HashMap<Document, HashMap<&'a RowId, HashSet<Input<'a>>>>;
 
 fn replaced<'a>(steps: &'a [Staged]) -> Replaced<'a> {
     let made: HashSet<_> = steps.iter().filter_map(|step| step.made.as_ref()).collect();
     let mut found = Replaced::new();
-    let mut note = |table: &BlockId, row: &'a RowId, field: Option<&'a FieldId>| {
+    let mut note = |table: &BlockId, row: &'a RowId, field: Input<'a>| {
         if made.contains(row) {
             return;
         }
@@ -149,21 +156,28 @@ fn replaced<'a>(steps: &'a [Staged]) -> Replaced<'a> {
                 for change in tables {
                     for row in change.rows.iter().filter(|row| !row.added) {
                         for (field, _) in &row.cells {
-                            note(&change.table, &row.row, Some(field));
+                            note(&change.table, &row.row, Input::Cell(field));
                         }
                     }
                     for row in &change.removed {
-                        note(&change.table, row, None);
+                        note(&change.table, row, Input::Row);
                     }
                 }
             }
-            Mutation::RemoveRow { block, row } => note(block, row, None),
+            Mutation::RemoveRow { block, row } => note(block, row, Input::Row),
             Mutation::RemoveRows { block, rows } => {
                 for row in rows {
-                    note(block, row, None);
+                    note(block, row, Input::Row);
                 }
             }
-            mutation => mutation.edited_cells(|table, row, field| note(table, row, Some(field))),
+            mutation => mutation.edited_cells(|table, row, field, from| {
+                let input = if from.is_some() {
+                    Input::Values(field)
+                } else {
+                    Input::Cell(field)
+                };
+                note(table, row, input);
+            }),
         }
     }
     found
@@ -615,15 +629,30 @@ impl<S: Store> Workspace<S> {
                 continue;
             }
             let then = model::earlier(doc, &heads)?;
-            let before = database::row_values(&then, table)?;
-            let now = database::row_values(doc, table)?;
+            let old = database::row_values(&then, table)?;
+            let current = database::row_values(doc, table)?;
             for (row, fields) in &rows[&document] {
-                let (before, now) = (before(row), now(row));
-                if fields.iter().any(|field| match field {
-                    None => before != now,
-                    Some(id) => before.get(id.as_str()) != now.get(id.as_str()),
-                }) {
-                    return Err(stale());
+                let (before, now) = (old.get(row), current.get(row));
+                for input in fields {
+                    let (Input::Cell(id) | Input::Values(id)) = input else {
+                        if before != now {
+                            return Err(stale());
+                        }
+                        continue;
+                    };
+                    let key = id.as_str();
+                    let changed = match (old.fields.get(key), current.fields.get(key)) {
+                        (Some(_), None) => true,
+                        (Some(was), Some(field))
+                            if matches!(input, Input::Values(_)) && was.several =>
+                        {
+                            !field.several
+                        }
+                        _ => before.get(key) != now.get(key),
+                    };
+                    if changed {
+                        return Err(stale());
+                    }
                 }
             }
         }

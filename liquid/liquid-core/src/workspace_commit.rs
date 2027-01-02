@@ -83,7 +83,7 @@ pub(crate) fn trigger(
         }
         _ => {
             let mut fired = Vec::new();
-            mutation.edited_cells(|table, row, field| {
+            mutation.edited_cells(|table, row, field, _| {
                 let trigger = crate::Trigger::FieldChanged(table.clone(), field.clone());
                 fired.push((trigger, row.clone()));
             });

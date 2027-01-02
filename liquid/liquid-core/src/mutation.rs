@@ -1142,22 +1142,22 @@ impl Mutation {
 
     pub(crate) fn edited_cells<'a>(
         &'a self,
-        mut visit: impl FnMut(&'a BlockId, &'a RowId, &'a FieldId),
+        mut visit: impl FnMut(&'a BlockId, &'a RowId, &'a FieldId, Option<&'a Cell>),
     ) {
         match self {
             Self::SetCell {
                 block, row, field, ..
-            } => visit(block, row, field),
+            } => visit(block, row, field, None),
             Self::SetCells { block, row, cells }
             | Self::ChangeValues {
                 block, row, cells, ..
             } => {
                 for (field, _) in cells {
-                    visit(block, row, field);
+                    visit(block, row, field, None);
                 }
                 if let Self::ChangeValues { values, .. } = self {
                     for change in values {
-                        visit(block, row, &change.field);
+                        visit(block, row, &change.field, Some(&change.remove));
                     }
                 }
             }
@@ -1165,14 +1165,14 @@ impl Mutation {
                 for (rows, cells) in sets {
                     for row in rows {
                         for (field, _) in cells {
-                            visit(block, row, field);
+                            visit(block, row, field, None);
                         }
                     }
                 }
             }
             Self::MoveRow { block, row, .. } | Self::MoveViewRow { block, row, .. } => {
-                for (field, ..) in self.regrouped() {
-                    visit(block, row, field);
+                for (field, from, _) in self.regrouped() {
+                    visit(block, row, field, from);
                 }
             }
             _ => {}

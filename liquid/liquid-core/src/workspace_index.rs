@@ -838,7 +838,7 @@ impl<S: Store> Workspace<S> {
                 | Mutation::DeleteComment { page, comment },
                 _,
             ) => writes.extend(self.comment_writes(page, Some(comment))?),
-            _ => mutation.edited_cells(|block, row, field| {
+            _ => mutation.edited_cells(|block, row, field, _| {
                 cells.push((block.clone(), row.clone(), field.clone()));
             }),
         }
