@@ -541,4 +541,78 @@ void main() {
       isFalse,
     );
   });
+
+  testWidgets('queued style edits cannot undo a concurrent move', (t) async {
+    await showFocused(t, [
+      box(const Rect.fromLTWH(100, 100, 80, 80), InkName.yellow),
+    ]);
+    final board = kit.boardOf(t);
+    final shape = stored().single;
+    final gate = kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.editDrawing};
+    final edits = [
+      for (final width in [2, 0])
+        board.edit(change: [changeOf(shape, width: width)]),
+    ];
+    kit.change(
+      mutation(
+        .editDrawing,
+        page: kit.page,
+        block: kit.views.single.block,
+        drawing: BridgeDrawingEdit(
+          add: const [],
+          remove: const [],
+          change: [
+            changeOf(shape, frame: frameOf(shape).shift(const Offset(90, 0))),
+          ],
+        ),
+      ),
+    );
+    gate.complete();
+    await t.pumpAndSettle();
+    await Future.wait(edits);
+    expect(stored().single.x, 190);
+  });
+
+  for (final conflict in [false, true]) {
+    testWidgets('editing a moved note, concurrent text edit $conflict', (
+      t,
+    ) async {
+      await showFocused(t, [
+        newElement(
+          .note,
+          frame: const .fromLTWH(100, 100, 160, 160),
+          color: InkName.yellow,
+          width: 1,
+          text: 'Old',
+        ),
+      ]);
+      boardTools.tool = .note;
+      await clickAt(t, const Offset(140, 140));
+      await t.enterText(keyed('whiteboard text'), 'New');
+      final note = stored().single;
+      final change = changeOf(
+        note,
+        frame: frameOf(note).shift(const Offset(90, 0)),
+        text: conflict ? 'Other' : null,
+      );
+      kit.change(
+        mutation(
+          .editDrawing,
+          page: kit.page,
+          block: kit.views.single.block,
+          drawing: BridgeDrawingEdit(
+            add: const [],
+            remove: const [],
+            change: [change],
+          ),
+        ),
+      );
+      await t.pumpAndSettle();
+      expect(kit.boardOf(t).elements.single.x, 190);
+      await key(t, .escape);
+      expect(stored().single.text, conflict ? 'Other' : 'New');
+      expect(stored().single.x, 190);
+    });
+  }
 }

@@ -477,6 +477,7 @@ impl LiquidWorkspace {
             let stale = || Error::Refused(BLOCK_CHANGED.into());
             let target = match &mutation {
                 Mutation::EditSection { page, block, .. }
+                | Mutation::EditDrawing { page, block, .. }
                 | Mutation::EditText { page, block, .. } => Some((page, block.clone())),
                 Mutation::CopyBlock {
                     source: page, view, ..

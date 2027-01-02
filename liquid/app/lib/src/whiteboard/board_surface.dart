@@ -467,10 +467,21 @@ class BoardSurfaceState() extends State<BoardSurface> {
 
   void _commitText(BridgeElement element) {
     final text = _typed.text.trimRight();
+    if (element.id != null) {
+      if (text == element.text) return;
+      final current = board.current(element.id!);
+      if (current == null || current.text != element.text) {
+        board.views.state.report(
+          'The text changed or was removed. Reopen it to edit.',
+        );
+        return;
+      }
+      element = current;
+    }
     if (element.kind == .note) {
       if (element.id == null) {
         unawaited(board.edit(add: [copyElement(element, text: text)]));
-      } else if (text != element.text) {
+      } else {
         unawaited(board.edit(change: [changeOf(element, text: text)]));
       }
       return;
@@ -494,7 +505,7 @@ class BoardSurfaceState() extends State<BoardSurface> {
       unawaited(board.edit(add: [_withText(element, frame, text)]));
     } else if (text.isEmpty) {
       unawaited(board.edit(remove: [element.id!]));
-    } else if (text != element.text || frame.height != element.h) {
+    } else {
       unawaited(
         board.edit(
           change: [changeOf(element, frame: frame, text: text)],

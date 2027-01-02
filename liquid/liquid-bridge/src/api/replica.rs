@@ -318,6 +318,7 @@ impl LiquidWorkspace {
                 | BridgeQueryKind::Code
                 | BridgeQueryKind::Math
                 | BridgeQueryKind::BlockMarkdown
+                | BridgeQueryKind::Drawing
         ) && let Ok(answer) = &mut answer
         {
             let resource = BridgeResource::of(&Changed::Block(
