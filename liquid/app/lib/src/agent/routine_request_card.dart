@@ -47,6 +47,10 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
       ? 'has a damaged Automation request'
       : 'wants to add an Automation';
 
+  @override
+  Listenable? get changes =>
+      request.schedule?.kind == .fixedTime ? cards.state.scheduledTasks : null;
+
   RoutineRequests get requests => cards.routines;
 
   bool get _short =>
@@ -206,7 +210,7 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
         AskMuted(promptSize(request.prompt)),
         AskText(request.prompt),
         _Facts({
-          'Schedule': request.times,
+          'Schedule': requests.timesOf(request),
           'Agent': _agent,
           'Agent host': connected && standing == .otherHost
               ? requests.hostAskedFor(request)
@@ -247,7 +251,7 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
       box: [
         if (request.prompt.isNotEmpty) AskText(request.prompt),
         _Facts({
-          if (request.schedule != null) 'Schedule': request.times,
+          if (request.schedule != null) 'Schedule': requests.timesOf(request),
           if (known) 'Agent': _agent,
           if (request.host.isNotEmpty) 'Agent host': _host,
           if (request.askedMs != 0)
@@ -291,7 +295,7 @@ class RoutineAsk(final AgentCards cards, final BridgeRoutineRequest request)
     final close = request.once ? 'Close request' : _keepAsIs;
     return _card(
       status,
-      box: [AskMuted(request.times), Text(fact), AskMuted(causes)],
+      box: [AskMuted(requests.timesOf(request)), Text(fact), AskMuted(causes)],
       then:
           '$close only closes this request. Adding the Automation then takes a '
           'new request that you approve again. Decline also refuses this same '

@@ -380,7 +380,7 @@ class _SourcePageState() extends State<SourcePage> with Owns {
                     field: const Key('source name'),
                     owner: _state,
                     stored: entry.name,
-                    rename: (name) => _state.workspace.renameSource(
+                    rename: (_, name) => _state.workspace.renameSource(
                       sourceId: _source,
                       name: name,
                     ),

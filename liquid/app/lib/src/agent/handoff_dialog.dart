@@ -58,7 +58,7 @@ String? configurationNote(HandoffModel model, String target) =>
       (final problem?, _) => 'Could not read $target’s configuration: $problem',
       (_, final differences) when differences.isNotEmpty =>
         '$target’s configuration differs: ${describeDifferences(differences)}',
-      _ => null,
+      _ => model.comparing,
     };
 
 Future<void> handoffSession(
@@ -284,7 +284,7 @@ class _ConfigCheckState() extends State<_ConfigCheck> {
     }
     if (differences.isEmpty) {
       return Text(
-        '$target’s configuration matches ${model.sourceName}’s',
+        note ?? '$target’s configuration matches ${model.sourceName}’s',
         style: smallStyle(ws.textFaint),
       );
     }

@@ -619,3 +619,167 @@ fn exact_markdown_extensions_win_over_the_shared_stem() {
     let links = &w.export_markdown(&index, false).unwrap().files[0].text;
     assert!(links.contains("[one](Short.md) [two](Long.md)"), "{links}");
 }
+
+fn exported_table(w: &mut Workspace, page: &PageId) -> Vec<Vec<String>> {
+    let file = &w.export_markdown(page, false).unwrap().files[0];
+    liquid_core::parse_markdown(&file.text)
+        .into_iter()
+        .find_map(|item| match item {
+            MarkdownItem::Table(rows) => Some(rows),
+            _ => None,
+        })
+        .unwrap()
+}
+
+#[test]
+fn markdown_shows_the_same_calculation_error_as_the_table() {
+    use liquid_core::{Cell, FieldKind, Value};
+    let (mut w, _, page) = private_page("Report");
+    let (table, _) = table(&mut w, &page, "Costs");
+    let count = field(&mut w, &table, "Units", FieldKind::Number);
+    let price = field(&mut w, &table, "Price", FieldKind::Formula);
+    apply(
+        &mut w,
+        formula_change(&table, &price, &format!("100 / {{{count}}}")),
+    )
+    .unwrap();
+    for n in [2.0, 0.0] {
+        filled_row(&mut w, &table, &count, Cell::Number(n));
+    }
+    let rows = w.rows(&table, &all()).unwrap().rows;
+    let error = &rows[1]
+        .computed
+        .iter()
+        .find(|(id, _)| id == &price)
+        .unwrap()
+        .1;
+    assert!(matches!(error, Value::Error(_)));
+    let table = exported_table(&mut w, &page);
+    assert_eq!(table[1][2], "50");
+    assert_eq!(table[2][2], error.to_string());
+}
+
+#[test]
+fn equivalent_file_names_get_distinct_export_paths() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let root = import(
+        &mut w,
+        &home,
+        &[
+            ("Trip.md", ""),
+            ("Trip/a.md", "# Café\n\nOne"),
+            ("Trip/b.md", "# CAFE\u{301}\n\nTwo"),
+        ],
+    );
+    let files = w.export_markdown(&root, true).unwrap().files;
+    assert_eq!(files[1].path, "Trip/Café.md");
+    assert_eq!(files[2].path, "Trip/CAFE\u{301} 2.md");
+}
+
+#[test]
+fn selected_folders_keep_their_own_pages_and_links() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let files = [
+        (
+            "Notes/Index.md",
+            "[mine](Caf%C3%A9.md) [plain](Café) [missing](Budget.md) [literal](Caf%25C3%25A9.md)",
+        ),
+        ("Notes/Café.md", "# Here"),
+        ("Notes/Budget.md", "# Unrelated"),
+        ("Notes/Caf%C3%A9.md", "# Literal"),
+    ];
+    let change = Mutation::ImportMarkdown {
+        roots: vec![0, 0, 2, 0],
+        area: home.clone(),
+        parent: None,
+        files: files
+            .into_iter()
+            .map(|(path, text)| MarkdownFile {
+                path: path.into(),
+                text: text.into(),
+            })
+            .collect(),
+        images: vec![],
+    };
+    apply(&mut w, change).unwrap();
+    let pages = w.pages(&home).unwrap();
+    let page = |title| pages.iter().find(|p| p.title == title).unwrap();
+    assert_eq!(page("Index").parent, page("Here").parent);
+    assert_ne!(page("Index").parent, page("Unrelated").parent);
+    let links = &w.export_markdown(&page("Index").id, false).unwrap().files[0].text;
+    for link in [
+        "[mine](Here.md)",
+        "[plain](Here.md)",
+        "[missing](Budget.md)",
+        "[literal](Literal.md)",
+    ] {
+        assert!(links.contains(link), "{links}");
+    }
+    for target in [
+        "%2e%2e/Outside.md",
+        "Notes%2fIndex.md",
+        "Notes%5CIndex.md",
+        "%FF.md",
+    ] {
+        assert_eq!(liquid_core::resolve_markdown_path("Index.md", target), None);
+    }
+}
+
+#[test]
+fn a_title_and_a_media_block_keep_their_links_in_the_body() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let mut media = file(&mut w, "map.png");
+    media.media_type = "image/png".into();
+    let change = Mutation::ImportMarkdown {
+        roots: vec![0],
+        area: home,
+        parent: None,
+        files: vec![MarkdownFile {
+            path: "Trip.md".into(),
+            text:
+                "# [Guide](https://example.org/guide)\n\n[![Map](map.png)](https://example.org/map)"
+                    .into(),
+        }],
+        images: vec![liquid_core::MarkdownImage {
+            path: "/0/map.png".into(),
+            media,
+        }],
+    };
+    let root = id_of!(Page, created(&mut w, change));
+    let export = w.export_markdown(&root, false).unwrap();
+    assert_eq!(export.left_out[0].kind, BlockKind::Media);
+    let text = &export.files[0].text;
+    assert!(text.starts_with("# Guide\n"));
+    assert!(
+        text.contains("[Guide](https://example.org/guide)"),
+        "{text}"
+    );
+    assert!(text.contains("[Map](https://example.org/map)"), "{text}");
+}
+
+#[test]
+fn table_cells_keep_literal_codes_and_link_destinations() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let source = "| Product | \\*Code\\* |\n| --- | --- |\n| [Portal](https://example.org/portal) | A123 |\n| Special | \\*123\\*\\|x |\n";
+    let root = import(&mut w, &home, &[("Stock.md", source)]);
+    let rows = exported_table(&mut w, &root);
+    assert_eq!(rows[0][1], "*Code*");
+    assert!(rows[1][0].contains("Portal"));
+    assert!(rows[1][0].contains("https://example.org/portal"));
+    assert_eq!(rows[1][1], "A123");
+    assert_eq!(rows[2][1], "*123*|x");
+}
+
+#[test]
+fn heading_preserves_closing_hashes() {
+    for title in ["Order #42", "Order #", "Order ###", "#"] {
+        let (mut w, _, page) = private_page(title);
+        let file = &w.export_markdown(&page, false).unwrap().files[0];
+        let heading = lines(liquid_core::parse_markdown(&file.text));
+        assert_eq!(heading[0].runs[0].0, title);
+    }
+}

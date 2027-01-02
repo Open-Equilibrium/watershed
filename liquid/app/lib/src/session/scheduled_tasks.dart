@@ -103,12 +103,13 @@ class ScheduledTasks(final SessionState _state) extends ChangeNotifier {
     _followed.clear();
   }
 
+  HostTasks? _on(HostBackend? host) =>
+      _followed.where((known) => identical(known.host, host)).firstOrNull;
+
+  String? zoneOf(HostBackend? host) => _on(host)?.timeZone;
+
   RoutineAccess accessOf(HostBackend host, BridgeAutomation routine) =>
-      _followed
-          .where((known) => identical(known.host, host))
-          .firstOrNull
-          ?.accessTo(routine) ??
-      .unknown;
+      _on(host)?.accessTo(routine) ?? .unknown;
 
   MissingRoutines? missingOf(HostAgent hosted) => _followed
       .where((known) => identical(known.host, hosted.host))

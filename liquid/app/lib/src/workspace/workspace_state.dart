@@ -276,9 +276,15 @@ typedef CopiedView = ({
   List<BridgeTab> tabs,
 });
 
-typedef CopiedBlock = ({PageCopy copy, String page, String view});
+typedef CopiedBlock = ({PageCopy copy, String page, String view, int version});
 
 bool unreported(Object _) => false;
+
+typedef _DraftFailure = ({
+  String error,
+  List<Object> revisions,
+  PageDrafts store,
+});
 
 const leaveUnsavedLabel = 'Leave without saving';
 
@@ -778,6 +784,7 @@ class WorkspaceState(
         place.pages.contains(from?.page);
     if (places.any(inView)) return;
     for (final place in places) {
+      if (place.at.kind == .automations) return showAutomation?.call();
       if (!await _reachable(place)) continue;
       if (_disposed) return;
       underKey(from, now: () => open.value, write: () => _openAt(place));
@@ -881,9 +888,7 @@ class WorkspaceState(
       track(_press(table, row, field));
 
   Future<void> _press(String table, String row, String field) async {
-    if (switchedOff(table, field) case final off?) {
-      return showAutomation?.call(off);
-    }
+    if (!canPress(table, field)) return;
     try {
       ran(
         await direct(
@@ -896,16 +901,25 @@ class WorkspaceState(
     }
   }
 
-  String? switchedOff(String table, String field) {
+  bool canPress(String table, String field) {
     final started = automations.value.where((automation) {
       final trigger = automation.setup.trigger;
       return trigger?.kind == .clicked &&
           trigger?.table == table &&
           trigger?.field == field;
     });
-    return started.any((automation) => automation.on_)
-        ? null
-        : started.firstOrNull?.id;
+    if (started.any((automation) => automation.on_)) return true;
+    if (started.firstOrNull case final off?) {
+      showAutomation?.call(off.id);
+    } else {
+      _notify(
+        .info,
+        'This button has no Automation.',
+        open: showAutomation,
+        openLabel: 'Automations',
+      );
+    }
+    return false;
   }
 
   Future<void> choosePairing(String automation) => track(() async {
@@ -916,25 +930,28 @@ class WorkspaceState(
     }
   }());
 
-  Future<void> testAutomation(String automation) =>
+  Future<bool> testAutomation(String automation) =>
       track(_tested(() => workspace.test(automation: automation)));
 
-  Future<void> _tested(Future<BridgeRan> Function() test) async {
+  Future<bool> _tested(Future<BridgeRan> Function() test) async {
     try {
-      ran([await turn(test)]);
+      final result = await turn(test);
+      ran([result]);
+      return result.action != null;
     } on Object catch (error) {
       report('Liquid did not test this Automation: $error');
+      return false;
     }
   }
 
-  Future<void> testWithoutAgent(String automation) =>
+  Future<bool> testWithoutAgent(String automation) =>
       track(_tested(() => workspace.testWithoutAgent(automation: automation)));
 
   final open = ValueNotifier<OpenPage?>(null);
 
   late final unsaved = UnsavedPages(this);
 
-  late final keptTabs = KeptTabs(workspace);
+  late final keptTabs = KeptTabs(workspace, rowPages);
   late final favorites = Favorites(this);
 
   late final seamLights = SeamLights(
@@ -1722,10 +1739,13 @@ class WorkspaceState(
 
   late final pendingValues = PendingValues(
     () => _closing,
+    () => track(_readNamed()),
     (at, field) async {
       final answer = await read(query(.rows, block: at.table, row: at.row));
       final row = answer.rows.where((row) => row.id == at.row).firstOrNull;
-      return row == null ? null : cellOf(row, field) ?? emptyValue;
+      return row == null
+          ? null
+          : (answer.revision, cellOf(row, field) ?? emptyValue);
     },
     turn,
     track,
@@ -1992,7 +2012,7 @@ class WorkspaceState(
     return true;
   }
 
-  Future<void> _readNamed() async {
+  Future<int> _readNamed() async {
     final answer = await read(query(.workspace));
     if (answer.unsaved case final why?) {
       report('Liquid did not save this change: $why');
@@ -2000,6 +2020,7 @@ class WorkspaceState(
     if (!_disposed) {
       named.value = (name: answer.text ?? '', icon: answer.icon ?? '');
     }
+    return answer.revision;
   }
 
   Future<void> renameWorkspace(String name) =>
@@ -2132,7 +2153,7 @@ class WorkspaceState(
     checkDue();
   }
 
-  Future<void> rename(String page, String title) {
+  Future<void> rename(String page, String title, {int version = 0}) {
     if (unsaved.holds(page)) {
       return title.isEmpty ? Future.value() : unsaved.store(page, title: title);
     }
@@ -2143,8 +2164,9 @@ class WorkspaceState(
     } else {
       _unlisted[page] = title;
     }
-    return apply(mutation(.renamePage, page: page, text: title))
-        .whenComplete(() => _settled(page));
+    return apply(
+      mutation(.renamePage, page: page, text: title, version: version),
+    ).whenComplete(() => _settled(page));
   }
 
   void _settled(String page) {
@@ -2331,7 +2353,10 @@ class WorkspaceState(
     _renamedPages.remove(area);
     final kept = _keptPages[area] ??= KeptRead(
       workspace.pagesReader(area: area),
-      (part) => part.pages,
+      (part) {
+        pendingValues.note(part.revision, part.pages);
+        return part.pages;
+      },
     );
     final read = await kept();
     readSucceeded();
@@ -2376,10 +2401,24 @@ class WorkspaceState(
   bool get quitting => _quitting;
   bool _quitting = false;
   bool _closing = false;
-  List<Object?>? _leaving;
+  ({List<Object?> fields, _DraftFailure? drafts})? _leaving;
+  _DraftFailure? _failedDrafts;
   Completer<void>? _leaveOffer;
   bool _ended = false;
   String? _unsaved;
+
+  Future<void> saveDrafts(PageDrafts drafts) async {
+    final before = _closing ? drafts.revisions : null;
+    try {
+      await drafts.keep();
+    } on Object catch (error) {
+      if (_closing && before != null) {
+        _failedDrafts = (error: '$error', revisions: before, store: drafts);
+      } else {
+        refused(error);
+      }
+    }
+  }
 
   final _tracked = <Future<void>>{};
 
@@ -2411,13 +2450,21 @@ class WorkspaceState(
     _leaving = null;
     _quitting = _closing = true;
     _unsaved = null;
+    _failedDrafts = null;
     final failed = finishing.run();
     await _finishText();
     await _emptied();
     _quitting = _closing = false;
     final seen = pendingValues.refusals;
+    final drafts = _failedDrafts;
+    _failedDrafts = null;
     final why = {
-      if (failed.isNotEmpty && !listEquals(accepted, failed))
+      if (drafts != null &&
+          (accepted?.drafts?.error != drafts.error ||
+              !listEquals(accepted?.drafts?.revisions, drafts.revisions) ||
+              !listEquals(drafts.revisions, drafts.store.revisions)))
+        drafts.error,
+      if (failed.isNotEmpty && !listEquals(accepted?.fields, failed))
         'a value you typed does not fit its field',
       ?_unsaved,
       ...seen.values,
@@ -2445,7 +2492,7 @@ class WorkspaceState(
           unawaited(mayClose(leave));
           return;
         }
-        _leaving = failed;
+        _leaving = (fields: failed, drafts: drafts);
         leave();
       },
       openLabel: leaveUnsavedLabel,

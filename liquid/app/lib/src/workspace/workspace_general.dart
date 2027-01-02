@@ -10,6 +10,7 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../menu.dart';
+import 'pending_values.dart';
 import 'stored_name.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
@@ -55,17 +56,32 @@ Future<void> renamePage(
   WorkspaceState state,
   BridgePage page,
 ) async {
-  final title = await _askName(context, 'Rename page', page.title);
-  if (title == null) return;
-  try {
-    await state.rename(page.id, title);
-  } on Object catch (_) {
-    if (state.areaOfPage(page.id) case final area?) {
+  final pending = state.pendingValues;
+  var version = pending.version(page);
+  final draft = UnsentText(draftAt(page.id, view: 'dialog'), '');
+  await askText(
+    context,
+    title: 'Rename page',
+    action: 'Rename',
+    before: page.title,
+    send: (title) async {
       try {
-        await state.readPages(area);
-      } on Object catch (_) {}
-    }
-  }
+        await state.rename(page.id, title, version: version);
+      } on Object catch (error) {
+        pending.keep(
+          draft
+            ..text = title
+            ..refusal = '$error',
+        );
+        if (state.areaOfPage(page.id) case final area?) {
+          await state.readPages(area);
+          version = pending.latest;
+        }
+        rethrow;
+      }
+    },
+  );
+  if (draft.refusal != null) pending.discardDraft(draft);
 }
 
 Future<String?> _askName(BuildContext context, String title, String name) =>
@@ -132,7 +148,7 @@ class const WorkspaceGeneralPane({
                     label: 'Workspace name',
                     owner: state,
                     stored: named.name,
-                    rename: state.renameWorkspace,
+                    rename: (_, name) => state.renameWorkspace(name),
                     decoration: const InputDecoration(),
                   ),
                 ),

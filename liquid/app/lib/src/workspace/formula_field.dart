@@ -25,13 +25,13 @@ class const FormulaField({
   super.key,
   required final String formula,
   final FormulaText Function()? input,
-  final ({String id, Set<UnsentText> drafts})? line,
+  final DraftTarget? target,
   final bool submit = false,
   required final Finishing finishing,
   final bool saveOnDispose = false,
   required final List<String?> names,
   required final List<Suggestion> Function() known,
-  required final Future<void> Function(String formula) onCommit,
+  required final Future<void> Function(String formula, int version) onCommit,
   required final VoidCallback onDone,
   final List<Suggestion>? Function(String token)? linked,
   final bool always = false,
@@ -57,9 +57,9 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   String? _issue;
   bool _invalid = false;
   late final NumberFormat _numbers;
-  bool _done = false;
-  String? _loaded;
-  late final _drafts = widget.line?.drafts;
+  (String, List<Reference>)? _loaded;
+  late final _pending = widget.target?.pending;
+  late int _version;
   UnsentText? _draft;
 
   @override
@@ -73,11 +73,11 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       numbers: _numbers,
       always: widget.always,
     );
-    _loaded = text;
+    _version = widget.target?.version ?? 0;
+    _loaded = (text, chips);
     _text.always = widget.always;
-    final held = _draft = _drafts
-        ?.where((d) => d.place == widget.line!.id && d.refusal != null)
-        .firstOrNull;
+    final target = widget.target;
+    final held = _draft = target?.pending.refusedAt(target.id);
     if (widget.input == null) {
       _text.load(held?.text ?? text, held?.from as List<Reference>? ?? chips);
     }
@@ -91,14 +91,27 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     });
   }
 
+  bool _matches((String, List<Reference>) edit) {
+    final (text, chips) = edit;
+    return _text.text == text &&
+        _text.chips.length == chips.length &&
+        chips.indexed.every(
+          (item) => item.$2.token == _text.chips[item.$1].token,
+        );
+  }
+
+  bool _holds(UnsentText draft) =>
+      _matches((draft.text, draft.from as List<Reference>));
+
   @override
   void dispose() {
-    if (widget.saveOnDispose && _text.text != _loaded) _submit();
+    if (widget.saveOnDispose && !_matches(_loaded!)) _submit();
     super.dispose();
   }
 
   void _submit() {
-    if (!_done) unawaited(_save());
+    if (_draft case final draft? when _holds(draft)) return;
+    unawaited(_save());
   }
 
   (String?, String?) _read(List<Suggestion> known) {
@@ -156,32 +169,37 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   }
 
   Future<void> _save() async {
-    final text = _text.text;
+    final edit = (_text.text, _text.chips);
+    _version = _draft?.revision ?? _version;
     final saving = _draft?.refusal == null ? _draft : null;
-    if (saving?.text == text) return;
-    if (saving == null && text == _loaded) return _finish();
+    if (saving != null && _holds(saving)) return;
+    if (saving == null && _matches(_loaded!)) return _finish();
     final (formula, issue) = _read(widget.known());
     if (saving == null && formula == widget.formula.trim()) return _finish();
     _clearDraft();
     final draft = _draft = UnsentText(
-      widget.line?.id ?? this,
-      text,
-      _text.chips,
+      widget.target?.id ?? draftAt(''),
+      edit.$1,
+      from: edit.$2,
+      revision: _version,
     );
-    _drafts?.add(draft);
+    _pending?.drafts.add(draft);
     if (formula == null) {
       draft.refusal = issue;
       return;
     }
     try {
-      await widget.onCommit(formula);
+      await widget.onCommit(formula, _version);
       if (_draft != draft) return;
       _clearDraft();
-      _loaded = text;
-      if (mounted && _text.text == text) _finish();
+      _loaded = edit;
+      if (mounted && _matches(edit)) _finish();
     } on Object catch (error) {
       draft.refusal = messageOf(error);
-      if (!mounted || _draft != draft || _text.text != text) return;
+      draft.revision = await _pending?.readRevision().onError(
+        (_, _) => _version,
+      );
+      if (!mounted || _draft != draft || !_matches(edit)) return;
       setState(() {
         _invalid = true;
         _issue = draft.refusal;
@@ -191,13 +209,12 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   }
 
   void _clearDraft() {
-    _drafts?.remove(_draft);
+    _pending?.drafts.remove(_draft);
     _draft = null;
   }
 
   void _finish() {
-    if (_done) return;
-    _done = true;
+    _loaded = (_text.text, _text.chips);
     _clearDraft();
     if (mounted) widget.onDone();
   }
@@ -240,7 +257,10 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       height:
           WsMetrics.rowMenu * (_suggestions.length + (_issue == null ? 0 : 1)) +
           2 * WsMetrics.space1,
-      menu: (_) => formulaMenu(_choices, _suggestions, _issue, ws: ws),
+      menu: (_) => inTapGroups(
+        context,
+        formulaMenu(_choices, _suggestions, _issue, ws: ws),
+      ),
       child: Container(
         height: 26,
         padding: const .symmetric(horizontal: WsMetrics.space3),
@@ -250,6 +270,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
           children: [
             Expanded(
               child: TextField(
+                contextMenuBuilder: fieldToolbar,
                 controller: _text,
                 selectAllOnFocus: widget.input == null ? null : false,
                 focusNode: _focus,

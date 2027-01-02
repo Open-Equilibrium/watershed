@@ -9,7 +9,8 @@ import 'package:liquid/src/print_files.dart';
 import 'package:liquid/src/rust/api/markdown.dart';
 import 'package:liquid/src/rust/api/section.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
-import 'package:liquid/src/rust/third_party/liquid_core.dart' show CalloutKind;
+import 'package:liquid/src/rust/third_party/liquid_core.dart'
+    show CalloutKind, MarkdownFile;
 import 'package:liquid/src/theme/theme.dart';
 import 'package:liquid/src/workspace/code_block.dart';
 import 'package:liquid/src/workspace/explorer.dart' show untitled;
@@ -39,6 +40,58 @@ class _PendingPrint() extends PrintFiles {
 
 void main() {
   final kit = CoreKit(statusBar: true);
+
+  test(
+    'Markdown export keeps the last report when a subfolder is blocked',
+    () async {
+      final folder = await Directory.systemTemp.createTemp();
+      addTearDown(() => folder.delete(recursive: true));
+      final prior = await File('${folder.path}/Report.md').writeAsString('old');
+      final clash = await File('${folder.path}/Report').writeAsString('keep');
+      const export = BridgeExport(
+        files: [
+          MarkdownFile(path: 'Report.md', text: 'new'),
+          MarkdownFile(path: 'Report/Day.md', text: 'day'),
+        ],
+        leftOut: [],
+      );
+      Future<bool> save(bool allow) =>
+          ExportPlatform.writeFolder(folder.path, export, () async => allow);
+      expect(await save(false), isFalse);
+      expect(await prior.readAsString(), 'old');
+      await expectLater(save(true), throwsA(isA<FileSystemException>()));
+      expect(await clash.readAsString(), 'keep');
+      expect(await prior.readAsString(), 'old');
+    },
+  );
+
+  test(
+    'declining a subpage collision leaves the entire export untouched',
+    () async {
+      final folder = await Directory.systemTemp.createTemp();
+      addTearDown(() => folder.delete(recursive: true));
+      final old = await File('${folder.path}/B.md').writeAsString('old');
+      const export = BridgeExport(
+        files: [
+          MarkdownFile(path: 'A.md', text: 'first'),
+          MarkdownFile(path: 'B.md', text: 'second'),
+        ],
+        leftOut: [],
+      );
+      var asked = 0;
+      Future<bool> save(bool allow) =>
+          ExportPlatform.writeFolder(folder.path, export, () async {
+            asked++;
+            return allow;
+          });
+      expect(await save(false), isFalse);
+      expect(await old.readAsString(), 'old');
+      expect(await File('${folder.path}/A.md').exists(), isFalse);
+      expect(await save(true), isTrue);
+      expect(await old.readAsString(), 'second');
+      expect(asked, 2);
+    },
+  );
 
   testWidgets('Import… in an area opens the imported Page', (tester) async {
     await kit.show(tester, const [TextPart('October')]);

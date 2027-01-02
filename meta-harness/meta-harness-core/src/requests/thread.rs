@@ -125,6 +125,8 @@ requests! {
             => run_automation_now -> (), by_service;
         [Nothing] Visit => visit -> ()
             = command("thread.visit", {"visitedAt": iso(now_ms()), "opened": true});
+        [Nothing] Viewed => viewed -> ()
+            = command("thread.visit", {"visitedAt": iso(now_ms()), "opened": false});
         [Nothing] RestartSession => restart_session -> ();
         [Nothing] UsageLimits => usage_limits -> Option<UsageLimits>;
         [Nothing] SourceLimits => source_limits -> Vec<ProviderLimits>;

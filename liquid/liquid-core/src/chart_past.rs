@@ -705,7 +705,12 @@ impl<'a> Reader<'a> {
     pub(crate) fn number(&self, parts: &[Part<'a>], step: usize) -> Option<f64> {
         let fits = self.filters.iter().all(|(column, wanted)| {
             let cell = self.cell(*column, parts, step);
-            matches(Some(&cell).filter(|cell| **cell != Cell::Empty), wanted)
+            matches(
+                Some(&cell)
+                    .filter(|cell| **cell != Cell::Empty)
+                    .or(self.columns[*column].field.absent()),
+                wanted,
+            )
         });
         if !fits {
             return None;

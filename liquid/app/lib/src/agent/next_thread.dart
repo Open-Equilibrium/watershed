@@ -15,12 +15,7 @@ void Function() planNextThread(SessionState state) {
   final planned = after.where(open).toList();
   return () {
     for (final next in planned) {
-      final now = state.recent.value
-          .where(
-            (listed) =>
-                listed.host == next.host && listed.thread.id == next.thread.id,
-          )
-          .firstOrNull;
+      final now = state.connectedThread(next);
       if (now != null && open(now)) {
         unawaited(state.openListed(now));
         return;

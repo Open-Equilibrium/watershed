@@ -45,6 +45,7 @@ void main() {
 }
 
 BridgePart _part(int at, String id, {bool more = false}) => BridgePart(
+  revision: 1,
   at: at,
   removed: 0,
   more: more,

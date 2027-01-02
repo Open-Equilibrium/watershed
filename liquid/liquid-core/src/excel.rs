@@ -120,12 +120,16 @@ fn number_code(format: &NumberFormat, value: f64) -> String {
     code
 }
 
+pub(crate) fn excel_days(serial: i64) -> f64 {
+    (serial - i64::from((2..=60).contains(&serial))) as f64
+}
+
 fn date_value(day: &str) -> Option<(f64, &'static str)> {
     let serial = crate::typed_text::serial(day)?;
     if serial < 2 {
         return None;
     }
-    let days = (serial - i64::from(serial <= 60)) as f64;
+    let days = excel_days(serial);
     if day.len() == 10 {
         return Some((days, "yyyy-mm-dd"));
     }

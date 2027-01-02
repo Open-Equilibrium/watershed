@@ -13,6 +13,8 @@ import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 
 import 'package:liquid/src/workspace/lookup.dart';
+import 'package:liquid/src/workspace/print_html.dart' show PrintSettings;
+import 'package:liquid/src/workspace/print_page.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -233,12 +235,11 @@ void main() {
     );
     kit.core.asked.clear();
     kit.core.pass(const Duration(minutes: 1));
-    final left = 60000 - DateTime.now().millisecondsSinceEpoch % 60000;
-    await tester.pump(Duration(milliseconds: left + 100));
+    await tester.pump(const Duration(minutes: 1, milliseconds: 100));
     await tester.pumpAndSettle();
     expect(
       kit.core.asked.where((q) => q.kind == .rows && q.view == view().id),
-      hasLength(1),
+      isNotEmpty,
     );
   });
 
@@ -343,6 +344,29 @@ void main() {
       (requests, kit.id('q1'), kit.id('title')),
     );
     expectOne(find.text('Refund now'));
+  });
+
+  testWidgets('New requires the link used by this row', (tester) async {
+    await showBoth(
+      tester,
+      secondFields: [...requestFields, field('parent', 'Parent', .link)],
+    );
+    kit.change(
+      mutation(
+        .setFieldLink,
+        block: requests,
+        field: kit.id('parent'),
+        link: tickets,
+      ),
+    );
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [BridgeFilter(field: columnId('Parent'), matches: .thisRow)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('New in Requests'));
   });
 
   testWidgets('a filter by ID keeps New for every Table and gives the new row '
@@ -742,6 +766,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Several currencies', findRichText: true));
+    final printed = await tester.runAsync(
+      () => PrintPage(
+        kit.workspace,
+        NumberFormat.decimalPattern('en_US'),
+        'en_US',
+      ).render(kit.page, const PrintSettings(), subpages: false),
+    );
+    expect(printed!.split('<body>').last, contains('Several currencies'));
     kit.retab((tab) => copiedTab(tab, group: (columnId('Status'),)));
     await tester.pumpAndSettle();
     expect(

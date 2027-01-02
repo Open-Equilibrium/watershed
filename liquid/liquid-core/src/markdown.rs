@@ -6,7 +6,7 @@ use pulldown_cmark::{
 };
 
 use crate::address_kind::on_the_web;
-use crate::markdown_escape::{escape, escape_entities};
+use crate::markdown_escape::{destination, escape};
 use crate::section::{MAX_INDENT, VALUE};
 use crate::value_link::{VALUE_LINK, id_in};
 use crate::{Callout, CalloutId, CalloutKind, TextMark, TextStyle};
@@ -821,7 +821,14 @@ fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usiz
             }
         }
         TagEnd::Emphasis | TagEnd::Strong | TagEnd::Strikethrough | TagEnd::Link => {
-            reader.marks.pop();
+            if let Some(TextMark::Link(url)) = reader.marks.pop()
+                && let Some(cell) = &mut reader.cell
+                && !url.is_empty()
+                && !url.starts_with(VALUE_LINK)
+                && !cell.ends_with(&url)
+            {
+                cell.push_str(&format!(" ({url})"));
+            }
         }
         TagEnd::Image => {
             if let Some((url, alt, _)) = reader.image.take() {
@@ -829,14 +836,20 @@ fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usiz
                     .line
                     .as_ref()
                     .is_none_or(|line| line.text().trim().is_empty());
-                let link = reader.marks.iter().rev().find_map(|mark| match mark {
-                    TextMark::Link(to) => Some(to.clone()),
-                    _ => None,
-                });
-                if reader.chat && !url.is_empty() && reader.cell.is_none() {
-                    let named = link.map(|to| if alt.is_empty() { to } else { alt.clone() });
-                    let web = on_the_web(&url).is_some();
-                    if named.is_none() || !web {
+                let separate = if reader.chat {
+                    !url.is_empty()
+                } else {
+                    local(&url) && alone
+                };
+                if separate && reader.cell.is_none() {
+                    let named = link_of(&reader.marks).map(|to| {
+                        if alt.is_empty() {
+                            to.to_owned()
+                        } else {
+                            alt.clone()
+                        }
+                    });
+                    if !reader.chat || named.is_none() || on_the_web(&url).is_none() {
                         if alone {
                             reader.drop_blank();
                         }
@@ -846,9 +859,6 @@ fn end(reader: &mut Reader, body: &str, tag: TagEnd, range: std::ops::Range<usiz
                     if let Some(named) = named {
                         reader.push(&named, None);
                     }
-                } else if local(&url) && alone && reader.cell.is_none() {
-                    reader.drop_blank();
-                    reader.add(Item::Image { path: url, alt });
                 } else {
                     reader.push(&format!("![{alt}]({url})"), None);
                 }
@@ -965,7 +975,7 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
                 if out.ends_with('!') {
                     out.insert(out.len() - 1, '\\');
                 }
-                let url = escape_entities(&link(url).replace(' ', "%20"));
+                let url = destination(&link(url));
                 if url.is_empty() && group[0].0.contains(VALUE) {
                     out.push_str(&inner);
                 } else {
@@ -1019,7 +1029,11 @@ fn marker(style: TextStyle, indent: u8, levels: &mut Vec<Level>) -> (String, Str
 }
 
 fn table(rows: &[Vec<String>]) -> String {
-    let cell = |text: &str| text.replace('|', "\\|").replace('\n', " ");
+    let cell = |text: &str| {
+        crate::markdown_escape::literal(text)
+            .replace('|', "\\|")
+            .replace('\n', " ")
+    };
     let width = rows.iter().map(Vec::len).max().unwrap_or(0).max(1);
     let line = |row: &[String]| {
         let cells: Vec<String> = (0..width)
@@ -1043,7 +1057,12 @@ fn quoted(text: &str) -> String {
 
 pub fn write(title: Option<&str>, items: &[Item], link: &dyn Fn(&str) -> String) -> String {
     let mut out = title.map_or_else(String::new, |title| {
-        format!("# {}", escape(title, false, true, false))
+        let mut heading = format!("# {}", escape(title, false, true, false));
+        let end = heading.trim_end();
+        if end.ends_with('#') && end.trim_end_matches('#').ends_with([' ', '\t']) {
+            heading.insert(end.len() - 1, '\\');
+        }
+        heading
     });
     let mut previous: Option<(TextStyle, u8)> = None;
     let mut levels: Vec<Level> = Vec::new();

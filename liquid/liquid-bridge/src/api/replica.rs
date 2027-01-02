@@ -40,6 +40,7 @@ pub struct LiquidWorkspace {
     pub(crate) liq_notice: Option<String>,
     pub(crate) registry: Option<PathBuf>,
     pub(crate) owns_threads: bool,
+    pub(crate) window: u32,
     pub(crate) life: Life,
     pub(crate) model: Option<Arc<dyn LocalModel>>,
     pub(crate) pieces: Pieces,
@@ -129,11 +130,10 @@ impl LiquidWorkspace {
             ApplyAppDraft, BindAppConnection, ChangeValues, EditSection, LinkRow,
             RestoreAppVersion, SetAppDraftConnection, SetAutomationOn, SetCell,
         };
-        let guarded = match mutation.kind {
-            SetCell => mutation.from.is_some(),
-            ApplyAppDraft | RestoreAppVersion | SetAutomationOn => true,
-            _ => false,
-        };
+        let guarded = matches!(
+            mutation.kind,
+            ApplyAppDraft | RestoreAppVersion | SetAutomationOn
+        );
         let _opened = match mutation.kind {
             ApplyAppDraft | BindAppConnection | RestoreAppVersion | SetAppDraftConnection => {
                 let change = mutation.to_core()?;
@@ -142,18 +142,14 @@ impl LiquidWorkspace {
             _ => None,
         };
         if mutation.named.is_some() || guarded {
-            let change = mutation.to_core()?;
+            let mut change = mutation.to_core()?;
             return self
                 .change_at(|workspace, owner| {
-                    if let (
-                        Mutation::SetCell {
-                            block, row, field, ..
-                        },
-                        Some(from),
-                    ) = (&change, &mutation.from)
-                    {
-                        crate::state::check_cell(workspace, block, row, field, from)?;
-                    }
+                    workspace.check_edit(
+                        mutation.version,
+                        &mut change,
+                        mutation.field.as_deref(),
+                    )?;
                     let request = liquid_core::Request {
                         actor: owner.clone(),
                         origin: liquid_core::Origin::Ui,
@@ -310,11 +306,14 @@ impl LiquidWorkspace {
             answer.unsaved = inner.workspace.tell_held().map(message);
         }
         if let Ok(answer) = &mut answer {
-            answer.revision = inner.revision;
+            answer.revision = inner.workspace.edit_revision();
         }
         if matches!(
             query.kind,
-            BridgeQueryKind::Section | BridgeQueryKind::Code | BridgeQueryKind::Math
+            BridgeQueryKind::Section
+                | BridgeQueryKind::Code
+                | BridgeQueryKind::Math
+                | BridgeQueryKind::BlockMarkdown
         ) && let Ok(answer) = &mut answer
         {
             let resource = BridgeResource::of(&Changed::Block(

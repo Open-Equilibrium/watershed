@@ -29,7 +29,9 @@ class RowPages(
   bool gone(String page) => _gone.containsKey(page);
 
   Future<BridgeRowPage?> find(String page) async =>
-      _known[page] ??
+      _known[page] ?? refresh(page);
+
+  Future<BridgeRowPage?> refresh(String page) async =>
       _learn(page, await _workspace.query(query: query(.rowPage, page: page)));
 
   BridgeRowPage? known(String table, String row) {
@@ -124,11 +126,8 @@ class RowPages(
     };
     try {
       for (final page in pages) {
-        final answer = await _workspace.query(
-          query: query(.rowPage, page: page),
-        );
+        await refresh(page);
         if (_disposed) return;
-        _learn(page, answer);
       }
     } on Object catch (error) {
       if (!_disposed) _state.readFailed(error);

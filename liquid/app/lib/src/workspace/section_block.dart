@@ -604,6 +604,13 @@ class SectionBlockState()
     final views = _views;
     final keys = HardwareKeyboard.instance;
     final key = event.logicalKey;
+    final view = _view;
+    if (view == null ||
+        !views.inRange(view) ||
+        !keys.isShiftPressed && (key == .arrowLeft || key == .arrowRight)) {
+      views.blockRange.value = null;
+      return null;
+    }
     final handled = KeyEventResult.handled;
     if (key == .backspace || key == .delete) {
       _state.track(views.deleteRange());
@@ -1257,7 +1264,7 @@ class SectionBlockState()
           names: tokenNames(formula, (ids, _) => names['{${ids.join('.')}}']),
           known: () => [...known.names, ...formulaFunctions],
           linked: (token) => known.links[token],
-          onCommit: (text) async => _commitFormula(run, text),
+          onCommit: (text, _) async => _commitFormula(run, text),
           onBack: () {
             _formulaCard.hide();
             _focus.requestFocus();

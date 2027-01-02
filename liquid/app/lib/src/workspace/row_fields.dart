@@ -49,7 +49,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   late final _pickText = own(EntryText());
   final _texts = <String, EntryText>{};
   BridgeField? _day;
-  final _before = <String, BridgeCell>{};
+  final _before = <String, int>{};
 
   late final _pending = _data.views.state.pendingValues;
   RowPlace get _at => (table: _data.block, row: widget.row.id);
@@ -57,9 +57,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       _pending.unread(_data.block, widget.row, field.id);
 
   void _begin(BridgeField field) {
-    final prior = _prior(field);
-    _before[field.id] =
-        (prior == null ? _held(field) : prior.original) ?? emptyValue;
+    _before[field.id] = _pending.version(widget.row);
   }
 
   bool _refused(BridgeField field) =>
@@ -120,7 +118,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   BridgeCell? _held(BridgeField field) => _data.shown(widget.row, field.id);
 
   Future<void> _write(BridgeField field, BridgeCell cell) =>
-      _data.setCell(widget.row.id, field.id, cell);
+      _data.replace(widget.row, field.id, cell);
 
   BridgeAiMark? _mark(BridgeField field) =>
       sameContent(_held(field), cellOf(widget.row, field.id))
@@ -130,7 +128,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   bool _invalidNumber(BridgeField field, String text) =>
       field.kind == .number &&
       !field.found &&
-      typedValue(field.kind, text.trim(), _data.numbers, _data.days) == null;
+      typedValue(field, text.trim(), _data.numbers, _data.days) == null;
 
   EntryText _textOf(BridgeField field, String shown) {
     final held = _texts[field.id];
@@ -150,13 +148,14 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     final held = _texts[field.id];
     if (held == null || !held.edited) return true;
     final text = held.text.trim();
-    final value = typedValue(field.kind, text, _data.numbers, _data.days);
+    final value = typedValue(field, text, _data.numbers, _data.days);
     if (value == null && !field.found) return false;
     held.edited = false;
     _data
-        .saveTyped(widget.row.id, field, text, _before[field.id], value: value)
+        .saveTyped(widget.row.id, field, text, _before[field.id]!, value: value)
         .onError((_, _) {
           if (mounted && _nodeOf(field.id).hasFocus) held.edited = true;
+          return null;
         });
     return true;
   }
@@ -267,9 +266,9 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       field,
       _pickText,
       confirm: confirm,
-      from: _before[field.id],
+      from: _before[field.id]!,
       onFound: (typed) => _data
-          .saveTyped(widget.row.id, field, typed, _before[field.id])
+          .saveTyped(widget.row.id, field, typed, _before[field.id]!)
           .ignore(),
     );
     if (problem == null) return true;
@@ -310,6 +309,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
       _closePick(back: false);
     },
     menu: (_) => ValuePicker(
+      version: _before[field.id]!,
       data: _data,
       row: widget.row,
       field: field,

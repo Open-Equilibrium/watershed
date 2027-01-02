@@ -76,10 +76,10 @@ class ThreadNotifications(
       ((rows[listed.environment] ??= {})[listed.thread.id] ??= []).add(listed);
     }
     _unwatch(rows.keys.toSet());
-    _withdraw([
-      for (final thread in _shown.keys)
-        if (rows[thread.environment]?[thread.thread] == null) thread,
-    ]);
+    bool missing(NotifiedThread thread) =>
+        rows[thread.environment]?[thread.thread] == null;
+    _withdraw(_shown.keys.where(missing).toList());
+    _closeNotices(missing);
     for (final MapEntry(key: environment, value: threads) in rows.entries) {
       final gate = _gates[environment] ??= NotificationGate(
         (thread, kind) =>
@@ -97,7 +97,7 @@ class ThreadNotifications(
         final answered = gate.awaitingInput(id) && observed.attention == null;
         final before = _shown[target];
         if (answered || thread.archived) {
-          _closeNotices((notified) => notified == target);
+          _closeNotice(target);
           _withdraw([target]);
         } else if (before != null && (thread.visitedMs ?? 0) > before) {
           _withdraw([target]);
@@ -192,6 +192,7 @@ class ThreadNotifications(
     if (mode.heard) _system.play(kind);
     if (_focused) {
       if (inApp && !isShown(listed)) {
+        _closeNotice(thread);
         _notices[thread] = _state.notify(
           switch (need) {
             null => .info,
@@ -229,9 +230,12 @@ class ThreadNotifications(
   }
 
   void _open(NotifiedThread thread) {
-    _closeNotices((notified) => notified == thread);
-    final rows = _rows(thread);
-    if (rows.isNotEmpty) onOpen(_answering(rows));
+    _closeNotice(thread);
+    for (final row in _rows(thread)) {
+      if (_state.connectedThread(row) case final current?) {
+        return onOpen(current);
+      }
+    }
   }
 
   void _openNotified(NotifiedThread thread) {
@@ -262,11 +266,11 @@ class ThreadNotifications(
       _closeNotices((notified) => _rows(notified).any(isShown));
 
   void _closeNotices(bool Function(NotifiedThread thread) test) =>
-      _notices.removeWhere((thread, notice) {
-        if (!test(thread)) return false;
-        _state.withdraw(notice);
-        return true;
-      });
+      _notices.keys.where(test).toList().forEach(_closeNotice);
+
+  void _closeNotice(NotifiedThread thread) {
+    if (_notices.remove(thread) case final notice?) _state.withdraw(notice);
+  }
 
   void _settingsChanged() {
     final mode = _settings.value.mode;

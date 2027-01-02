@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/workspace/css/css_view.dart';
 import 'package:liquid/src/workspace/explorer.dart' show Explorer;
 import 'package:liquid/src/workspace/history_line.dart';
 import 'package:liquid/src/rust/api/history.dart';
@@ -113,6 +114,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('2 of 3'), findsOneWidget);
 
+    final running = tester.widget<CssView>(find.byType(CssView)).app;
     await tester.tap(find.byKey(const Key('review keep')));
     await tester.pumpAndSettle();
     expect(
@@ -120,6 +122,7 @@ void main() {
       isNot(contains(made.action)),
     );
     expect(find.byKey(Key('review mark $block')), findsNothing);
+    expect(tester.widget<CssView>(find.byType(CssView)).app, same(running));
     expect(find.textContaining('of 2'), findsOneWidget);
 
     kit.amount('r1', '91');

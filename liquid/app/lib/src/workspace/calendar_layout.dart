@@ -537,7 +537,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     final data = joined;
     if (data == null) return withNewCard(day, child);
     if (_entering != day) return child;
-    final offered = data.offered({
+    final offered = data.offered(widget.tab.filters, {
       ...widget.data.views.state.newRowValues(widget.tab.filters),
       widget.date!.id: [_dayValue(day)],
     });

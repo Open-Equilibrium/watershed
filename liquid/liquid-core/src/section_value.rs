@@ -127,6 +127,7 @@ pub(crate) struct Turned {
     views: HashSet<PageId>,
     structure: bool,
     restored: bool,
+    rebuilt: bool,
     brought: Results,
 }
 
@@ -534,6 +535,21 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
+    pub(crate) fn recompute_values(&mut self) -> Result<(), Error> {
+        self.follow_files(|w| {
+            let turned = Turned {
+                own: w.known()?.into_iter().map(|known| known.section).collect(),
+                rebuilt: true,
+                ..Turned::default()
+            };
+            let mut touched = Vec::new();
+            let (changed, _) =
+                w.refresh_sections(turned.own.iter().cloned(), Some(&turned), &mut touched)?;
+            Ok((touched, changed))
+        })?;
+        Ok(())
+    }
+
     pub(crate) fn refresh_section_values(
         &mut self,
         touched: &mut Vec<Document>,
@@ -697,8 +713,9 @@ impl<S: Store> Workspace<S> {
         if let Some(turned) = turned {
             let own = turned.own.contains(section);
             let input = match value {
-                None => own,
+                None => own && !turned.rebuilt,
                 Some(value) if own && turned.restored || turned.reaches(value) => true,
+                Some(value) if turned.rebuilt => !value.has_files(),
                 Some(value) if own && turned.brings_back(section, &value.formula) => true,
                 Some(_) if !turned.structure => false,
                 Some(value) => !value.has_files() || self.comes_or_goes(value, &section.0),

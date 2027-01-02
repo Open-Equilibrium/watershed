@@ -328,8 +328,8 @@ impl<S: Store> Workspace<S> {
     fn opening(&mut self, call: &Call) -> Result<CheckRun, Failure> {
         let thread = thread_of(call.actor)?;
         let AppEntry { page, id, .. } = self.app_pick(call)?;
-        let copy = self.app_copy(call, page, id.clone())?;
-        Ok(self.begin_check((thread, id), copy))
+        let (copy, draft) = self.app_copy(call, page, id.clone())?;
+        Ok(self.begin_check((thread, id), copy, draft))
     }
 
     fn pressing(&mut self, call: &Call) -> Result<CheckRun, Failure> {
@@ -353,12 +353,14 @@ impl<S: Store> Workspace<S> {
         let AppEntry {
             page, id: block, ..
         } = self.app_pick(call)?;
-        let session = self.checks.ready(&(thread, block.clone()))?;
+        let (session, draft) = self.checks.ready(&(thread, block.clone()))?;
         let (actions, presses) = session
             .passed()
             .map_err(|errors| Failure::new("check_failed", errors.join("\n")))?;
+        let version = draft.ok_or_else(crate::app_checks::no_check)?.to_owned();
+        crate::app_draft::shown_draft(self.app_doc(&block)?, &version, "check")?;
         let summary = format!("built, {actions} actions and {presses} clicks passed on test data");
-        self.write_as(
+        let applied = self.write_as(
             call,
             Mutation::SetAppDraftCheck {
                 page,
@@ -366,7 +368,12 @@ impl<S: Store> Workspace<S> {
                 summary: summary.clone(),
             },
         )?;
-        Ok(json!({"check": summary}))
+        let mut reply = answer(&applied);
+        if reply.get("proposal").is_none() {
+            reply["check"] = json!(summary);
+        }
+        reply["note"] = json!("The check excludes changes waiting for approval.");
+        Ok(reply)
     }
 
     fn app_copy(
@@ -374,20 +381,23 @@ impl<S: Store> Workspace<S> {
         call: &Call,
         page: PageId,
         block: BlockId,
-    ) -> Result<CopySource, Failure> {
+    ) -> Result<(CopySource, Option<String>), Failure> {
         let app = self.app(&page, &block)?;
-        let (files, bindings) = match self.app_draft(&block)? {
-            Some(draft) => (draft.files, draft.bindings),
-            None => (app.files, app.connections),
+        let (files, bindings, version) = match self.app_draft(&block)? {
+            Some(draft) => (draft.files, draft.bindings, Some(draft.content)),
+            None => (app.files, app.connections, None),
         };
         let documents = self.check_fork(&page, &block, &app.entry, &files, &bindings)?;
-        Ok(CopySource {
-            documents,
-            runtime: self.app_runtime()?,
-            page,
-            block,
-            call: Self::app_call(call),
-        })
+        Ok((
+            CopySource {
+                documents,
+                runtime: self.app_runtime()?,
+                page,
+                block,
+                call: Self::app_call(call),
+            },
+            version,
+        ))
     }
 
     pub fn app_render(&mut self, actor: &Actor, app: &str) -> Result<AppRender, Failure> {
@@ -398,7 +408,7 @@ impl<S: Store> Workspace<S> {
             changed: &mut Vec::new(),
         };
         let AppEntry { page, id, .. } = self.app_pick(&call)?;
-        let copy = self.app_copy(&call, page, id)?;
+        let (copy, _) = self.app_copy(&call, page, id)?;
         let thread = thread_of(actor).unwrap_or_default();
         Ok(AppRender::new(copy, self.begin_drawing(thread)))
     }

@@ -1,12 +1,14 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
+import '../confirm.dart';
 import '../controls.dart';
+import '../save_location.dart';
 import '../ticked.dart';
 import '../held.dart';
 import '../print_files.dart';
@@ -32,8 +34,73 @@ abstract final class ExportPlatform() {
     return await channel.invokeMethod<bool>('printPage', file.path) == true;
   }
 
-  static Future<String?> Function(String name) saveLocation = (name) async =>
-      (await getSaveLocation(suggestedName: name))?.path;
+  static var saveLocation = chooseSaveLocation;
+
+  static Future<bool> writeFolder(
+    String target,
+    BridgeExport export,
+    Future<bool> Function()? replace,
+  ) async {
+    final files = <({File file, String text, bool exists})>[];
+    for (final item in export.files) {
+      final file = File('$target/${item.path}');
+      final type = await FileSystemEntity.type(file.path, followLinks: false);
+      if (type != FileSystemEntityType.file &&
+          type != FileSystemEntityType.notFound) {
+        throw FileSystemException('Cannot replace this path', file.path);
+      }
+      files.add((
+        file: file,
+        text: item.text,
+        exists: type == FileSystemEntityType.file,
+      ));
+    }
+    if (replace != null &&
+        files.any((item) => item.exists) &&
+        !await replace()) {
+      return false;
+    }
+    for (final parent in files.map((item) => item.file.parent.path).toSet()) {
+      await Directory(parent).create(recursive: true);
+    }
+    final staged = <Directory>[];
+    var written = 0;
+    try {
+      for (final (:file, :text, :exists) in files) {
+        final dir = await file.parent.createTemp('.liquid-');
+        staged.add(dir);
+        await File('${dir.path}/new').writeAsString(text, flush: true);
+        if (exists) await file.copy('${dir.path}/old');
+      }
+      for (final item in files) {
+        await File('${staged[written].path}/new').rename(item.file.path);
+        written++;
+      }
+      return true;
+    } catch (_) {
+      while (written > 0) {
+        final (:file, :exists, text: _) = files[--written];
+        try {
+          if (exists) {
+            await File('${staged[written].path}/old').rename(file.path);
+          } else {
+            await file.delete();
+          }
+        } on FileSystemException {
+          staged.removeAt(written);
+        }
+      }
+      rethrow;
+    } finally {
+      for (final dir in staged) {
+        try {
+          await dir.delete(recursive: true);
+        } on FileSystemException {
+          continue;
+        }
+      }
+    }
+  }
 
   static Future<void> Function(String path, String text) write =
       (path, text) async {
@@ -84,13 +151,27 @@ Future<void> exportPage(
       subpages: subpages,
     );
     final named = titled(title);
-    final target = await ExportPlatform.saveLocation(
-      subpages ? named : '$named.md',
-    );
+    final folder = subpages && defaultTargetPlatform == .linux;
+    final target = folder
+        ? await SourcePlatform.pickFolder()
+        : await ExportPlatform.saveLocation(subpages ? named : '$named.md');
     if (target == null) return;
     if (subpages) {
-      for (final file in export.files) {
-        await ExportPlatform.write('$target/${file.path}', file.text);
+      Future<bool> replace() async =>
+          context.mounted &&
+          await confirmDanger(
+            context,
+            title: 'Replace existing files in “$target”?',
+            text: 'This replaces only files with the same names as the exported Pages.',
+            action: 'Replace',
+            cancelFirst: true,
+          );
+      if (!await ExportPlatform.writeFolder(
+        target,
+        export,
+        folder ? replace : null,
+      )) {
+        return;
       }
     } else {
       await ExportPlatform.write(target, export.files.first.text);

@@ -59,9 +59,7 @@ class const ChatView({
   State<ChatView> createState() => _ChatViewState();
 }
 
-class _ChatViewState() extends State<ChatView> with Owns {
-  static const _revealJumps = 6;
-
+class _ChatViewState() extends State<ChatView> with Owns, OnScreen {
   late final _scroll = own(ScrollController());
 
   late final _away = own(ValueNotifier(false));
@@ -304,9 +302,44 @@ class _ChatViewState() extends State<ChatView> with Owns {
     _scrolled();
   }
 
+  late final AppLifecycleListener _window;
+  bool _visible = false;
+  Object? _visited;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    watch(true);
+  }
+
+  @override
+  void showing(bool shown) {
+    _visible = shown;
+    if (shown) _visit();
+  }
+
+  void _visit() {
+    final thread = widget.state.thread;
+    final session = thread.session;
+    if (!_visible || session == null || thread.quiet) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    final visit = (session, thread.lastFinished);
+    if (_visited == visit) return;
+    _visited = visit;
+    unawaited(session.visit().catchError((Object _) {}));
+  }
+
   @override
   void initState() {
     super.initState();
+    _window = AppLifecycleListener(
+      onResume: () {
+        _visited = null;
+        _visit();
+      },
+    );
+    listen(widget.state.thread.turns, _visit);
     listen(widget.state.scrollChatToEnd, _scrollToEnd);
     listen(widget.state.stepChat, _stepRequested);
     listen(widget.state.thread.items, _itemsChanged);
@@ -322,6 +355,7 @@ class _ChatViewState() extends State<ChatView> with Owns {
 
   @override
   void dispose() {
+    _window.dispose();
     _refind?.cancel();
     _growing?.text.removeListener(_findLater);
     super.dispose();
@@ -523,31 +557,29 @@ class _ChatViewState() extends State<ChatView> with Owns {
     bool Function(ItemView item) wanted, {
     double alignment = 0.5,
   }) async {
-    for (var jump = 0; jump < _revealJumps; jump++) {
-      final index = widget.state.thread.items.value.indexWhere(wanted);
-      if (index < 0 || !mounted) return;
-      final built =
-          _itemKeys[widget.state.thread.items.value[index].id]?.currentContext;
+    final seek = ++_seek;
+    var lower = 0.0;
+    var upper = double.infinity;
+    while (mounted && seek == _seek && _scroll.hasClients) {
+      final items = widget.state.thread.items.value;
+      final index = items.indexWhere(wanted);
+      if (index < 0) return;
+      final built = _itemKeys[items[index].id]?.currentContext;
       if (built != null && built.mounted) {
         await Scrollable.ensureVisible(built, alignment: alignment);
         return;
       }
-      _jumpNear(index, widget.state.thread.items.value.length);
+      final position = _scroll.position;
+      if (index < _firstShown(items)) {
+        lower = position.pixels;
+      } else {
+        upper = position.pixels;
+      }
+      final end = math.min(upper, position.maxScrollExtent);
+      if (end - lower < 1) return;
+      _scroll.jumpTo((lower + end) / 2);
       await WidgetsBinding.instance.endOfFrame;
     }
-  }
-
-  void _jumpNear(int index, int count) {
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    final average =
-        (position.maxScrollExtent + position.viewportDimension) / count;
-    final newer = (count - 1 - index) * average;
-    _scroll.jumpTo(
-      (newer - position.viewportDimension / 2)
-          .clamp(0.0, position.maxScrollExtent)
-          .toDouble(),
-    );
   }
 
   @override

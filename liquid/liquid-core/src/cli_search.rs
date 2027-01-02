@@ -6,12 +6,11 @@ use serde_json::{Value, json};
 use crate::cli::{Call, Window, usage};
 use crate::cli_page::page_json;
 use crate::role::Scope;
-use crate::search::{Found, IndexMatch, search_words, section_chunks, weight};
+use crate::search::{Found, IndexMatch, search_words, weight};
 use crate::section_value::HIDDEN;
 use crate::store::Store;
 use crate::{
-    Actor, AreaId, BlockId, Document, Error, MAX_FILTER_TEXT, PageId, Paragraph, Permission,
-    Workspace,
+    Actor, AreaId, BlockId, Document, Error, MAX_FILTER_TEXT, PageId, Permission, Workspace,
 };
 
 const HITS_PER_PAGE_READ: usize = 10;
@@ -211,7 +210,8 @@ impl<S: Store> Workspace<S> {
         if readable.is_none() {
             return Ok(search.rights.len() > known);
         }
-        let Some(texts) = self.readable_texts(permission, search, search.kind, &page, &hit.id)?
+        let Some(texts) =
+            self.readable_texts(permission, search, search.kind, &page, &hit.id, false)?
         else {
             return Ok(true);
         };
@@ -255,7 +255,7 @@ impl<S: Store> Workspace<S> {
         let visible = (search.window.start..search.window.end()).contains(&search.counted.len());
         if search.changed || visible && hit.kind == Found::Text {
             let Some(texts) =
-                self.readable_texts(permission, search, hit.kind, &hit.page, &hit.id)?
+                self.readable_texts(permission, search, hit.kind, &hit.page, &hit.id, visible)?
             else {
                 return Ok(());
             };
@@ -281,6 +281,7 @@ impl<S: Store> Workspace<S> {
         kind: Found,
         page: &PageId,
         id: &str,
+        visible: bool,
     ) -> Result<Option<Vec<(String, String)>>, Error> {
         let block = BlockId::stored(id);
         let hidden = match kind {
@@ -294,16 +295,24 @@ impl<S: Store> Workspace<S> {
             return Ok(None);
         };
         let texts = if hidden.is_empty() {
-            let texts = self.store.indexed(kind, id)?;
+            let mut texts = self.store.indexed(kind, id)?;
+            if visible
+                && kind == Found::Text
+                && texts
+                    .iter()
+                    .any(|(_, text)| text.contains(crate::section::VALUE))
+            {
+                let shown = self.section_search_texts(page, &block, &hidden, UNSEARCHED)?;
+                if !shown.is_empty() {
+                    texts = shown;
+                }
+            }
             if !search.changed {
                 return Ok(Some(texts));
             }
             texts
         } else {
-            let lines = self.section_hiding(page, &block, &hidden, UNSEARCHED)?;
-            let text: Vec<String> = lines.iter().map(Paragraph::text).collect();
-            let chunks = section_chunks(&text.join("\n")).into_iter().enumerate();
-            chunks.map(|(at, text)| (at.to_string(), text)).collect()
+            self.section_search_texts(page, &block, &hidden, UNSEARCHED)?
         };
         for word in search.words.chunks(1) {
             if self.store.excerpt(word, kind, &texts)?.is_none() {

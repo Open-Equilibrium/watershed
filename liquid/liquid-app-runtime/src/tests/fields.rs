@@ -135,6 +135,34 @@ export default function View() {
 }"#;
 
 #[test]
+fn clearing_a_controlled_quantity_clears_zero_too() {
+    let ui = r#"import {useState} from "liquid:app";
+export default function View() {
+  const [amount, setAmount] = useState("");
+  const [said, say] = useState("");
+  return <form onSubmit={e=>say("sent:"+new FormData(e.currentTarget).get("amount"))}>
+    <input id="amount" type="number" name="amount" value={amount} onInput={e=>setAmount(e.target.value)}/>
+    <button id="clear" type="button" onClick={()=>setAmount("")}>Clear</button>
+    <button id="save">Save</button>
+    <p id="said">{said}</p>
+  </form>;
+}"#;
+    for value in ["5", "0"] {
+        let seen = says(
+            ui,
+            &[
+                ("onInput", "amount", json!({"value":value})),
+                ("onClick", "save", json!({})),
+                ("onClick", "clear", json!({})),
+                ("onClick", "save", json!({})),
+            ],
+        );
+        assert_eq!(seen[2], format!("sent:{value}"));
+        assert_eq!(seen[4], "sent:");
+    }
+}
+
+#[test]
 fn fields_without_code_keep_what_people_enter_and_controlled_ones_go_back() {
     let seen = acts(
         LOOSE,
@@ -297,6 +325,49 @@ fn a_used_shape_takes_the_look_of_its_place_and_stays_within_the_view() {
         let ui = "import \"./look.css\"; export default () => <div><input /></div>;";
         let problem = styled(ui, css).to_string();
         assert!(problem.contains(place), "{problem}");
+    }
+}
+
+#[test]
+fn a_late_save_does_not_clear_the_next_entry() {
+    let ui = r#"import {useState,useRef} from "liquid:app";
+export default function View() {
+  const end = useRef(null);
+  const [said, say] = useState("");
+  return <main>
+    <form action={async data=>{
+      await new Promise(done=>{end.current=done});
+      say("saved:"+data.get("item"));
+    }}>
+      <input id="item" name="item"/>
+      <button id="save">Save</button>
+    </form>
+    <button id="finish" onClick={()=>end.current()}>Finish</button>
+    <p id="said">{said}</p>
+  </main>;
+}"#;
+    for next in ["", "Bread", "Milk"] {
+        let mut steps = vec![
+            ("onInput", "item", json!({"value":"Milk"})),
+            ("onClick", "save", json!({})),
+        ];
+        if next == "Milk" {
+            steps.push(("onInput", "item", json!({"value":""})));
+        }
+        if !next.is_empty() {
+            steps.push(("onInput", "item", json!({"value":next})));
+        }
+        steps.push(("onClick", "finish", json!({})));
+        let seen = acts(ui, &steps);
+        if !next.is_empty() {
+            assert_eq!(state(&seen[seen.len() - 2], "item")["value"], next);
+        }
+        let last = seen.last().unwrap();
+        assert_eq!(
+            shown(&json!({"value":find(tree(last),"said")})),
+            "saved:Milk"
+        );
+        assert_eq!(state(last, "item")["value"], next);
     }
 }
 

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::agent::{Gate, scope_of};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::automation::starts_automations;
+use crate::calculation::Used;
 use crate::database::Database;
 use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::proposal::Staged;
@@ -15,12 +16,12 @@ use crate::role::Scope;
 use crate::row_json::row_fields;
 use crate::store::Store;
 use crate::workspace::{Loaded, Recorded, Workspace, Written};
-use crate::workspace_commit::trigger;
+use crate::workspace_commit::Events;
 use crate::zone::Moment;
 use crate::{
     Action, ActionId, Actor, Allows, Applied, AreaId, BlockId, Capability, Cell, Changed, Created,
     Document, Error, Field, FieldId, FieldKind, IndexWrite, MemoryStore, Mutation, Operation,
-    OptionId, Origin, PageId, Permission, Place, Row, RowId, Trigger, Write,
+    OptionId, Origin, PageId, Permission, Place, Row, RowId, Write,
 };
 
 pub use liquid_channel::APP_PAGE_ROWS;
@@ -171,7 +172,9 @@ impl<S: Store> Workspace<S> {
             let (read, owned) = self
                 .app_allows(&lease.call.permission, &lease.area, &lease.block, None)
                 .and_then(|allows| Ok((allows.read, self.owned_tables(&lease.block)?)))
-                .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))?;
+                .map_err(|error| {
+                    AppError::new(AppErrorKind::Run, refusal(self, &lease.block, error))
+                })?;
             let mut access = Access {
                 workspace: self,
                 permission: &lease.call.permission,
@@ -183,7 +186,7 @@ impl<S: Store> Workspace<S> {
                 reads: &mut lease.reads,
                 pending: None,
             };
-            return access.request(request);
+            return access.request(&lease.block, request);
         };
         if let Some(failed) = &acting.failed {
             return Err(failed.clone());
@@ -203,7 +206,7 @@ impl<S: Store> Workspace<S> {
                 reads: &mut lease.reads,
                 pending: Some(&mut acting.pending),
             };
-            access.request(request)
+            access.request(&lease.block, request)
         });
         (self.read_at, self.reader) = (day, reader);
         if let Err(error) = &answer {
@@ -438,7 +441,7 @@ impl<S: Store> Workspace<S> {
             mut touched,
             mut changed,
             mut index,
-            mut fired,
+            events,
             unasked,
             ..
         } = pending;
@@ -460,8 +463,7 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         changed.dedup();
-        let mut seen = HashSet::new();
-        fired.retain(|event| seen.insert(event.clone()));
+        let fired = events.finish(self).inspect_err(|_| self.rollback())?;
         let id = ActionId::new()?;
         let record = Action {
             id: id.clone(),
@@ -656,7 +658,7 @@ struct Pending {
     touched: Vec<Document>,
     changed: Vec<Changed>,
     index: Vec<IndexWrite>,
-    fired: Vec<(Trigger, RowId)>,
+    events: Events,
     steps: Vec<Staged>,
     held: bool,
     unasked: bool,
@@ -667,13 +669,14 @@ fn track<S: Store>(
     pending: &mut Pending,
     mutation: &Mutation,
 ) -> Result<Option<Created>, Error> {
+    pending.events.before(workspace, mutation)?;
     let written = workspace.write(mutation, false)?;
     if written.touched.is_empty() {
         return Ok(written.created);
     }
     let index = workspace.index_writes(mutation, &written, None)?;
     let created = written.created;
-    pending.fired.extend(trigger(mutation, created.as_ref()));
+    pending.events.created(mutation, created.as_ref());
     pending.touched.extend(written.touched);
     pending.changed.extend(written.changed);
     pending.index.extend(index);
@@ -823,7 +826,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn get(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, None)?;
         let row = RowId::stored(text_of(request, "id")?);
         self.workspace.table_doc(table)?;
         let original = self
@@ -831,7 +834,8 @@ impl<S: Store> Access<'_, S> {
             .as_ref()
             .and_then(|growth| growth.originals.get(&(table.clone(), row.clone())))
             .unwrap_or(&row);
-        let mut shown = self.workspace.calculated_row(table, original)?;
+        let (mut shown, uses) = self.workspace.calculated_row_with_uses(table, original)?;
+        track_tables(self.reads, uses);
         shown.id = row;
         let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
@@ -844,7 +848,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn list(&mut self, table: &BlockId, request: &Value, owned: bool) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, None)?;
         let hidden = self.hidden(table, &database)?;
         let filters = filters_of(&database, &hidden, request.get("filter"))?;
         let sorts = sorts_of(&database, &hidden, request.get("sort"))?;
@@ -871,6 +875,7 @@ impl<S: Store> Access<'_, S> {
                 ..query.clone()
             };
             let page = self.workspace.rows_for(self.permission, table, &sample)?;
+            track_tables(self.reads, page.uses);
             let target = growth.target;
             let n = page.rows.len();
             if n > 0 && page.count < target {
@@ -911,6 +916,7 @@ impl<S: Store> Access<'_, S> {
             }
         }
         let page = self.workspace.rows_for(self.permission, table, &query)?;
+        track_tables(self.reads, page.uses);
         let rows: Vec<Value> = page
             .rows
             .iter()
@@ -920,7 +926,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn insert(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, request.get("values"))?;
         let cells = self.given(table, &database, request)?;
         let row = match self.mutate(Mutation::AddRow {
             block: table.clone(),
@@ -935,7 +941,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn update(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, request.get("values"))?;
         let row = RowId::stored(text_of(request, "id")?);
         let cells = self.given(table, &database, request)?;
         self.set_cells(table, &row, cells)?;
@@ -1018,23 +1024,75 @@ impl<S: Store> Access<'_, S> {
         Ok(self.workspace.gate(self.permission, mutation)? == Gate::Propose)
     }
 
-    fn database(&mut self, table: &BlockId) -> Result<Database, Error> {
-        self.workspace.database(table)?.ok_or(Error::NotFound)
+    fn database(&mut self, table: &BlockId, writes: Option<&Value>) -> Result<Database, Error> {
+        let mut database = self.workspace.database(table)?.ok_or(Error::NotFound)?;
+        let mut seen = HashSet::new();
+        let duplicates: HashSet<_> = database
+            .fields
+            .iter()
+            .filter(|field| {
+                !seen.insert(&field.name)
+                    && writes.is_none_or(|values| values.get(&field.name).is_some())
+            })
+            .map(|field| field.name.clone())
+            .collect();
+        if duplicates.is_empty() {
+            return Ok(database);
+        }
+        let marked = if self.owned.iter().any(|(id, _)| id == table) {
+            crate::database::from_app(self.workspace.table_doc(table)?, table)?
+        } else {
+            HashSet::new()
+        };
+        for name in duplicates {
+            let mut matching = database
+                .fields
+                .iter()
+                .filter(|f| f.name == name && marked.contains(&f.id));
+            if matching.next().is_some() && matching.next().is_none() {
+                database
+                    .fields
+                    .retain(|f| f.name != name || marked.contains(&f.id));
+            } else {
+                return Err(Error::App(format!("more than one field is named {name}")));
+            }
+        }
+        Ok(database)
+    }
+
+    fn request(&mut self, block: &BlockId, request: &Value) -> Result<Value, AppError> {
+        self.handle(request).map_err(|error| {
+            AppError::new(AppErrorKind::Run, refusal(self.workspace, block, error))
+        })
     }
 }
 
-impl<S: Store> Host for Access<'_, S> {
-    fn request(&mut self, request: &Value) -> Result<Value, AppError> {
-        self.handle(request)
-            .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))
+fn track_tables(reads: &mut Vec<BlockId>, uses: Vec<Used>) {
+    for used in uses {
+        if let Used::Table(table) = used
+            && !reads.contains(&table)
+        {
+            reads.push(table);
+        }
     }
 }
 
-fn refusal(error: Error) -> String {
+fn refusal<S: Store>(workspace: &mut Workspace<S>, block: &BlockId, error: Error) -> String {
     match error {
         Error::App(message) => message,
         Error::Denied { capability, table } => format!("{capability} on {table} is not allowed"),
-        Error::NotFound => "the App refers to a Table, row or field that does not exist".into(),
+        Error::NotFound => {
+            let name = workspace
+                .doc(&Document::Workspace)
+                .ok()
+                .and_then(|doc| {
+                    let app = crate::model::shown(doc, crate::model::APPS, block.as_str())?;
+                    crate::model::string(doc, &app, crate::model::NAME)
+                })
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| block.to_string());
+            format!("the App “{name}” refers to a Table, row or field that does not exist")
+        }
         other => format!("the App's request failed: {other:?}"),
     }
 }
@@ -1130,7 +1188,19 @@ fn cells_of(database: &Database, value: Option<&Value>) -> Result<Vec<(FieldId, 
 }
 
 fn not_taken(field: &Field) -> Error {
-    Error::App(format!("field {} does not take that value", field.name))
+    let takes = match field.kind {
+        FieldKind::Link if field.several => "a list of row IDs",
+        FieldKind::Link => "one row ID or a list with at most one row ID",
+        FieldKind::Text => "text",
+        FieldKind::Date => "a date such as 2026-12-31",
+        FieldKind::Number => "a number",
+        FieldKind::Id => "an ID with the field's prefix",
+        FieldKind::Checkbox => "true or false",
+        FieldKind::Select if field.several => "option names",
+        FieldKind::Select => "an option name",
+        _ => return Error::App(format!("an App cannot set field {}", field.name)),
+    };
+    Error::App(format!("field {} takes {takes}", field.name))
 }
 
 fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
@@ -1154,6 +1224,14 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
                 .map(|name| option_named(field, name.as_str().ok_or_else(refused)?))
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        (FieldKind::Link, Value::String(id)) if !field.several => {
+            Cell::Links(vec![RowId::stored(id)])
+        }
+        (FieldKind::Link, Value::Array(ids))
+            if !field.several && ids.windows(2).any(|pair| pair[0] != pair[1]) =>
+        {
+            return Err(refused());
+        }
         (FieldKind::Link, Value::Array(ids)) => Cell::Links(
             ids.iter()
                 .map(|id| id.as_str().map(RowId::stored).ok_or_else(refused))

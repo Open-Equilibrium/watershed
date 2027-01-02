@@ -54,6 +54,30 @@ void main() {
           for (final link in held.value.links) kit.nameOf(link.id)!,
   ];
 
+  testWidgets('typing filters links and Enter and Tab return to the grid', (
+    tester,
+  ) async {
+    await showHosts(tester);
+    await tap(tester, cellOf('r1', 'host'));
+    await tester.sendKeyEvent(.keyB, character: 'b');
+    await tester.pumpAndSettle();
+    final search = keyed('link search');
+    expect(textIn(tester, search).controller.text, 'b');
+    await key(tester, .enter);
+    await tester.pumpAndSettle();
+    expect(links(), ['bo']);
+    expectNone(search);
+    await key(tester, .enter);
+    await tester.pumpAndSettle();
+    expectOne(search);
+    await key(tester, .tab);
+    await tester.pumpAndSettle();
+    expectNone(search);
+    await tester.sendKeyEvent(.keyX, character: 'x');
+    await tester.pumpAndSettle();
+    expectOne(keyed('date picker'));
+  });
+
   testWidgets('a second tap on a link cell opens its table\'s rows, and a row '
       'chosen links the cell', (tester) async {
     await showHosts(tester);
@@ -69,6 +93,30 @@ void main() {
       ('r1', 'ana', true),
     );
     expectOne(inside(cellOf('r1', 'host'), find.text('Ana')));
+  });
+
+  testWidgets('a single link keeps a newer choice until retry', (tester) async {
+    await showHosts(tester, several: false);
+    await tap(tester, cellOf('r1', 'host'));
+    await tap(tester, cellOf('r1', 'host'));
+    final gate = kit.core.gate = Completer<void>();
+    await tap(tester, find.byKey(ValueKey('link choice ${kit.id('ana')}')));
+    kit.change(
+      mutation(
+        .linkRow,
+        block: kit.views.single.block,
+        row: kit.id('r1'),
+        field: kit.id('host'),
+        link: kit.id('bo'),
+        on: true,
+      ),
+    );
+    expect(links(), ['bo']);
+    await letArrive(tester, gate);
+    expect(links(), ['bo']);
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    await tap(tester, find.text('Try again'));
+    expect(links(), ['ana']);
   });
 
   testWidgets('a link field of one row replaces its row and closes the list', (

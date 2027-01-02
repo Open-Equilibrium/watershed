@@ -650,6 +650,45 @@ void main() {
     },
   );
 
+  testWidgets('growth above the viewport keeps the visible Block in place', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Before'),
+      const CodePart('read me'),
+      TextPart('more\n' * 70),
+    ]);
+    final code = keyed('code');
+    final scroll = Scrollable.of(tester.element(section(0))).position;
+    scroll.jumpTo(
+      tester.getTopLeft(code).dy -
+          tester.getTopLeft(find.byType(CustomScrollView).last).dy +
+          2,
+    );
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(code);
+    elsewhere(edit(.insert, at: 1, text: 'extra words ' * 25));
+    await outlined(tester);
+    expect(tester.getTopLeft(code), before);
+  });
+
+  testWidgets('a tall Section growing below keeps the visible line in place', (
+    tester,
+  ) async {
+    final text = 'more\n' * 70;
+    await kit.show(tester, [TextPart(text)]);
+    final scroll = Scrollable.of(tester.element(section(0))).position;
+    scroll.jumpTo(500);
+    await tester.pumpAndSettle();
+    final editor = editorOf(tester, 0);
+    Rect? line() => editor.caretRect((para: 24, offset: 1));
+    final before = line();
+    expect(before, isNotNull);
+    elsewhere(edit(.insert, at: text.length - 2, text: 'extra words ' * 25));
+    await outlined(tester);
+    expect(line(), before);
+  });
+
   testWidgets('the Outline names the heading being read while scrolling', (
     tester,
   ) async {
@@ -851,6 +890,20 @@ void main() {
     expect(shown(), 'Plans');
     await letArrive(tester, gate);
     expect(shown(), 'Our Plan');
+  });
+
+  testWidgets('the Code shortcut leaves marked text intact', (tester) async {
+    await showAt(tester, 'The plan', 0);
+    editorOf(tester, 0)
+      ..select((para: 0, offset: 4), (para: 0, offset: 8))
+      ..toggle(.bold)
+      ..select((para: 0, offset: 0));
+    await typeIn(tester, codeShortcut);
+    expect(sections().single.single, '${codeShortcut}The plan');
+    expect(
+      editorOf(tester, 0).model.paras.single.marks.single.mark.kind,
+      BridgeMarkKind.bold,
+    );
   });
 
   testWidgets('letters typed while a formatting change is refused stay', (

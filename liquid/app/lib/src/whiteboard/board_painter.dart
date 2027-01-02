@@ -8,6 +8,7 @@ import '../rust/api/drawing.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../theme/tokens.g.dart';
 import 'board.dart';
+import 'board_binding.dart';
 import 'board_controller.dart';
 import 'board_picture.dart';
 import 'ink_geometry.dart';
@@ -265,7 +266,14 @@ class BoardPainter({
     textDirection: .ltr,
   );
 
-  static double textHeight(String text, double width, int size, bool hand) {
+  static Rect textFrame(
+    BoardController board,
+    BridgeElement element,
+    String text,
+    int size,
+  ) {
+    final width = element.w;
+    final hand = board.handDrawn;
     final measure = TextPainter(
       text: TextSpan(
         text: text,
@@ -275,7 +283,14 @@ class BoardPainter({
     )..layout(maxWidth: math.max(1, width));
     final height = measure.height;
     measure.dispose();
-    return height;
+    final box = centreShapeOf(board.elements, element.binding.centredIn);
+    return box == null
+        ? Rect.fromLTWH(element.x, element.y, width, height)
+        : Rect.fromCenter(
+            center: frameOf(box).center,
+            width: width,
+            height: height,
+          );
   }
 
   static TextStyle textStyle(int size, Color color, bool hand) =>

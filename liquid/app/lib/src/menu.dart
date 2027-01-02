@@ -168,6 +168,8 @@ class _MenuState() extends State<Menu> with Owns {
   late var _shown = _laidOut();
   int? _highlight;
   int? _pointed;
+  String _prefix = '';
+  Duration? _lastLetter;
 
   List<_Shown> _laidOut() => [
     for (final (top, entry) in widget.entries.indexed) ...[
@@ -349,6 +351,30 @@ class _MenuState() extends State<Menu> with Owns {
 
   KeyEventResult _key(FocusNode _, KeyEvent event) {
     if (!_keyed || event is KeyUpEvent) return .ignored;
+    final keys = HardwareKeyboard.instance;
+    if (event.character case final letter?
+        when _focus.hasPrimaryFocus &&
+            event is KeyDownEvent &&
+            !keys.isControlPressed &&
+            !keys.isMetaPressed &&
+            !keys.isAltPressed &&
+            letter.trim().isNotEmpty &&
+            letter.codeUnitAt(0) >= 32) {
+      final last = _lastLetter;
+      if (last == null || event.timeStamp - last > const Duration(seconds: 1)) {
+        _prefix = '';
+      }
+      _lastLetter = event.timeStamp;
+      _prefix += letter.toLowerCase();
+      for (final (index, shown) in _shown.indexed) {
+        if (shown.entry case MenuRow(:final label?)
+            when _actionable(index) &&
+                label.toLowerCase().startsWith(_prefix)) {
+          _move(index);
+          return .handled;
+        }
+      }
+    }
     switch (event.logicalKey) {
       case .arrowDown:
         _move(_step(1));
@@ -997,6 +1023,26 @@ class MenuButtonState<T>() extends State<MenuButton<T>> with Owns {
   );
 }
 
+Widget inTapGroups(BuildContext origin, Widget child) {
+  origin.visitAncestorElements((element) {
+    final region = element.widget;
+    if (region is TapRegion &&
+        region is! TextFieldTapRegion &&
+        region.enabled &&
+        region.groupId != null) {
+      child = TapRegion(groupId: region.groupId, child: child);
+    }
+    return true;
+  });
+  return child;
+}
+
+Widget fieldToolbar(BuildContext context, EditableTextState editor) =>
+    inTapGroups(
+      editor.context,
+      const TextField().contextMenuBuilder!(context, editor),
+    );
+
 Widget caretMenu(
   Rect place,
   Size window,
@@ -1225,7 +1271,7 @@ final class const Picker({
       HardwareKeyboard.instance.isAltPressed ||
       HardwareKeyboard.instance.isMetaPressed;
 
-  KeyEventResult key(KeyEvent event) {
+  KeyEventResult key(KeyEvent event, {int? current}) {
     if (event is KeyUpEvent) return .ignored;
     if (field case final text? when !text.value.composing.isCollapsed) {
       return event.logicalKey == .escape ? .skipRemainingHandlers : .ignored;
@@ -1238,7 +1284,8 @@ final class const Picker({
       return .ignored;
     }
     if (count == 0) return .ignored;
-    final at = _at;
+    final at = current ?? _at;
+    if (at != null && (at < 0 || at >= count)) return .ignored;
     switch (event.logicalKey) {
       case .arrowDown when !_chorded:
         onChoose(((at ?? -1) + 1) % count);

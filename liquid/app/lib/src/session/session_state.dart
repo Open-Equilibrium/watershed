@@ -248,6 +248,7 @@ class SessionState {
   SideChats? sideChats;
   final startingSideChats = ValueNotifier(const <String>{});
   ValueChanged<ThreadKey>? leaving;
+  Future<bool> Function(bool Function(ThreadKey))? mayCloseFiles;
 
   void _start() {
     _lastDraft = _current;
@@ -419,6 +420,7 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
+  final lineTexts = <(Object, String), CommentDraft>{};
   final pullRequestTexts = <PullRequestPlace, PullRequestTexts>{};
 
   final PromptStash stash;
@@ -520,9 +522,9 @@ class SessionState {
     ];
   }
 
-  void dismissNotice() {
+  void dismissNotice({bool faded = false}) {
     workspaceRestore.value = null;
-    notice.value = _unread.lastOrNull;
+    notice.value = faded ? null : _unread.lastOrNull;
   }
 
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;

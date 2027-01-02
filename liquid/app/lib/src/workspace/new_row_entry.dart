@@ -416,6 +416,7 @@ class _NewRowEntryState() extends State<NewRowEntry> with Owns {
   }
 
   Widget _field() => TextField(
+    contextMenuBuilder: fieldToolbar,
     key: const Key('new row title'),
     controller: _attach(),
     focusNode: _focus,

@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -949,6 +949,7 @@ pub struct AgentSession {
     pub(crate) thread: Thread,
     pub(crate) root: String,
     subscriptions: Mutex<HashMap<i64, Opened>>,
+    visited: AtomicBool,
     last_subscription: AtomicI64,
     credit: Arc<stream::Credit>,
     ended: tokio::sync::watch::Sender<()>,
@@ -986,6 +987,7 @@ impl AgentSession {
             thread,
             root,
             subscriptions: Mutex::default(),
+            visited: AtomicBool::default(),
             last_subscription: AtomicI64::default(),
             credit: Arc::default(),
             ended: tokio::sync::watch::channel(()).0,
@@ -1411,7 +1413,11 @@ impl AgentSession {
     }
 
     pub fn visit(&self) -> Result<(), String> {
-        run(self.thread.visit())
+        if self.visited.swap(true, Ordering::Relaxed) {
+            run(self.thread.viewed())
+        } else {
+            run(self.thread.visit())
+        }
     }
 
     pub fn restart_session(&self) -> Result<(), String> {

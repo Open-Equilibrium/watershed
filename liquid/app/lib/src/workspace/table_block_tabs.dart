@@ -130,9 +130,11 @@ extension _TableBlockTabs on _TableBlockState {
     String? tab,
     String? after,
     List<BridgeTab> tabs = const [],
+    int version = 0,
   }) => mutation(
     kind,
     page: _table.onPage,
+    version: version,
     block: _page.isEmpty ? _block : null,
     view: _page.isEmpty ? null : widget.view.id,
     tab: tab ?? _tab.id,

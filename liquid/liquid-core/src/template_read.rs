@@ -347,7 +347,8 @@ impl<S: Store> Workspace<S> {
                 rows: true,
             });
         }
-        let plan = Plan::alone(vec![page.clone()], with);
+        let mut plan = Plan::alone(vec![page.clone()], with);
+        plan.single_view = true;
         self.read_plan(&plan, vec![vec![view]], Threads::Kept, &[id])
     }
 
@@ -411,6 +412,9 @@ impl<S: Store> Workspace<S> {
             ..Group::default()
         };
         let mut names = Names::default();
+        if plan.single_view {
+            names.partial_page = Some(root.clone());
+        }
         for (page, id) in plan.pages.iter().zip(ids) {
             names.set(page.as_str(), id.as_str());
         }
@@ -618,6 +622,11 @@ impl<S: Store> Workspace<S> {
                 .is_some_and(|own| group.brought.contains_key(own));
             let threads = of_brought(brought, threads);
             let mut part = self.table_part(table, with, rows, threads, names)?;
+            let area = self.live_table_area(table)?;
+            part.parent = self
+                .parent_in(table, &area)?
+                .filter(|page| page != root && pages.contains(page))
+                .map(|page| PageId::stored(&named.names_on(&page).of(page.as_str())));
             if let Some(copy) = shows {
                 crate::page_template::set(&mut part.doc, &part.id, &copy)?;
             }
@@ -769,6 +778,7 @@ impl<S: Store> Workspace<S> {
             pages.push(RowPart { row, doc });
         }
         Ok(TablePart {
+            parent: None,
             id,
             name: text(NAME),
             icon: text(model::ICON),

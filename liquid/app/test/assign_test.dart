@@ -677,7 +677,7 @@ void main() {
     desk.kit.change(mutation(.removeAutomation, automation: automation));
     await tester.pumpAndSettle();
     await tap(tester, button);
-    expectOne(mentioning(['Assign', 'nothing to run']));
+    expectOne(find.text('This button has no Automation.'));
   });
 
   testWidgets('a thread shows the row it works on and leads to it', (

@@ -325,6 +325,8 @@ class _PullRequestCodeState()
         if (shown != null) (entry: entry, shown: shown),
     ];
     return commentsOn(
+      state: widget.state,
+      owner: widget.place,
       comments: [for (final (entry: _, :shown) in placed) shown],
       section: pullRequestSection(widget.number),
       submitLabel: 'Add to review',

@@ -1003,14 +1003,21 @@ class CapabilitiesSync({
       return row('Not applied · would lose $sets', .asks);
     }
     if (_failureOn(address) != null) return row('Can’t write', .failed);
-    if (!online(address) && _waits(address)) {
-      return row('Offline · changes wait', .offline);
+    if (!online(address)) {
+      if (_waits(address)) return row('Offline · changes wait', .offline);
+      if (_hosts[address]?.known == null) {
+        return row('Offline · not checked', .offline);
+      }
     }
     return null;
   }
 
   List<ItemOnHost> _statesOn(String? address) => [
-    for (final block in {..._desired.keys, ...?_hosts[address]?.reports.keys})
+    for (final block in {
+      ..._desired.keys,
+      ...?_hosts[address]?.base?.keys,
+      ...?_hosts[address]?.reports.keys,
+    })
       ?stateOf(address, block),
   ];
 
@@ -1050,6 +1057,9 @@ class CapabilitiesSync({
       );
     }
     if (_waits(address)) return const CapabilitiesResult('Changes wait');
+    if (!online(address) && host?.known == null) {
+      return const CapabilitiesResult('Capabilities not checked');
+    }
     if (host?.appliedAt case final at?) {
       return CapabilitiesResult('Capabilities applied ${formatClock(at)}');
     }

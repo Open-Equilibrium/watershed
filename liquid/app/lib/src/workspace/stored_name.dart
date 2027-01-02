@@ -7,6 +7,8 @@ import '../pasted_keys/name_text.dart';
 import '../text.dart';
 import 'explorer.dart' show untitled;
 import 'workspace_state.dart';
+import 'pending_values.dart';
+import 'unsaved_value.dart';
 import 'page_find.dart';
 import '../theme/theme.dart';
 
@@ -34,14 +36,18 @@ class _TitleText(String text, final String view) extends TextEditingController {
 class StoredName(
   String stored, {
   final String? view,
-  required final Future<void> Function(String before, String name) rename,
-  required final Future<String?> Function() restore,
+  final DraftKey? place,
+  final WorkspaceState? state,
+  final int Function()? version,
+  required final Future<void> Function(int version, String name) rename,
+  required final Future<(String, int)?> Function() restore,
   required final bool Function() quitting,
   required final VoidCallback replaced,
   final bool live = true,
 }) {
   this : _named = stored {
     _controller = _create(stored)..addListener(typed);
+    _version = version?.call() ?? 0;
   }
 
   TextEditingController _create(String text) => view == null
@@ -56,8 +62,34 @@ class StoredName(
   String _named;
   int _renames = 0;
   int _open = 0;
+  late int _version;
 
-  bool get renaming => _open > 0;
+  UnsentText? get draft =>
+      place == null ? null : state?.pendingValues.refusedAt(place!);
+
+  Widget marked(String Function() latest, Widget child) {
+    final held = draft;
+    if (held == null) return child;
+    return UnsavedValue(
+      state: state!,
+      draft: held,
+      message: '${held.refusal}: ${held.from}',
+      typed: held.text == controller.text ? null : held.text,
+      retry: () {
+        _version = held.revision!;
+        _named = held.from! as String;
+        if (held.text != controller.text) controller.text = held.text;
+        write();
+      },
+      onDiscard: () {
+        show(latest());
+        replaced();
+      },
+      child: child,
+    );
+  }
+
+  bool get renaming => _open > 0 || draft != null;
 
   void typed() {
     if ((!live || composing) && !quitting()) return;
@@ -70,33 +102,46 @@ class StoredName(
     final name = _controller.text;
     if (name == _named) return;
     final before = _named;
+    if (draft case final old?) state!.pendingValues.discardDraft(old);
     _named = name;
     final asked = ++_renames;
     _open++;
-    unawaited(
-      rename(before, name)
-          .then<void>(
-            (_) {},
-            onError: (Object _) async {
-              if (asked != _renames) return;
-              if (!live) {
-                _named = before;
-                return;
-              }
-              final stored = await restore();
-              if (stored == null || asked != _renames) return;
-              _controller.text == name ? show(stored) : _named = stored;
-            },
-          )
-          .whenComplete(() {
-            _open--;
-            replaced();
-          }),
-    );
+    unawaited(_save(asked, name, before));
+  }
+
+  Future<void> _save(int asked, String name, String before) async {
+    try {
+      await rename(_version, name);
+    } on Object catch (error) {
+      if (asked != _renames) return;
+      if (!live && state == null) {
+        _named = before;
+        return;
+      }
+      final read = restore().onError((_, _) => null);
+      final current = await (state?.track(read) ?? read);
+      if (asked != _renames || current?.$1 == name) return;
+      final (stored, revision) = current ?? (before, _version);
+      if (place != null) {
+        state?.pendingValues.keep(
+          UnsentText(place!, name, from: stored, revision: revision)
+            ..refusal = '$error',
+        );
+      }
+      if (_controller.text != name) {
+        _named = stored;
+      } else if (state == null || current?.$1 == before && live) {
+        show(stored);
+      }
+    } finally {
+      _open--;
+      replaced();
+    }
   }
 
   void show(String name) {
     _named = name;
+    _version = version?.call() ?? 0;
     if (_controller.text == name) return;
     _controller = adoptController(
       _controller,
@@ -120,11 +165,12 @@ class StoredName(
 class const NameField({
   super.key,
   final Key? field,
-  final String? view,
+  final DraftTarget? target,
   final String label = 'Name',
   required final WorkspaceState? owner,
   required final String stored,
-  required final Future<void> Function(String name) rename,
+  final Future<(String, int)?> Function()? restore,
+  required final Future<void> Function(int version, String name) rename,
   final FocusNode? focusNode,
   final bool live = true,
   final bool enabled = true,
@@ -142,10 +188,17 @@ class _NameFieldState() extends State<NameField> {
   late String _seen = widget.stored;
   late final _name = StoredName(
     _seen,
-    view: widget.view,
+    view: widget.target?.id.view,
+    place: widget.target?.id,
     live: widget.live,
-    rename: (_, name) => widget.rename(name),
-    restore: () async => mounted ? widget.stored : null,
+    state: widget.target == null ? null : widget.owner,
+    version: () => widget.target?.version ?? 0,
+    rename: (version, name) => widget.rename(version, name),
+    restore: () async => !mounted
+        ? null
+        : widget.restore != null
+        ? await widget.restore!()
+        : (widget.stored, widget.target?.version ?? 0),
     quitting: () => widget.owner?.quitting ?? false,
     replaced: () {
       if (mounted) setState(_follow);
@@ -169,7 +222,8 @@ class _NameFieldState() extends State<NameField> {
   void _follow() {
     final stored = widget.stored;
     final TextEditingValue(:text, :selection) = _name.controller.value;
-    if (stored == _seen || _name.renaming) return;
+    if (_name.renaming) return;
+    if (stored == _seen && text != stored) return;
     if (_focus.hasFocus && text != _seen && text != stored) return;
     _seen = stored;
     _name.show(stored);
@@ -194,17 +248,20 @@ class _NameFieldState() extends State<NameField> {
   }
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    label: widget.label,
-    child: NameText(
-      field: widget.field,
-      controller: _name.controller,
-      focusNode: _focus,
-      enabled: widget.enabled,
-      selectAllOnFocus: widget.selectAllOnFocus,
-      onSubmitted: (_) => widget.onSubmitted?.call(),
-      style: widget.style,
-      decoration: widget.decoration ?? .collapsed(hintText: untitled),
+  Widget build(BuildContext context) => _name.marked(
+    () => widget.stored,
+    Semantics(
+      label: widget.label,
+      child: NameText(
+        field: widget.field,
+        controller: _name.controller,
+        focusNode: _focus,
+        enabled: widget.enabled,
+        selectAllOnFocus: widget.selectAllOnFocus,
+        onSubmitted: (_) => widget.onSubmitted?.call(),
+        style: widget.style,
+        decoration: widget.decoration ?? .collapsed(hintText: untitled),
+      ),
     ),
   );
 }

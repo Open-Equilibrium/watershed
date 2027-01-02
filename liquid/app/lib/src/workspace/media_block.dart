@@ -9,6 +9,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../save_location.dart';
 import '../drop_hint.dart';
 import '../media_type.dart';
 import '../menu.dart';
@@ -64,8 +65,7 @@ abstract final class MediaPlatform() {
     throw FileSystemException('There is no file here', path);
   };
 
-  static Future<String?> Function(String name) saveLocation = (name) async =>
-      (await getSaveLocation(suggestedName: name))?.path;
+  static var saveLocation = chooseSaveLocation;
 }
 
 const _shownImages = {...pictureTypes, 'image/bmp'};
@@ -559,6 +559,7 @@ class _MediaBlockState() extends State<MediaBlock> {
 }
 
 class const MediaDropZone({
+  final bool atEnd = false,
   super.key,
   required final PageViews views,
   required final BridgeView view,
@@ -572,13 +573,15 @@ class const MediaDropZone({
 class _MediaDropZoneState() extends State<MediaDropZone> {
   bool? _above;
 
-  bool _isAbove(Offset at) => at.dy < (context.size?.height ?? 0) / 2;
+  bool _isAbove(Offset at) =>
+      !widget.atEnd && at.dy < (context.size?.height ?? 0) / 2;
 
-  BridgeTable? get _table => widget.view.tables.isEmpty
+  BridgeTable? get _table => !widget.atEnd && widget.view.tables.isEmpty
       ? widget.views.state.tables.value.byId(widget.view.block)
       : null;
 
-  CellDrop? get _cell => widget.views.cellDrops[widget.view.id];
+  CellDrop? get _cell =>
+      widget.atEnd ? null : widget.views.cellDrops[widget.view.id];
 
   void _at(Offset at, Offset global) {
     final bool? above = (_cell?.hover(global) ?? false) ? null : _isAbove(at);
@@ -651,8 +654,8 @@ class _MediaDropZoneState() extends State<MediaDropZone> {
               key: const Key('drop line'),
               left: 0,
               right: 0,
-              top: above ? -1 : null,
-              bottom: above ? null : -1,
+              top: above || widget.atEnd ? -1 : null,
+              bottom: above || widget.atEnd ? null : -1,
               child: Container(height: 2, color: ws.accent),
             ),
           if (above != null)

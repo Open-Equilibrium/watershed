@@ -71,6 +71,7 @@ impl Mirror<BridgeCellRange> for CellRange {
         });
         BridgeCellRange {
             tables: tables.collect(),
+            version: 0,
             queries: vec![],
             rows: rows.collect(),
         }

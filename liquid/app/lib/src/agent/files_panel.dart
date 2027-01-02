@@ -34,6 +34,7 @@ import 'media_page.dart';
 import 'notebook_preview.dart';
 import 'notice_box.dart';
 import 'office_preview.dart';
+import 'work_wording.dart' show relativePath;
 
 class FilesController() extends ChangeNotifier {
   String? path;
@@ -99,6 +100,8 @@ class const FilesPanel({
   super.key,
   required final SessionBackend session,
   required final FilesController files,
+  final ValueNotifier<List<String>>? changes,
+  final String? root,
   required final ValueChanged<String> onSaved,
   required final ValueChanged<String> onError,
   final String? Function(String)? changedBy,
@@ -150,6 +153,7 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
   @override
   void initState() {
     super.initState();
+    widget.changes?.addListener(_refresh);
     widget.files.addListener(_opened);
     _unsaved.addListener(_edited);
     _release = widget.session.hold();
@@ -165,6 +169,10 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
   @override
   void didUpdateWidget(FilesPanel old) {
     super.didUpdateWidget(old);
+    if (old.changes != widget.changes) {
+      old.changes?.removeListener(_refresh);
+      widget.changes?.addListener(_refresh);
+    }
     if (old.files != widget.files) {
       old.files.removeListener(_opened);
       if (old.files._flush == _flush) old.files._flush = null;
@@ -190,6 +198,7 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
 
   @override
   void dispose() {
+    widget.changes?.removeListener(_refresh);
     widget.files.removeListener(_opened);
     if (widget.files._flush == _flush) widget.files._flush = null;
     _releaseOnceWritten();
@@ -237,10 +246,49 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
   }
 
   void _edited() {
-    if (_unsaved.value) widget.onKeep?.call(widget.files.path!);
+    if (!_unsaved.value) return;
+    _refreshId++;
+    widget.onKeep?.call(widget.files.path!);
+  }
+
+  int _refreshId = 0;
+  double? _offset;
+
+  Future<void> _refresh() async {
+    final files = widget.files;
+    final path = files.path;
+    final paths = widget.changes!.value;
+    if (path == null ||
+        _reading == null ||
+        paths.isNotEmpty &&
+            !paths.any((file) => relativePath(file, widget.root) == path)) {
+      return;
+    }
+    final id = ++_refreshId;
+    bool clean() =>
+        mounted &&
+        id == _refreshId &&
+        !_unsaved.value &&
+        !files.edits.containsKey(path);
+    if (!clean()) return;
+    final from = widget.session;
+    try {
+      final file = await from.readFile(path);
+      if (!clean()) return;
+      if (file == null) return _opened();
+      if (_editor?.text() == file.text) return;
+      files._written.remove(path);
+      _history.clear();
+      _offset = _editor?.offset();
+      _show(reading: Future.value((from: from, file: file)));
+    } on Object {
+      if (clean()) widget.onError('Could not refresh $path.');
+    }
   }
 
   void _opened() {
+    _refreshId++;
+    _offset = null;
     final path = widget.files.path;
     if (!mounted) return;
     _find.close();
@@ -783,7 +831,8 @@ class _FilesPanelState() extends State<FilesPanel> with Owns {
       readOnly: file.readOnly || file.truncated,
       markLine: file.truncated,
       edit: widget.files.edits[file.path],
-      line: line,
+      line: _offset == null ? line : null,
+      offset: _offset ?? 0,
       opens: widget.files.opens,
       write: (text, baseline) => _saveEdit(files, from, path, text, baseline),
       unsaved: (value) {

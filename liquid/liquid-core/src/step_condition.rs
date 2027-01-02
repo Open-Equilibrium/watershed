@@ -337,7 +337,9 @@ impl<S: Store> Workspace<S> {
             let met = database_query::in_force(&database, condition).is_some_and(|mut asked| {
                 moving_date::settle([&mut asked], today);
                 let gone = gone.of(&database, &asked);
-                database_query::fulfils(&shown, &asked.field, &asked.matches, gone)
+                database.field(&asked.field).is_ok_and(|field| {
+                    database_query::fulfils(&shown, field, &asked.matches, gone, false)
+                })
             });
             if !met {
                 return Ok(Some(SkipReason::NotMet(condition.clone())));
@@ -413,7 +415,10 @@ impl<S: Store> Workspace<S> {
             steps[step - 1].waits = Some(format!("depends on what AI fills in for {needs}"));
         }
         Ok(TestPlan {
-            title: self.title_for(&automation.role, &table, &row)?,
+            title: match automation.setup.trigger {
+                Some(crate::Trigger::TimeComes(..)) => String::new(),
+                _ => self.title_for(&automation.role, &table, &row)?,
+            },
             steps,
             failure: match broken {
                 Some(broken) => Some(Error::Refused(self.broken_text(&broken)?)),

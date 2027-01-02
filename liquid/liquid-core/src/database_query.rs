@@ -40,6 +40,13 @@ impl RowQuery {
         }
     }
 
+    pub(crate) fn conditions(&self) -> impl Iterator<Item = (&Filter, bool)> {
+        self.filters
+            .iter()
+            .map(|filter| (filter, false))
+            .chain(self.within.iter().map(|filter| (filter, true)))
+    }
+
     pub(crate) fn asked(&self) -> impl Iterator<Item = &Filter> {
         self.filters.iter().chain(&self.within)
     }
@@ -241,14 +248,24 @@ impl Gone {
 
 pub(crate) fn fulfils(
     row: &impl QueryRow,
-    field: &FieldId,
+    field: &Field,
     wanted: &Match,
     gone: Option<&HashSet<RowId>>,
+    within: bool,
 ) -> bool {
-    if matches!(row.computed(field), Some(crate::Value::Error(_))) {
-        return false;
+    if let Some(value) = row.computed(&field.id) {
+        if within {
+            match wanted {
+                Match::Empty | Match::Is(Cell::Empty) => return value_cell(value).is_none(),
+                Match::Is(cell) => return value_cell(value).as_ref() == Some(cell),
+                _ => {}
+            }
+        }
+        if matches!(value, crate::Value::Error(_)) {
+            return false;
+        }
     }
-    let cell = row.value(field);
+    let cell = row.value(&field.id);
     if let (Some(gone), Some(Cell::Links(linked))) = (gone, cell.as_deref())
         && linked.iter().any(|row| gone.contains(row))
     {
@@ -256,13 +273,23 @@ pub(crate) fn fulfils(
         let live = Cell::Links(live.cloned().collect());
         return matches(Some(&live).filter(|live| values::count(live) > 0), wanted);
     }
-    matches(cell.as_deref(), wanted)
+    matches(cell.as_deref().or(field.absent()), wanted)
+}
+
+impl Field {
+    pub(crate) fn absent(&self) -> Option<&'static Cell> {
+        (self.kind == FieldKind::Checkbox).then_some(&Cell::Checkbox(false))
+    }
 }
 
 pub(crate) trait QueryRow {
     const COMPUTED: bool;
     fn stored(&self, field: &FieldId) -> Option<&Cell>;
     fn computed(&self, field: &FieldId) -> Option<&crate::Value>;
+
+    fn linked(&self, _: &FieldId) -> &[crate::LinkedRow] {
+        &[]
+    }
 
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
         match self.computed(field) {
@@ -278,6 +305,10 @@ pub(crate) trait QueryRow {
 
 impl<R: QueryRow> QueryRow for &R {
     const COMPUTED: bool = R::COMPUTED;
+
+    fn linked(&self, field: &FieldId) -> &[crate::LinkedRow] {
+        (**self).linked(field)
+    }
 
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         (**self).stored(field)
@@ -302,6 +333,13 @@ impl QueryRow for Indexed {
 
 impl QueryRow for Row {
     const COMPUTED: bool = true;
+
+    fn linked(&self, field: &FieldId) -> &[crate::LinkedRow] {
+        self.links
+            .iter()
+            .find(|(id, _)| id == field)
+            .map_or(&[], |(_, linked)| linked)
+    }
 
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         self.cell(field)
@@ -428,7 +466,11 @@ pub(crate) fn in_force(database: &Database, filter: &Filter) -> Option<Filter> {
     let mut filter = trimmed(database, filter);
     numbered(database, std::slice::from_mut(&mut filter)).ok()?;
     whole_id(database, &mut filter);
-    (check_filter(database, &filter) != Err(Error::WrongKind)).then_some(filter)
+    let gone = matches!(
+        check_filter(database, &filter),
+        Err(Error::WrongKind | Error::NotFound)
+    );
+    (!gone).then_some(filter)
 }
 
 pub(crate) fn check_new(
@@ -468,28 +510,34 @@ pub(crate) fn matching<R: QueryRow>(
     gone: &Gone,
     rows: impl Iterator<Item = R>,
 ) -> Vec<(usize, R)> {
-    let applies = |field: &FieldId| {
+    let applies = |id: &FieldId| {
         database
-            .fields
-            .iter()
-            .any(|f| f.id == *field && (f.kind == FieldKind::Formula) == R::COMPUTED)
+            .field(id)
+            .ok()
+            .filter(|field| (field.kind == FieldKind::Formula) == R::COMPUTED)
     };
     let filters: Vec<_> = query
-        .asked()
-        .filter(|filter| applies(&filter.field))
-        .map(|filter| (filter, gone.of(database, filter)))
+        .conditions()
+        .filter_map(|(filter, within)| {
+            Some((
+                applies(&filter.field)?,
+                &filter.matches,
+                gone.of(database, filter),
+                within,
+            ))
+        })
         .collect();
     let sorts: Vec<_> = query
         .sorts
         .iter()
-        .filter(|sort| R::COMPUTED || (query.limit > 0 && applies(&sort.field)))
+        .filter(|sort| R::COMPUTED || (query.limit > 0 && applies(&sort.field).is_some()))
         .collect();
     let mut rows: Vec<_> = rows
         .enumerate()
         .filter(|(_, row)| {
             filters
                 .iter()
-                .all(|(filter, gone)| fulfils(row, &filter.field, &filter.matches, *gone))
+                .all(|(field, wanted, gone, within)| fulfils(row, field, wanted, *gone, *within))
         })
         .collect();
     if !R::COMPUTED
@@ -519,12 +567,18 @@ pub(crate) fn matching<R: QueryRow>(
     }
     let places: Vec<_> = sorts
         .iter()
-        .map(|sort| (&sort.field, positions(database, &sort.field)))
+        .map(|sort| {
+            (
+                &sort.field,
+                database.field(&sort.field).ok().and_then(Field::absent),
+                positions(database, &sort.field),
+            )
+        })
         .collect();
     let mut keys = Keys::new(sorts.iter().copied());
     for (_, row) in &rows {
-        for (field, positions) in &places {
-            keys.push(Key::of(row.value(field).as_deref(), positions));
+        for (field, absent, positions) in &places {
+            keys.push(Key::of(row.value(field).as_deref().or(*absent), positions));
         }
     }
     match keys.order() {
@@ -751,7 +805,6 @@ pub(crate) fn matches(cell: Option<&Cell>, matches: &Match) -> bool {
                 (Cell::Select(option), Some(Cell::Options(held))) => held.contains(option),
                 (Cell::Empty, _) => cell.is_none(),
                 (Cell::Files(files), _) if files.is_empty() => cell.is_none(),
-                (Cell::Checkbox(false), None) => true,
                 (Cell::Number(a), Some(Cell::Number(b))) => a == b,
                 (Cell::Date(a), Some(Cell::Date(b))) => written(a) == written(b),
                 _ => cell == Some(value),

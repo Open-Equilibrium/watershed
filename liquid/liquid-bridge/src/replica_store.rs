@@ -242,6 +242,7 @@ impl Store for Replica {
         limit: usize,
     ) -> Result<Vec<Action>, Error> {
         if let Self::Preparing(work) = self {
+            work.listed |= documents.is_none();
             work.read.extend(documents.into_iter().flatten().cloned());
         }
         read!(self, store => store.history_strict(documents, before, limit))

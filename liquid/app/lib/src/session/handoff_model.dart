@@ -50,6 +50,13 @@ class HandoffModel({
 
   String? get projectId => _project?.id ?? _selected?.projectId;
 
+  String? get comparing =>
+      _selected != null &&
+          _configuration == null &&
+          _configurationProblem == null
+      ? 'Comparing configurations…'
+      : null;
+
   String? get blocked => _starting
       ? 'Moving…'
       : !_loaded
@@ -60,7 +67,7 @@ class HandoffModel({
       ? 'Choose an agent host first'
       : needsProject && projectId == null
       ? 'Choose a project first'
-      : null;
+      : comparing;
 
   Future<void> load() async {
     try {
@@ -78,7 +85,10 @@ class HandoffModel({
           .firstOrNull;
       _project = _suggestedProject();
       _loaded = true;
-      if (_selected case final chosen?) await _configure(chosen);
+      if (_selected case final chosen?) {
+        notifyListeners();
+        await _configure(chosen);
+      }
     } on Object catch (error) {
       _problem = messageOf(error);
       _loaded = true;

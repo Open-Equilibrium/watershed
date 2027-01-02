@@ -630,7 +630,18 @@ impl Sheets {
         match field.kind {
             FieldKind::Text => self.says(value, &shown.text),
             FieldKind::Number => match (&shown.own, value.number) {
-                (Some(Cell::Number(shown)), Some(number)) => (shown - number).abs() < 1e-12,
+                (Some(Cell::Number(shown)), Some(number)) => {
+                    let typed = !field.found
+                        && value.own.is_none()
+                        && value.currency.is_none()
+                        && !matches!(value.from, Some((FieldKind::Formula, _)))
+                        && !value.text.ends_with('%');
+                    let scale = match field.format.style {
+                        NumberStyle::Percent if typed => 100.0,
+                        _ => 1.0,
+                    };
+                    (shown - number / scale).abs() < 1e-12
+                }
                 _ => false,
             },
             FieldKind::Date => shown.own == value.day.clone().map(Cell::Date),

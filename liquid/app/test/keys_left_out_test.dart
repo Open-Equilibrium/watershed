@@ -364,9 +364,6 @@ final _leavesKeysOut = <String, _Open>{
   },
 };
 
-bool _closesOnMenu(String name) =>
-    const {'name of a field', 'name of an option'}.contains(name);
-
 void main() {
   setUp(readPlainMarkdown);
 
@@ -379,7 +376,7 @@ void main() {
       ) async {
         final field = await open(tester);
         String text() => textIn(tester, field).controller.text;
-        for (final fromMenu in [false, if (!_closesOnMenu(name)) true]) {
+        for (final fromMenu in [false, true]) {
           await typeInto(tester, field, '');
           await pasteInto(tester, field, '${keys}Go on', fromMenu: fromMenu);
           expect(text(), 'Go on');

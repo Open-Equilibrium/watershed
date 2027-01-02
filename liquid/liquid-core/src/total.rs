@@ -1,11 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::database::{Database, ID_BYTES};
-use crate::database_query::{QueryRow, is_formula};
+use crate::database_query::{Match, QueryRow, fulfils, is_formula};
 use crate::mean::mean;
 use crate::{
-    Cell, Failure, Field, FieldId, FieldKind, Formula, Operand, Reference, Resolve, Value,
-    calculation,
+    Failure, Field, FieldId, FieldKind, Formula, Operand, Reference, Resolve, Value, calculation,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -63,6 +62,16 @@ pub(crate) fn links<'a>(
         .filter(|field| field.kind == FieldKind::Link)
 }
 
+pub(crate) fn formula_links<'a>(database: &'a Database, totals: &[FieldTotal]) -> Vec<&'a Field> {
+    totals
+        .iter()
+        .filter(|asked| matches!(asked.total, Total::Formula(_)))
+        .flat_map(|asked| fields(std::slice::from_ref(asked)))
+        .filter_map(|id| database.field(&id).ok())
+        .filter(|field| field.kind == FieldKind::Link)
+        .collect()
+}
+
 pub(crate) fn over_formula(database: &Database, totals: &[FieldTotal]) -> bool {
     fields(totals)
         .iter()
@@ -90,27 +99,35 @@ pub(crate) fn compute<R: QueryRow>(
                     Ok(parsed) => parsed.evaluate(&mut Column { rows, fields }),
                     Err(_) => Value::Error(Failure::Name),
                 },
-                total => summary(rows, fields.iter().find(|known| known.id == *field), total),
+                total => {
+                    let field = fields.iter().find(|known| known.id == *field);
+                    let numbers = rows.iter().filter_map(|row| row.number(&field?.id));
+                    summary(total, rows.len(), numbers, |wanted| {
+                        rows.iter()
+                            .filter(|row| {
+                                field.map_or(wanted == Match::Empty, |field| {
+                                    fulfils(*row, field, &wanted, None, false)
+                                })
+                            })
+                            .count()
+                    })
+                }
             };
             (field.clone(), shown)
         })
         .collect()
 }
 
-fn summary<R: QueryRow>(rows: &[R], field: Option<&Field>, total: &Total) -> Value {
-    let numbers = rows.iter().filter_map(|row| row.number(&field?.id));
+pub(crate) fn summary(
+    total: &Total,
+    count: usize,
+    numbers: impl Iterator<Item = f64> + Clone,
+    matching: impl FnOnce(Match) -> usize,
+) -> Value {
     let n = match total {
-        Total::Count => rows.len() as f64,
-        Total::Empty | Total::Filled => rows
-            .iter()
-            .filter(|row| {
-                let empty = field.is_none_or(|field| match row.stored(&field.id) {
-                    Some(cell) => matches!(cell, Cell::Empty),
-                    None => matches!(row.computed(&field.id), None | Some(Value::Blank)),
-                });
-                empty == matches!(total, Total::Empty)
-            })
-            .count() as f64,
+        Total::Count => count as f64,
+        Total::Empty => matching(Match::Empty) as f64,
+        Total::Filled => matching(Match::NotEmpty) as f64,
         _ if numbers.clone().next().is_none() => return Value::Blank,
         Total::Sum => numbers.sum(),
         Total::Average => mean(numbers),
@@ -140,6 +157,15 @@ impl<R: QueryRow> Resolve for Column<'_, R> {
                 self.rows
                     .iter()
                     .map(|row| match field.kind {
+                        FieldKind::Link => {
+                            let names: Vec<_> = row
+                                .linked(&field.id)
+                                .iter()
+                                .filter(|row| row.moved.is_none())
+                                .map(|row| row.name.as_str())
+                                .collect();
+                            calculation::link_text(field, names.into_iter())
+                        }
                         FieldKind::Formula => {
                             row.computed(&field.id).cloned().unwrap_or(Value::Blank)
                         }

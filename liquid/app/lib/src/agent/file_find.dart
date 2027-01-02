@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../after_build.dart';
 import '../workspace/document_find.dart';
 
 typedef FileMatch = ({int text, TextRange range});
@@ -55,6 +56,7 @@ class FileFind() extends ChangeNotifier {
       _field.text = query;
       _search(query);
     }
+    if (!shown) protectSearchOrigin();
     shown = true;
     _field.selection = TextSelection(
       baseOffset: 0,

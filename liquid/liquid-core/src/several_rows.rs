@@ -172,8 +172,8 @@ impl<S: Store> Workspace<S> {
             },
             prelude: Written::default(),
         };
-        self.commit_with(turn, None, |w, mutation| {
-            let written = w.write_rows(edit, unit)?;
+        self.commit_with(turn, None, |w, mutation, events| {
+            let written = w.write_rows(edit, unit, events)?;
             if written.is_empty() && !places {
                 return Err(Error::NoChange);
             }
@@ -188,6 +188,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         edit: &RowsEdit,
         unit: crate::GroupUnit,
+        events: &mut crate::workspace_commit::Events,
     ) -> Result<Vec<(Vec<RowId>, Cells)>, Error> {
         let table = &edit.table;
         let carried = edit.carried.then(|| self.stride(unit));
@@ -196,6 +197,7 @@ impl<S: Store> Workspace<S> {
             for row in rows {
                 let mut fields = Vec::new();
                 for change in changes {
+                    events.watch(self, table, row, &change.field)?;
                     if self.write_one_of_many(table, row, change, carried)? {
                         fields.push(&change.field);
                     }

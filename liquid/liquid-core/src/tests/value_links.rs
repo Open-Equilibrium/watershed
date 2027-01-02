@@ -288,7 +288,7 @@ fn page_and_date_mentions_follow_titles_but_custom_words_stay() {
     apply(
         &mut desk.w,
         Mutation::RenamePage {
-            page,
+            page: page.clone(),
             title: "Porto".into(),
         },
     )
@@ -304,6 +304,25 @@ fn page_and_date_mentions_follow_titles_but_custom_words_stay() {
         "{:?}",
         export.files[0].text
     );
+    let hits = |desk: &mut Desk| desk.w.search("home", crate::Found::Text, 10).unwrap();
+    assert!(hits(&mut desk)[0].text.contains("Porto or home"));
+    assert!(
+        desk.w
+            .search("Page", crate::Found::Text, 1)
+            .unwrap()
+            .is_empty()
+    );
+    let search = |desk: &mut Desk| desk.cli("pages", json!({"search": "home"})).unwrap();
+    assert!(
+        search(&mut desk)["pages"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Porto")
+    );
+    assert_eq!(
+        desk.w.search("Porto", crate::Found::Page, 1).unwrap()[0].id,
+        page.to_string()
+    );
     let role = commands::role(&mut desk.w, vec![crate::Target::Page(desk.page.clone())]);
     desk.agent = commands::agent(&mut desk.w, role);
     let read = desk.read().1;
@@ -313,6 +332,15 @@ fn page_and_date_mentions_follow_titles_but_custom_words_stay() {
             && !read.contains("Porto"),
         "{read}"
     );
+    let found = search(&mut desk);
+    assert!(found["pages"][0]["text"].as_str().unwrap().contains("home"));
+    assert!(!found.to_string().contains("Porto"));
+    assert_eq!(
+        desk.cli("pages", json!({"search": "Porto"})).unwrap()["pages"],
+        json!([])
+    );
+    apply(&mut desk.w, Mutation::DeletePage { page }).unwrap();
+    assert!(!hits(&mut desk)[0].text.contains("Porto"));
 }
 
 #[test]

@@ -142,6 +142,24 @@ impl Sheet {
     }
 }
 
+#[test]
+fn numbers_pasted_into_a_new_field_use_the_same_kind_as_typing() {
+    let mut s = sheet(&[("Code", FieldKind::Text)], 2);
+    let made =
+        s.w.add_found_field(owner(), liquid_core::Origin::Ui, &s.table)
+            .unwrap();
+    s.fields.push(made.field);
+    s.written(s.target(0, 1), "11\t12\n33\t34");
+    assert_eq!(s.names()[1].1, FieldKind::Text);
+    assert_eq!(s.names()[2].1, FieldKind::Number);
+    assert_eq!(s.texts()[1][2], "34");
+    s.w.undo(&owner()).unwrap();
+    s.set(1, 2, Cell::Text("existing".into()));
+    s.written(s.target(0, 2), "56");
+    assert_eq!(s.names()[2].1, FieldKind::Text);
+    assert_eq!(s.texts()[1][2], "existing");
+}
+
 fn texts_of(w: &mut Workspace, table: &BlockId) -> Vec<Vec<String>> {
     let fields = w.database(table).unwrap().unwrap().fields;
     let rows = w.rows(table, &all()).unwrap().rows;
@@ -171,6 +189,28 @@ fn texts_of(w: &mut Workspace, table: &BlockId) -> Vec<Vec<String>> {
 fn name_of(field: &liquid_core::Field, id: &liquid_core::OptionId) -> String {
     let option = field.options.iter().find(|option| option.id == *id);
     option.unwrap().name.clone()
+}
+
+#[test]
+fn copied_currency_preserves_exact_cents_on_large_amounts() {
+    let mut s = sheet(&[("Amount", FieldKind::Number)], 1);
+    let format = Mutation::SetFieldFormat {
+        block: s.table.clone(),
+        field: s.fields[1].clone(),
+        format: NumberFormat {
+            style: NumberStyle::Currency("EUR".into()),
+            ..NumberFormat::default()
+        },
+    };
+    apply(&mut s.w, format).unwrap();
+    for text in ["1234567890123.25", "12345678901234.25"] {
+        s.written(s.target(0, 1), text);
+        assert_eq!(s.texts()[0][1], text);
+        let copy =
+            s.w.copy_cells(&s.target(0, 1).range, None, &region())
+                .unwrap();
+        assert_eq!(copy.text.unwrap().trim_end(), text);
+    }
 }
 
 #[test]
@@ -1131,4 +1171,49 @@ fn a_copied_number_with_a_decimal_comma_is_one_option() {
     s.w.paste_cells_as(owner(), liquid_core::Origin::Ui, &paste, false)
         .unwrap();
     assert_eq!(s.texts(), [["", "3.46", "3,46"].map(String::from)]);
+}
+
+#[test]
+fn copied_text_rounds_half_cents_away_from_zero() {
+    let mut s = sheet(&[("Amount", FieldKind::Number)], 2);
+    let format = Mutation::SetFieldFormat {
+        block: s.table.clone(),
+        field: s.fields[1].clone(),
+        format: NumberFormat {
+            style: NumberStyle::Currency("EUR".into()),
+            ..NumberFormat::default()
+        },
+    };
+    apply(&mut s.w, format).unwrap();
+    s.set(0, 1, Cell::Number(4.50 * 0.19));
+    s.set(1, 1, Cell::Number(-1.005));
+    let copied =
+        s.w.copy_cells(&s.target(0, 1).range, None, &region())
+            .unwrap();
+    assert_eq!(
+        copied.text.unwrap().lines().collect::<Vec<_>>(),
+        ["0.86", "-1.01"]
+    );
+}
+
+#[test]
+fn percent_paste_scales_only_plain_text() {
+    let mut s = sheet(&[("Rate", FieldKind::Number)], 3);
+    let format = Mutation::SetFieldFormat {
+        block: s.table.clone(),
+        field: s.fields[1].clone(),
+        format: NumberFormat {
+            style: NumberStyle::Percent,
+            ..NumberFormat::default()
+        },
+    };
+    apply(&mut s.w, format).unwrap();
+    s.written(s.target(0, 1), "12\n12%");
+    assert_eq!(s.texts()[..2], [["", "0.12"]; 2]);
+    s.set(2, 1, Cell::Number(1.0 / 3.0));
+    let copy =
+        s.w.copy_cells(&s.target(2, 1).range, None, &region())
+            .unwrap();
+    s.paste(s.target(0, 1), copy, None);
+    assert_eq!(s.texts()[0][1], (1.0 / 3.0).to_string());
 }

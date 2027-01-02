@@ -10,6 +10,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../told.dart';
 import 'lookup.dart';
+import 'pending_values.dart';
 import 'workspace_state.dart';
 
 Widget unsavedMarked(
@@ -24,12 +25,11 @@ Widget unsavedMarked(
     state: state,
     group: group,
     message: why.message,
-    typed: why.canRetry(field) ? null : why.typed,
+    typed: why.showStored || !why.canRetry(field) ? why.text : null,
     retry: why.canRetry(field)
         ? () => unawaited(state.pendingValues.tryAgain(why))
         : null,
-    onDiscard: () =>
-        state.pendingValues.discard((table: table, row: row), field.id),
+    draft: why,
     child: child,
   ),
   null => child,
@@ -39,40 +39,28 @@ Widget unsavedDraft(
   WorkspaceState state,
   String table,
   List<BridgeField>? fields,
+  UnsentText? inline,
 ) => ListenableBuilder(
   listenable: state.pendingValues,
   builder: (context, _) {
-    final pending = state.pendingValues;
-    Widget warning(
-      String text,
-      String why,
-      VoidCallback discard, [
-      VoidCallback? retry,
-    ]) => UnsavedValue(
-      state: state,
-      message: why,
-      retry: retry,
-      onDiscard: discard,
-      child: SelectableText(text, style: compactStyle(context.ws.text)),
-    );
-    for (final draft in pending.drafts) {
-      if (draft.place == table && draft.refusal != null) {
-        return warning(
-          draft.text,
-          draft.refusal!,
-          () => pending.discardDraft(draft),
-          draft.retry,
-        );
+    for (final draft in state.pendingValues.refused) {
+      if (draft == inline ||
+          draft.place.owner != table ||
+          draft.place.view != null) {
+        continue;
       }
-    }
-    for (final (at, id, why) in pending.refused) {
-      if (at.table == table && fields != null && fields.byId(id) == null) {
-        return warning(
-          why.typed ?? '',
-          'The field is gone.',
-          () => pending.discard(at, id),
-        );
+      var message = draft.refusal!;
+      if (draft is CellRefusal && !draft.gone) {
+        if (fields == null || fields.byId(draft.field) != null) continue;
+        message = 'The field is gone.';
       }
+      return UnsavedValue(
+        state: state,
+        draft: draft,
+        message: message,
+        retry: draft.retry,
+        child: SelectableText(draft.text, style: compactStyle(context.ws.text)),
+      );
     }
     return const SizedBox.shrink();
   },
@@ -84,7 +72,8 @@ class const UnsavedValue({
   required final String message,
   final String? typed,
   final Object? group,
-  required final VoidCallback onDiscard,
+  required final UnsentText draft,
+  final VoidCallback? onDiscard,
   required final VoidCallback? retry,
   required final Widget child,
 }) extends StatefulWidget {
@@ -172,7 +161,10 @@ class _UnsavedValueState() extends State<UnsavedValue> with Owns {
                   SecondaryButton(label: 'Try again', onPressed: retry),
                 GhostButton(
                   label: 'Discard change',
-                  onPressed: widget.onDiscard,
+                  onPressed: () {
+                    widget.state.pendingValues.discardDraft(widget.draft);
+                    widget.onDiscard?.call();
+                  },
                 ),
               ],
             ),

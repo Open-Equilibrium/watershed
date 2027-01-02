@@ -225,7 +225,7 @@ fn each_step_sees_the_row_as_the_steps_before_it_left_it() {
     let rows = d.w.rows(&log, &all()).unwrap().rows;
     assert_eq!(rows[0].cell(&logged), Some(&Number(60.)));
     let last = d.w.automations().unwrap().remove(0).last.unwrap();
-    assert_eq!((last.notified, last.skipped), (2, 1));
+    assert_eq!((last.notified, last.skipped, last.set), (2, 1, 1));
     let (what, why) = ("show a notification", "only if “Priority” is “Low”");
     assert_eq!(d.latest().title, "Ran “Triage”");
     assert_eq!(d.skipped(), [(3, what.into(), why.into())]);

@@ -79,7 +79,7 @@ function begin(node) {
   const start = `${startOf(props) ?? ""}`;
   const wanted = kindOf(node) === "number" ? clean("number", props, start) : start;
   const held = valueOf(node);
-  const numeric = kindOf(node) === "number" && held !== "" && Number(held) === Number(wanted);
+  const numeric = kindOf(node) === "number" && held !== "" && wanted !== "" && Number(held) === Number(wanted);
   if (held !== wanted && !numeric || !controls(node, "value")) Object.assign(own, { text: wanted, part: "" });
 }
 
@@ -229,7 +229,7 @@ function present() {
 
 function write(node, value) {
   const { own } = node;
-  own.dirty = true;
+  own.dirty = Symbol();
   if (typeof value.checked === "boolean") tick(node, value.checked);
   else if (isPick(node)) own.picked = listed(value.values ?? value.value);
   else {
@@ -244,11 +244,11 @@ function tick(node, checked) {
   if (checked && kindOf(node) === "radio") {
     for (const other of grouped(node)) {
       if (other === node || !other.own?.checked) continue;
-      Object.assign(other.own, { checked: false, dirty: true });
+      Object.assign(other.own, { checked: false, dirty: Symbol() });
       if (controls(other, "checked")) view.restore.add(other);
     }
   }
-  Object.assign(node.own, { checked, dirty: true, half: false });
+  Object.assign(node.own, { checked, dirty: Symbol(), half: false });
 }
 
 function restore() {

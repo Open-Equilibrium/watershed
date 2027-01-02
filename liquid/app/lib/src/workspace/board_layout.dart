@@ -480,7 +480,7 @@ class _BoardLayoutState() extends CardLayoutState<BoardLayout> {
 
   Widget _new(_Cell cell) {
     if (joined case final joined?) {
-      final offered = joined.offered({
+      final offered = joined.offered(widget.tab.filters, {
         ..._filled,
         for (final MapEntry(:key, :value) in _valuesOf(cell).entries)
           key: [value],

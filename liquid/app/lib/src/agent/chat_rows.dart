@@ -105,8 +105,8 @@ String _foldLabel(BridgeTurn turn) {
       ? null
       : formatElapsed((ended - started).toInt());
   return switch ((turn.status == .aborted, elapsed)) {
-    (true, null) => 'You stopped this response',
-    (true, final time?) => 'You stopped after $time',
+    (true, null) => 'Response stopped',
+    (true, final time?) => 'Stopped after $time',
     (false, null) => 'Worked',
     (false, final time?) => 'Worked for $time',
   };

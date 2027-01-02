@@ -53,6 +53,11 @@ void main() {
     ]);
     debugDefaultTargetPlatformOverride = .linux;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(reserved(.queue, const Keys(.enter, control: true)), isNull);
+    expect(
+      reserved(.toggleToDo, const Keys(.f10, shift: true)),
+      Fixed.spellingMenu.label,
+    );
     expect(labels(.goBack), ['Ctrl+[', 'Alt+←']);
     expect(labels(.goForward), ['Ctrl+]', 'Alt+→']);
     expect(

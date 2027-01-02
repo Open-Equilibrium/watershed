@@ -388,7 +388,7 @@ String groupName(
   .checkbox => '${field.name}: ${value.checked ? 'Yes' : 'No'}',
   .date => _dayName(value.text ?? '', days, unit),
   .select => titled(field.options.byId(value.text)?.name),
-  .number => numberText(numbers, value.number),
+  .number => cellPlainText(field, value, numbers, days),
   _ => value.text ?? '',
 };
 
@@ -428,6 +428,7 @@ class const GroupLabel({
       _ => CellView(
         cell: value,
         kind: field.kind,
+        format: field.format,
         options: {for (final option in field.options) option.id: option},
         numbers: numbers,
         days: days,

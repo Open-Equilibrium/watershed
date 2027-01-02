@@ -30,7 +30,9 @@ pub fn read_csv(bytes: &[u8], separator: Option<char>, most: usize) -> CsvFile {
     let mut records = Records::of(text, separator.unwrap_or(NONE));
     let (mut rows, mut total, mut cut, mut width) = (Vec::new(), 0, false, 0);
     while let Some(mut row) = records.next_filled(MAX_FIELDS + 1) {
-        if row.iter().all(|cell| cell.trim().is_empty()) {
+        if !matches!(row.as_slice(), [cell] if cell.is_empty())
+            && row.iter().all(|cell| cell.trim().is_empty())
+        {
             continue;
         }
         total += 1;
@@ -162,12 +164,16 @@ fn hold(cell: &str) -> String {
 }
 
 pub(crate) fn write_line(text: &mut String, cells: impl Iterator<Item = String>) {
-    for (at, cell) in cells.enumerate() {
+    let mut cells = cells.enumerate().peekable();
+    while let Some((at, cell)) = cells.next() {
         if at > 0 {
             text.push(',');
         }
         let cell = hold(&cell);
-        if cell.contains(['"', ',', ';', '|', '\t', '\r', '\n']) || cell.trim() != cell {
+        if at == 0 && cell.is_empty() && cells.peek().is_none()
+            || cell.contains(['"', ',', ';', '|', '\t', '\r', '\n'])
+            || cell.trim() != cell
+        {
             text.push('"');
             text.push_str(&cell.replace('"', "\"\""));
             text.push('"');

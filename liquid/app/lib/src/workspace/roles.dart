@@ -382,7 +382,7 @@ class _RolesPaneState() extends State<RolesPane> with Owns {
                 stored: latest.name,
                 live: false,
                 enabled: !fixed,
-                rename: (name) => _rename(role, name),
+                rename: (_, name) => _rename(role, name),
               ),
             ),
             if (role.template == null)

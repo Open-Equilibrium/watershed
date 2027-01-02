@@ -69,3 +69,16 @@ fn a_page_from_a_template_is_one_action_and_one_undo() {
     );
     assert_eq!(after, before);
 }
+
+#[test]
+fn copied_child_table_stays_under_its_page() {
+    let mut b = Board::new();
+    let template = b.save();
+    let child = b.children(&template)[0].0.clone();
+    table(&mut b.w, &child, "Steps");
+    let made = b.from(&template);
+    let copy = b.children(&made)[0].0.clone();
+    let steps = b.shown(&copy, BlockKind::Database);
+    apply(&mut b.w, DeletePage { page: copy }).unwrap();
+    assert!(b.w.database(&steps).unwrap().is_none());
+}

@@ -863,6 +863,14 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
+        if stepped.iter().any(|doc| matches!(doc, Document::Code(_)))
+            || (stepped.iter().any(area)
+                && self
+                    .capabilities_area()?
+                    .is_some_and(|id| stepped.contains(&Document::Area(id))))
+        {
+            self.check_restored_names()?;
+        }
         if let Some(repositories) = &repositories {
             self.refuse_repository_clash(repositories)?;
         }
@@ -1814,7 +1822,7 @@ impl<S: Store> Workspace<S> {
                 past.undone.extend(reverted.iter().cloned());
                 past.skipped.extend(passed.iter().cloned());
             }
-            if by(action) == actor && action.origin == Origin::Ui {
+            if action.origin == Origin::Ui && (by(action) == actor || run_of(action).is_some()) {
                 return Ok(Some(action.clone()));
             }
             let documents = action.changes.iter().map(|(document, _)| document.clone());
@@ -1971,9 +1979,10 @@ impl<S: Store> Workspace<S> {
             let undoes = !past.done_with(&action.id)
                 && match &action.operation {
                     Operation::Mutation(Mutation::FollowConversationTitle { .. }) => false,
-                    Operation::Mutation(_) | Operation::Restore { .. } | Operation::App { .. } => {
-                        true
-                    }
+                    Operation::Mutation(_)
+                    | Operation::Restore { .. }
+                    | Operation::App { .. }
+                    | Operation::Run { .. } => true,
                     Operation::Revert { kind, .. } => {
                         *kind != RevertKind::Undo && !action.changes.is_empty()
                     }
@@ -1985,7 +1994,9 @@ impl<S: Store> Workspace<S> {
                     kept => kept?,
                 };
             let joins = counts
-                && one_step(&group, &action)
+                && (one_step(&group, &action)
+                    || run_of(&action)
+                        .is_some_and(|id| group.first().and_then(run_of) == Some(id)))
                 && !matches!(&action.operation, Operation::Mutation(Mutation::AddComment { page, id: Some(id), .. })
                     if self.comment(page, id)?.is_some_and(|comment| comment.quote.is_some()))
                 && !(group.iter().flat_map(|member| &member.changes))

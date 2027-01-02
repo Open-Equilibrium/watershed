@@ -19,6 +19,7 @@ import '../confirm.dart';
 import 'history_words.dart' show actorName, whenOf;
 import 'lookup.dart';
 import 'moved_rows.dart' show filesOverwrittenLater, staysBehindText;
+import 'table_view_parts.dart' show DependentsList;
 import 'trash_preview.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
@@ -189,7 +190,9 @@ class _TrashDialogState() extends State<TrashDialog> {
     }
   }
 
-  Future<void> _bringBack(_Row row) async {
+  Future<void> _bringBack() async {
+    final row = _rows.elementAtOrNull(_at);
+    if (row == null || row.entry?.restoreBlocker != null) return;
     if (row.space case final space?) {
       final spaces = widget.spaces!;
       await spaces.restore(space);
@@ -258,6 +261,18 @@ class _TrashDialogState() extends State<TrashDialog> {
     if (space == null) {
       for (final item in targets.expand((e) => [e.item, ...e.below])) {
         if (item.kind == .table) {
+          try {
+            final loss = await _state!.read(
+              query(.tableDependents, block: item.id),
+            );
+            for (final user in loss.dependents) {
+              warnings.add(
+                '“${item.title}” — ${DependentsList.dependentLine(user)}',
+              );
+            }
+          } on Object {
+            warnings.add('Could not check what uses “${item.title}”.');
+          }
           try {
             final stays = await staysBehindText(_state!, item.id);
             if (stays.isNotEmpty) {
@@ -550,6 +565,10 @@ class _TrashDialogState() extends State<TrashDialog> {
     final ws = context.ws;
     final rehome = e?.fallback == true && e?.item.kind == .app;
     final blocked = e?.restoreBlocker != null;
+    void forPreview(Future<void> Function() action) {
+      if (_rows.elementAtOrNull(_at) == row) unawaited(_run(action));
+    }
+
     final where =
         e?.restoreBlocker ??
         (e == null
@@ -588,15 +607,14 @@ class _TrashDialogState() extends State<TrashDialog> {
                   if (unavailable == true && space != null)
                     SecondaryButton(
                       label: 'Show folder',
-                      onPressed: () => unawaited(
-                        _run(() => widget.spaces!.showFolder(space)),
-                      ),
+                      onPressed: () =>
+                          forPreview(() => widget.spaces!.showFolder(space)),
                     )
                   else if (unavailable == false)
                     SecondaryButton(
                       label: 'Delete for good…',
                       color: ws.danger,
-                      onPressed: () => unawaited(_run(() => _delete(row))),
+                      onPressed: () => forPreview(() => _delete(row)),
                     ),
                   PrimaryButton(
                     label: 'Restore',
@@ -604,7 +622,7 @@ class _TrashDialogState() extends State<TrashDialog> {
                     disabledReason: blocked ? where : null,
                     onPressed: blocked
                         ? null
-                        : () => unawaited(_run(() => _bringBack(row))),
+                        : () => unawaited(_run(_bringBack)),
                   ),
                 ],
               ),

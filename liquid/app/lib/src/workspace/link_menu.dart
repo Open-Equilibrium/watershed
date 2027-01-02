@@ -51,9 +51,13 @@ const linkPage = 200;
 class const LinkMenu({
   super.key,
   required final TableData data,
+  required final int version,
   required final BridgeField field,
   required final BridgeRow row,
   required final VoidCallback done,
+  required final TextEditingController text,
+  required final ValueChanged<bool> onTab,
+  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
 }) extends StatefulWidget {
   @override
   State<LinkMenu> createState() => _LinkMenuState();
@@ -146,6 +150,7 @@ class _LinkMenuState() extends State<LinkMenu> with Owns {
   );
 
   void _choose(String? table) => setState(() {
+    widget.text.clear();
     _table = table;
     _read = null;
   });
@@ -168,6 +173,7 @@ class _LinkMenuState() extends State<LinkMenu> with Owns {
       widget.row,
       widget.field,
       BridgeLinkedRow(id: id, name: name, shownId: shownId),
+      version: widget.version,
       on: !_links.any((link) => link.id == id),
     );
     if (!widget.field.several) widget.done();
@@ -185,6 +191,12 @@ class _LinkMenuState() extends State<LinkMenu> with Owns {
         hint: table == null ? 'Find a Table' : 'Find a row',
         empty: table == null ? 'No Tables yet' : 'No rows yet',
         onClose: widget.done,
+        controller: widget.text,
+        onTab: widget.onTab,
+        onKeys: widget.onKeys,
+        onSubmittedRow: table != null && widget.field.several
+            ? widget.done
+            : null,
         find: (typed) =>
             table == null ? .later(() => _tables(typed)) : _rows(table, typed),
       ),

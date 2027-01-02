@@ -259,6 +259,7 @@ class const DependentsList(
       .table => 'Table “$name”, deleted',
       .formula => 'Formula “$name”, shows an error',
       .link => 'Links in “$name” lose their targets',
+      .app => 'App “$name”, loses its connection to the Table',
       .chart => 'Chart “$name”, shows no data',
       .view => 'View “$name”, loses its rows',
       .calculation => 'Calculation “$name”, shows an error',

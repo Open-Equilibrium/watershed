@@ -854,6 +854,114 @@ fn an_id_says_which_field_a_condition_turns_round() {
 }
 
 #[test]
+fn empty_filters_use_presence_in_tables_and_views() {
+    let mut d = Desk::new(Template::CanEdit);
+    d.table_new(
+        "Jobs",
+        json!([{"name":"Job"},{"name":"Cost","kind":"number"}]),
+    )
+    .unwrap();
+    for set in ["Job=", "Cost=0"] {
+        d.liq("row add", json!({"table":"Jobs","set":[set]}))
+            .unwrap();
+    }
+    let view = d
+        .liq(
+            "view new",
+            json!({"page":"Support","table":"Jobs","where":["Cost="]}),
+        )
+        .unwrap()["view"]
+        .clone();
+    for (command, args) in [
+        ("table rows", json!({"table":"Jobs","where":["Cost!="]})),
+        ("table rows", json!({"table":"Jobs","where":["Job="]})),
+        (
+            "view rows",
+            json!({"view":view,"tab":"Table","where":["Job!="]}),
+        ),
+    ] {
+        assert_eq!(d.liq(command, args).unwrap()["count"], 1);
+    }
+}
+
+#[test]
+fn view_rows_uses_the_only_tab_and_requires_a_choice_for_several() {
+    let mut d = Desk::new(Template::CanEdit);
+    let (table, view) = table(&mut d.w, &d.page, "Jobs");
+    let cost = field(&mut d.w, &table, "Cost", FieldKind::Number);
+    for n in [1., 3., 2.] {
+        filled_row(&mut d.w, &table, &cost, Cell::Number(n));
+    }
+    let view = view.to_string();
+    d.liq(
+        "view set",
+        json!({"view":view,"where":["Cost:above=1"],"sort":["Cost:desc"]}),
+    )
+    .unwrap();
+    let rows = d.liq("view rows", json!({"view":view})).unwrap();
+    assert_eq!(rows["count"], 2);
+    assert_eq!(rows["rows"][0]["cells"]["Cost"], 3.);
+    d.liq("view tab", json!({"view":view,"name":"All"}))
+        .unwrap();
+    assert_eq!(
+        d.liq("view rows", json!({"view":view})).unwrap_err().code,
+        "usage"
+    );
+}
+
+#[test]
+fn duplicate_names_keep_both_values_in_rows() {
+    let mut d = Desk::new(Template::CanEdit);
+    let (table, view) = table(&mut d.w, &d.page, "Jobs");
+    let a = field(&mut d.w, &table, "Cost", FieldKind::Number);
+    let b = field(&mut d.w, &table, "Cost", FieldKind::Number);
+    let read = d.liq("table read", json!({"table":"Jobs"})).unwrap();
+    for field in read["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|field| field["name"] == "Cost")
+    {
+        assert_eq!(field["cell_key"], field["id"]);
+    }
+    let row = filled_row(&mut d.w, &table, &a, Cell::Number(1.));
+    set_cell(&mut d.w, &table, &row, &b, Cell::Number(2.));
+    for (command, args) in [
+        ("table rows", json!({"table":"Jobs"})),
+        ("view rows", json!({"view":view.to_string()})),
+    ] {
+        let read = d.liq(command, args).unwrap();
+        let cells = &read["rows"][0]["cells"];
+        assert_eq!(cells[a.as_str()], 1.);
+        assert_eq!(cells[b.as_str()], 2.);
+    }
+}
+
+#[test]
+fn rename_preserves_implicit_board_and_calendar_fields() {
+    let mut d = Desk::new(Template::CanEdit);
+    let (_, view) = table(&mut d.w, &d.page, "Jobs");
+    let tab = d.w.views(&d.page, 0, 9).unwrap()[0].tabs[0].id.clone();
+    for (layout, key) in [(Layout::Board, "group"), (Layout::Calendar, "date")] {
+        apply(
+            &mut d.w,
+            Mutation::SetTab {
+                target: (d.page.clone(), view.clone()).into(),
+                tab: tab.clone(),
+                change: tab_change(|it| it.layout = Some(layout)),
+            },
+        )
+        .unwrap();
+        d.liq("view set", json!({"view":view.to_string(),"name":key}))
+            .unwrap();
+        assert!(
+            d.liq("view set", json!({"view":view.to_string(),"clear":[key]}))
+                .is_err()
+        );
+    }
+}
+
+#[test]
 fn a_role_cannot_remove_or_replace_hidden_view_settings() {
     for joined in [false, true] {
         let mut desk = Desk::new(Template::CanEdit);

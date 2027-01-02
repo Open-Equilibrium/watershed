@@ -81,7 +81,7 @@ function picked({ field, files }) {
   const next = made(files.slice(0, MOST_FILES));
   const same = next.length === own.files.length && next.every((file, at) => File.same(file, own.files[at]));
   if (next.length === 0 || same) return void emit("onCancel", node);
-  Object.assign(own, { files: new FileList(next), dirty: true });
+  Object.assign(own, { files: new FileList(next), dirty: Symbol() });
   view.stale = true;
   if (controls(node, "value")) view.restore.add(node);
   emit("onInput", node);

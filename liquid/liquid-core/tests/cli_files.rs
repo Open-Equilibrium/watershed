@@ -313,3 +313,15 @@ fn an_agent_neither_imports_nor_exports_what_its_role_does_not_let_it_read() {
     assert_eq!(refused.unwrap_err().code, "limit");
     assert_eq!(desk.w.proposals().unwrap().len(), 1);
 }
+
+#[test]
+fn matching_uses_the_mapped_column() {
+    let mut d = desk();
+    let name = d.name();
+    let args = json!({"into": "Costs", "same": name, "map": [format!("Item={name}")]});
+    d.import(&[("May.csv", "Item,Amount\nRent,980\n")], args)
+        .unwrap();
+    let rows = d.rows("Costs");
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["Amount"], 980.0);
+}

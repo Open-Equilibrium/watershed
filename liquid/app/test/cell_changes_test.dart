@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/rust/api/media.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
@@ -19,8 +20,10 @@ import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/table_data.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show query;
 
+import 'automations_test.dart' show addAutomation;
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart' show pasteInto;
 
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 
@@ -220,6 +223,67 @@ void main() {
     ),
   );
 
+  testWidgets('a delayed clear keeps a later edit until retry', (tester) async {
+    await show(tester);
+    await tap(tester, inTable('name', 'r2'));
+    await tap(tester, inTable('name'));
+    hold();
+    await key(tester, .backspace);
+    elsewhere('theirs');
+    await release(tester);
+    expect(stored('name'), 'theirs');
+    expect(await leave(tester), isFalse);
+    await tap(tester, offered('Try again'));
+    expect(stored('name'), isNull);
+  });
+
+  testWidgets('a second window changing back still counts as a write', (
+    tester,
+  ) async {
+    await show(tester);
+    final original = stored('name')! as String;
+    await edit(tester, 'name');
+    await tester.enterText(editor, 'mine');
+    elsewhere('theirs');
+    elsewhere(original);
+    await tester.pumpAndSettle();
+    await key(tester, .tab);
+    expect(stored('name'), original);
+    expectOne(offered('Try again'));
+  });
+
+  testWidgets('combined review grid preserves the later stored value', (
+    tester,
+  ) async {
+    await show(tester);
+    await edit(tester, 'name');
+    await tester.enterText(editor, 'mine');
+    hold();
+    await key(tester, .tab);
+    elsewhere('theirs');
+    expect(stored('name'), 'theirs');
+    await release(tester);
+    expect(stored('name'), 'theirs');
+    expectOne(offered('Try again'));
+    expect(await leave(tester), false);
+    await tap(tester, offered('Try again'));
+    expect(stored('name'), 'mine');
+  });
+
+  testWidgets('combined review grid keeps refused text before closing', (
+    tester,
+  ) async {
+    await show(tester);
+    await edit(tester, 'name');
+    await tester.enterText(editor, 'mine');
+    kit.core.refuseNext = 1;
+    await key(tester, .tab);
+    expect(stored('name'), isNot('mine'));
+    expect(await leave(tester), false);
+    await tap(tester, offered('Try again'));
+    expect(stored('name'), 'mine');
+  });
+
   testWidgets('review long conflict keeps recovery buttons reachable', (
     tester,
   ) async {
@@ -407,6 +471,22 @@ void main() {
     });
   }
 
+  for (final fail in [false, true]) {
+    testWidgets('review saves two grid edits refused=$fail', (tester) async {
+      await show(tester);
+      hold();
+      for (final text in ['one', 'two']) {
+        await edit(tester, 'name');
+        await tester.enterText(editor, text);
+        await key(tester, .tab);
+      }
+      if (fail) kit.core.refuseNext = 1;
+      await release(tester);
+      expect(stored('name'), 'two');
+      expect(await leave(tester), isTrue);
+    });
+  }
+
   testWidgets('a later edit survives a failed write to the same cell', (
     tester,
   ) async {
@@ -421,6 +501,168 @@ void main() {
     await release(tester);
     expect(stored('name'), 'second');
     expect(await left, isTrue);
+  });
+
+  for (final gone in ['row', 'field']) {
+    testWidgets('delete $gone', (tester) async {
+      await show(tester);
+      cardOpen.value = false;
+      await tester.pumpAndSettle();
+      await edit(tester, 'name');
+      await tester.enterText(editor, 'lost draft');
+      hold();
+      await key(tester, .tab);
+      if (gone == 'row') {
+        kit.change(mutation(.removeRow, block: table(), row: kit.id('r1')));
+      } else {
+        kit.change(
+          mutation(.removeField, block: table(), field: kit.id('name')),
+        );
+      }
+      await release(tester);
+      expect(stored('cost', 'r2'), isNull);
+      final blocked = await leave(tester);
+      await tester.pumpAndSettle();
+      final draft = find.textContaining('lost draft', findRichText: true);
+      expect(
+        (blocked, draft.evaluate().isNotEmpty, unsaved.evaluate().length),
+        (false, true, 1),
+      );
+      await tap(tester, offered('Discard change'));
+      expect(await leave(tester), isTrue);
+    });
+  }
+
+  testWidgets('foreign before two saves', (tester) async {
+    await show(tester);
+    hold();
+    for (final text in ['one', 'two']) {
+      await edit(tester, 'name');
+      await tester.enterText(editor, text);
+      await key(tester, .tab);
+    }
+    elsewhere('theirs');
+    await release(tester);
+    expect(
+      (stored('name'), typed(tester), await leave(tester)),
+      ('theirs', 'two', false),
+    );
+    await tap(tester, offered('Try again'));
+    expect(stored('name'), 'two');
+  });
+
+  for (final gridFirst in [true, false]) {
+    testWidgets(
+      'Undo and Redo follow both editors with grid first $gridFirst',
+      (tester) async {
+        await show(tester);
+        hold();
+        for (final grid in [gridFirst, !gridFirst]) {
+          if (grid) {
+            await edit(tester, 'name');
+            await tester.enterText(editor, 'grid');
+            await tap(tester, inTable('name', 'r2'));
+          } else {
+            await tester.enterText(cardText, 'card');
+            await submitField(tester);
+          }
+        }
+        await release(tester);
+        final last = gridFirst ? 'card' : 'grid';
+        expect(
+          (stored('name'), typed(tester), await leave(tester)),
+          (last, last, true),
+        );
+        await kit.workspace.undo();
+        await tester.pumpAndSettle();
+        expect(stored('name'), gridFirst ? 'grid' : 'card');
+        await kit.workspace.undo();
+        await tester.pumpAndSettle();
+        expect(stored('name'), 'Row 1');
+        await kit.workspace.redo();
+        await kit.workspace.redo();
+        await tester.pumpAndSettle();
+        expect(stored('name'), last);
+      },
+    );
+  }
+  for (final agent in [true, false]) {
+    testWidgets(
+      "a grid edit keeps a later write by an ${agent ? 'agent' : 'Automation'}",
+      (tester) async {
+        await show(tester);
+        if (agent) {
+          kit.core.allowAgent();
+        } else {
+          final id = addAutomation(
+            kit,
+            'Change',
+            trigger: BridgeTrigger(
+              kind: .fieldChanged,
+              table: table(),
+              field: kit.id('cost'),
+            ),
+            steps: [
+              BridgeStep(
+                kind: .set_,
+                field: kit.id('name'),
+                value: cell(.text, text: 'outside'),
+                cells: const [],
+              ),
+            ],
+          );
+          kit.core.switchTo(id, on: true);
+        }
+        await tester.pumpAndSettle();
+        await edit(tester, 'name');
+        await tester.enterText(editor, 'mine');
+        if (agent) {
+          kit.core.agent('row set', {
+            'table': table(),
+            'rows': [kit.id('r1')],
+            'set': ['Name=outside'],
+          });
+        } else {
+          kit.core.now(
+            (b) => b.apply(
+              mutation: mutation(
+                .setCell,
+                block: table(),
+                row: kit.id('r1'),
+                field: kit.id('cost'),
+                cell: cell(.number, number: 8),
+              ),
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+        expect(stored('name'), 'outside');
+        await key(tester, .tab);
+        expect((stored('name'), await leave(tester)), ('outside', false));
+      },
+    );
+  }
+
+  testWidgets('reopen table after refusal', (tester) async {
+    await show(tester);
+    cardOpen.value = false;
+    await tester.pumpAndSettle();
+    await edit(tester, 'name');
+    await tester.enterText(editor, 'unwritten');
+    hold();
+    await key(tester, .tab);
+    elsewhere('stored');
+    await release(tester);
+    final original = kit.workspace.open.value!;
+    kit.workspace.open.value = null;
+    await tester.pumpAndSettle();
+    expect(await leave(tester), false);
+    kit.workspace.open.value = original;
+    await tester.pumpAndSettle();
+    expect(shown(tester, 'name'), 'unwritten');
+    expect(stored('name'), 'stored');
+    await tap(tester, offered('Try again'));
+    expect((stored('name'), await leave(tester)), ('unwritten', true));
   });
 
   testWidgets('a conflicting edit shows the stored value before retry', (
@@ -542,6 +784,19 @@ void main() {
     expect((stored('state'), shown(tester, 'state')), ('open', 'open'));
   });
 
+  testWidgets('a refused option shows the stored choice until retry', (
+    tester,
+  ) async {
+    await show(tester);
+    await choose(tester, 'Open');
+    kit.core.refuseNext = 1;
+    await choose(tester, 'Shut');
+    expect(shown(tester, 'state'), 'open');
+    expect(await leave(tester), isFalse);
+    await tap(tester, offered('Try again'));
+    expect(stored('state'), 'shut');
+  });
+
   testWidgets('a number that does not fit keeps Liquid open', (tester) async {
     await show(tester);
     final cost = inside(card, find.byType(TextField)).last;
@@ -574,6 +829,17 @@ void main() {
       expect(stored('due'), how == 'Escape' ? null : '2026-11-15');
     });
   }
+
+  testWidgets('Paste from the menu fills a card date before commit', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, pickIn('due'));
+    final date = inside(find.byType(DatePicker), find.byType(TextField));
+    await pasteInto(tester, date, '2026-11-15', fromMenu: true);
+    await key(tester, .enter);
+    expect(stored('due'), '2026-11-15');
+  }, variant: TargetPlatformVariant.only(.linux));
 
   for (final typed in [false, true]) {
     testWidgets('a time zone is chosen ${typed ? 'by typing' : 'by mouse'}', (

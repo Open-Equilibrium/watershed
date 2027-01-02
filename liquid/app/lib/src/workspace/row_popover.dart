@@ -12,7 +12,6 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import 'agent_review.dart';
-import 'cell_values.dart';
 import 'joined_data.dart';
 import 'lookup.dart';
 import 'move_rows.dart';
@@ -48,7 +47,7 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
   String? _excerpt;
   final _titleKey = GlobalKey();
   String? get _id => widget.row?.id ?? widget.adding?.created;
-  BridgeCell? _before;
+  (int, BridgeCell?)? _before;
 
   @override
   void initState() {
@@ -167,11 +166,11 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
           _before = null;
           final id = row?.id ?? adding?.created;
           final current = prior();
-          final expected = current == null ? from : current.cell;
+          final expected = current == null ? from?.$2 : current.cell;
           if (id == null) {
             pending.title(adding!, field, text);
           } else if (from != null && text != (expected?.text ?? '')) {
-            await data.saveTyped(id, field, text, from);
+            await data.saveTyped(id, field, text, from.$1);
           }
           return true;
         },
@@ -199,7 +198,7 @@ class _RowPopoverState() extends State<RowPopover> with Owns {
                 _before = null;
                 pending.title(adding!, field, typed);
               } else {
-                _before ??= prior()?.original ?? value ?? emptyValue;
+                _before ??= (pending.version(row), value);
               }
             },
             onSubmitted: (_) => _focus.requestFocus(),

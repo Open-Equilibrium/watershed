@@ -22,14 +22,17 @@ import 'lookup.dart';
 import 'media_block.dart';
 import 'pending_values.dart';
 import 'paste.dart';
-import 'same_content.dart';
 import 'table_cells.dart';
 import 'table_data.dart';
 import 'value_picker.dart';
 
+class _Pick() {
+  KeyEventResult Function(KeyEvent)? keys;
+  List<KeyEvent>? navigation = [];
+}
+
 class CellSelection({
   required final BridgeRow? Function(int index) rowAt,
-  required final BridgeRow? Function(String id) rowNamed,
   required final int Function() rowCount,
   required final List<BridgeField> Function() fields,
   required final TableData? Function(BridgeRow row) dataOf,
@@ -45,15 +48,11 @@ class CellSelection({
   required final Future<void> Function(BridgeMedia file) save,
   required final bool Function(KeyEvent event, Command command) pressed,
   required final bool Function() hasNew,
+  required final TextEditingController? Function() naming,
   required final void Function(String? row, int field) insertBelow,
   required final PendingValues pending,
   required final String Function() table,
-  required final Future<String?> Function(
-    BridgeField field,
-    UnsentText entry,
-    int? next,
-  )
-  saveNew,
+  required final Future<String?> Function(UnsentText entry, int? next) saveNew,
   required final void Function(String row) removeRow,
   required final void Function(String row, {bool aside}) openRow,
   required final void Function(BridgeRow row) openAgent,
@@ -90,12 +89,11 @@ class CellSelection({
   bool get entered => _entered && selected == null;
   var editing = false;
 
-  var picking = false;
+  _Pick? _pick;
+  bool get picking => _pick != null;
 
   var explaining = false;
   final pickText = EntryText();
-
-  KeyEventResult Function(KeyEvent event)? pickKeys;
 
   KeyEventResult? Function(KeyEvent event)? rangeKeys;
 
@@ -216,9 +214,11 @@ class CellSelection({
     if (target case (final row, final field, final cell)) {
       if (field.kind.picked) return _startPick('');
       if (!field.kind.typed) return;
+      final held = pending.refusal(row.table ?? table(), row.id, field.id);
       _startEdit(
-        _unwritten[(rowKey(row), field.id)]?.text ??
-            typedText(field, cell, numbers),
+        cell == null && held?.formula != null
+            ? held!.formula!
+            : typedText(field, cell, numbers),
       );
     }
   }
@@ -244,8 +244,6 @@ class CellSelection({
   ) async => field.kind == .file
       ? await dataOf(row)?.addFiles(row.id, field.id, sources)
       : null;
-
-  final _unwritten = <(String, String), ({String text, BridgeCell? over})>{};
 
   Future<void> addPickedFiles() async {
     final target = this.target;
@@ -290,12 +288,33 @@ class CellSelection({
       if (typed.isEmpty) typed = shown;
     }
     pickText.begin(typed, edited: edited);
-    picking = true;
+    final pick = _pick = _Pick();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_disposed || _pick != pick) return;
+      final navigation = pick.navigation!;
+      pick.navigation = null;
+      if (navigation.isEmpty ||
+          pick.keys == null ||
+          !cellsFocus.hasPrimaryFocus) {
+        return;
+      }
+      final current = target;
+      if (current != null &&
+          current.$1.table == _edited?.$1.table &&
+          current.$1.id == _edited?.$1.id &&
+          current.$2.id == _edited?.$2.id &&
+          current.$2.kind == _edited?.$2.kind) {
+        for (final event in navigation) {
+          if (_pick != pick) break;
+          pick.keys?.call(event);
+        }
+      }
+    });
     _changed();
   }
 
   bool enterDay({bool stay = true, bool confirm = false}) {
-    if (target case (final row, final field, _)) {
+    if (_edited case (final row, final field, _)) {
       final data = dataOf(row);
       if (pickText.text == _openedDay &&
           (!confirm || _openedDay != data?.shownDay(target?.$3))) {
@@ -306,6 +325,7 @@ class CellSelection({
         row,
         field,
         pickText,
+        from: pending.version(row),
         confirm: confirm,
         onFound: (typed) => _type(row, field, typed),
       );
@@ -326,7 +346,7 @@ class CellSelection({
 
   void closePick({bool stay = true}) {
     if (!picking) return;
-    picking = false;
+    _pick = null;
     _edited = null;
     error = null;
     _changed();
@@ -417,10 +437,18 @@ class CellSelection({
     if (!editing && !date) return;
     final draft = date ? pickText : edit;
     if (!draft.edited) return;
-    pending.keep(
-      UnsentText(_edited?.$1.table ?? table(), draft.text, _edited?.$3)
-        ..refusal = reason,
-    );
+    final held = onNew
+        ? (_entry..text = draft.text)
+        : UnsentText(
+            draftAt(
+              _edited?.$1.table ?? table(),
+              row: _edited?.$1.id,
+              field: _edited?.$2.id ?? _fieldId,
+            ),
+            draft.text,
+            revision: pending.version(_edited?.$1),
+          );
+    pending.keep(held..refusal = reason);
     report(reason);
   }
 
@@ -431,7 +459,7 @@ class CellSelection({
     selected = null;
     onPlaced?.call();
     editing = false;
-    picking = false;
+    _pick = null;
     explaining = false;
     _edited = null;
     error = null;
@@ -446,8 +474,7 @@ class CellSelection({
     editVersion++;
     _edited = target;
     if (onNew) edit.begin(text, edited: text.isNotEmpty);
-    if (_edited case (final row, final field, final cell)) {
-      _unwritten.remove((rowKey(row), field.id));
+    if (_edited case (_, final field, final cell)) {
       edit.begin(text, edited: text != typedText(field, cell, numbers));
     }
     final (row, field) = selected!;
@@ -462,46 +489,33 @@ class CellSelection({
 
   PendingRow? _following;
   Future<String?>? get following => _following?.id;
-  UnsentText? _retry;
+  late UnsentText _entry;
   int editVersion = 0;
 
   UnsentText? get refused => onNew && !editing && _following == null
-      ? pending.drafts
-            .where(
-              (entry) =>
-                  entry.place == (table(), _fieldId) && entry.refusal != null,
-            )
-            .firstOrNull
+      ? pending.refusedAt(draftAt(table(), field: _fieldId))
       : null;
 
   bool commit({required bool stay, int? next}) {
     final target = _edited;
     if (onNew && edit.text.trim().isNotEmpty) {
-      final field = fields()[selected!.$2];
-      final row = _retry?.target ?? _following ?? PendingRow();
-      final entry = UnsentText(
-        (table(), field.id),
-        edit.text,
-        _following == null ? _retry?.from : row.cells[field.id] ?? emptyValue,
-        target: row,
-      );
+      final entry = _entry..text = edit.text;
+      final row = entry.target ??= PendingRow();
       pending.drafts.add(entry);
-      final saving = saveNew(field, entry, next).then(
+      final saving = saveNew(entry, next).then(
         (row) {
           pending.drafts.remove(entry);
           return row;
         },
         onError: (Object problem) {
           entry.refusal = '$problem';
-          if (!_disposed) _changed();
+          pending.keep(entry);
+          _changed();
           return null;
         },
       );
-      if (entry.from == null) row.id = saving;
-      if (next != null && next >= 0 && next < fields().length) {
-        _place(rowCount(), next);
-        _following = row;
-      }
+      if (entry.revision == null) row.id = saving;
+      if (next != null) _following = row;
     }
     if (next == null) _following = null;
     if (target == null || !edit.edited) {
@@ -515,14 +529,16 @@ class CellSelection({
       _endEdit(stay: stay);
       return true;
     }
-    final cell = typedValue(field.kind, typed, numbers, days);
+    final cell = typedValue(field, typed, numbers, days);
     if (cell == null) {
       error = misfit(field.kind, typed);
       _changed();
       if (stay) editFocus.requestFocus();
       return false;
     }
-    _write(row, field, cell);
+    dataOf(row)
+        ?.saveTyped(row.id, field, typed, pending.version(row), value: cell)
+        .ignore();
     _endEdit(stay: stay);
     return true;
   }
@@ -542,8 +558,6 @@ class CellSelection({
       onError: (Object problem) {
         final refusal = 'Liquid did not write “$typed”: $problem';
         if (_disposed) return report(refusal);
-        final now = rowNamed(at.$1) ?? row;
-        _unwritten[at] = (text: typed, over: cellOf(now, at.$2));
         if (origin case (final r, final c)
             when inputs?.value == before &&
                 cellsFocus.hasFocus &&
@@ -594,18 +608,8 @@ class CellSelection({
         (field.kind != .agent || cell.kind != .empty)) {
       return;
     }
-    dataOf(row)?.setCell(row.id, field.id, cell).ignore();
+    dataOf(row)?.replace(row, field.id, cell).ignore();
   }
-
-  void read(int? Function(String row) rowIndex) => _unwritten.removeWhere((
-    at,
-    kept,
-  ) {
-    final index = rowIndex(at.$1);
-    final row = index == null ? null : rowAt(index);
-    return row != null &&
-        !sameContent(cellOf(row, at.$2) ?? emptyValue, kept.over ?? emptyValue);
-  });
 
   KeyEventResult _editKey(FocusNode _, KeyEvent event) {
     if (event is KeyUpEvent || !edit.value.composing.isCollapsed) {
@@ -628,12 +632,15 @@ class CellSelection({
         }
       case .tab:
         final back = HardwareKeyboard.instance.isShiftPressed;
-        if (onNew) {
-          commit(stay: true, next: selected!.$2 + (back ? -1 : 1));
-        } else if (commit(stay: true)) {
-          _tab(back: back);
-        }
+        final next = onNew ? selected!.$2 + (back ? -1 : 1) : null;
+        if (commit(stay: true, next: next)) _tab(back: back);
       case .escape:
+        if (_edited case (final row, final field, _)) {
+          final at = (table: row.table ?? table(), row: row.id);
+          if (pending.refusal(at.table, at.row, field.id)?.formula != null) {
+            pending.discard(at, field.id);
+          }
+        }
         editVersion++;
         _endEdit(stay: true);
       default:
@@ -648,27 +655,31 @@ class CellSelection({
     if ((editing || picking) && (keys.isControlPressed || keys.isMetaPressed)) {
       return .ignored;
     }
-    if (picking) {
-      if (pickKeys?.call(event) == .handled) {
-        return .handled;
+    if (_pick case final pick?) {
+      if (pick.keys?.call(event) == .handled) return .handled;
+      if (pick.keys == null) {
+        switch (event.logicalKey) {
+          case .escape:
+            closePick();
+            return .handled;
+          case .tab:
+            tabFromPick(keys.isShiftPressed);
+            return .handled;
+          case .arrowDown || .arrowUp || .home || .end
+              when !keys.isShiftPressed && !keys.isAltPressed:
+            pick.navigation?.add(event);
+            return .handled;
+        }
       }
-      final typed = event.character;
-      if (typed == null || !_printable(typed)) return .ignored;
-      pickText.value = textAtEnd(pickText.text + typed);
-      return .handled;
+      final result = beforeFrame(pickText, event);
+      if (result == .handled) pick.navigation?.clear();
+      return result;
     }
     if (editing) {
       if (_editKey(editFocus, event) == .handled) {
         return .handled;
       }
-      if (event.logicalKey == .backspace && edit.value.composing.isCollapsed) {
-        edit.value = textAtEnd(edit.text.characters.skipLast(1).toString());
-        return .handled;
-      }
-      final typed = event.character;
-      if (typed == null || !_printable(typed)) return .ignored;
-      edit.value = textAtEnd(edit.text + typed);
-      return .handled;
+      return beforeFrame(edit, event);
     }
     if (_letters.takes(event)) return .skipRemainingHandlers;
     if (rangeKeys?.call(event) case final done?) return done;
@@ -754,7 +765,7 @@ class CellSelection({
       default:
         final typed = event.character;
         if (typed == null ||
-            !_printable(typed) ||
+            !printableKey(typed) ||
             keys.isControlPressed ||
             keys.isMetaPressed) {
           return .ignored;
@@ -774,8 +785,9 @@ class CellSelection({
       selected == null && hasNew() && rowCount() == 0 && fields().isNotEmpty;
 
   bool _opens(String typed) {
-    if (editing) {
-      edit.value = textAtEnd(edit.text + typed);
+    final input = naming() ?? (editing ? edit : null);
+    if (input != null) {
+      input.value = textAtEnd(input.text + typed);
       return true;
     }
     if (_emptyGrid) _select(0, 0);
@@ -783,9 +795,14 @@ class CellSelection({
       final kind = fields()[selected!.$2].kind;
       if (!kind.typed && kind != .date && kind != .select) return false;
       final draft = typed.isEmpty ? refused : null;
-      _retry = draft;
       if (draft != null) pending.drafts.remove(draft);
-      _startEdit(draft?.text ?? typed);
+      _entry = UnsentText(
+        draftAt(table(), field: _fieldId),
+        draft?.text ?? typed,
+        target: draft?.target ?? _following,
+        revision: _following == null ? draft?.revision : pending.latest,
+      );
+      _startEdit(_entry.text);
       if (draft != null) refuse(draft.refusal!);
       return true;
     }
@@ -801,11 +818,6 @@ class CellSelection({
     return true;
   }
 
-  static bool _printable(String typed) =>
-      typed.isNotEmpty &&
-      typed.codeUnitAt(0) >= 0x20 &&
-      typed.codeUnitAt(0) != 0x7f;
-
   void _move(int rows, int columns) {
     final (row, field) = selected!;
     _select(
@@ -818,9 +830,16 @@ class CellSelection({
     final (row, field) = selected!;
     final width = fields().length;
     var (next, at) = (row, field + (back ? -1 : 1));
+    if (at >= width && onNew && _following != null) {
+      _following = null;
+      return _select(row, 0);
+    }
     if (at >= width) (next, at) = (row + 1, 0);
     if (at < 0) (next, at) = (row - 1, width - 1);
-    if (next < 0 || next >= rowCount() + (hasNew() ? 1 : 0)) return;
+    if (next < 0 || next >= rowCount() + (hasNew() ? 1 : 0)) {
+      _following = null;
+      return;
+    }
     _select(next, at);
   }
 
@@ -898,7 +917,8 @@ class _PickedCellState() extends State<PickedCell> {
   Widget build(BuildContext context) {
     final cells = widget.cells;
     final target = cells.target;
-    if (!cells.picking || target == null) return widget.child;
+    final pick = cells._pick;
+    if (pick == null || target == null) return widget.child;
     final (row, field, _) = target;
     if (field.kind == .file) {
       final files = cells.pickedFiles;
@@ -906,13 +926,14 @@ class _PickedCellState() extends State<PickedCell> {
         height: FilesPicker.heightFor(files.length),
         onClose: cells.leavePick,
         menu: (context) => FilesPicker(
+          key: ObjectKey(pick),
           files: cells.pickedFiles,
           onSave: (file) => unawaited(cells.save(file)),
           onRemove: cells.removeFile,
           onAdd: () => unawaited(cells.addPickedFiles()),
           onClose: cells.closePick,
           onTab: cells.tabFromPick,
-          onKeys: (keys) => cells.pickKeys = keys,
+          onKeys: (keys) => pick.keys = keys,
         ),
         child: widget.child,
       );
@@ -924,6 +945,8 @@ class _PickedCellState() extends State<PickedCell> {
       height: ValuePicker.heightFor(field, mark),
       onClose: cells.leavePick,
       menu: (_) => ValuePicker(
+        key: ObjectKey(pick),
+        version: cells.pending.version(cells._edited?.$1),
         data: data,
         row: row,
         field: field,
@@ -932,7 +955,7 @@ class _PickedCellState() extends State<PickedCell> {
         onEnter: (_, _) => cells.enterDay(confirm: true),
         onClose: cells.closePick,
         onTab: cells.tabFromPick,
-        onKeys: (keys) => cells.pickKeys = keys,
+        onKeys: (keys) => pick.keys = keys,
       ),
       child: TextFieldTapRegion(child: widget.child),
     );

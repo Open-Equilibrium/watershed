@@ -4,7 +4,7 @@ use crate::database_query::search_rows;
 use crate::paste_fit::{Column, Fit, Orders};
 use crate::store::Store;
 use crate::table_paste::numbered_name;
-use crate::table_range::{own_given, unique_name};
+use crate::table_range::{own_given, unique_name, writable};
 use crate::values::{holds_values, join_names, split_names};
 use crate::{
     Actor, Applied, BlockId, Cell, Error, Field, FieldChange, FieldId, FieldKind, FoundKind, Given,
@@ -450,7 +450,7 @@ impl<S: Store> Workspace<S> {
         let TypedCell { table, row, .. } = typed;
         let database = self.database(table)?.ok_or(Error::NotFound)?;
         let field = database.field(&typed.field)?;
-        if !field.found || field.kind == FieldKind::File {
+        if !field.found || !writable(field.kind) || field.kind == FieldKind::File {
             return Err(Error::WrongKind);
         }
         let (_, index) = self.table_index(table)?;
@@ -466,6 +466,9 @@ impl<S: Store> Workspace<S> {
         let alone = others().next().is_none();
         let given = Given::text(typed.text.clone());
         let orders = Orders::of(&[&given], region);
+        let given = region
+            .percent_input(field, &given, orders.number)
+            .unwrap_or(given);
         let read =
             |found: &FoundKind| read_as(&given, (found.kind, &found.format), &orders, region);
         let text = given.filled();
@@ -483,7 +486,10 @@ impl<S: Store> Workspace<S> {
                 (Some(change), Cell::Empty)
             }
             (Some(_), _) if alone => {
-                let found = find_kind(std::slice::from_ref(&given), region, &[]);
+                let found = match text.and_then(|text| region.tick(text)) {
+                    Some(crate::typed_text::Tick::Mark) => FieldKind::Text.into(),
+                    _ => find_kind(std::slice::from_ref(&given), region, &[]),
+                };
                 let cell = read(&found);
                 let same = found.kind == field.kind && found.format == field.format;
                 let change = (!same).then(|| change_of(field, found, String::new()));
@@ -545,6 +551,15 @@ impl<S: Store> Workspace<S> {
         origin: Origin,
         tables: Vec<TableChange>,
     ) -> Result<Applied, Error> {
+        if self.range_version != 0 && self.range_version != self.edit_revision() {
+            for table in &tables {
+                for row in table.rows.iter().filter(|row| !row.added) {
+                    for (field, _) in &row.cells {
+                        self.check_cell_edit(self.range_version, &table.table, &row.row, field)?;
+                    }
+                }
+            }
+        }
         self.apply(Request {
             actor,
             origin,

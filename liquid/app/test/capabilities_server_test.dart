@@ -85,6 +85,62 @@ void main() {
     await _tap(tester, find.text(item));
   }
 
+  testWidgets('an unanswered host makes set usage unknown', (tester) async {
+    await open(tester, arrange: () => kit.links.following[build] = kit.mine);
+    final threads = kit.connected.versions.threadsWith;
+    kit.links.threadsOn[build] = {'hiring': 2};
+    expect(await tester.runAsync(() => threads('hiring')), 2);
+    kit.links.hosts[build]!.readSetsError = 'host busy';
+    expect(await tester.runAsync(() => threads('hiring')), isNull);
+  });
+
+  testWidgets('an offline package update cannot change its replacement', (
+    tester,
+  ) async {
+    await open(tester, text: _pinned, found: [_found()]);
+    expectOne(find.text('Update'));
+    kit.links.reach(null, online: false);
+    await settle(tester);
+    final replacement = _pinned.replaceFirst(
+      '@acme/github@',
+      '@acme/github-cli@',
+    );
+    kit.core.setCode(_id, replacement);
+    await kit.connected.state.load();
+    await settle(tester);
+    expect(saved(), replacement);
+    expectNone(find.text('Keep'));
+    expectNone(find.text('Update'));
+  });
+
+  testWidgets('the update shown matches the command kept', (tester) async {
+    final text = _pinned.replaceFirst('1.4.2"]', '1.4.2", "--api", "1.4.2"]');
+    await open(tester, text: text, found: [_found()]);
+    final preview = tester
+        .widget<SelectableText>(find.byKey(const Key('server update')))
+        .textSpan!
+        .toPlainText();
+    await _tap(tester, find.text('Keep'));
+    expect(saved(), text.replaceFirst('1.4.2', '1.5.0'));
+    expect(preview, ServerConfig.read(saved())!.line);
+  });
+
+  testWidgets('a command draft cannot become a URL', (tester) async {
+    await open(tester, text: _pinned);
+    await tester.enterText(_target, 'gh mcp');
+    const remote = '{"url":"https://example.org/mcp"}';
+    kit.core.setCode(_id, remote);
+    await kit.connected.state.load();
+    await settle(tester);
+    expect(saved(), remote);
+    await tester.testTextInput.receiveAction(.done);
+    await settle(tester);
+    expect(saved(), remote);
+    await _tap(tester, inSidebar('budget-check'));
+    await _tap(tester, inSidebar('github'));
+    expect(tester.widget<TextField>(_target).controller!.text, 'gh mcp');
+  });
+
   testWidgets('a server’s command is edited in a form that keeps every key it '
       'does not show, and only a finished line is saved', (tester) async {
     await open(tester, text: _slower);
@@ -171,6 +227,27 @@ void main() {
     await settle(tester);
     expectNone(find.text('1 error'));
     expectOne(_code);
+  });
+
+  testWidgets('restoring the saved command withdraws the refused edit', (
+    tester,
+  ) async {
+    await open(tester);
+    String line() => tester.widget<TextField>(_target).controller!.text;
+    final original = line();
+    kit.core.failures['capabilities_set_code_text'] = 'locked';
+    await type(tester, 'gh mcp');
+    expect(saved(), githubJson);
+    kit.core.failures.clear();
+    await type(tester, original);
+    await _tap(tester, inSidebar('budget-check'));
+    await _tap(tester, inSidebar('github'));
+    final shown = line();
+    await _tap(tester, _target);
+    FocusManager.instance.primaryFocus!.unfocus();
+    await settle(tester);
+    expect((shown, saved()), (original, githubJson));
+    expect(await kit.connected.state.workspace.mayClose(() {}), isTrue);
   });
 
   testWidgets('a command that could not be saved stays typed, and ⏎ tries '

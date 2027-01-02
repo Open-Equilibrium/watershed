@@ -187,6 +187,13 @@ fn ask(port: i64, asked: &[u8]) -> Result<Value, String> {
     let state = state.ok_or("the Workspace is closed")?;
     let life = locked(&state).life.clone();
     let workspace = LiquidWorkspace::shared(state, life);
+    if asked.contains_key("window") {
+        return Ok(json!(
+            rust_auto_opaque_encode::<_, MoiArc<_>>(workspace)
+                .sse_encode_raw()
+                .0
+        ));
+    }
     if let Some(day) = asked.remove("week") {
         let day = day.as_i64().ok_or("no day")?;
         state_of(&workspace.inner)?.workspace.begin_weeks(day);

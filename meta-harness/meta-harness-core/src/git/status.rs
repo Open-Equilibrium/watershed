@@ -133,7 +133,12 @@ impl Git {
                         local = event["local"].take();
                         remote = event["remote"].take();
                     }
-                    Some("localUpdated") => local = event["local"].take(),
+                    Some("localUpdated") => {
+                        if local["refName"] != event["local"]["refName"] {
+                            remote = Value::Null;
+                        }
+                        local = event["local"].take();
+                    }
                     Some("remoteUpdated") => remote = event["remote"].take(),
                     _ => continue,
                 }

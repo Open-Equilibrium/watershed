@@ -1,6 +1,11 @@
 part of 'table_block.dart';
 
-typedef _Picked = ({CellRange range, List<String> fields, RowPicture picture});
+typedef _Picked = ({
+  CellRange range,
+  List<String> fields,
+  RowPicture picture,
+  int version,
+});
 
 typedef _Send = Future<BridgePastedCells> Function(
   LiquidWorkspace workspace,
@@ -43,6 +48,8 @@ extension _TableBlockRange on _TableBlockState {
     List<BridgeRowId> rows,
     List<BridgeField> fields, [
     List<BridgeQuery> queries = const [],
+    int version = 0,
+    bool copying = false,
   ]) {
     final joined = _joinedNow;
     final tables = [
@@ -57,7 +64,9 @@ extension _TableBlockRange on _TableBlockState {
             table: table.id,
             fields: [
               for (final field in fields)
-                joined.nativeOf(table.id, field.id)?.id,
+                copying && field.id == tableColumn
+                    ? tableColumn
+                    : joined.nativeOf(table.id, field.id)?.id,
             ],
           ),
     ];
@@ -65,6 +74,7 @@ extension _TableBlockRange on _TableBlockState {
       for (final (index, table) in tables.indexed) table.table: index,
     };
     return BridgeCellRange(
+      version: version,
       queries: queries,
       tables: tables,
       rows: [
@@ -86,6 +96,7 @@ extension _TableBlockRange on _TableBlockState {
         field.id,
     ],
     picture: _rows.picture(_lastRead),
+    version: _state.pendingValues.version(_rows.at(range.top)),
   );
 
   List<BridgeField> _fieldsOf(_Picked picked) => [
@@ -97,12 +108,13 @@ extension _TableBlockRange on _TableBlockState {
   Future<BridgeCellRange> _cellsIn(
     _Picked picked, {
     bool remember = false,
+    bool copying = false,
   }) async {
     final CellRange(:top, :height) = picked.range;
     final (:ids, :queries) = await picked.picture.span(top, height);
     if (!mounted || ids.length != height) throw changedRows();
     if (remember) _rows.remember(picked.picture, top, ids);
-    return _rangeOver(ids, _fieldsOf(picked), queries);
+    return _rangeOver(ids, _fieldsOf(picked), queries, picked.version, copying);
   }
 
   Future<void> _work(
@@ -125,7 +137,7 @@ extension _TableBlockRange on _TableBlockState {
     cut ? 'Cutting…' : 'Copying…',
     (picked, write) async {
       final fields = _fieldsOf(picked);
-      final cells = await _cellsIn(picked);
+      final cells = await _cellsIn(picked, copying: true);
       final copied = await _state.workspace.copyCells(
         range: cells,
         names: names ? [for (final field in fields) field.name] : null,
@@ -227,11 +239,16 @@ extension _TableBlockRange on _TableBlockState {
         final BridgeCellRange cells;
         if (following == null) {
           final (:ids, :queries) = await picked.picture.span(top, size);
-          cells = _rangeOver(ids, fields, queries);
+          cells = _rangeOver(ids, fields, queries, picked.version);
         } else {
           final row = await following;
           if (row == null || size > 1) throw changedRows();
-          cells = _rangeOver([BridgeRowId(row: row)], fields);
+          cells = _rangeOver(
+            [BridgeRowId(row: row)],
+            fields,
+            const [],
+            picked.version,
+          );
         }
         final target = BridgePasteTarget(
           range: cells,
@@ -317,7 +334,7 @@ extension _TableBlockRange on _TableBlockState {
   }
 
   KeyEventResult? _rangeKey(KeyEvent event) {
-    if (_naming != null) return null;
+    if (_addingField != null) return _newNameKey(_cells.cellsFocus, event);
     if (_pickKey(event) case final done?) return done;
     if (_tab.layout != .list &&
         !widget.fullPage &&

@@ -583,7 +583,6 @@ pub(crate) fn every_row(database: &crate::Database, setup: &ChartSetup) -> RowQu
             .filters
             .iter()
             .filter_map(|filter| database_query::in_force(database, filter))
-            .filter(|filter| check_filter(database, filter).is_ok())
             .collect(),
         ..RowQuery::with_limit(usize::MAX)
     }
