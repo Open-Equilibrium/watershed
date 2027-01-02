@@ -852,3 +852,45 @@ fn an_id_says_which_field_a_condition_turns_round() {
     assert_eq!(rows["rows"].as_array().unwrap().len(), 1);
     assert_eq!(rows["rows"][0]["cells"]["Ticket"], "Door");
 }
+
+#[test]
+fn a_role_cannot_remove_or_replace_hidden_view_settings() {
+    for joined in [false, true] {
+        let mut desk = Desk::new(Template::CanEdit);
+        let page = desk.page.clone();
+        let (tasks, view) = table(&mut desk.w, &page, "Tasks");
+        let secrets = area(&mut desk.w, "Secrets");
+        let pay = table_in_area(&mut desk.w, &secrets, "Pay");
+        let rate = field(&mut desk.w, &pay, "Rate", FieldKind::Number);
+        let boss = field(&mut desk.w, &tasks, "Boss", FieldKind::Link);
+        set_field_link(&mut desk.w, &tasks, &boss, &pay);
+        let cost = field(&mut desk.w, &tasks, "Cost", FieldKind::Formula);
+        let formula = formula_change(&tasks, &cost, &format!("SUM({{{pay}.{rate}}})"));
+        apply(&mut desk.w, formula).unwrap();
+        field(&mut desk.w, &tasks, "Hours", FieldKind::Number);
+        if joined {
+            let bugs = table_in_area(&mut desk.w, &desk.area, "Bugs");
+            apply(&mut desk.w, view_tables(&page, &view, vec![tasks, bugs])).unwrap();
+        }
+        let setup =
+            json!({"view": view, "group": "Boss", "where": ["Cost:above=1"], "sort": ["Cost"]});
+        desk.liq("view set", setup).unwrap();
+        let grant = grant(Target::Area(desk.area.clone()), EDIT);
+        let narrow = role(&mut desk.w, vec![grant], vec![]);
+        allow_role(&mut desk.w, narrow);
+        let before = desk.w.view(&page, &view).unwrap().unwrap().tabs;
+        for (key, value) in [
+            ("where", json!(["Hours=1"])),
+            ("sort", json!(["Hours"])),
+            ("group", json!("Hours")),
+        ] {
+            for args in [
+                json!({"view": view, "clear": [key]}),
+                json!({"view": view, (key): value}),
+            ] {
+                assert_eq!(desk.liq("view set", args).unwrap_err().code, "denied");
+            }
+        }
+        assert_eq!(desk.w.view(&page, &view).unwrap().unwrap().tabs, before);
+    }
+}
