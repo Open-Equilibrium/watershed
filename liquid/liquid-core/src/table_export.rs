@@ -201,11 +201,10 @@ impl ExportPart {
 
 pub(crate) fn plain(field: &Field, row: &Row) -> String {
     if let Some((_, linked)) = row.links.iter().find(|(id, _)| *id == field.id) {
-        let mut names = linked.iter().map(|row| row.name.as_str());
-        return match (field.several, linked.len()) {
-            (false, 0 | 1) => names.next().unwrap_or_default().to_owned(),
-            _ => crate::values::join_names(names),
-        };
+        return crate::values::link_names(
+            field.several,
+            linked.iter().map(|row| row.name.as_str()),
+        );
     }
     match row.cell(&field.id) {
         Some(Cell::Number(number)) => numeral(*number, &field.format),

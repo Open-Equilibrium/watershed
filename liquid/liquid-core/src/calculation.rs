@@ -234,6 +234,7 @@ struct Cache {
     memo: HashMap<Key, Value>,
     visiting: HashSet<Key>,
     fields: HashMap<BlockId, Vec<Rc<Field>>>,
+    titles: HashMap<BlockId, Option<Field>>,
     parsed: HashMap<String, Option<Rc<Formula>>>,
     lines: HashMap<(PageId, BlockId), Option<Rc<[Stored]>>>,
     columns: HashSet<(BlockId, FieldId)>,
@@ -668,6 +669,35 @@ impl<'w, S: Store> Values<'w, S> {
             .cloned()
     }
 
+    fn link_value(&mut self, field: &Field, rows: &[RowId]) -> Value {
+        let Some(target) = &field.link else {
+            return Value::Blank;
+        };
+        self.uses.insert(Used::Table(target.clone()));
+        let title = self
+            .cache
+            .titles
+            .entry(target.clone())
+            .or_insert_with(|| self.workspace.database(target).ok()??.title().cloned());
+        let (Some(title), Ok((_, index))) = (title, self.workspace.database_index(target)) else {
+            return Value::Blank;
+        };
+        let names: Vec<_> = rows
+            .iter()
+            .filter_map(|id| {
+                let row = index.row(id)?;
+                let name = row
+                    .cells
+                    .get(title.id.as_str())
+                    .map(|cell| cell.text(title))
+                    .unwrap_or_default();
+                self.outside |= row.outside.is_some() && !name.is_empty();
+                Some(name)
+            })
+            .collect();
+        link_text(field, names.iter().map(String::as_str))
+    }
+
     fn field_value(&mut self, table: &BlockId, row: &RowId, field: &Field) -> Value {
         if field.kind != FieldKind::Formula {
             let Some(index) = self.index(table) else {
@@ -675,8 +705,14 @@ impl<'w, S: Store> Values<'w, S> {
             };
             let held = index.row(row);
             let cell = held.and_then(|row| row.cells.get(field.id.as_str()));
-            let value = value_of(cell, field);
             let marked = held.is_some_and(|row| row.outside.is_some());
+            let value = match cell {
+                Some(Cell::Links(rows)) => {
+                    let rows = rows.clone();
+                    self.link_value(field, &rows)
+                }
+                _ => value_of(cell, field),
+            };
             self.outside |= marked && has_text(&value);
             return value;
         }
@@ -958,8 +994,17 @@ fn source_value(cell: &str, number: bool, comma: bool) -> Value {
     }
 }
 
+pub(crate) fn link_text<'a>(field: &Field, names: impl ExactSizeIterator<Item = &'a str>) -> Value {
+    if names.len() == 0 {
+        Value::Blank
+    } else {
+        Value::Text(crate::values::link_names(field.several, names))
+    }
+}
+
 pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
     match cell {
+        None | Some(Cell::Empty) if field.kind == FieldKind::Checkbox => Value::Bool(false),
         None | Some(Cell::Empty) => Value::Blank,
         Some(Cell::Text(text)) => Value::Text(text.clone()),
         Some(Cell::Date(day)) => Value::Text(crate::zone::plain(day)),

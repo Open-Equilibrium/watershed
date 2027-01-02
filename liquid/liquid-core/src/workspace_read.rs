@@ -728,6 +728,7 @@ impl<S: Store> Workspace<S> {
         totals: &[total::FieldTotal],
     ) -> Result<bool, Error> {
         Ok(total::over_formula(database, totals)
+            || !total::formula_links(database, totals).is_empty()
             || !self
                 .gone_links(reader, table, total::links(database, totals))?
                 .none())
@@ -800,9 +801,11 @@ impl<S: Store> Workspace<S> {
         )?;
         let (_, index) = self.database_index(table)?;
         let mut rows = database_query::columns(index, database, &all, &gone, read);
-        let uses = calculation::fill(self, table, &mut rows, Some(read))?;
-        if total::links(database, &query.totals).next().is_some() {
+        let mut uses = calculation::fill(self, table, &mut rows, Some(read))?;
+        let links = total::formula_links(database, &query.totals);
+        if !links.is_empty() || total::links(database, &query.totals).next().is_some() {
             self.finish_rows(reader, table, &mut rows)?;
+            uses = also(uses, linked(&links));
         }
         let rows = database_query::matching(database, query, &Gone::default(), rows.into_iter());
         Ok((rows.into_iter().map(|(_, row)| row).collect(), uses))

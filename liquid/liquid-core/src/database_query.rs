@@ -264,6 +264,10 @@ pub(crate) trait QueryRow {
     fn stored(&self, field: &FieldId) -> Option<&Cell>;
     fn computed(&self, field: &FieldId) -> Option<&crate::Value>;
 
+    fn linked(&self, _: &FieldId) -> &[crate::LinkedRow] {
+        &[]
+    }
+
     fn value(&self, field: &FieldId) -> Option<Cow<'_, Cell>> {
         match self.computed(field) {
             Some(value) => value_cell(value).map(Cow::Owned),
@@ -278,6 +282,10 @@ pub(crate) trait QueryRow {
 
 impl<R: QueryRow> QueryRow for &R {
     const COMPUTED: bool = R::COMPUTED;
+
+    fn linked(&self, field: &FieldId) -> &[crate::LinkedRow] {
+        (**self).linked(field)
+    }
 
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         (**self).stored(field)
@@ -302,6 +310,13 @@ impl QueryRow for Indexed {
 
 impl QueryRow for Row {
     const COMPUTED: bool = true;
+
+    fn linked(&self, field: &FieldId) -> &[crate::LinkedRow] {
+        self.links
+            .iter()
+            .find(|(id, _)| id == field)
+            .map_or(&[], |(_, linked)| linked)
+    }
 
     fn stored(&self, field: &FieldId) -> Option<&Cell> {
         self.cell(field)
