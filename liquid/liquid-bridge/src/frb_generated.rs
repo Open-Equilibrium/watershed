@@ -53,7 +53,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1043905915;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1701232111;
 
 // Section: executor
 
@@ -30562,6 +30562,42 @@ fn wire__crate__api__replica__workspace_trash_key_unavailable_impl(
         },
     )
 }
+fn wire__crate__api__scheduled_tasks__zoned_task_time_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "zoned_task_time",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_zone = <String>::sse_decode(&mut deserializer);
+            let api_value = <String>::sse_decode(&mut deserializer);
+            let api_to_host = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::scheduled_tasks::zoned_task_time(
+                    api_zone,
+                    api_value,
+                    api_to_host,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 
 // Section: static_checks
 
@@ -39875,6 +39911,7 @@ impl SseDecode for crate::api::scheduled_tasks::BridgeScheduledTask {
 impl SseDecode for crate::api::scheduled_tasks::BridgeScheduledTasks {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut var_timeZone = <Option<String>>::sse_decode(deserializer);
         let mut var_tasks =
             <Vec<crate::api::scheduled_tasks::BridgeScheduledTask>>::sse_decode(deserializer);
         let mut var_mayMiss = <Vec<meta_harness_core::MissingRoutines>>::sse_decode(deserializer);
@@ -39882,6 +39919,7 @@ impl SseDecode for crate::api::scheduled_tasks::BridgeScheduledTasks {
             <Vec<crate::api::scheduled_tasks::BridgeWaitingRoutine>>::sse_decode(deserializer);
         let mut var_outside = <i64>::sse_decode(deserializer);
         return crate::api::scheduled_tasks::BridgeScheduledTasks {
+            time_zone: var_timeZone,
             tasks: var_tasks,
             may_miss: var_mayMiss,
             waiting: var_waiting,
@@ -55276,6 +55314,7 @@ fn pde_ffi_dispatcher_sync_impl(
             wire__crate__api__automation__unfinished_automation_impl(ptr, rust_vec_len, data_len)
         }
         584 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
+        586 => wire__crate__api__scheduled_tasks__zoned_task_time_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -65351,6 +65390,7 @@ impl flutter_rust_bridge::IntoIntoDart<crate::api::scheduled_tasks::BridgeSchedu
 impl flutter_rust_bridge::IntoDart for crate::api::scheduled_tasks::BridgeScheduledTasks {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         [
+            self.time_zone.into_into_dart().into_dart(),
             self.tasks.into_into_dart().into_dart(),
             self.may_miss.into_into_dart().into_dart(),
             self.waiting.into_into_dart().into_dart(),
@@ -78740,6 +78780,7 @@ impl SseEncode for crate::api::scheduled_tasks::BridgeScheduledTask {
 impl SseEncode for crate::api::scheduled_tasks::BridgeScheduledTasks {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <Option<String>>::sse_encode(self.time_zone, serializer);
         <Vec<crate::api::scheduled_tasks::BridgeScheduledTask>>::sse_encode(self.tasks, serializer);
         <Vec<meta_harness_core::MissingRoutines>>::sse_encode(self.may_miss, serializer);
         <Vec<crate::api::scheduled_tasks::BridgeWaitingRoutine>>::sse_encode(

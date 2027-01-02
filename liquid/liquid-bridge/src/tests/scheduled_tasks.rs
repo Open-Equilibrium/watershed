@@ -66,6 +66,7 @@ fn a_task_shows_hidden_characters_and_saving_it_unchanged_keeps_them() {
         }),
     };
     let mut list: BridgeScheduledTasks = ScheduledTasks {
+        time_zone: None,
         tasks: vec![task.clone()],
         may_miss: vec![MissingRoutines {
             agent: "agent-1".into(),

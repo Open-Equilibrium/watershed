@@ -182,6 +182,7 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
       context: context,
       builder: (_) => RoutineDialog(
         title: 'Edit Automation',
+        timeZone: on.timeZone,
         action: 'Save',
         task: task,
         setup: task.setup == null || entry.agent != null
@@ -443,7 +444,7 @@ class _AutomationsDialogState() extends State<AutomationsDialog> with Owns {
             label: hosted.title,
             detail: several ? _state.hostNameOf(hosted.address) : null,
             onTap: () => choose(
-              () => unawaited(showAddRoutine(context, _state.agents, hosted)),
+              () => unawaited(showAddRoutine(context, _state, hosted)),
             ),
           ),
       ];
