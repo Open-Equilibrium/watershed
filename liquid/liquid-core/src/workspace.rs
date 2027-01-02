@@ -93,7 +93,7 @@ pub struct Workspace<S: Store> {
     pub(crate) damaged: HashSet<Document>,
     pub(crate) importing: Option<crate::ImportProgress>,
     pub(crate) turn: Option<crate::AgentTurn>,
-    pub(crate) turns: HashMap<String, crate::AgentTurn>,
+    pub(crate) turns: HashMap<String, HashMap<String, ActionId>>,
 }
 
 pub(crate) type Nested = HashMap<PageId, Vec<PageId>>;
@@ -502,6 +502,7 @@ impl<S: Store> Workspace<S> {
         self.typing = None;
         self.held = None;
         self.ended.clear();
+        self.turns.clear();
         self.joined.clear();
         self.reviewed = Reviewed::default();
         std::mem::replace(&mut self.store, store)

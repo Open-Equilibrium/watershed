@@ -75,33 +75,37 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn turn_for(&mut self, actor: &Actor) -> Result<Option<AgentTurn>, Error> {
-        let (Some(turn), Some(thread)) = (self.turn.clone(), thread_of(actor)) else {
+        let (Some(mut turn), Some(thread)) = (self.turn.clone(), thread_of(actor)) else {
             return Ok(None);
         };
         if turn.first.is_some() {
             return Ok(Some(turn));
         }
-        if !self.turns.contains_key(&thread) {
-            let recent = self.store.history(None, RECENT)?.into_iter();
-            let known = recent.filter(|action| thread_of(&action.actor).as_ref() == Some(&thread));
-            if let Some((turn, id)) = known
-                .filter_map(|action| Some((action.turn?, action.id)))
-                .next()
-            {
-                self.turns.insert(thread.clone(), turn.begun_by(&id));
+        let runs = self.turns.entry(thread.clone()).or_default();
+        if runs.is_empty() || runs.len() >= 2 * RECENT {
+            let recent = self.store.history(None, RECENT)?;
+            runs.clear();
+            for action in recent {
+                if let Some(known) = action.turn
+                    && thread_of(&action.actor).as_ref() == Some(&thread)
+                {
+                    runs.entry(known.run)
+                        .or_insert(known.first.unwrap_or(action.id));
+                }
             }
         }
-        let known = self.turns.get(&thread);
-        let known = known.filter(|known| known.run == turn.run).cloned();
-        Ok(Some(known.unwrap_or(turn)))
+        turn.first = runs.get(&turn.run).cloned();
+        Ok(Some(turn))
     }
 
     pub(crate) fn joined_turn(&mut self, action: &Action) {
         if let (Some(turn), Some(thread)) = (&action.turn, thread_of(&action.actor))
-            && self.turn.as_ref().is_some_and(|now| now.first.is_none())
+            && turn.first.is_none()
         {
-            let turn = turn.clone().begun_by(&action.id);
-            self.turns.insert(thread, turn);
+            self.turns
+                .entry(thread)
+                .or_default()
+                .insert(turn.run.clone(), action.id.clone());
         }
     }
 
