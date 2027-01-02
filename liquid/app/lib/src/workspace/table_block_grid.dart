@@ -100,10 +100,7 @@ extension _TableBlockGrid on _TableBlockState {
 
   List<Suggestion> _footerSuggestions() {
     final fields = _database?.fields ?? const <BridgeField>[];
-    return [
-      ...fieldNames(fields),
-      for (final name in formulaFunctions) Suggestion(name, 'Function'),
-    ];
+    return [...fieldNames(fields), ...formulaFunctions];
   }
 
   Widget _subtotal(

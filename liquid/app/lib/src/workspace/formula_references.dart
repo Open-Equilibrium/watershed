@@ -77,3 +77,28 @@ Future<FormulaReferences> loadFormulaReferences(
   }
   return (names: found, links: linkTargets);
 }
+
+Future<List<Suggestion>> sectionNames(WorkspaceState state, String page) async {
+  final (:names, :links) = await loadFormulaReferences(state, page: page);
+  Suggestion entry(String name, String detail, String token) {
+    final quote =
+        const {'TRUE', 'FALSE', 'ABOVE'}.contains(name.toUpperCase()) ||
+        double.tryParse(name) != null ||
+        RegExp(r'[^\p{L}\p{N}_. ]', unicode: true).hasMatch(name);
+    if (quote) name = "'${name.replaceAll("'", "''")}'";
+    return suggestReference(name, detail, token, local: true);
+  }
+
+  return [
+    for (final item in names) ...[
+      entry(item.name, item.detail, item.reference!.token),
+      for (final field in links[item.reference!.token] ?? const <Suggestion>[])
+        entry(
+          '${item.name}.${field.name}',
+          item.detail,
+          '${item.reference!.token}.${field.reference!.token}',
+        ),
+    ],
+    ...formulaFunctions,
+  ];
+}

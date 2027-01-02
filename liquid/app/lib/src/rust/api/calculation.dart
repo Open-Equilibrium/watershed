@@ -13,9 +13,11 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 (String, String?) typedFormula({
   required String formula,
   required List<(String, String)> names,
+  required bool check,
 }) => RustLib.instance.api.crateApiCalculationTypedFormula(
   formula: formula,
   names: names,
+  check: check,
 );
 
 class BridgeLine {

@@ -686,10 +686,7 @@ class FieldMenus({
           };
         }),
         linked: linked,
-        known: () => [
-          ...fieldNames(fields(), field.id),
-          for (final name in formulaFunctions) Suggestion(name, 'Function'),
-        ],
+        known: () => [...fieldNames(fields(), field.id), ...formulaFunctions],
         write: (formula) => this.formula(field.id, formula),
       ),
     );

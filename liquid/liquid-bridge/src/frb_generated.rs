@@ -30405,11 +30405,13 @@ fn wire__crate__api__calculation__typed_formula_impl(
                 flutter_rust_bridge::for_generated::SseDeserializer::new(message);
             let api_formula = <String>::sse_decode(&mut deserializer);
             let api_names = <Vec<(String, String)>>::sse_decode(&mut deserializer);
+            let api_check = <bool>::sse_decode(&mut deserializer);
             deserializer.end();
             transform_result_sse::<_, ()>((move || {
                 let output_ok = Ok::<_, ()>(crate::api::calculation::typed_formula(
                     api_formula,
                     api_names,
+                    api_check,
                 ))?;
                 std::result::Result::Ok(output_ok)
             })())
