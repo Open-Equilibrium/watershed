@@ -31,6 +31,11 @@ class _UnreadableEvents({super.id}) extends FakeSession {
       throw StateError('the host is busy');
 }
 
+class _EndedEvents() extends FakeSession {
+  @override
+  Stream<BridgeEvent> events(int subscription) => const Stream.empty();
+}
+
 class _DelayedReads() extends FakeSession {
   Completer<BridgeSnapshot>? snapshotGate;
 
@@ -58,6 +63,16 @@ void main() {
   }
 
   Future<void> open() => switchTo(session);
+  test(
+    'an unexpected end of chat events reports the lost connection',
+    () async {
+      var lost = false;
+      state.onHostLost = (_) => lost = true;
+      await switchTo(_EndedEvents());
+      expect(lost, isTrue);
+    },
+  );
+
   Future<void> leave() => switchTo(FakeSession(id: 'thread-2'));
 
   Future<String> openDraft([String? root = acmeRoot]) async {

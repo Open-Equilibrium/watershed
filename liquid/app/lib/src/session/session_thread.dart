@@ -246,14 +246,19 @@ class ThreadSession._(
     try {
       _setGit(next.git());
       _restore(opened.subscribed.snapshot);
+      void lost(Object error) {
+        if (!_left && identical(_session, next)) {
+          _state.failHost(address, hostProblem(address, error));
+        }
+      }
+
       _subscription = next
           .events(opened.subscribed.id)
           .listen(
             _receive,
-            onError: (Object error) {
-              if (_left) return;
-              _state.failHost(address, hostProblem(address, error));
-            },
+            onError: lost,
+            onDone: () => lost('The chat connection closed unexpectedly.'),
+            cancelOnError: true,
           );
     } on Object catch (error) {
       _end(error);
