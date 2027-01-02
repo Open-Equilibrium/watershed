@@ -46,6 +46,12 @@ bool sameWebText(
 
 class _Element(final String name, final Map<String, String> attributes) {
   final body = StringBuffer();
+  late final bool strike =
+      name == 's' ||
+      name == 'del' ||
+      name == 'strike' ||
+      RegExp(r'text-decoration(?:-line)?:[^;]*line-through').hasMatch(style);
+
   late final String style = (attributes['style'] ?? '')
       .toLowerCase()
       .replaceAll(_space, '');
@@ -115,11 +121,6 @@ String? pageMarkdown(String? html, {String plain = ''}) {
             !style.contains('font-weight:400');
     final italic =
         name == 'em' || name == 'i' || style.contains('font-style:italic');
-    final strike =
-        name == 's' ||
-        name == 'del' ||
-        name == 'strike' ||
-        RegExp(r'text-decoration(?:-line)?:[^;]*line-through').hasMatch(style);
     final mark = '${bold ? '**' : ''}${italic ? '*' : ''}';
     final href = element.attributes['href']?.trim();
     final uri = name == 'a' && href != null ? Uri.tryParse(href) : null;
@@ -149,7 +150,9 @@ String? pageMarkdown(String? html, {String plain = ''}) {
               !_invisible.hasMatch(href) &&
               !href.contains(RegExp(r'[\r\n<>]')) =>
         wrap('[$text](${_destination(href)})'),
-      _ when strike => wrap('~~$marked~~'),
+      _ when element.strike && !stack.any((e) => e.strike) => wrap(
+        '~~$marked~~',
+      ),
       _ when mark.isNotEmpty => wrap(marked),
       _ => raw,
     };
