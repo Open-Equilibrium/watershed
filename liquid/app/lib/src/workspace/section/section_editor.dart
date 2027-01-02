@@ -98,6 +98,7 @@ abstract final class SectionMarkdown() {
 
   static Future<void> copy(
     (String, String) pair, {
+    String? plain,
     List<BridgeRun>? part,
   }) async {
     String line(String text) {
@@ -106,7 +107,7 @@ abstract final class SectionMarkdown() {
       return trimmed.isEmpty ? part.map((run) => run.text).join() : trimmed;
     }
 
-    final text = line(pair.$1);
+    final text = plain ?? pair.$1;
     await copyText(text);
     final change = readClipboard().then(
       (c) => c.change,
@@ -880,12 +881,13 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
   }
 
   void paste(String text, {String? linkTitle, List<BridgePasted>? parsed}) {
-    if (pastedAddress(text) case final url?) {
+    final plain = text.replaceAll('\r\n', '\n');
+    final copy = SectionMarkdown.copied(plain);
+    if (pastedAddress(text) case final url? when copy == null) {
       return _pasteLink(url, title: linkTitle);
     }
-    final plain = text.replaceAll('\r\n', '\n');
     final (a, b) = ordered;
-    if (SectionMarkdown.copied(plain)?.part case final runs?
+    if (copy?.part case final runs?
         when !runs.any((it) => it.marks.any((mark) => mark.kind == .value))) {
       return select(model.change(() => _insertRuns(model.delete(a, b), runs)));
     }
@@ -894,7 +896,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     select(
       model.change(() {
         var at = _insertPasted(model.delete(a, b), items);
-        if (!plain.endsWith('\n')) return at;
+        if (!(copy?.own ?? plain).endsWith('\n')) return at;
         at = model.split(at);
         model.restyle(at.para, style);
         if (model.paras[at.para].callout != callout) {
@@ -985,7 +987,11 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       else
         ...lines,
     ]);
-    await SectionMarkdown.copy(markdown, part: part);
+    await SectionMarkdown.copy(
+      markdown,
+      plain: lines.map((line) => Para.shownRuns(line.runs)).join('\n'),
+      part: part,
+    );
     if (cut && mounted && _text.value == at) typeText('');
   }
 

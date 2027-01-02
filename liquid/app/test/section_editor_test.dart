@@ -136,7 +136,7 @@ void main() {
     expect(section.model.paras[0].marksAt(2), isEmpty);
   });
 
-  testWidgets('⌘C writes the selection as Markdown with its marks', (
+  testWidgets('⌘C shares visible text and keeps marks for Page paste', (
     tester,
   ) async {
     final section = Section([paragraph('bold text')]);
@@ -154,7 +154,7 @@ void main() {
     await tester.sendKeyEvent(.keyC);
     await tester.sendKeyUpEvent(.meta);
     await tester.pump();
-    expect(written, ['markdown']);
+    expect(written, ['bold']);
     final run = copied.single.single.runs.single;
     expect((run.text, run.marks.single.kind), ('bold', BridgeMarkKind.bold));
     final read = <(String, bool)>[];
@@ -162,7 +162,7 @@ void main() {
       read.add((text, ours));
       return const [];
     };
-    SectionMarkdown.pasted('markdown');
+    SectionMarkdown.pasted('bold');
     SectionMarkdown.pasted(r'C:\Users');
     expect(read, [('markdown', true), (r'C:\Users', false)]);
     await tester.sendKeyDownEvent(.shiftLeft);
@@ -320,7 +320,7 @@ void main() {
     expect(copied.map((paragraph) => paragraph.callout), [note, note]);
     editor
       ..select((para: 2, offset: 0))
-      ..paste('copied');
+      ..paste('One\nTwo');
     final [_, _, third, fourth] = section.model.paras;
     expect((third.text, fourth.text), ('One', 'Two'));
     expect(third.callout?.kind, CalloutKind.note);

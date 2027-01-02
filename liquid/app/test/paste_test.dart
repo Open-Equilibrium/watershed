@@ -399,7 +399,7 @@ void main() {
       editor.select((para: 0, offset: 10), (para: 0, offset: 14));
       await chord(tester, .metaLeft, .keyB);
       await copy(9, 14);
-      expect(clipboard.text, ' **drei**');
+      expect(clipboard.text, ' drei');
       await paste(tester, 0, offset);
       expect(kit.core.textsOf(kit.page), [text]);
       expect(editor.caret, (para: 0, offset: offset + 5));
