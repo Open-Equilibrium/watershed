@@ -388,7 +388,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
       return false;
     }
     final secure = url.replace(scheme: 'https');
-    if (main && reach == .internet && embed._upgraded != secure) {
+    if (main && reach == .internet && (pressed || embed._upgraded != secure)) {
       embed._upgraded = secure;
       unawaited(WebEngine.call('load', {'id': id, 'url': '$secure'}));
       return false;

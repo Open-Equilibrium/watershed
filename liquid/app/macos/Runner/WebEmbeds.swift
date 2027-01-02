@@ -158,8 +158,10 @@ final class WebEmbeds: NSObject, FlutterPlatformViewFactory {
     send(what, with.merging(["id": embed.id]) { $1 }, nil)
   }
 
-  fileprivate func may(_ url: URL, main: Bool, _ embed: WebEmbed, then: @escaping (Bool) -> Void) {
-    send("may", ["id": embed.id, "url": url.absoluteString, "main": main]) {
+  fileprivate func may(
+    _ url: URL, main: Bool, pressed: Bool, _ embed: WebEmbed, then: @escaping (Bool) -> Void
+  ) {
+    send("may", ["id": embed.id, "url": url.absoluteString, "main": main, "pressed": pressed]) {
       then($0 as? Bool == true)
     }
   }
@@ -367,7 +369,10 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
       return decisionHandler(
         empty && ["about", "blob", "data"].contains(url.scheme) ? .allow : .cancel)
     }
-    owner?.may(url, main: frame.isMainFrame && popup == nil, self) { [self] may in
+    owner?.may(
+      url, main: frame.isMainFrame && popup == nil, pressed: action.navigationType == .linkActivated,
+      self
+    ) { [self] may in
       decisionHandler(may ? .allow : .cancel)
       if !may, frame.isMainFrame, name.isEmpty { popup?.close() }
     }

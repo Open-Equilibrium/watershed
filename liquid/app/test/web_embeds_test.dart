@@ -358,6 +358,14 @@ void main() {
     expect(await may(tester, id, 'http://news.example/'), false);
     expect(embed().note, contains('no encrypted connection'));
     expect(calls('load'), hasLength(loads));
+    await say(tester, 'may', id, {
+      'url': 'http://news.example/',
+      'main': true,
+      'pressed': true,
+    });
+    expect(calls('load'), hasLength(loads + 1));
+    expect(await may(tester, id, 'http://news.example/'), false);
+    expect(calls('load'), hasLength(loads + 1));
   });
 
   testWidgets('at most three run, cookies clear all, and the tab ends them', (
