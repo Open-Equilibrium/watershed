@@ -69,10 +69,10 @@ fn worker_on(row: &Row) -> Option<(RowId, Worker)> {
     })
 }
 
-fn left_behind(now: &Cell, onto: &Cell, from: &Cell) -> Cell {
+fn left_behind(now: &Cell, from: &Cell) -> Cell {
     let held = ids(now);
     let leaves = ids(from).iter().any(|id| held.contains(id));
-    match !leaves && held.len() == 1 && *onto != Cell::Empty {
+    match !leaves && held.len() == 1 {
         true => now.clone(),
         false => from.clone(),
     }
@@ -247,7 +247,7 @@ impl<S: Store> Workspace<S> {
             None => drop(self.write_set_cell(table, row, field, value, true)?),
             Some(from) if carried.is_some() => {
                 self.drop_gone_links(table, field, &mut now, &Cell::Empty)?;
-                let left = left_behind(&now, value, from);
+                let left = left_behind(&now, from);
                 self.write_drag(table, row, field, Some(&left), (value, true))?;
             }
             Some(from) => {
