@@ -374,9 +374,6 @@ Future<void> _checkout(
 ) async {
   final session = thread.session;
   await run();
-  if (session != null &&
-      identical(thread.session, session) &&
-      await session.worktree() == null) {
-    await session.setBranch(branch);
-  }
+  if (session == null || !identical(thread.session, session)) return;
+  await session.setBranch(branch, worktree: await session.worktree());
 }
