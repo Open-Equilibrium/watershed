@@ -447,6 +447,7 @@ class const MentionBlock({
               Text(title, style: compactStyle(ws.text, WsMetrics.fwSemibold)),
               Text(
                 switch (mention.outcome) {
+                  'deleted' => 'thread was deleted',
                   'failed' => 'failed to answer',
                   'cancelled' || 'interrupted' => 'stopped answering',
                   'rolled_back' => 'had its answer reverted',
