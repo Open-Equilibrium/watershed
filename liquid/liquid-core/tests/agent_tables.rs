@@ -897,15 +897,24 @@ fn a_role_cannot_remove_or_replace_hidden_view_settings() {
 
 #[test]
 fn a_page_omits_the_name_of_an_unreadable_table_view() {
-    let mut desk = Desk::new(Template::CanEdit);
-    let secrets = area(&mut desk.w, "Secrets");
-    table_in_area(&mut desk.w, &secrets, "Payroll");
-    desk.liq("view new", json!({"page": desk.page, "table": "Payroll"}))
-        .unwrap();
-    let grant = grant(Target::Area(desk.area.clone()), EDIT);
-    let narrow = role(&mut desk.w, vec![grant], vec![]);
-    allow_role(&mut desk.w, narrow);
-    let read = desk.liq("page read", json!({"page": desk.page})).unwrap();
-    assert_eq!(read["left_out"].as_array().unwrap().len(), 1);
-    assert!(!read.to_string().contains("Payroll"));
+    for joined in [false, true] {
+        let mut desk = Desk::new(Template::CanEdit);
+        let secrets = area(&mut desk.w, "Secrets");
+        let payroll = table_in_area(&mut desk.w, &secrets, "Payroll");
+        let made = desk
+            .liq("view new", json!({"page": desk.page, "table": "Payroll"}))
+            .unwrap();
+        if joined {
+            let view = liquid_core::ViewId::parse(made["view"].as_str().unwrap()).unwrap();
+            let tasks = table_in_area(&mut desk.w, &desk.area, "Tasks");
+            let page = desk.page.clone();
+            apply(&mut desk.w, view_tables(&page, &view, vec![payroll, tasks])).unwrap();
+        }
+        let grant = grant(Target::Area(desk.area.clone()), EDIT);
+        let narrow = role(&mut desk.w, vec![grant], vec![]);
+        allow_role(&mut desk.w, narrow);
+        let read = desk.liq("page read", json!({"page": desk.page})).unwrap();
+        assert_eq!(read["left_out"].as_array().unwrap().len(), 1);
+        assert!(!read.to_string().contains("Payroll"));
+    }
 }
