@@ -60,6 +60,47 @@ Future<void> choose(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('History renders the row before and after a move', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [TablePart([])]);
+    final to = kit.core.tables.single.id;
+    final area = kit.core.areas.first.id;
+    final from = kit
+        .change(mutation(.createTable, area: area, text: 'Open'))
+        .block!;
+    final row = kit.change(mutation(.addRow, block: from)).row!;
+    final page = kit.core.ask(.rowPage, block: from, row: row).rowPage!.page;
+    kit.change(mutation(.addSection, page: page, text: 'Call Pat'));
+    final before = kit.core.entries(page: page).first.actions.first;
+    kit.core.pass(_pause);
+    kit.core.person({
+      'MoveRows': {
+        'from': from,
+        'to': to,
+        'rows': [row],
+        'fields': [],
+      },
+    });
+    final moved = kit.core.ask(.rowPage, page: page).rowPage!;
+    expect(moved.table, to);
+    kit.workspace.openRowPage(moved);
+    await settled(tester);
+    await openHistory(tester);
+    final fields = inHistory(find.byKey(const Key('row page rule')));
+    expect(fields, findsOneWidget);
+    await choose(
+      tester,
+      find
+          .byWidgetPredicate(
+            (w) => w is HistoryRow && w.line.actions.contains(before),
+          )
+          .first,
+    );
+    expect(fields, findsOneWidget);
+  });
+
   testWidgets('Restore explains a skipped move before saving', (tester) async {
     final kit = CoreKit();
     await kit.show(tester, const [TablePart([])]);
