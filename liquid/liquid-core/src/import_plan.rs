@@ -390,25 +390,14 @@ impl<S: Store> Workspace<S> {
                 if row >= count || reading.fates[row] == Fate::Stays {
                     continue;
                 }
-                let held = stored(row).map(|held| plain(&planned.field, held));
-                let exported = held.is_some_and(|held| held == given.text);
-                let by_name = matches!(planned.field.kind, FieldKind::Select | FieldKind::Link);
-                let fit = match exported && by_name {
-                    true => None,
-                    false => {
-                        let into = (&mut planned, &links.names);
-                        let fit = self.fit(into, given, &orders, region)?;
-                        Some(fit).filter(|fit| !(exported && matches!(fit, Fit::Not(_))))
-                    }
+                let fit = if let Some(held) = stored(row)
+                    && plain(&planned.field, held) == given.text
+                {
+                    Fit::Cell(held.cell(&planned.field.id).cloned().unwrap_or(Cell::Empty))
+                } else {
+                    self.fit((&mut planned, &links.names), given, &orders, region)?
                 };
-                match (fit, stored(row)) {
-                    (Some(fit), _) => fitted.push((row, fit)),
-                    (None, Some(held)) => {
-                        let held = held.cell(&planned.field.id).cloned();
-                        fitted.push((row, Fit::Cell(held.unwrap_or(Cell::Empty))));
-                    }
-                    (None, None) => {}
-                }
+                fitted.push((row, fit));
             }
             check.misfit = misfit(&fitted, column, &planned.field, &links.names);
             if let Some(misfit) = &mut check.misfit {

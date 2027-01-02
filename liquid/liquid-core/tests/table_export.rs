@@ -171,12 +171,21 @@ fn an_export_that_comes_back_changes_nothing() {
     let paid = desk.field("Paid", FieldKind::Checkbox);
     let state = desk.field("State", FieldKind::Select);
     let options = ["Open", "a;b"].map(|it| option(&mut desk.w, &desk.table, &state, it));
+    let zone = if liquid_core::device_zone() == "Pacific/Auckland" {
+        "UTC"
+    } else {
+        "Pacific/Auckland"
+    };
     for at in 0..8 {
+        let mut day = format!("2026-04-0{}", at + 1);
+        if at == 0 {
+            day.push_str(&format!("T10:00[{zone}]"));
+        }
         desk.row(&[
             (&name, text(&format!("=Row; {at}"))),
             (&euro, Cell::Number(f64::from(at) * 1234.5)),
             (&share, Cell::Number(f64::from(at) / 8.0)),
-            (&due, Cell::Date(format!("2026-04-0{}", at + 1))),
+            (&due, Cell::Date(day)),
             (&paid, Cell::Checkbox(at % 2 == 0)),
             (&state, Cell::Select(options[at as usize % 2].clone())),
         ]);
