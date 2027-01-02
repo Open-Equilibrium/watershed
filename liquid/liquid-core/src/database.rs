@@ -1094,6 +1094,15 @@ pub(crate) fn any_row(doc: &AutoCommit, block: &BlockId, row: &RowId) -> Option<
     model::child(doc, &rows, row.as_str())
 }
 
+pub(crate) fn any_rows(doc: &AutoCommit, block: &BlockId) -> Vec<(RowId, ObjId)> {
+    let rows = any_entry(doc, block).and_then(|entry| model::child(doc, &entry, ROWS));
+    rows.map_or_else(Vec::new, |rows| {
+        doc.map_range(&rows, ..)
+            .map(|row| (RowId::stored(&row.key), row.id()))
+            .collect()
+    })
+}
+
 fn shapes(doc: &AutoCommit, fields: &ObjId) -> HashMap<String, Shape> {
     let fields = listed(doc, fields).into_iter();
     fields
