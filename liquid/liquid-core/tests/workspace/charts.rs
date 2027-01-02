@@ -226,3 +226,30 @@ fn a_chart_needs_its_group_and_value_fields() {
         assert_eq!(values(&s.read(&page, &chart)), expected);
     }
 }
+
+#[test]
+fn changing_chart_style_keeps_a_filter_until_its_field_returns() {
+    let mut s = sprint();
+    let page = s.page.clone();
+    let filters = vec![s.not_done()];
+    let chart = s.draw(&page, s.points(filters.clone())).unwrap();
+    let past = s
+        .draw(
+            &page,
+            ChartSetup {
+                over_time: true,
+                ..s.points(filters.clone())
+            },
+        )
+        .unwrap();
+    let removed = apply(&mut s.w, remove_field(&s.tickets, &s.status)).unwrap();
+    assert_eq!(values(&s.read(&page, &chart)), [("Tickets", 16.0)]);
+    for block in [&chart, &past] {
+        let mut setup = s.read(&page, block).setup;
+        setup.kind = liquid_core::ChartKind::Line;
+        apply(&mut s.w, chart_change(&page, block, setup)).unwrap();
+        assert_eq!(s.read(&page, block).setup.filters, filters);
+    }
+    s.w.revert(&owner(), &[removed.action]).unwrap();
+    assert_eq!(values(&s.read(&page, &chart)), [("Tickets", 11.0)]);
+}

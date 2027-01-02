@@ -279,7 +279,7 @@ pub(crate) fn read<S: Store>(
     page: &PageId,
     block: &BlockId,
 ) -> Result<Option<Chart>, Error> {
-    let Some(mut setup) = stored(workspace.doc(&Document::Page(page.clone()))?, block) else {
+    let Some(setup) = stored(workspace.doc(&Document::Page(page.clone()))?, block) else {
         return Ok(None);
     };
     let mut uses = Vec::new();
@@ -303,12 +303,12 @@ pub(crate) fn read<S: Store>(
                 (None, Vec::new())
             }
             Some(database) => {
-                setup.filters = answerable(&database, &setup.filters);
-                dates = moving_date::meant(&database, &setup.filters, workspace.today());
+                let query = every_row(&database, &setup);
+                dates = moving_date::meant(&database, &query.filters, workspace.today());
                 if setup.over_time || !dates.is_empty() {
                     uses.push(Used::Today);
                 }
-                let linking = setup.filters.iter();
+                let linking = query.filters.iter();
                 for filter in linking.filter(|filter| asks_for_links(&database, filter)) {
                     let Some(link) = database.field(&filter.field)?.link.clone() else {
                         continue;
@@ -337,7 +337,8 @@ pub(crate) fn read<S: Store>(
                     broken = true;
                     Vec::new()
                 } else {
-                    let drawn = table_points(workspace, page, table, &database, &setup, &mut uses)?;
+                    let drawn =
+                        table_points(workspace, page, table, &database, &setup, query, &mut uses)?;
                     axis = drawn.1;
                     drawn.0
                 };
@@ -576,17 +577,14 @@ pub(crate) fn users<S: Store>(
     Ok(users)
 }
 
-fn answerable(database: &crate::Database, filters: &[Filter]) -> Vec<Filter> {
-    filters
-        .iter()
-        .filter_map(|filter| database_query::in_force(database, filter))
-        .filter(|filter| check_filter(database, filter).is_ok())
-        .collect()
-}
-
-pub(crate) fn every_row(setup: &ChartSetup) -> RowQuery {
+pub(crate) fn every_row(database: &crate::Database, setup: &ChartSetup) -> RowQuery {
     RowQuery {
-        filters: setup.filters.clone(),
+        filters: setup
+            .filters
+            .iter()
+            .filter_map(|filter| database_query::in_force(database, filter))
+            .filter(|filter| check_filter(database, filter).is_ok())
+            .collect(),
         ..RowQuery::with_limit(usize::MAX)
     }
 }
@@ -597,9 +595,10 @@ fn table_points<S: Store>(
     table: &BlockId,
     database: &crate::Database,
     setup: &ChartSetup,
+    query: RowQuery,
     uses: &mut Vec<Used>,
 ) -> Result<(Vec<ChartPoint>, Option<ChartAxis>), Error> {
-    let shown = workspace.on_page(Some(page), table, every_row(setup))?;
+    let shown = workspace.on_page(Some(page), table, query)?;
     let value_field = setup.value.field();
     let read: Vec<_> = setup.fields().cloned().collect();
     let (rows, used) =
