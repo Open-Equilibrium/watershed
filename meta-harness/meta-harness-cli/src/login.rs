@@ -393,8 +393,8 @@ impl Manager {
                 ));
             }
         }
-        let first = usize::from(self.task.is_some() && !existing);
-        let start = &self.start[first..];
+        let fresh_task = self.task.is_some() && !existing;
+        let start = &self.start[usize::from(fresh_task)..];
         let mut data = std::fs::DirBuilder::new();
         #[cfg(target_os = "linux")]
         std::os::unix::fs::DirBuilderExt::mode(&mut data, 0o700);
@@ -455,7 +455,8 @@ impl Manager {
                 {
                     message = format!("{message}. {failure}");
                 }
-                if previous.is_some()
+                if !fresh_task
+                    && previous.is_some()
                     && let Err(failure) = run_all(&self.restart, &mut run)
                 {
                     message =

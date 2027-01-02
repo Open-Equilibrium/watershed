@@ -634,3 +634,22 @@ fn an_unconfirmed_task_deletion_keeps_the_ownership_record() {
         }
     }
 }
+
+#[test]
+fn a_failed_install_never_registers_a_retired_task_from_saved_xml() {
+    let dir = Dir::new();
+    Manager::existing_task(&dir, &plan(&dir, "retired"));
+    let manager = Manager::task_scheduler(&dir, || Ok(None));
+    let saved = std::fs::read(&manager.file).unwrap();
+    let mut actions = Vec::new();
+    let failed = manager.install(&plan(&dir, "new"), |step| {
+        actions.push(step.args[0].clone());
+        if step.args[0] == "/Run" {
+            return Err("start failed".into());
+        }
+        Ok(())
+    });
+    assert!(failed.is_err());
+    assert_eq!(actions, ["/Create", "/Run", "/End", "/Delete"]);
+    assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
+}
