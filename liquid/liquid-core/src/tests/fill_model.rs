@@ -1151,6 +1151,7 @@ impl Shop {
             }
         }
         self.becomes(&action, known);
+        self.owns(&action, Vec::new(), true);
         Ok(())
     }
 

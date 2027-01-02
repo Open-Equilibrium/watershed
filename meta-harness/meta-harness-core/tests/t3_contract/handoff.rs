@@ -1903,3 +1903,37 @@ async fn a_restart_takes_back_the_last_run_of_a_deleted_thread() {
         );
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_long_name_collision_keeps_the_moved_profile_and_memory() {
+    let name = "daily-international-news-and-media-desk";
+    let (_dir, repo_a, repo_b, link) = linked_repos_in_new_dir().await;
+    let a = link.a.1.clone().for_liquid();
+    let b = &link.b.1;
+    let new = |repo: &Path| NewAgent {
+        name: Some(name.into()),
+        ..news_bot(repo)
+    };
+    let other = b.agent_create(new(&repo_b)).await.unwrap();
+    let agent = a.agent_create(new(&repo_a)).await.unwrap();
+    let thread = opened(&a, &repo_a, &agent.thread).await;
+    wait(&thread, completed(1)).await;
+    std::fs::write(agent.memory.join("note.md"), "Morning").unwrap();
+    let id = depart(&link, &thread).await;
+    settle("arrival or a reported failure", async || {
+        let moves = a.unfinished_moves().await.unwrap();
+        if let Some(failed) = moves.iter().find(|m| !m.trying) {
+            panic!("Thread moved without agent: {}", failed.reason.spelled());
+        }
+        a.agents().await.unwrap().is_empty().then_some(())
+    })
+    .await;
+    let agents = b.agents().await.unwrap();
+    let moved = agents.iter().find(|agent| agent.thread == id).unwrap();
+    assert_ne!(other.name, moved.name);
+    assert_eq!(moved.title, agent.title);
+    assert_eq!(
+        std::fs::read_to_string(moved.memory.join("note.md")).unwrap(),
+        "Morning"
+    );
+}

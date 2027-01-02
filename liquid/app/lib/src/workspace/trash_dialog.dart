@@ -19,6 +19,7 @@ import '../confirm.dart';
 import 'history_words.dart' show actorName, whenOf;
 import 'lookup.dart';
 import 'moved_rows.dart' show filesOverwrittenLater, staysBehindText;
+import 'table_view_parts.dart' show DependentsList;
 import 'trash_preview.dart';
 import 'workspace_state.dart';
 import 'workspace_switcher.dart';
@@ -258,6 +259,18 @@ class _TrashDialogState() extends State<TrashDialog> {
     if (space == null) {
       for (final item in targets.expand((e) => [e.item, ...e.below])) {
         if (item.kind == .table) {
+          try {
+            final loss = await _state!.read(
+              query(.tableDependents, block: item.id),
+            );
+            for (final user in loss.dependents) {
+              warnings.add(
+                '“${item.title}” — ${DependentsList.dependentLine(user)}',
+              );
+            }
+          } on Object {
+            warnings.add('Could not check what uses “${item.title}”.');
+          }
           try {
             final stays = await staysBehindText(_state!, item.id);
             if (stays.isNotEmpty) {

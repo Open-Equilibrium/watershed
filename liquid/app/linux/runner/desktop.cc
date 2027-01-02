@@ -2,6 +2,7 @@
 #include <gtk/gtk.h>
 
 #include "notifications.h"
+#include "sound.h"
 
 namespace {
 Target target(FlValue* args) {
@@ -32,7 +33,7 @@ void notify(FlMethodChannel*, FlMethodCall* call, gpointer data) {
     for (size_t i = 0; i < fl_value_get_length(args); i++)
       (*notices)->withdraw(target(fl_value_get_list_value(args, i)));
   } else if (name == "play") {
-    gdk_display_beep(gtk_widget_get_display(GTK_WIDGET(window)));
+    play_sound();
   } else if (name == "badge") {
     auto bus = g_application_get_dbus_connection(G_APPLICATION(gtk_window_get_application(window)));
     if (bus) {

@@ -45,6 +45,7 @@ impl ShownCell {
 #[derive(Debug, PartialEq)]
 pub(crate) enum Content {
     Text(String),
+    Drawing(usize),
     Cells(Vec<ShownCell>),
     Paragraphs(Vec<Paragraph>),
 }
@@ -67,6 +68,8 @@ impl Shown {
     fn words(&self) -> String {
         match &self.content {
             Content::Text(text) => text.clone(),
+            Content::Drawing(1) => "1 element".into(),
+            Content::Drawing(count) => format!("{count} elements"),
             Content::Cells(cells) => joined(cells.iter().map(|cell| cell.words().to_owned())),
             Content::Paragraphs(paragraphs) => {
                 let texts: Vec<String> = paragraphs.iter().map(Paragraph::text).collect();
@@ -219,7 +222,9 @@ impl Seen {
         let shown = self.after.as_ref().or(self.before.as_ref())?;
         let words = |shown: &Option<Shown>| shown.as_ref().map(Shown::words);
         let (before, after) = (words(&self.before), words(&self.after));
-        if self.before == self.after || self.paragraphs().is_some() && before == after {
+        if self.before == self.after && !matches!(shown.content, Content::Drawing(_))
+            || self.paragraphs().is_some() && before == after
+        {
             return None;
         }
         let name = after.as_ref().or(before.as_ref()).cloned();

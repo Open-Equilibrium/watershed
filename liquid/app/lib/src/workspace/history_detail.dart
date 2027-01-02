@@ -176,8 +176,8 @@ class HistoryDetailState(
       weekBegins: _state.weekBegins,
     );
     await preview.start(show: false);
-    if (_state.rowPages[page!] case final row?) {
-      await preview.rowPages.read(row.table, row.row);
+    if (_state.rowPages[page!] != null) {
+      await preview.rowPages.find(page);
     }
     if (_left(turn)) return unawaited(_close(preview));
     final old = shown;
@@ -474,12 +474,11 @@ class const HistoryDetail({
   }
 
   Widget _page(VersionShown shown) {
-    final area = state.areaOfPage(shown.page)!;
-    if (state.rowPages[shown.page] case final row?) {
+    if (shown.state.rowPages[shown.page] case final row?) {
       return RowPage(
         key: ObjectKey(shown.state),
         state: shown.state,
-        open: .rowPage(area, shown.page, table: row.table, row: row.row),
+        open: .rowPage(row.area, shown.page, table: row.table, row: row.row),
         version: true,
         agents: agents,
         marks: shown.marks,
@@ -488,7 +487,7 @@ class const HistoryDetail({
     return WorkspacePage(
       key: ObjectKey(shown.state),
       state: shown.state,
-      open: OpenPage(area, shown.page),
+      open: OpenPage(state.areaOfPage(shown.page)!, shown.page),
       version: true,
       agents: agents,
       marks: shown.marks,

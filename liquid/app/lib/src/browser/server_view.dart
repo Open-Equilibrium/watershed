@@ -342,7 +342,11 @@ class ServerView(
         )
         .listen(
           (item) => _item(connection, item),
-          onError: (Object _) => _ended(connection, _heard ? 1006 : 0, ''),
+          onError: (Object error) => _ended(
+            connection,
+            _heard || _session.outcomeUnknown(error) ? 1006 : 0,
+            '',
+          ),
           onDone: () => _ended(connection, 1006, ''),
         );
   }
@@ -569,7 +573,7 @@ class ServerView(
           _retry = Timer(Duration(seconds: 2 * _refusals), _connect);
         }
       default:
-        final wait = math.min(500 * math.pow(2, _attempt++).toInt(), 10000);
+        final wait = _attempt < 5 ? 500 << _attempt++ : 10000;
         _retry = Timer(Duration(milliseconds: wait), _connect);
     }
     notifyListeners();

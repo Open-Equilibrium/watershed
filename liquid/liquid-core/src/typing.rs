@@ -591,7 +591,7 @@ impl<S: Store> Workspace<S> {
                 typing.last
             },
         };
-        match self.commit_with(turn, Some(stamp), |_, _| Ok(())) {
+        match self.commit_with(turn, Some(stamp), |_, _, _| Ok(())) {
             Ok(applied) => {
                 let told = Changed::Block(typing.page.clone(), typing.block.clone());
                 let mut changed = applied.changed;

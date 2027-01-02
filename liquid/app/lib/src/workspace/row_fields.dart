@@ -130,7 +130,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
   bool _invalidNumber(BridgeField field, String text) =>
       field.kind == .number &&
       !field.found &&
-      typedValue(field.kind, text.trim(), _data.numbers, _data.days) == null;
+      typedValue(field, text.trim(), _data.numbers, _data.days) == null;
 
   EntryText _textOf(BridgeField field, String shown) {
     final held = _texts[field.id];
@@ -150,7 +150,7 @@ class _RowFieldsState() extends State<RowFields> with Owns {
     final held = _texts[field.id];
     if (held == null || !held.edited) return true;
     final text = held.text.trim();
-    final value = typedValue(field.kind, text, _data.numbers, _data.days);
+    final value = typedValue(field, text, _data.numbers, _data.days);
     if (value == null && !field.found) return false;
     held.edited = false;
     _data

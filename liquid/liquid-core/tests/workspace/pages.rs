@@ -11,7 +11,7 @@ use crate::common::*;
 
 #[test]
 fn a_paragraph_turns_into_code_or_math_and_back_into_its_section() {
-    let (mut workspace, _, api) = private_page("API design");
+    let (mut workspace, area, api) = private_page("API design");
     let (_, view) = section(
         &mut workspace,
         &api,
@@ -74,7 +74,33 @@ fn a_paragraph_turns_into_code_or_math_and_back_into_its_section() {
         [["Shares round:", "share() {}", "Reports"]]
     );
 
-    let (_, view) = section(&mut workspace, &api, None, "x = ");
+    let target = page(&mut workspace, &area, "Rate");
+    let (source, view) = section(&mut workspace, &api, None, "x = ");
+    let mention = liquid_core::SectionEdit::Insert {
+        at: 5,
+        text: "\u{fffc}".into(),
+        marks: vec![liquid_core::TextMark::Mention {
+            target: format!("page:{target}"),
+            shown: String::new(),
+        }],
+    };
+    apply(
+        &mut workspace,
+        Mutation::EditSection {
+            page: api.clone(),
+            block: source,
+            edits: vec![mention],
+        },
+    )
+    .unwrap();
+    apply(
+        &mut workspace,
+        Mutation::RenamePage {
+            page: target,
+            title: "Price".into(),
+        },
+    )
+    .unwrap();
     let (math, _) = block(
         &mut workspace,
         Mutation::TurnIntoMath {
@@ -86,7 +112,7 @@ fn a_paragraph_turns_into_code_or_math_and_back_into_its_section() {
     );
     assert_eq!(
         workspace.math(&api, &math).unwrap().as_deref(),
-        Some("x = ")
+        Some("x = Price")
     );
     apply(
         &mut workspace,
@@ -98,7 +124,7 @@ fn a_paragraph_turns_into_code_or_math_and_back_into_its_section() {
     .unwrap();
     assert_eq!(
         texts(&mut workspace, &api),
-        [["x = ", "Shares round:", "share() {}", "Reports"]]
+        [["x = Price", "Shares round:", "share() {}", "Reports"]]
     );
 }
 
@@ -208,8 +234,10 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
     assert_eq!(workspace.table_dependents(&expenses).unwrap(), dependents);
 
     let deleted = apply(&mut workspace, table_deletion(&expenses)).unwrap();
-    assert_eq!(texts(&mut workspace, &page), [["Plan", "Ideas"]]);
-    assert!(!workspace.arranged(&page).unwrap());
+    let lost = workspace.table_dependents(&expenses).unwrap();
+    assert!(lost.contains(&dependents[0]) && lost.contains(&dependents[1]));
+    assert_eq!(texts(&mut workspace, &page), [["Plan"], ["Ideas"]]);
+    assert!(workspace.arranged(&page).unwrap());
     assert_eq!(workspace.tables().unwrap()[0].name, "Months");
     let left = workspace.automations().unwrap();
     assert_eq!(left.len(), 1);

@@ -39,7 +39,16 @@ Future<void> pasteInto(
     field,
     buttons: fromMenu ? kSecondaryButton : kPrimaryButton,
   );
-  if (fromMenu) return tap(tester, find.text('Paste'));
+  if (fromMenu) {
+    final click = await tester.startGesture(
+      tester.getCenter(find.text('Paste')),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pump();
+    await click.up();
+    await tester.pumpAndSettle();
+    return;
+  }
   if (plain) await tester.sendKeyDownEvent(.shiftLeft);
   await chord(tester, .metaLeft, .keyV);
   if (plain) await tester.sendKeyUpEvent(.shiftLeft);

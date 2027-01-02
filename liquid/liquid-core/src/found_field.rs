@@ -466,6 +466,9 @@ impl<S: Store> Workspace<S> {
         let alone = others().next().is_none();
         let given = Given::text(typed.text.clone());
         let orders = Orders::of(&[&given], region);
+        let given = region
+            .percent_input(field, &given, orders.number)
+            .unwrap_or(given);
         let read =
             |found: &FoundKind| read_as(&given, (found.kind, &found.format), &orders, region);
         let text = given.filled();

@@ -135,6 +135,29 @@ fn invoices() -> (Desk, BlockId) {
 }
 
 #[test]
+fn a_misfit_preserves_an_explicitly_mapped_text_field() {
+    let (mut desk, table) = invoices();
+    field(&mut desk.w, &table, "Amount (text)", FieldKind::Text);
+    desk.aim(
+        &table,
+        "No.,Amount (text),Amount\nINV-201,verified,unknown\nINV-202,checked,27\n",
+    );
+    desk.import();
+    assert_eq!(
+        &desk.texts(&table, "Amount (text)")[..2],
+        ["verified", "checked"]
+    );
+    assert_eq!(
+        desk.column_of(&table, "Amount")[1],
+        Some(Cell::Number(27.0))
+    );
+    let fields = desk.fields(&table);
+    assert!(fields.iter().any(|(name, kind)| {
+        *kind == FieldKind::Text && desk.texts(&table, name)[0] == "unknown"
+    }));
+}
+
+#[test]
 fn imported_amounts_group_thousands_without_changing_the_decimal_comma() {
     let mut desk = desk(&[(
         "Sales.csv",
@@ -878,4 +901,51 @@ fn import_matching_by_amount_keeps_the_regional_target() {
     d.choices.sheets[0].same = Some(SameRows::By(amount));
     d.import();
     assert_eq!(d.texts(&table, "Name")[0], "Small");
+}
+
+#[test]
+fn a_wide_tail_refuses_instead_of_importing_a_prefix() {
+    for width in [3, 500] {
+        let tail = vec!["x"; width].join(",");
+        let csv = format!("Name,City\n{}{tail}\nEnd,Paris\n", "Jo,Rome\n".repeat(500));
+        let mut d = desk(&[("People.csv", &csv)]);
+        d.choices = d.import.by_name(None);
+        let done = d.import();
+        if width == 3 {
+            assert_eq!(done.tables[0].added, 502);
+        } else {
+            assert!(!done.check.fits);
+            assert!(done.applied.is_none());
+        }
+    }
+}
+
+#[test]
+fn repeating_a_misfit_reuses_its_text() {
+    let (mut desk, table) = invoices();
+    let file = "No.,Amount\nINV-201,unknown\n";
+    desk.aim(&table, file);
+    desk.import();
+    desk.aim(&table, file);
+    assert_eq!(desk.check().sheets[0].changed, 0);
+}
+
+#[test]
+fn adding_a_link_keeps_the_known_namesake() {
+    let (mut desk, table) = invoices();
+    let customers = table_in_area(&mut desk.w, &desk.area.clone(), "Clients");
+    let name = desk.field(&customers, "Name");
+    let client = field(&mut desk.w, &table, "Client", FieldKind::Link);
+    set_field_link(&mut desk.w, &table, &client, &customers);
+    let [first, other] = ["Lopez", "Maier"]
+        .map(|it| filled_row(&mut desk.w, &customers, &name, Cell::Text(it.into())));
+    desk.aim(&table, "No.,Client\nINV-201,Lopez\n");
+    desk.import();
+    filled_row(&mut desk.w, &customers, &name, Cell::Text("Lopez".into()));
+    desk.aim(&table, "No.,Client\nINV-201,\"Lopez, Maier\"\n");
+    desk.import();
+    assert_eq!(
+        desk.column_of(&table, "Client")[0],
+        Some(Cell::Links(vec![first, other]))
+    );
 }

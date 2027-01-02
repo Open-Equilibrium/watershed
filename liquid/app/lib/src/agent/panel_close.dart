@@ -20,10 +20,18 @@ void closePanelTabs(
       if (tab is TerminalPanelTab) ...tab.terminals,
   ];
   if (!panels.canClose(ends)) return;
-  _confirm(context, panels, ends, () {
+  _confirm(context, panels, ends, () async {
     if (!identical(tabs, panels.tabs) || !panels.canClose(ends)) return;
-    final closed = [...closing()];
-    tabs.close(ids);
+    if (ends.isNotEmpty) {
+      final results = await Future.wait(ends.map(panels.closeTerminal));
+      if (!context.mounted ||
+          results.contains(false) ||
+          !identical(tabs, panels.tabs)) {
+        return;
+      }
+    }
+    final closed = closing().where((tab) => tab is! TerminalPanelTab).toList();
+    tabs.close(closed.map((tab) => tab.id));
     panels.release(closed);
     onClosed();
   });
@@ -37,10 +45,9 @@ void closePanelTerminal(
 }) {
   final tabs = panels.tabs;
   if (!panels.canClose([id])) return;
-  _confirm(context, panels, [id], () {
+  _confirm(context, panels, [id], () async {
     if (!identical(tabs, panels.tabs) || !panels.canClose([id])) return;
-    panels.closeTerminal(id);
-    onClosed();
+    if (await panels.closeTerminal(id) && context.mounted) onClosed();
   });
 }
 

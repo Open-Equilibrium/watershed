@@ -263,3 +263,52 @@ fn a_replacement_stays_below_a_removed_neighbour_that_returns() {
         assert_eq!(shown(&mut w), [one, other, middle, high]);
     }
 }
+
+#[test]
+fn restoring_lists_the_drawing_and_later_sentence_it_removes() {
+    let (mut w, _, page) = private_page("Plan");
+    let (text, _) = section(&mut w, &page, None, "Plan.");
+    let (board, _) = block(
+        &mut w,
+        Mutation::AddWhiteboardBlock {
+            id: None,
+            page: page.clone(),
+            after: None,
+        },
+    );
+    let then = latest(&mut w);
+    apply(&mut w, splice(&page, &text, 5, 0, " Later sentence.")).unwrap();
+    apply(
+        &mut w,
+        Mutation::EditDrawing {
+            page: page.clone(),
+            block: board.clone(),
+            add: vec![rectangle()],
+            change: vec![],
+            remove: vec![],
+        },
+    )
+    .unwrap();
+    let liquid_core::Restored::Asks(list) = w
+        .restore_told(&owner(), (&page, &then), false, None)
+        .unwrap()
+    else {
+        panic!()
+    };
+    let change = |id| {
+        list.changes
+            .iter()
+            .find(|c| c.place.block.as_ref() == Some(id))
+            .unwrap()
+    };
+    assert!(
+        change(&text)
+            .before
+            .as_deref()
+            .unwrap()
+            .contains("Later sentence")
+    );
+    let drawing = change(&board);
+    assert!(drawing.before.as_deref().unwrap().starts_with('1'));
+    assert!(drawing.after.as_deref().unwrap().starts_with('0'));
+}

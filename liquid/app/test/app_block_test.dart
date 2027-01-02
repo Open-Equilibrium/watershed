@@ -4,6 +4,7 @@ import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/rust/api/history.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/workspace/css/css_view.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show edit;
 import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
@@ -22,6 +23,18 @@ void main() {
     await tap(tester, find.byKey(Key('handle $view')));
     await mouse.removePointer();
   }
+
+  testWidgets('entering and leaving Arrange keeps the running App', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await kit.show(tester, const [AppPart('Fitness')]);
+    final running = tester.widget<CssView>(find.byType(CssView)).app;
+    for (final button in ['arrange', 'arrange done']) {
+      await tap(tester, find.byKey(Key(button)));
+      expect(tester.widget<CssView>(find.byType(CssView)).app, same(running));
+    }
+  });
 
   testWidgets('only the last App View moves to Trash', (tester) async {
     final kit = CoreKit();

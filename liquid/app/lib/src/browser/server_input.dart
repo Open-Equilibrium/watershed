@@ -90,18 +90,20 @@ const _keys = <String, String>{
   return _named[usage];
 }
 
+bool printableCharacter(String? character) =>
+    character != null &&
+    character.runes.length == 1 &&
+    character.codeUnitAt(0) >= 0x20 &&
+    character.codeUnitAt(0) != 0x7f;
+
 Map<String, Object?>? keyMessage(KeyEvent event, {required int modifiers}) {
   final action = event is KeyUpEvent ? 'up' : 'down';
   final (code, keyCode) = _code(event.physicalKey) ?? ('', 0);
   final character = event.character;
-  final printable =
-      character != null &&
-      character.runes.length == 1 &&
-      character.codeUnitAt(0) >= 0x20 &&
-      character.codeUnitAt(0) != 0x7f;
+  final printable = printableCharacter(character);
   final key = switch (_keys[code]) {
     final String named => named,
-    _ when printable => character,
+    _ when printable => character!,
     _ when _named.containsValue((code, keyCode)) && !_typed.contains(code) =>
       code,
     _ => event.logicalKey.keyLabel,
@@ -112,8 +114,8 @@ Map<String, Object?>? keyMessage(KeyEvent event, {required int modifiers}) {
       ? null
       : key == 'Enter'
       ? '\r'
-      : key.runes.length == 1
-      ? key
+      : printable
+      ? character
       : null;
   return {
     'type': 'key',

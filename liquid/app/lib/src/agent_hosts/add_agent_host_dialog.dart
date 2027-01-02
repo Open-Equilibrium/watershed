@@ -51,13 +51,7 @@ Future<SavedAgentHost?> askAgentHost(
         if (typed.isEmpty || code.text.trim().isEmpty) {
           return 'Enter the address and pairing code; nothing changed.';
         }
-        final listed = hosts.value.hosts
-            .where((host) => host.address == typed)
-            .firstOrNull;
-        return listed == null
-            ? null
-            : 'Could not add the agent host; nothing changed. ${listed.name} '
-                  'is already listed.';
+        return null;
       },
       send: () => hosts.pair(address.text.trim(), code.text.trim()),
       failed: (error) => error is AgentHostsError ? error.message : '$error',

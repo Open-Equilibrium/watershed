@@ -436,7 +436,7 @@ pub use text_diff::{DiffLine, changed_lines, differing_lines, ignoring_spaces, p
 pub use tidy::{BIG_LOOSE_CHUNKS, LooseDocument, PackedDocument};
 pub use told_name::quoted;
 pub use total::{FieldTotal, Total};
-pub use typed_text::{Given, ReadNumber, Region, typed_number};
+pub use typed_text::{Given, ReadNumber, Region, rounded_number, typed_number};
 pub use waiting_run::{AskState, OpenRow, RowsWaiting, Waiting};
 pub use workspace::{MAX_DEVICE_KEY, MAX_DEVICE_VALUE, MAX_DEVICE_VALUES, Workspace};
 pub use workspace_markdown::{

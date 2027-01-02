@@ -782,7 +782,12 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
             views: _views,
             view: view,
           ),
-          .app => AppBlock(views: _views, view: view, agents: widget.agents),
+          .app => AppBlock(
+            key: GlobalObjectKey(_views.keyFor(view.id)),
+            views: _views,
+            view: view,
+            agents: widget.agents,
+          ),
           .conversation =>
             (widget.version ? null : widget.conversation)?.call(_views, view) ??
                 ConversationReference(views: _views, view: view),
@@ -1137,6 +1142,42 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     ),
   );
 
+  Widget _flow(WsPalette ws) => _Blocks(
+    key: _blocks,
+    itemCount: _views.count ?? 0,
+    findChildIndexCallback: (key) =>
+        _views.indexOf((key as ValueKey<String>).value),
+    itemBuilder: (context, index) {
+      final view = _views.at(index);
+      if (view == null) {
+        return const SizedBox(height: WsMetrics.lhProse);
+      }
+      return HoverRegion(
+        key: ValueKey(view.id),
+        onHover: (over, _) => _views.hover(view.id, over),
+        child: Padding(
+          padding: const .only(left: _contentStart),
+          child: _Floor(
+            floor: view.kind == .embed ? null : _views.floorOf(view.id),
+            onSize: (size) => _views.measured(view.id, size),
+            onAttach: (box) => _views.placed(view.id, box),
+            onDetach: (box) => _views.unplaced(view.id, box),
+            child: ValueListenableBuilder(
+              valueListenable: _views.blockRange,
+              builder: (context, _, child) => ColoredBox(
+                color: _views.inRange(view.id)
+                    ? ws.selected
+                    : Colors.transparent,
+                child: child,
+              ),
+              child: _block(view, index, wide: false, flow: true, keyed: false),
+            ),
+          ),
+        ),
+      );
+    },
+  );
+
   Widget _content(WsPalette ws) => _withFullBoard(
     ListenableBuilder(
       listenable: .merge([_views, _views.ready, _views.arranging]),
@@ -1247,51 +1288,12 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                       key: const ValueKey('arranged'),
                       views: _views,
                       block: _block,
+                      whileLoading: _blocks.currentContext == null
+                          ? null
+                          : _flow(ws),
                     )
                   else
-                    _Blocks(
-                      key: _blocks,
-                      itemCount: _views.count ?? 0,
-                      findChildIndexCallback: (key) =>
-                          _views.indexOf((key as ValueKey<String>).value),
-                      itemBuilder: (context, index) {
-                        final view = _views.at(index);
-                        if (view == null) {
-                          return const SizedBox(height: WsMetrics.lhProse);
-                        }
-                        return HoverRegion(
-                          key: ValueKey(view.id),
-                          onHover: (over, _) => _views.hover(view.id, over),
-                          child: Padding(
-                            padding: const .only(left: _contentStart),
-                            child: _Floor(
-                              floor: view.kind == .embed
-                                  ? null
-                                  : _views.floorOf(view.id),
-                              onSize: (size) => _views.measured(view.id, size),
-                              onAttach: (box) => _views.placed(view.id, box),
-                              onDetach: (box) => _views.unplaced(view.id, box),
-                              child: ValueListenableBuilder(
-                                valueListenable: _views.blockRange,
-                                builder: (context, _, child) => ColoredBox(
-                                  color: _views.inRange(view.id)
-                                      ? ws.selected
-                                      : Colors.transparent,
-                                  child: child,
-                                ),
-                                child: _block(
-                                  view,
-                                  index,
-                                  wide: false,
-                                  flow: true,
-                                  keyed: false,
-                                ),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                    _flow(ws),
                 ],
               ),
             ),

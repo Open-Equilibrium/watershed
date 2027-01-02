@@ -1,6 +1,7 @@
 use super::typing_rows::Mover;
 use super::*;
 use crate::SectionEdit::Insert;
+use crate::clock::fixed;
 use crate::{Changed, KeptKind, Operation, SectionEdit, TextMark};
 
 fn owner() -> Actor {
@@ -164,7 +165,8 @@ fn a_damaged_place_leaves_typed_text_where_it_belongs() {
 #[test]
 fn undo_and_redo_wait_for_a_text_that_is_not_stored_yet() {
     let mut desk = Desk::with("");
-    for name in ["Home", "Work"] {
+    for (name, at) in [("Home", 10), ("Work", 20)] {
+        fixed::set(at);
         let name = name.into();
         apply(&mut desk.w, Mutation::RenameWorkspace { name }).unwrap();
     }

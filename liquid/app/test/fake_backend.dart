@@ -2408,8 +2408,10 @@ class FakeSession({@override var String id = 'thread-1'})
   }) async => calls.add('terminal resize $terminal ${cols}x$rows');
 
   @override
-  Future<void> terminalClose(String terminal) async =>
-      calls.add('terminal close $terminal');
+  Future<void> terminalClose(String terminal) async {
+    calls.add('terminal close $terminal');
+    await hook('terminal close');
+  }
 
   final files = <String, String>{};
   final assets = <String, FileAsset>{};

@@ -73,7 +73,7 @@ class ThreadTerminal(
   bool _shown = false;
   bool _opened = false;
   bool _attached = false;
-  bool _closed = false;
+  Future<void>? _opening;
   bool _disposed = false;
 
   String get label => terminalLabel(id);
@@ -89,14 +89,16 @@ class ThreadTerminal(
     }
     if (!_opened) {
       try {
-        await _session.terminalOpen(id, cols: _cols, rows: _rows);
+        _opening = _session.terminalOpen(id, cols: _cols, rows: _rows);
+        await _opening;
       } on Object catch (error) {
         _attached = false;
         onError('$label did not open: $error');
         return;
+      } finally {
+        _opening = null;
       }
       _opened = true;
-      if (_closed) return _stop();
     }
     if (!_attached || _disposed || _events != null) return;
     _events = _session
@@ -154,21 +156,25 @@ class ThreadTerminal(
     _returned();
   }
 
-  Future<void> close() async {
-    _closed = true;
-    dispose();
-    await _stop();
-  }
+  Future<bool>? _closing;
 
-  Future<void> _stop() async {
+  Future<bool> close() => _closing ??= _stop();
+
+  Future<bool> _stop() async {
     try {
+      await _opening;
       await _session.terminalClose(id);
+      dispose();
+      return true;
     } on Object catch (error) {
+      _closing = null;
       onError('$label did not close: $error');
+      return false;
     }
   }
 
   void dispose() {
+    if (_disposed) return;
     _disposed = true;
     detach();
     SchedulerBinding.instance

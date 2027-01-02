@@ -9,7 +9,9 @@ import 'package:liquid/src/pasted_keys/key_pastes.dart';
 import 'package:liquid/src/rust/api/capabilities.dart';
 import 'package:liquid/src/workspace/formula_text.dart' show chipMark;
 import 'package:liquid/src/workspace/paste.dart';
+import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'core_workspace.dart';
 import 'focus_kit.dart';
 import 'pasted_keys_kit.dart';
 import 'steps_kit.dart';
@@ -71,6 +73,7 @@ void main() {
   Future<CodeChecks> show(
     WidgetTester tester, {
     required String text,
+    WorkspaceState? workspace,
     String fileName = 'budget_check.py',
     bool mcpServer = false,
     List<HostValueKeys> hosts = const [],
@@ -93,6 +96,7 @@ void main() {
                 valueListenable: revision ?? ValueNotifier(0),
                 builder: (context, revision, _) => CodeEditor(
                   documents: documents,
+                  workspace: workspace,
                   checks: checks,
                   code: 'f1',
                   fileName: fileName,
@@ -149,11 +153,18 @@ void main() {
       'text it was based on', (tester) async {
     final revision = ValueNotifier(0);
     addTearDown(revision.dispose);
-    await show(tester, text: 'a = 1', revision: revision);
+    final workspace = WorkspaceState(CoreWorkspace().bridge);
+    VoidCallback? leave;
+    workspace.notify = (_, text, {undo, open, openLabel, until}) {
+      if (openLabel == leaveUnsavedLabel) leave = open;
+    };
+    await show(tester, text: 'a = 1', revision: revision, workspace: workspace);
     await tester.tap(code);
     documents.failure = 'refused';
     await type(tester, at('a = 12', 6));
     expect(notices, hasLength(1));
+    expect(await workspace.mayClose(() {}), isFalse);
+    expect(leave, isNotNull);
 
     documents
       ..failure = null
@@ -166,6 +177,18 @@ void main() {
     await type(tester, at('a = 1234', 8));
     await tester.pump(const Duration(seconds: 1));
     expect(documents.bases, ['a = 1', 'a = 1', 'a = 123']);
+    expect(await workspace.mayClose(() {}), isTrue);
+
+    documents.failure = 'refused';
+    await type(tester, at('last', 4));
+    await tester.pumpWidget(const SizedBox());
+    await show(tester, text: documents.text, workspace: workspace);
+    expect(controller(tester).text, 'last');
+    var left = false;
+    expect(await workspace.mayClose(() => left = true), isFalse);
+    leave!();
+    expect(left, isTrue);
+    expect(await workspace.mayClose(() {}), isTrue);
   });
 
   test('a key quote typed at the end of a line is kept', () {

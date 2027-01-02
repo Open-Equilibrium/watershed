@@ -14,6 +14,7 @@ import 'table_data.dart';
 import 'table_groups.dart';
 import 'table_rows.dart';
 import 'table_tabs.dart';
+import 'total_menu.dart';
 import 'workspace_state.dart';
 
 class PrintTable(
@@ -229,12 +230,23 @@ class PrintTable(
         out.write('</td></tr>');
         if (row.page) include?.call(row.table ?? block, row.id);
       }
-      if (rows.totals.isNotEmpty) {
+      if (tab.totals.isNotEmpty) {
         out.write('<tr><th colspan="${wide ? 1 : columns.length}">');
         for (final field in columns) {
-          if (rows.totals[field.id] case final value?) {
-            out.write('${escaped(field.name)} ${escaped(value.value)}  ');
-          }
+          final set = tab.totals
+              .where((set) => set.field == field.id)
+              .firstOrNull;
+          if (set == null) continue;
+          final value = totalText(
+            field,
+            set.total,
+            rows.totals[field.id],
+            numbers,
+            mixesCurrencies: data?.mixesCurrencies(field.id) ?? false,
+          );
+          out.write(
+            '${escaped(field.name)} ${totalName(set.total)} ${escaped(value)}  ',
+          );
         }
         out.write('</th></tr>');
       }

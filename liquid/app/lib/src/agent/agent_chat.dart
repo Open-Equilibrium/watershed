@@ -274,6 +274,7 @@ class const _ChangeLine({
           context,
           change,
           host: state.hostNameOf(hosted.address),
+          zone: state.scheduledTasks.zoneOf(hosted.host),
         )) {
       return;
     }
@@ -281,14 +282,22 @@ class const _ChangeLine({
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      change.routine?.schedule.kind == .fixedTime
+      ? ListenableBuilder(
+          listenable: state.scheduledTasks,
+          builder: (context, _) => _line(context),
+        )
+      : _line(context);
+
+  Widget _line(BuildContext context) {
     final ws = context.ws;
     final agents = state.agents;
     final thread = state.thread;
     final routine = change.routine;
     String routineText(String what) => routine == null
         ? what
-        : '$what: ${routine.title} · ${scheduleLabel(routine.schedule)}';
+        : '$what: ${routine.title} · ${scheduleLabel(routine.schedule, state.scheduledTasks.zoneOf(hosted.host))}';
     final (icon, text) = switch (change.kind) {
       .name => (
         LucideIcons.pencil,
@@ -445,12 +454,14 @@ class const MentionBlock({
                 },
               ),
               Text(title, style: compactStyle(ws.text, WsMetrics.fwSemibold)),
-              Text(
-                mention.answered
-                    ? 'answered from its thread'
-                    : 'is answering in its thread',
-                style: smallStyle(ws.textFaint),
-              ),
+              Text(switch (mention.outcome) {
+                'deleted' => 'thread was deleted',
+                'failed' => 'failed to answer',
+                'cancelled' || 'interrupted' => 'stopped answering',
+                'rolled_back' => 'had its answer reverted',
+                _ when mention.answered => 'answered from its thread',
+                _ => 'is answering in its thread',
+              }, style: smallStyle(ws.textFaint)),
               const Spacer(),
               if (hosted != null)
                 ActionLink(

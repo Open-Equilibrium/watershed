@@ -39,6 +39,7 @@ class _HostSettingListState() extends HostPaneState<HostSettingList> {
       () => queue((host) => host.updateHostSettings(patch)),
     );
     if (mounted && saved) widget.onSaved?.call();
+    if (!mounted && !saved) live?.report(_settings.problem!);
     return saved;
   }
 
@@ -66,7 +67,10 @@ class const HostSettingsPane({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SettingsPane(
-    title: title,
+    title: switch (context.dependOnInheritedWidgetOfExactType<LiveHost>()) {
+      final live? => '$title · ${live.place}',
+      null => title,
+    },
     children: [
       HostSettingList(
         host: host,

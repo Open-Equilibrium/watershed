@@ -201,6 +201,18 @@ async fn a_client_away_for_too_long_a_text_gets_the_thread_as_it_is() {
 }
 
 #[tokio::test]
+async fn mention_replies_distinguish_terminal_outcomes_from_work_in_progress() {
+    for status in ["completed", "failed", "cancelled", "interrupted", "running"] {
+        let (_fake, thread) =
+            follow(projection(json!({"runs": [run("r", 1, status, "m")]})), 1).await;
+        assert_eq!(
+            thread.reply_to("m").unwrap().0.as_deref(),
+            (status != "running").then_some(status)
+        );
+    }
+}
+
+#[tokio::test]
 async fn a_reverted_reply_has_ended_and_a_turn_tells_the_totals_of_its_checkpoint() {
     let (_fake, thread) = follow(
         projection(json!({
@@ -212,7 +224,10 @@ async fn a_reverted_reply_has_ended_and_a_turn_tells_the_totals_of_its_checkpoin
         1,
     )
     .await;
-    assert_eq!(thread.reply_to("m1"), Some((true, String::new())));
+    assert_eq!(
+        thread.reply_to("m1"),
+        Some((Some("rolled_back".into()), String::new()))
+    );
     let turn = &thread.snapshot().turns[0];
     assert_eq!((turn.files, turn.added, turn.removed), (350, 900, 7));
 }
@@ -612,6 +627,11 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         visit,
         json!({"type":"thread.visit","threadId":"thread-1","opened":true})
     );
+    thread.viewed().await.unwrap();
+    let viewed = command(&fake);
+    assert_eq!(viewed["type"], "thread.visit");
+    assert_eq!(viewed["opened"], false);
+    assert!(crate::t3::millis(&viewed["visitedAt"]).is_some());
     thread
         .respond(&RequestId("req-1".into()), "accept")
         .await

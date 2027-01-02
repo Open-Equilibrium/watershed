@@ -59,7 +59,7 @@ class const ChatView({
   State<ChatView> createState() => _ChatViewState();
 }
 
-class _ChatViewState() extends State<ChatView> with Owns {
+class _ChatViewState() extends State<ChatView> with Owns, OnScreen {
   static const _revealJumps = 6;
 
   late final _scroll = own(ScrollController());
@@ -304,9 +304,44 @@ class _ChatViewState() extends State<ChatView> with Owns {
     _scrolled();
   }
 
+  late final AppLifecycleListener _window;
+  bool _visible = false;
+  Object? _visited;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    watch(true);
+  }
+
+  @override
+  void showing(bool shown) {
+    _visible = shown;
+    if (shown) _visit();
+  }
+
+  void _visit() {
+    final thread = widget.state.thread;
+    final session = thread.session;
+    if (!_visible || session == null || thread.quiet) return;
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+    final visit = (session, thread.lastFinished);
+    if (_visited == visit) return;
+    _visited = visit;
+    unawaited(session.visit().catchError((Object _) {}));
+  }
+
   @override
   void initState() {
     super.initState();
+    _window = AppLifecycleListener(
+      onResume: () {
+        _visited = null;
+        _visit();
+      },
+    );
+    listen(widget.state.thread.turns, _visit);
     listen(widget.state.scrollChatToEnd, _scrollToEnd);
     listen(widget.state.stepChat, _stepRequested);
     listen(widget.state.thread.items, _itemsChanged);
@@ -322,6 +357,7 @@ class _ChatViewState() extends State<ChatView> with Owns {
 
   @override
   void dispose() {
+    _window.dispose();
     _refind?.cancel();
     _growing?.text.removeListener(_findLater);
     super.dispose();

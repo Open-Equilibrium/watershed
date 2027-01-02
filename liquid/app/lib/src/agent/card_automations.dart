@@ -6,6 +6,7 @@ import '../controls.dart';
 import '../format.dart';
 import '../hidden_characters.dart';
 import '../menu.dart';
+import '../rust/api/database.dart' show deviceZone;
 import '../rust/api/details.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/agents_state.dart';
@@ -15,18 +16,25 @@ import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../told.dart';
+import '../workspace/cell_values.dart' show zonePlace;
 import 'arrived_routines.dart';
 import 'restricted_automations.dart';
 import 'session_card_rows.dart';
 
 const _weekdayNames = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
-String scheduleLabel(BridgeSchedule schedule) => switch (schedule.kind) {
+String schedulePlace(String? zone) =>
+    zone == null || zone == deviceZone() ? '' : ' · ${zonePlace(zone)}';
+
+String scheduleLabel(
+  BridgeSchedule schedule,
+  String? zone,
+) => switch (schedule.kind) {
   .webhook => 'On webhook',
   .once => 'Once, ${onceLabel(schedule.runAt)}',
   .interval => _everyLabel(schedule.everyMs ?? 0),
   .fixedTime =>
-    '${_daysLabel(schedule.weekdays)} at ${_timeLabel(schedule.timeOfDay)}',
+    '${_daysLabel(schedule.weekdays)} at ${_timeLabel(schedule.timeOfDay)}${schedulePlace(zone)}',
 };
 
 String _timeLabel(String? time) {
@@ -100,9 +108,9 @@ String nextLine(BridgeAutomation task, DateTime now) => switch (task) {
   _ => 'not scheduled',
 };
 
-String automationLine(BridgeAutomation task, DateTime now) {
+String automationLine(BridgeAutomation task, DateTime now, String? zone) {
   final off = task.blockedByPolicy == null && !task.enabled;
-  return '${scheduleLabel(task.schedule)} · '
+  return '${scheduleLabel(task.schedule, zone)} · '
       '${off ? 'paused' : nextLine(task, now)}';
 }
 
@@ -177,7 +185,8 @@ class const AutomationsSection({
       .of(hosted, () => state.scheduledTasks.accessOf(hosted!.host, task));
 
   @override
-  Widget build(BuildContext context) => hosted == null
+  Widget build(BuildContext context) =>
+      hosted == null && !tasks.any((task) => task.schedule.kind == .fixedTime)
       ? _section(context)
       : ListenableBuilder(
           listenable: state.scheduledTasks,
@@ -278,7 +287,11 @@ class const _AutomationRow({
                 ],
               ),
               OneLine(
-                automationLine(task, .now()),
+                automationLine(
+                  task,
+                  .now(),
+                  state.scheduledTasks.zoneOf(hosted?.host ?? thread.host),
+                ),
                 TextStyle(
                   fontSize: WsMetrics.fsCaption,
                   fontWeight: WsMetrics.fwRegular,

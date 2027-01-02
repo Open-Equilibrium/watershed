@@ -332,6 +332,16 @@ class ChatBench(
 
   Future<void> togglePanel() => press(.keyB, option: true);
 
+  Future<Finder> conflictingFile() async {
+    session.files['a.dart'] = 'first';
+    await openPanel('Files');
+    await tap(tester, find.text('a.dart'));
+    session.files['a.dart'] = 'outside';
+    final editor = find.byKey(const Key('file editor'));
+    await enterCode(tester, editor, 'mine');
+    return editor;
+  }
+
   Future<void> openPanel(String label) async {
     final add = find.byKey(const Key('add panel surface'));
     if (add.evaluate().isEmpty) await togglePanel();

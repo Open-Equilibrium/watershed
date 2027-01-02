@@ -169,6 +169,28 @@ final class _Rendered(final WidgetTester tester) {
 }
 
 void main() {
+  testWidgets('a hidden render processes replies without a display frame', (
+    tester,
+  ) async {
+    final lines = StreamController<String>();
+    final link = RenderLink(lines.stream, (_) {
+      lines.add(jsonEncode({'kind': 'fonts', 'text': '{"key":"","fonts":[]}'}));
+    });
+    final label = ValueNotifier('Before');
+    await tester.pumpWidget(
+      ValueListenableBuilder(
+        valueListenable: label,
+        builder: (_, text, _) => Text(text, textDirection: .ltr),
+      ),
+    );
+    label.value = 'After';
+    final done = link.answered();
+    await tester.idle();
+    expect(find.text('After'), findsOneWidget);
+    await done;
+    await lines.close();
+  });
+
   test('a render names the limit a drawing ends at', () {
     expect(
       [noted(boxesCut), noted(canvasCut), noted('Other.')],

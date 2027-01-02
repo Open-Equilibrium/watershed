@@ -66,6 +66,8 @@ class _DiffViewState() extends State<DiffView> with Owns, DiffFiles {
       repository: _thread.diff.shownRepository,
     );
     return commentsOn(
+      state: widget.state,
+      owner: _thread.key,
       comments: saved,
       section: section,
       onSubmit: (comment) => _thread.diff.comments.value = [...saved, comment],

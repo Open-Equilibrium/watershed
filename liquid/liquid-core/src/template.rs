@@ -92,6 +92,7 @@ pub(crate) struct PagePart {
 }
 
 pub(crate) struct TablePart {
+    pub(crate) parent: Option<PageId>,
     pub(crate) id: BlockId,
     pub(crate) name: String,
     pub(crate) icon: String,
@@ -119,6 +120,7 @@ pub(crate) struct AutomationPart {
 
 #[derive(Clone, Default)]
 pub(crate) struct Names {
+    pub(crate) partial_page: Option<PageId>,
     fresh: HashMap<String, String>,
     templates: HashMap<String, String>,
     rowless: HashSet<String>,
@@ -189,7 +191,20 @@ impl Names {
                 .count();
             if run == ID {
                 out.push_str(&text[kept..at]);
-                out.push_str(&self.of(&text[at..at + ID]));
+                let id = &text[at..at + ID];
+                if self
+                    .partial_page
+                    .as_ref()
+                    .is_some_and(|page| page.as_str() == id)
+                    && text[..at].ends_with('{')
+                    && let Some(rest) = text[at + ID..].strip_prefix('.')
+                    && let Some(block) = rest.get(..ID)
+                    && !self.knows(block)
+                {
+                    out.push_str(id);
+                } else {
+                    out.push_str(&self.of(id));
+                }
                 kept = at + ID;
             }
             at += run.max(1);
@@ -211,6 +226,7 @@ impl Names {
         }
         Self {
             fresh,
+            partial_page: self.partial_page.clone(),
             templates: self.templates.clone(),
             rowless,
             outside: RefCell::default(),

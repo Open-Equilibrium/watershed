@@ -121,6 +121,11 @@ pub struct BridgeTypedNumber {
 }
 
 #[frb(sync)]
+pub fn rounded_number(number: f64, decimals: u8) -> f64 {
+    liquid_core::rounded_number(number, decimals)
+}
+
+#[frb(sync)]
 pub fn typed_number(
     text: String,
     signs: Vec<String>,

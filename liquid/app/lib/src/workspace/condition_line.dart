@@ -265,6 +265,7 @@ extension _ConditionLine on ConditionsState {
         label: label,
         validationResult: wrong ? .invalid : .none,
         child: TextField(
+          contextMenuBuilder: fieldToolbar,
           key: Key('condition $name'),
           controller: text,
           focusNode: _node(name),

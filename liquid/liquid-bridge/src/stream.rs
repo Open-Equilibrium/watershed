@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use meta_harness_core::remote::{Thread, connection_lost, may_pass};
+use meta_harness_core::remote::{Thread, may_pass};
 use meta_harness_core::{AgentEvent, Reach, StreamPoint, ThreadEvent, Watch};
 use tokio::sync::{Notify, mpsc, watch};
 
@@ -305,7 +305,7 @@ pub(crate) async fn connected<T, Fut: Future<Output = Result<T, String>>>(
     let mut pause = RETRY_FIRST;
     loop {
         match attempt().await {
-            Err(error) if connection_lost(&error) => {}
+            Err(error) if may_pass(&error) => {}
             answer => return answer,
         }
         tokio::time::sleep(pause).await;
@@ -514,7 +514,7 @@ pub(crate) async fn through<T, Read: Future<Output = Result<T, String>>>(
     let reach = locked(loaded).reach.clone();
     let is_window = reach == Reach::Window;
     match read(reach).await {
-        Err(error) if !is_window && !connection_lost(&error) => {
+        Err(error) if !is_window && !may_pass(&error) => {
             locked(loaded).drop_earlier();
             read(Reach::Window).await
         }

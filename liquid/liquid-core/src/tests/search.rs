@@ -733,3 +733,33 @@ fn reverting_a_table_and_its_incoming_move_returns_the_written_row() {
     assert_eq!(w.row_place(&page).unwrap().unwrap().table, b);
     assert_eq!(w.search("Acacia", crate::Found::Text, 2).unwrap().len(), 1);
 }
+
+#[test]
+fn opening_an_old_index_recomputes_embedded_results_before_search() {
+    use crate::{Found, SectionEdit, Store, model, section};
+    let (mut w, _, page) = started::<Flaky>();
+    let (block, _) = add_text(&mut w, &page, None, "");
+    apply(
+        &mut w,
+        Mutation::EditSection {
+            page: page.clone(),
+            block: block.clone(),
+            edits: vec![SectionEdit::Value {
+                at: 1,
+                formula: r#"IF(0.1+0.2=0.3,"equal","different")"#.into(),
+            }],
+        },
+    )
+    .unwrap();
+    let doc = w.doc(&Document::Page(page.clone())).unwrap();
+    let object = model::section_object(doc, block.as_str()).unwrap();
+    let run = section::value_runs(doc, &object).unwrap().remove(0);
+    section::set_value(doc, &object, &run, "different").unwrap();
+    let index = w.block_entries([(page.clone(), block)]).unwrap();
+    w.write_unrecorded(&[Document::Page(page)], &index).unwrap();
+    let mut store = w.into_store();
+    store.index(&[], Some(14)).unwrap();
+    let mut w = Workspace::open(store).unwrap();
+    assert_eq!(w.search("equal", Found::Text, 9).unwrap().len(), 1);
+    assert!(w.search("different", Found::Text, 9).unwrap().is_empty());
+}
