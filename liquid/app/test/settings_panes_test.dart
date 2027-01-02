@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/controls.dart';
 import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_pages.dart';
@@ -84,6 +85,18 @@ void main() {
     await tester.pumpAndSettle();
     await letArrive(tester, gate);
     expect(state.notice.value?.text, contains('disk full'));
+  });
+
+  testWidgets('offline host settings lead to Agent hosts', (tester) async {
+    final state = SessionState(null)..failHost(null, 'offline');
+    final settings = ValueNotifier<SettingsSection?>(.labs);
+    await pumpApp(
+      tester,
+      AgentShell(state: state, settings: settings),
+      size: const Size(1600, 1200),
+    );
+    await tap(tester, find.widgetWithText(SecondaryButton, 'Agent hosts'));
+    expect(settings.value, SettingsSection.agentHosts);
   });
 
   testWidgets('Licenses shows the notices of what the app ships', (

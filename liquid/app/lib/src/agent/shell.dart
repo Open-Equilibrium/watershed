@@ -1863,7 +1863,12 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         child: build(host),
       );
     }
-    return null;
+    if (state == null) return null;
+    return WaitingThread(
+      title: _hostName(_settingsAddress),
+      text: 'This agent host is not connected.',
+      onHosts: () => _settings.value = .agentHosts,
+    );
   }
 
   Widget _withSettings(Widget child) => ListenableBuilder(
