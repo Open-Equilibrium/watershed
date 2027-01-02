@@ -65,7 +65,11 @@ final class WebEmbedTests: XCTestCase {
   private var stores: [String] = []
   private lazy var embeds = WebEmbeds { [unowned self] what, with, answer in
     told.append((what, with))
-    answer?(what == "may" && !refused(with["url"] as? String ?? ""))
+    if what == "dialog" {
+      answer?("typed")
+    } else {
+      answer?(what == "may" && !refused(with["url"] as? String ?? ""))
+    }
   }
 
   override func setUp() { continueAfterFailure = false }
@@ -291,6 +295,17 @@ final class WebEmbedTests: XCTestCase {
       XCTAssertEqual(said("out").last, site.url("/"))
       XCTAssertNotNil(told.last { $0.what == "out" }?.with["file"])
     }
+  }
+
+  func testWebsiteQuestionsWaitForAnswers() throws {
+    let site = try Site { _ in ("text/html", "<p>Form</p>") }
+    let embed = try open(site.url("/"))
+    XCTAssertEqual(
+      answer("alert('notice');return [confirm('yes'),prompt('value','start')].join()", embed),
+      "true,typed")
+    let questions = told.filter { $0.what == "dialog" }
+    XCTAssertEqual(questions.compactMap { $0.with["kind"] as? String }, ["alert", "confirm", "prompt"])
+    XCTAssertEqual(questions.last?.with["before"] as? String, "start")
   }
 
   func testTheNameIsThatOfThePageShown() throws {

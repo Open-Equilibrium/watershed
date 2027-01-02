@@ -84,11 +84,18 @@ struct Areas {
     if (e.what == "said" || !e.url.empty())
       fl_value_set_string_take(map, "url", fl_value_new_string(e.url.c_str()));
     if (!e.file.empty()) fl_value_set_string_take(map, "file", fl_value_new_string(e.file.c_str()));
-    if (!e.why.empty()) fl_value_set_string_take(map, "why", fl_value_new_string(e.why.c_str()));
+    if (e.what == "dialog") {
+      fl_value_set_string_take(map, "kind", fl_value_new_string(e.kind.c_str()));
+      fl_value_set_string_take(map, "message", fl_value_new_string(e.why.c_str()));
+      fl_value_set_string_take(map, "before", fl_value_new_string(e.before.c_str()));
+    } else if (!e.why.empty()) {
+      fl_value_set_string_take(map, "why", fl_value_new_string(e.why.c_str()));
+    }
+    if (e.what == "may" || e.what == "dialog")
+      fl_value_set_string_take(map, "pressed", fl_value_new_bool(e.pressed));
     if (e.what == "may") {
       fl_value_set_string_take(map, "reload", fl_value_new_bool(e.reload));
       fl_value_set_string_take(map, "main", fl_value_new_bool(e.main));
-      fl_value_set_string_take(map, "pressed", fl_value_new_bool(e.pressed));
     }
     if (e.what == "at") {
       fl_value_set_string_take(map, "back", fl_value_new_bool(e.back));
@@ -99,7 +106,8 @@ struct Areas {
       g_autoptr(FlMethodResponse) response =
           fl_method_channel_invoke_method_finish(FL_METHOD_CHANNEL(object), result, nullptr);
       auto value = response ? fl_method_response_get_result(response, nullptr) : nullptr;
-      (*answer)(value && fl_value_get_type(value) == FL_VALUE_TYPE_BOOL && fl_value_get_bool(value));
+      (*answer)(value && fl_value_get_type(value) == FL_VALUE_TYPE_BOOL && fl_value_get_bool(value),
+                value && fl_value_get_type(value) == FL_VALUE_TYPE_STRING ? fl_value_get_string(value) : nullptr);
     };
     fl_method_channel_invoke_method(e.id < 0 ? previews : channel, e.what.c_str(), map, nullptr,
                                     answer ? reply : nullptr, answer ? new Answer(answer) : nullptr);

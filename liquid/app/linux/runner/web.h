@@ -7,12 +7,13 @@
 #include <memory>
 #include <string>
 
-using Answer = std::function<void(bool)>;
+using Answer = std::function<void(bool, const char*)>;
 using Done = std::function<void(const char*)>;
 
 struct Event {
   int64_t id;
   std::string what, url = "", why = "", file = "";
+  std::string kind = "", before = "";
   bool main = false, pressed = false, back = false, committed = false, reload = false;
 };
 

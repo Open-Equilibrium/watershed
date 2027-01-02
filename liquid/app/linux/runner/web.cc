@@ -80,7 +80,7 @@ struct Page {
   std::set<Page*> children;
   std::shared_ptr<bool> live = std::make_shared<bool>(true);
   std::string shown, target;
-  bool frames = false;
+  bool frames = false, interacted = false;
   bool sealed() const { return id < 0; }
   static void said(WebKitUserContentManager*, WebKitJavascriptResult*, Page*);
   gint64 escape = 0;
@@ -204,7 +204,7 @@ gboolean Page::decide(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPoli
       e.reload = !page->window && page->shown == url &&
                  webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_RELOAD;
       g_object_ref(decision);
-      page->web.tell(e, [decision, page, live = page->live](bool yes) {
+      page->web.tell(e, [decision, page, live = page->live](bool yes, const char*) {
         if (!*live)
           webkit_policy_decision_ignore(decision);
         else if (yes)
@@ -217,6 +217,38 @@ gboolean Page::decide(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPoli
     }
   }
   page->refused(decision);
+  return TRUE;
+}
+
+static std::string limited(const char* text) {
+  if (!text) return "";
+  g_autofree char* part = g_utf8_substring(text, 0, g_utf8_strlen(text, 4096));
+  return part;
+}
+
+static gboolean question(WebKitWebView*, WebKitScriptDialog* dialog, Page* p) {
+  auto type = webkit_script_dialog_get_dialog_type(dialog);
+  if (type == WEBKIT_SCRIPT_DIALOG_BEFORE_UNLOAD_CONFIRM) {
+    webkit_script_dialog_confirm_set_confirmed(dialog, TRUE);
+    return TRUE;
+  }
+  if (p->sealed() || p->window || p->shown.empty()) return TRUE;
+  Event e{p->id, "dialog", p->shown, limited(webkit_script_dialog_get_message(dialog))};
+  e.kind = type == WEBKIT_SCRIPT_DIALOG_PROMPT ? "prompt" :
+           type == WEBKIT_SCRIPT_DIALOG_CONFIRM ? "confirm" : "alert";
+  if (type == WEBKIT_SCRIPT_DIALOG_PROMPT)
+    e.before = limited(webkit_script_dialog_prompt_get_default_text(dialog));
+  e.pressed = p->interacted;
+  p->interacted = false;
+  webkit_script_dialog_ref(dialog);
+  p->web.tell(e, [dialog, type, live = p->live](bool, const char* text) {
+    if (*live && text) {
+      if (type == WEBKIT_SCRIPT_DIALOG_CONFIRM) webkit_script_dialog_confirm_set_confirmed(dialog, TRUE);
+      if (type == WEBKIT_SCRIPT_DIALOG_PROMPT) webkit_script_dialog_prompt_set_text(dialog, text);
+    }
+    webkit_script_dialog_close(dialog);
+    webkit_script_dialog_unref(dialog);
+  });
   return TRUE;
 }
 
@@ -246,14 +278,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
   g_signal_connect(view, "print",
                    G_CALLBACK(+[](WebKitWebView*, WebKitPrintOperation*, Page*) -> gboolean { return TRUE; }),
                    this);
-  g_signal_connect(view, "script-dialog",
-                   G_CALLBACK(+[](WebKitWebView*, WebKitScriptDialog* d, Page*) -> gboolean {
-                     auto type = webkit_script_dialog_get_dialog_type(d);
-                     if (type == WEBKIT_SCRIPT_DIALOG_BEFORE_UNLOAD_CONFIRM)
-                       webkit_script_dialog_confirm_set_confirmed(d, TRUE);
-                     return TRUE;
-                   }),
-                   this);
+  g_signal_connect(view, "script-dialog", G_CALLBACK(question), this);
   g_signal_connect(view, "run-file-chooser",
                    G_CALLBACK(+[](WebKitWebView*, WebKitFileChooserRequest* r, Page* p) -> gboolean {
                      webkit_file_chooser_request_cancel(r);
@@ -325,6 +350,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
                          if (press) p->web.noted = at;
                        }
                        if (press) {
+                         p->interacted = true;
                          p->web.pressed = p->id;
                          p->web.until = g_get_monotonic_time() + 5 * G_TIME_SPAN_SECOND;
                        }

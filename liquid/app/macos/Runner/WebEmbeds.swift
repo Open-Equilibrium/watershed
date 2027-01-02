@@ -154,8 +154,10 @@ final class WebEmbeds: NSObject, FlutterPlatformViewFactory {
     }
   }
 
-  fileprivate func tell(_ what: String, _ embed: WebEmbed, _ with: [String: Any] = [:]) {
-    send(what, with.merging(["id": embed.id]) { $1 }, nil)
+  fileprivate func tell(
+    _ what: String, _ embed: WebEmbed, _ with: [String: Any] = [:], answer: ((Any?) -> Void)? = nil
+  ) {
+    send(what, with.merging(["id": embed.id]) { $1 }, answer)
   }
 
   fileprivate func may(
@@ -279,6 +281,7 @@ final class WebEmbed: WKWebView {
   private weak var owner: WebEmbeds?
   private var escaped = -TimeInterval.infinity
   private var pressed = -TimeInterval.infinity
+  private var interacted = false
   fileprivate var watched: [NSKeyValueObservation] = []
 
   fileprivate init(_ id: Int64, _ configuration: WKWebViewConfiguration, of owner: WebEmbeds) {
@@ -326,11 +329,13 @@ final class WebEmbed: WKWebView {
   }
 
   override func mouseDown(with event: NSEvent) {
+    interacted = true
     pressed = event.timestamp
     super.mouseDown(with: event)
   }
 
   override func keyDown(with event: NSEvent) {
+    if !event.isARepeat { interacted = true }
     if event.keyCode == enter { pressed = event.timestamp }
     guard event.keyCode == escape, popup == nil else { return super.keyDown(with: event) }
     if event.timestamp - escaped < 1 { return leave() }
@@ -452,6 +457,45 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
     initiatedByFrame frame: WKFrameInfo, type: WKMediaCaptureType,
     decisionHandler: @escaping @MainActor (WKPermissionDecision) -> Void
   ) { decisionHandler(.deny) }
+
+  private func question(
+    _ kind: String, _ message: String, _ frame: WKFrameInfo, before: String? = nil,
+    answer: @escaping (String?) -> Void
+  ) {
+    guard let owner, popup == nil, frame.isMainFrame, let host, !host.isEmpty else {
+      return answer(nil)
+    }
+    let pressed = interacted
+    interacted = false
+    handBack()
+    owner.tell("dialog", self, [
+      "kind": kind, "message": String(decoding: message.utf16.prefix(4096), as: UTF16.self),
+      "before": String(decoding: (before ?? "").utf16.prefix(4096), as: UTF16.self),
+      "pressed": pressed,
+    ]) { answer($0 as? String) }
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String,
+    initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor () -> Void
+  ) {
+    question("alert", message, frame) { _ in completionHandler() }
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String,
+    initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping @MainActor (Bool) -> Void
+  ) {
+    question("confirm", message, frame) { completionHandler($0 != nil) }
+  }
+
+  func webView(
+    _ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String,
+    defaultText: String?, initiatedByFrame frame: WKFrameInfo,
+    completionHandler: @escaping @MainActor (String?) -> Void
+  ) {
+    question("prompt", prompt, frame, before: defaultText) { completionHandler($0) }
+  }
 
   func webView(
     _ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters,
