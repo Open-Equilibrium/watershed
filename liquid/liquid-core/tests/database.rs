@@ -495,3 +495,26 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
             .eq(groups.iter().map(|g| &g.value))
     );
 }
+
+#[test]
+fn untouched_checkboxes_are_false_in_rows_and_ranges() {
+    use liquid_core::{FieldTotal, Total, Value};
+    let (mut w, t) = sheet();
+    let paid = field(&mut w, &t, "Paid", Kind::Checkbox);
+    let due = field(&mut w, &t, "Due", Kind::Formula);
+    set_formula(
+        &mut w,
+        &t,
+        &due,
+        &format!("AND({{{paid}}}=FALSE,NOT(AND(TRUE,{{{paid}}})))"),
+    );
+    row(&mut w, &t);
+    let mut q = all();
+    q.totals.push(FieldTotal {
+        field: paid.clone(),
+        total: Total::Formula(format!("COUNTIF({{{paid}}},FALSE)")),
+    });
+    let page = w.rows(&t, &q).unwrap();
+    assert_eq!(page.rows[0].computed, [(due, Value::Bool(true))]);
+    assert_eq!(page.totals[0].1, Value::Number(1.));
+}

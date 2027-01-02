@@ -952,6 +952,7 @@ fn source_value(cell: &str, number: bool, comma: bool) -> Value {
 
 pub(crate) fn value_of(cell: Option<&Cell>, field: &Field) -> Value {
     match cell {
+        None | Some(Cell::Empty) if field.kind == FieldKind::Checkbox => Value::Bool(false),
         None | Some(Cell::Empty) => Value::Blank,
         Some(Cell::Text(text)) => Value::Text(text.clone()),
         Some(Cell::Date(day)) => Value::Text(crate::zone::plain(day)),
