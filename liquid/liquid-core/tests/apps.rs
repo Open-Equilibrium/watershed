@@ -711,6 +711,31 @@ fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
 }
 
 #[test]
+fn a_draft_removing_a_trigger_field_marks_the_rule_for_repair() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let table = table_id(&mut w, "Habits");
+    let fields = w.database(&table).unwrap().unwrap().fields;
+    let done = fields.iter().find(|f| f.name == "done").unwrap();
+    let trigger = Trigger::FieldChanged(table.clone(), done.id.clone());
+    automate(&mut w, rule("Finish", trigger, vec![notify("Done")]));
+    assert!(w.automations().unwrap()[0].on);
+    draft_file(&mut w, &page, &app, "app.ts", NAMES_ONLY);
+    apply_draft(&mut w, &page, &app, 2, "Names only", false).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert!(
+        w.database(&table)
+            .unwrap()
+            .unwrap()
+            .fields
+            .iter()
+            .all(|f| f.id != done.id)
+    );
+    let rule = w.automations().unwrap().remove(0);
+    assert!(!rule.on && rule.attention.is_some());
+}
+
+#[test]
 fn a_draft_leaves_every_column_a_person_added_whatever_its_kind() {
     let (mut w, _, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, HABITS);
