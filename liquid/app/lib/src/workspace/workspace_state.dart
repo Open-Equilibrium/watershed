@@ -784,6 +784,7 @@ class WorkspaceState(
         place.pages.contains(from?.page);
     if (places.any(inView)) return;
     for (final place in places) {
+      if (place.at.kind == .automations) return showAutomation?.call();
       if (!await _reachable(place)) continue;
       if (_disposed) return;
       underKey(from, now: () => open.value, write: () => _openAt(place));

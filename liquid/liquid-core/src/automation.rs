@@ -188,6 +188,7 @@ pub(crate) struct Changing {
 
 #[derive(Default)]
 pub(crate) struct Told {
+    pub(crate) manual: bool,
     pub(crate) id: Option<ActionId>,
     pub(crate) cause: Option<ActionId>,
     pub(crate) skipped: Vec<Skipped>,
@@ -248,6 +249,7 @@ pub(crate) struct Run<'a> {
     table: BlockId,
     row: &'a RowId,
     given: Given<'a>,
+    manual: bool,
     alone: bool,
     notices: Vec<String>,
     changed: Vec<Changed>,
@@ -277,6 +279,7 @@ impl<'a> Run<'a> {
             table,
             row,
             given,
+            manual: course.test || matches!(automation.setup.trigger, Some(Trigger::Clicked(..))),
             alone: course.alone,
             notices: Vec::new(),
             changed: Vec::new(),
@@ -1821,6 +1824,7 @@ impl<S: Store> Workspace<S> {
             waiting,
             changing,
             room,
+            ..
         } = run;
         let (table, row) = (table.clone(), *row);
         let role = Permission::Role(automation.role.clone());
@@ -2107,6 +2111,7 @@ impl<S: Store> Workspace<S> {
         changed.dedup();
         let role = Permission::Role(run.automation.role.clone());
         let told = Told {
+            manual: run.manual,
             id: Some(id.clone()),
             cause,
             skipped: run.skipped,
@@ -2139,7 +2144,11 @@ impl<S: Store> Workspace<S> {
         let action = Action {
             id,
             actor: Actor::Automation(automation.clone()),
-            origin: Origin::Automation,
+            origin: if told.manual {
+                Origin::Ui
+            } else {
+                Origin::Automation
+            },
             permission,
             operation: Operation::Run {
                 automation: automation.clone(),

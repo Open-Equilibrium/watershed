@@ -7,7 +7,9 @@ use crate::revision_undo::reverted_by;
 use crate::role::Scope;
 use crate::store::Store;
 use crate::workspace::Workspace;
-use crate::{ActionId, AreaId, BlockId, Changed, Document, Error, Operation, PageId, RowId};
+use crate::{
+    ActionId, AreaId, BlockId, Changed, Document, Error, Mutation, Operation, PageId, RowId,
+};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RevisedPlace {
@@ -46,6 +48,27 @@ impl<S: Store> Workspace<S> {
             let changes = changes.filter(|(kept, _)| *kept == document);
             let hashes: Vec<ChangeHash> = changes.map(|(_, hash)| *hash).collect();
             places.extend(self.place_in(&document, &hashes).ok().flatten());
+        }
+        if places.is_empty()
+            && actions.iter().any(|action| {
+                matches!(
+                    action.operation,
+                    Operation::Mutation(
+                        Mutation::SetAutomationOn { .. }
+                            | Mutation::SetAutomation { .. }
+                            | Mutation::SetAutomationRole { .. }
+                            | Mutation::RemoveAutomation { .. }
+                            | Mutation::CreateAutomation { .. }
+                    )
+                )
+            })
+        {
+            places.push(RevisedPlace {
+                at: Changed::Automations,
+                area: None,
+                row: None,
+                pages: Vec::new(),
+            });
         }
         Ok(places)
     }
