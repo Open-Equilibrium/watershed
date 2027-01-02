@@ -1,12 +1,14 @@
+use std::collections::{HashMap, HashSet};
+
 use automerge::transaction::Transactable;
-use automerge::{AutoCommit, ObjId, ROOT};
+use automerge::{AutoCommit, ObjId, ROOT, ReadDoc};
 use liquid_channel::MAX_CHANGE_BYTES;
 use serde::{Deserialize, Serialize};
 
 use crate::agent::{scope_of, sensitive_kind};
 use crate::agent_grant;
 use crate::clock::now_ms;
-use crate::model;
+use crate::history::Header;
 use crate::references::{attachments, references};
 use crate::revision::Known;
 use crate::role::Scope;
@@ -16,9 +18,10 @@ use crate::workspace::Written;
 use crate::workspace_commit::Turn;
 use crate::{
     Action, ActionId, Actor, AgentTurn, Applied, AreaId, AttachmentId, BlockId, Capability,
-    Changed, Created, Document, Error, Limit, Mutation, Operation, Origin, PageId, Permission,
-    Place, ProposalId, RowId, Sensitive, Worker, Workspace,
+    Changed, Created, Document, Error, FieldId, Limit, Mutation, Operation, Origin, PageId,
+    Permission, Place, ProposalId, RowId, Sensitive, Worker, Workspace,
 };
+use crate::{database, model};
 
 const CHANGED_SINCE: &str =
     "This change no longer matches the Proposal. Deny it and let the agent propose it again.";
@@ -116,6 +119,79 @@ impl Proposal {
             _ => None,
         }
     }
+}
+
+fn proposed_at(doc: &AutoCommit, id: &ProposalId) -> Option<ActionId> {
+    let entry = model::live(doc, PROPOSALS, id.as_str())?;
+    let change = doc.get_change_by_hash(&doc.hash_for_opid(&entry)?)?;
+    Some(
+        serde_json::from_str::<Header>(change.message()?)
+            .ok()?
+            .action,
+    )
+}
+
+#[derive(Eq, Hash, PartialEq)]
+enum Input<'a> {
+    Row,
+    Cell(&'a FieldId),
+    Values(&'a FieldId),
+}
+
+type Replaced<'a> = HashMap<Document, HashMap<&'a RowId, HashSet<Input<'a>>>>;
+
+fn replaced<'a>(steps: &'a [Staged]) -> Replaced<'a> {
+    let made: HashSet<_> = steps.iter().filter_map(|step| step.made.as_ref()).collect();
+    let mut found = Replaced::new();
+    let mut note = |table: &BlockId, row: &'a RowId, field: Input<'a>| {
+        if made.contains(row) {
+            return;
+        }
+        let rows = found.entry(Document::Table(table.clone())).or_default();
+        rows.entry(row).or_default().insert(field);
+    };
+    for step in steps {
+        match &step.mutation {
+            Mutation::ChangeTables { tables } | Mutation::ImportTables { tables, .. } => {
+                for change in tables {
+                    for row in change.rows.iter().filter(|row| !row.added) {
+                        for (field, _) in &row.cells {
+                            note(&change.table, &row.row, Input::Cell(field));
+                        }
+                    }
+                    for row in &change.removed {
+                        note(&change.table, row, Input::Row);
+                    }
+                }
+            }
+            Mutation::MoveRows {
+                from, rows, fields, ..
+            } => {
+                for (field, how) in fields {
+                    if *how == crate::FieldMove::LeaveOut {
+                        for row in rows {
+                            note(from, row, Input::Cell(field));
+                        }
+                    }
+                }
+            }
+            Mutation::RemoveRow { block, row } => note(block, row, Input::Row),
+            Mutation::RemoveRows { block, rows } => {
+                for row in rows {
+                    note(block, row, Input::Row);
+                }
+            }
+            mutation => mutation.edited_cells(|table, row, field, from| {
+                let input = if from.is_some() {
+                    Input::Values(field)
+                } else {
+                    Input::Cell(field)
+                };
+                note(table, row, input);
+            }),
+        }
+    }
+    found
 }
 
 fn read(doc: &AutoCommit) -> Vec<Proposal> {
@@ -542,6 +618,65 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
+    fn check_replaced(&mut self, proposal: &Proposal, by: &Permission) -> Result<(), Error> {
+        let rows = replaced(&proposal.steps);
+        if rows.is_empty() {
+            return Ok(());
+        }
+        let stale = || Error::Refused(CHANGED_SINCE.into());
+        let id = proposed_at(self.doc(&Document::Workspace)?, &proposal.id).ok_or_else(stale)?;
+        let asked = self.store.action(&id)?.ok_or_else(stale)?;
+        let documents: Vec<_> = rows.keys().cloned().collect();
+        let past = self.heads_at(&documents, &asked)?;
+        if past.len() != documents.len() {
+            return Err(stale());
+        }
+        for (document, heads) in past {
+            let Document::Table(table) = &document else {
+                continue;
+            };
+            let readable = self.shows_table(by, table)?;
+            let doc = self.doc(&document)?;
+            if doc.get_heads() == heads {
+                continue;
+            }
+            let then = model::earlier(doc, &heads)?;
+            let old = database::row_values(&then, table)?;
+            let current = database::row_values(doc, table)?;
+            for (row, fields) in &rows[&document] {
+                let (before, now) = (old.get(row), current.get(row));
+                for input in fields {
+                    let (Input::Cell(id) | Input::Values(id)) = input else {
+                        if before != now {
+                            return Err(stale());
+                        }
+                        continue;
+                    };
+                    let key = id.as_str();
+                    let changed = match (old.fields.get(key), current.fields.get(key)) {
+                        (Some(_), None) if readable => {
+                            let name = quoted(&database::live(&then, table)?.field(id)?.name);
+                            return Err(Error::Refused(format!(
+                                "The field {name} was removed. {CHANGED_SINCE}"
+                            )));
+                        }
+                        (Some(_), None) => true,
+                        (Some(was), Some(field))
+                            if matches!(input, Input::Values(_)) && was.several =>
+                        {
+                            !field.several
+                        }
+                        _ => before.get(key) != now.get(key),
+                    };
+                    if changed {
+                        return Err(stale());
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn approve(
         &mut self,
         approver: &Actor,
@@ -626,6 +761,8 @@ impl<S: Store> Workspace<S> {
         {
             return Err(Error::Loses);
         }
+        self.check_replaced(&stored, by)
+            .map_err(|error| gone(error, &missing))?;
         let turn = std::mem::replace(&mut self.turn, stored.turn.clone());
         let approved = self.approve_stored(approver, by, stored);
         self.turn = turn;

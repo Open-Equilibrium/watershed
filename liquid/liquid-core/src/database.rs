@@ -2260,6 +2260,25 @@ pub(crate) fn numbered_row(
     Ok(Some((shown_id, read.written)))
 }
 
+pub(crate) struct RowValues<'a> {
+    doc: &'a AutoCommit,
+    rows: ObjId,
+    pub fields: HashMap<String, Shape>,
+}
+
+impl RowValues<'_> {
+    pub fn get(&self, row: &RowId) -> HashMap<String, Cell> {
+        cells(self.doc, &self.rows, row.as_str(), &self.fields)
+    }
+}
+
+pub(crate) fn row_values<'a>(doc: &'a AutoCommit, block: &BlockId) -> Result<RowValues<'a>, Error> {
+    let entry = entry(doc, block)?;
+    let fields = shapes(doc, &map(doc, &entry, FIELDS)?);
+    let rows = map(doc, &entry, ROWS)?;
+    Ok(RowValues { doc, rows, fields })
+}
+
 pub(crate) fn row_cells(
     doc: &AutoCommit,
     block: &BlockId,

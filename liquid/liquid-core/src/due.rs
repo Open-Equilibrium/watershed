@@ -56,7 +56,13 @@ pub(crate) fn direct(
     let carried = doc.get(&entry, carried_key(field)).ok()?;
     let by_person = match carried.filter(|(_, id)| doc.hash_for_opid(id) == Some(hash)) {
         Some((by_person, _)) => by_person.as_bool()?,
-        None => written == DateWriter::Person && matches!(header.actor, crate::Actor::Person(_)),
+        None => {
+            written == DateWriter::Person
+                && matches!(
+                    crate::review_lines::thread_of(&header.actor),
+                    crate::Actor::Person(_)
+                )
+        }
     };
     by_person.then(|| (change.timestamp(), cells, id))
 }
