@@ -293,7 +293,9 @@ pub(crate) fn free_name(db: &Connection, home: &Path, name: &str) -> Result<Stri
         return Ok(name.to_owned());
     }
     for number in 2..100 {
-        let candidate = format!("{name}-{number}");
+        let suffix = format!("-{number}");
+        let base = name.get(..MAX_NAME_CHARS - suffix.len()).unwrap_or(name);
+        let candidate = format!("{base}{suffix}");
         if check_name(&candidate).is_ok() && get(db, home, &candidate)?.is_none() {
             return Ok(candidate);
         }
