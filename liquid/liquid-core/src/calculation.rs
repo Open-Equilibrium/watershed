@@ -810,9 +810,17 @@ impl<S: Store> Workspace<S> {
         table: &BlockId,
         row: &RowId,
     ) -> Result<crate::Row, Error> {
+        Ok(self.calculated_row_with_uses(table, row)?.0)
+    }
+
+    pub(crate) fn calculated_row_with_uses(
+        &mut self,
+        table: &BlockId,
+        row: &RowId,
+    ) -> Result<(crate::Row, Vec<Used>), Error> {
         let mut shown = self.stored_row(table, row)?;
-        fill(self, table, std::slice::from_mut(&mut shown), None)?;
-        Ok(shown)
+        let uses = fill(self, table, std::slice::from_mut(&mut shown), None)?;
+        Ok((shown, uses))
     }
 
     pub(crate) fn stored_row(&mut self, table: &BlockId, row: &RowId) -> Result<crate::Row, Error> {

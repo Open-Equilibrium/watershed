@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::agent::{Gate, scope_of};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::automation::starts_automations;
+use crate::calculation::Used;
 use crate::database::Database;
 use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::proposal::Staged;
@@ -823,7 +824,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn get(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, None)?;
         let row = RowId::stored(text_of(request, "id")?);
         self.workspace.table_doc(table)?;
         let original = self
@@ -831,7 +832,8 @@ impl<S: Store> Access<'_, S> {
             .as_ref()
             .and_then(|growth| growth.originals.get(&(table.clone(), row.clone())))
             .unwrap_or(&row);
-        let mut shown = self.workspace.calculated_row(table, original)?;
+        let (mut shown, uses) = self.workspace.calculated_row_with_uses(table, original)?;
+        track_tables(self.reads, uses);
         shown.id = row;
         let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
@@ -844,7 +846,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn list(&mut self, table: &BlockId, request: &Value, owned: bool) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, None)?;
         let hidden = self.hidden(table, &database)?;
         let filters = filters_of(&database, &hidden, request.get("filter"))?;
         let sorts = sorts_of(&database, &hidden, request.get("sort"))?;
@@ -871,6 +873,7 @@ impl<S: Store> Access<'_, S> {
                 ..query.clone()
             };
             let page = self.workspace.rows_for(self.permission, table, &sample)?;
+            track_tables(self.reads, page.uses);
             let target = growth.target;
             let n = page.rows.len();
             if n > 0 && page.count < target {
@@ -911,6 +914,7 @@ impl<S: Store> Access<'_, S> {
             }
         }
         let page = self.workspace.rows_for(self.permission, table, &query)?;
+        track_tables(self.reads, page.uses);
         let rows: Vec<Value> = page
             .rows
             .iter()
@@ -920,7 +924,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn insert(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, request.get("values"))?;
         let cells = self.given(table, &database, request)?;
         let row = match self.mutate(Mutation::AddRow {
             block: table.clone(),
@@ -935,7 +939,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn update(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, request.get("values"))?;
         let row = RowId::stored(text_of(request, "id")?);
         let cells = self.given(table, &database, request)?;
         self.set_cells(table, &row, cells)?;
@@ -1018,8 +1022,40 @@ impl<S: Store> Access<'_, S> {
         Ok(self.workspace.gate(self.permission, mutation)? == Gate::Propose)
     }
 
-    fn database(&mut self, table: &BlockId) -> Result<Database, Error> {
-        self.workspace.database(table)?.ok_or(Error::NotFound)
+    fn database(&mut self, table: &BlockId, writes: Option<&Value>) -> Result<Database, Error> {
+        let mut database = self.workspace.database(table)?.ok_or(Error::NotFound)?;
+        let mut seen = HashSet::new();
+        let duplicates: HashSet<_> = database
+            .fields
+            .iter()
+            .filter(|field| {
+                !seen.insert(&field.name)
+                    && writes.is_none_or(|values| values.get(&field.name).is_some())
+            })
+            .map(|field| field.name.clone())
+            .collect();
+        if duplicates.is_empty() {
+            return Ok(database);
+        }
+        let marked = if self.owned.iter().any(|(id, _)| id == table) {
+            crate::database::from_app(self.workspace.table_doc(table)?, table)?
+        } else {
+            HashSet::new()
+        };
+        for name in duplicates {
+            let mut matching = database
+                .fields
+                .iter()
+                .filter(|f| f.name == name && marked.contains(&f.id));
+            if matching.next().is_some() && matching.next().is_none() {
+                database
+                    .fields
+                    .retain(|f| f.name != name || marked.contains(&f.id));
+            } else {
+                return Err(Error::App(format!("more than one field is named {name}")));
+            }
+        }
+        Ok(database)
     }
 }
 
@@ -1027,6 +1063,16 @@ impl<S: Store> Host for Access<'_, S> {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
         self.handle(request)
             .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))
+    }
+}
+
+fn track_tables(reads: &mut Vec<BlockId>, uses: Vec<Used>) {
+    for used in uses {
+        if let Used::Table(table) = used
+            && !reads.contains(&table)
+        {
+            reads.push(table);
+        }
     }
 }
 
