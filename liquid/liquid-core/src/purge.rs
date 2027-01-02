@@ -584,14 +584,18 @@ impl<S: Store> Workspace<S> {
                 Err(Error::Document(_) | Error::NotFound) => return Ok(Vec::new()),
                 doc => doc?,
             };
+            claimed.extend(
+                row_move::all_moved(doc, &other)
+                    .iter()
+                    .filter_map(|(row, _)| row_move::moved(doc, &other, row)?.closed),
+            );
             for (row, entry) in crate::database::any_rows(doc, &other) {
                 let page = page_of(doc, &other, &row);
                 if !pages.contains(&page) || model::is_undone(doc, &entry) {
                     continue;
                 }
-                let moved = row_move::moved(doc, &other, &row);
                 let left = model::flag(doc, &entry, model::DELETED)
-                    && moved.is_some_and(|moved| moved.closed.is_none());
+                    && row_move::moved(doc, &other, &row).is_some();
                 if left
                     && (row_move::kept(doc, &other, &row).is_none()
                         || received.get(&(other.clone(), row)) == Some(&page))

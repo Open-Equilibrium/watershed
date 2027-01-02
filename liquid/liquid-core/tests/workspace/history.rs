@@ -1486,27 +1486,46 @@ fn trash_keeps_a_page_when_only_the_departure_of_a_return_move_arrived() {
 }
 
 #[test]
-fn trash_removes_an_earlier_page_with_the_last_row_showing_it() {
+fn trash_keeps_an_earlier_page_until_its_last_table_is_gone() {
     use super::moved_rows::{move_apart, move_rows};
     use liquid_core::Store;
-    let (mut w, home, _) = private_page("Home");
-    let other = area(&mut w, "Other");
-    let [a, b, c] = ["A", "B", "C"].map(|name| table_in_area(&mut w, &home, name));
-    let d = table_in_area(&mut w, &other, "D");
-    let r = row(&mut w, &a);
-    let p = w.row_page(&a, &r).unwrap();
-    section(&mut w, &p, None, "notes");
-    let there = move_rows(&mut w, &a, &[r], &b, vec![]);
-    let on = move_rows(&mut w, &b, &there, &c, vec![]);
-    let apart = move_apart(&mut w, &c, &on[0], &d);
-    let copy = w.row_page(&d, &apart).unwrap();
-    for table in [c, b, a] {
-        let deleted = delete_table(&mut w, &table);
+    for (partial, purged) in [(false, false), (false, true), (true, true)] {
+        let (mut w, home, _) = private_page("Home");
+        let other = area(&mut w, "Other");
+        let [a, b] = ["A", "B"].map(|name| table_in_area(&mut w, &home, name));
+        let c = table_in_area(&mut w, &other, "C");
+        let r = row(&mut w, &a);
+        let p = w.row_page(&a, &r).unwrap();
+        section(&mut w, &p, None, "notes");
+        let [mut behind, mut w] = devices(w);
+        let there = move_rows(&mut w, &a, &[r], &b, vec![]);
+        let apart = move_apart(&mut w, &b, &there[0], &c);
+        let copy = w.row_page(&c, &apart).unwrap();
+        if partial {
+            for doc in [
+                Document::Table(b.clone()),
+                Document::Table(c.clone()),
+                Document::Page(copy.clone()),
+            ] {
+                receive(&mut behind, &mut w, &doc);
+            }
+            w = behind;
+        }
+        if purged {
+            w.purge(&owner(), &Purge::Table(b.clone())).unwrap();
+        }
+        let deleted = delete_table(&mut w, &a);
         w.purge_trash(&owner(), &deleted).unwrap();
+        let mut w = Workspace::open(w.into_store()).unwrap();
+        assert_eq!(w.earlier_page(&copy).unwrap().unwrap().page, p);
+        assert_eq!(texts(&mut w, &p), [["notes"]]);
+        for table in [b, c] {
+            let deleted = delete_table(&mut w, &table);
+            w.purge_trash(&owner(), &deleted).unwrap();
+        }
+        let chunks = w.into_store().chunks(&Document::Page(p)).unwrap();
+        assert!(chunks.is_empty(), "{partial} {purged}");
     }
-    assert_eq!(texts(&mut w, &copy), [["notes"]]);
-    let chunks = w.into_store().chunks(&Document::Page(p)).unwrap();
-    assert!(chunks.is_empty());
 }
 
 #[test]

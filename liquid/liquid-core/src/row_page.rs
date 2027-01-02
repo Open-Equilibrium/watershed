@@ -737,7 +737,12 @@ impl<S: Store> Workspace<S> {
     pub(crate) fn documents_of_gone_rows(&mut self, table: &BlockId) -> Result<GoneRows, Error> {
         let mut gone = GoneRows::default();
         let document = Document::Table(table.clone());
-        let rows = self.held(&document)?.map(ever_rows).unwrap_or_default();
+        let rows = self.held(&document)?.map_or_else(BTreeSet::new, |doc| {
+            let moved = row_move::all_moved(doc, table).into_iter();
+            let mut rows = ever_rows(doc);
+            rows.extend(moved.map(|(row, _)| row));
+            rows
+        });
         let retained = self.retained_row_pages(table)?;
         for row in rows {
             let doc = self.doc(&document)?;
