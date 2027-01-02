@@ -329,6 +329,49 @@ fn a_used_shape_takes_the_look_of_its_place_and_stays_within_the_view() {
 }
 
 #[test]
+fn a_late_save_does_not_clear_the_next_entry() {
+    let ui = r#"import {useState,useRef} from "liquid:app";
+export default function View() {
+  const end = useRef(null);
+  const [said, say] = useState("");
+  return <main>
+    <form action={async data=>{
+      await new Promise(done=>{end.current=done});
+      say("saved:"+data.get("item"));
+    }}>
+      <input id="item" name="item"/>
+      <button id="save">Save</button>
+    </form>
+    <button id="finish" onClick={()=>end.current()}>Finish</button>
+    <p id="said">{said}</p>
+  </main>;
+}"#;
+    for next in ["", "Bread", "Milk"] {
+        let mut steps = vec![
+            ("onInput", "item", json!({"value":"Milk"})),
+            ("onClick", "save", json!({})),
+        ];
+        if next == "Milk" {
+            steps.push(("onInput", "item", json!({"value":""})));
+        }
+        if !next.is_empty() {
+            steps.push(("onInput", "item", json!({"value":next})));
+        }
+        steps.push(("onClick", "finish", json!({})));
+        let seen = acts(ui, &steps);
+        if !next.is_empty() {
+            assert_eq!(state(&seen[seen.len() - 2], "item")["value"], next);
+        }
+        let last = seen.last().unwrap();
+        assert_eq!(
+            shown(&json!({"value":find(tree(last),"said")})),
+            "saved:Milk"
+        );
+        assert_eq!(state(last, "item")["value"], next);
+    }
+}
+
+#[test]
 fn a_form_that_left_with_the_click_is_not_sent() {
     for kind in ["submit", "reset"] {
         let ui = r#"import { useState } from "liquid:app";
