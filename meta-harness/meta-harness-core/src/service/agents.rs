@@ -1051,9 +1051,10 @@ async fn mentions(shared: &Shared, source: &str) -> Result<Value, String> {
             threads.insert(mention.thread.clone(), opened);
         }
         if let Some(Some(agent)) = threads.get(&mention.thread)
-            && let Some((ended, text)) = agent.reply_to(&mention.message)
+            && let Some((outcome, text)) = agent.reply_to(&mention.message)
         {
-            mention.answered = ended;
+            mention.answered = outcome.is_some();
+            mention.outcome = outcome;
             mention.answer = text;
         }
     }

@@ -210,6 +210,7 @@ pub struct Mention {
     pub created_ms: u64,
     pub root: String,
     pub answered: bool,
+    pub outcome: Option<String>,
     pub answer: String,
 }
 
@@ -1405,6 +1406,7 @@ pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, St
                 root: row.get(6)?,
                 text: row.get(7)?,
                 answered: false,
+                outcome: None,
                 answer: String::new(),
             })
         },

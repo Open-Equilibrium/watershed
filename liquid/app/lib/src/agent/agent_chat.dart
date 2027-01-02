@@ -446,9 +446,13 @@ class const MentionBlock({
               ),
               Text(title, style: compactStyle(ws.text, WsMetrics.fwSemibold)),
               Text(
-                mention.answered
-                    ? 'answered from its thread'
-                    : 'is answering in its thread',
+                switch (mention.outcome) {
+                  'failed' => 'failed to answer',
+                  'cancelled' || 'interrupted' => 'stopped answering',
+                  'rolled_back' => 'had its answer reverted',
+                  _ when mention.answered => 'answered from its thread',
+                  _ => 'is answering in its thread',
+                },
                 style: smallStyle(ws.textFaint),
               ),
               const Spacer(),
