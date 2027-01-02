@@ -345,6 +345,19 @@ void main() {
     expect(errors, [filesNotSent]);
   });
 
+  testWidgets('repeated prompts start with their own default', (tester) async {
+    await show(tester, browserTabOf('t1', url: 'https://a.dev/'));
+    final prompt = message({
+      ...control('you'),
+      'dialog': {'type': 'prompt', 'message': 'Name?', 'defaultValue': 'A'},
+    });
+    final field = find.byKey(const Key('server browser dialog response'));
+    await hear(tester, [...frameFor('you'), prompt]);
+    await tester.enterText(field, 'B');
+    await hear(tester, [message(control('you')), prompt]);
+    expect(tester.widget<TextField>(field).controller!.text, 'A');
+  });
+
   testWidgets('a page that asks for a sign-in can be dismissed or opened in '
       'this computer’s browser, never signed in to here', (tester) async {
     Future<void> ask(String url) async {

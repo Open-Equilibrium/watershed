@@ -13,6 +13,7 @@ import '../section/section_links.dart';
 import '../windowed_list.dart';
 import '../workspace_state.dart';
 import 'web_engine.dart';
+import 'web_questions.dart';
 import 'web_reach.dart';
 
 const _most = 3;
@@ -38,6 +39,7 @@ class WebEmbed(
   final _public = <String>{};
   String? note;
   String? elsewhere;
+  final _questions = WebQuestions();
   final focus = FocusNode(debugLabel: 'Web embed');
 
   bool get kept => _paragraph == null;
@@ -236,6 +238,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
 
   Future<void> end(WebEmbed embed, [String? note]) async {
     _offline.remove(embed);
+    embed._questions.cancel(reset: true);
     embed._place?.dispose();
     embed._place = null;
     final id = embed.id;
@@ -290,6 +293,9 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
   }
 
   void leave(String page) => scheduleMicrotask(() {
+    for (final embed in _places.values) {
+      if (embed.page == page) embed._questions.cancel();
+    }
     if (!_open.contains(page)) _leave({page});
   });
 
@@ -309,7 +315,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
   static Future<Object?> _told(String what, Map<Object?, Object?> said) async {
     final id = said['id'];
     final (embeds, embed) = _running[id] ?? (null, null);
-    if (embeds == null || embed == null) return false;
+    if (embeds == null || embed == null) return what == 'dialog' ? null : false;
     final url = Uri.tryParse(said['url'] as String? ?? '') ?? Uri();
     switch (what) {
       case 'may':
@@ -317,12 +323,21 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
           embed,
           url,
           main: said['main'] == true,
-          pressed: said['pressed'] == true,
+          pressed: said['pressed'] == true || said['reload'] == true,
         );
         return may && embed.id == id;
+      case 'dialog':
+        return embed._questions.ask(
+          embed.focus.context,
+          embed.at?.host ?? '',
+          said,
+        );
       case 'at':
+        if (said['committed'] == true) embed._questions.cancel(reset: true);
         embed._tell(() {
-          if (embed.at != url) embed.note = embed.elsewhere = null;
+          if (embed.at != url || said['committed'] == true) {
+            embed.note = embed.elsewhere = null;
+          }
           embed
             ..at = url
             ..back = said['back'] == true;
@@ -339,7 +354,9 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
         embed._tell(() {
           embed
             ..note = '“${said['file']}” is not saved here.'
-            ..elsewhere = '$url';
+            ..elsewhere = url.isScheme('http') || url.isScheme('https')
+                ? '$url'
+                : '${embed.shown}';
         });
       case 'offline' when embed.at == null:
         embeds._offlineAt(embed, said['why'] as String);
@@ -348,7 +365,11 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
         final stopped = webStopped(why);
         stopped != null || embed.at == null
             ? await embeds.end(embed, stopped ?? '$why')
-            : embed._tell(() => embed.note = '$why');
+            : embed._tell(() {
+                embed
+                  ..note = '$why'
+                  ..elsewhere = null;
+              });
       case 'left':
         embeds.fill(embed, full: false);
       case 'entered':
@@ -386,7 +407,7 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
       return false;
     }
     final secure = url.replace(scheme: 'https');
-    if (main && reach == .internet && embed._upgraded != secure) {
+    if (main && reach == .internet && (pressed || embed._upgraded != secure)) {
       embed._upgraded = secure;
       unawaited(WebEngine.call('load', {'id': id, 'url': '$secure'}));
       return false;

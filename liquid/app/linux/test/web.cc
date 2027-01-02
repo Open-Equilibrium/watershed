@@ -61,12 +61,24 @@ static void tell(const Event& e, Answer answer) {
   auto event = e.what + " " + e.url + e.file + e.why;
   g_print("%ld %s%s\n", e.id, e.main ? "main " : "", event.c_str());
   events.push_back(event);
+  if (e.reload) events.push_back("reload " + e.url);
+  if (e.committed) events.push_back("commit " + e.url);
   if (!answer) return;
+  if (e.what == "dialog") {
+    g_assert(e.url == base + "home");
+    if (e.kind == "prompt") g_assert(e.before == "start");
+    g_idle_add([](gpointer data) -> gboolean {
+      std::unique_ptr<Answer> reply(static_cast<Answer*>(data));
+      (*reply)(false, "typed");
+      return G_SOURCE_REMOVE;
+    }, new Answer(answer));
+    return;
+  }
   if (e.id == 1) g_assert(e.main == (e.url != base + "frame" && e.url != base + "blocked"));
   if (e.url == base + "late")
     pending = answer;
   else
-    answer(e.url != base + "blocked");
+    answer(e.url != base + "blocked", nullptr);
 }
 
 static WebKitWebView* open(Web& web, int id, const char* name, const char* path) {
@@ -204,10 +216,20 @@ int main(int argc, char** argv) {
   }
   if (test == "windows") {
     auto page = open(web, 4, store, "cleared");
+    events.clear();
+    webkit_web_view_reload(page);
+    WAIT(saw("reload " + base + "cleared") && saw("commit " + base + "cleared") &&
+         !webkit_web_view_is_loading(page));
     script(page,
            "let file=document.createElement('input'); file.type='file'; document.body.append(file); "
            "file.click();0");
     WAIT(saw("upload " + base + "cleared"));
+    for (auto source : {"'data:text/plain,x'", "URL.createObjectURL(new Blob(['x']))"}) {
+      events.clear();
+      script(page, std::string("{let a=document.createElement('a');a.download='x';a.href=") +
+                       source + ";document.body.append(a);a.click()}0");
+      WAIT(saw("out " + base + "clearedDownload"));
+    }
     script(page, "location.href='/file';0");
     WAIT(saw("out " + base + "filerows.csv"));
     script(page, "open('/outside','_blank');0");
@@ -269,7 +291,7 @@ int main(int argc, char** argv) {
   open(web, 8, store, "late");
   WAIT(bool(pending));
   web.close(8);
-  pending(true);
+  pending(true, nullptr);
   auto page = open(web, 1, store, "start");
   pause_ms(250);
   g_assert((requests == std::vector<std::string>{"/start", "/home", "/frame"}));
@@ -278,9 +300,11 @@ int main(int argc, char** argv) {
   g_assert(windows(window).empty() && !saw("out " + base + "unasked"));
   if (test == "navigation") {
     g_assert(script(page,
-                    "alert('none'); "
-                    "[confirm('no'),document.fullscreenEnabled??document.webkitFullscreenEnabled??false, "
-                    "Object.keys(window.webkit?.messageHandlers??{}).length].join()") == "false,false,0");
+                    "alert('notice'); "
+                    "[confirm('yes'),prompt('value','start'),"
+                    "document.fullscreenEnabled??document.webkitFullscreenEnabled??false, "
+                    "Object.keys(window.webkit?.messageHandlers??{}).length].join()") == "true,typed,false,0");
+    g_assert(saw("dialog " + base + "homenotice"));
     g_signal_connect(page, "permission-request",
                      G_CALLBACK(+[](WebKitWebView*, WebKitPermissionRequest*, gpointer) -> gboolean {
                        g_error("unexpected permission");
