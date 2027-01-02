@@ -486,7 +486,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       return widget.onSlash!(index);
     }
     final turn = widget.onTurnInto;
-    if (turn != null && para.style == .paragraph) {
+    if (turn != null && para.style == .paragraph && _plain(para)) {
       final kind = before == codeShortcut
           ? BridgeBlockKind.code
           : before == mathShortcut && para.text == mathShortcut
@@ -776,14 +776,15 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     );
   }
 
+  bool _plain(Para line) => switch (line.style) {
+    .done || .toggle || .folded => false,
+    _ => line.marks.isEmpty && line.indent == 0 && line.callout == null,
+  };
+
   Choices _turnLines() {
     final (a, b) = ordered;
     final lines = model.paras.sublist(a.para, b.para + 1);
     final done = lines.any((line) => line.style == .done);
-    bool plain(Para line) => switch (line.style) {
-      .done || .toggle || .folded => false,
-      _ => line.marks.isEmpty && line.indent == 0 && line.callout == null,
-    };
     return (choose) => [
       turnMenu(
         choose,
@@ -798,7 +799,8 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
         refused: (kind) => switch (kind) {
           SlashCommand(block: _?) when lines.length > 1 =>
             'Turns one paragraph at a time',
-          SlashCommand(block: _?) => plain(lines.single) ? null : losesBy(kind),
+          SlashCommand(block: _?) =>
+            _plain(lines.single) ? null : losesBy(kind),
           SlashCommand(callout: true) || SlashCommand(style: .todo) => null,
           _ => done ? losesBy(kind) : null,
         },

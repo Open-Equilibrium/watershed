@@ -940,7 +940,7 @@ class WorkspaceState(
 
   late final unsaved = UnsavedPages(this);
 
-  late final keptTabs = KeptTabs(workspace);
+  late final keptTabs = KeptTabs(workspace, rowPages);
   late final favorites = Favorites(this);
 
   late final seamLights = SeamLights(

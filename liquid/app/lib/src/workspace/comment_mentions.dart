@@ -106,7 +106,7 @@ class _MentionFieldState() extends State<MentionField> with Owns {
 }
 
 final _links = RegExp(
-  r'\[([^\]\n]+)\]\(([^\s)]+)\)|liquid://(?:page/[\w-]+|date/\d{4}-\d\d-\d\d)|https?://[^\s<>]+|@[\p{L}\p{M}\p{N}_-]+',
+  r'\[([^\]\n]+)\]\(([^\s)]+)\)|liquid://(?:page/[\w-]+(?:/[\w-]+)?|date/\d{4}-\d\d-\d\d)|https?://[^\s<>]+|@[\p{L}\p{M}\p{N}_-]+',
   unicode: true,
 );
 
@@ -127,7 +127,7 @@ Widget commentText(
       parts.add(TextSpan(text: text.substring(at, match.start)));
     }
     at = match.end;
-    final page = liquidReference(url)?.page;
+    final reference = liquidReference(url);
     final day = url.startsWith('liquid://date/')
         ? DateTime.tryParse(url.substring(14))
         : null;
@@ -135,8 +135,13 @@ Widget commentText(
       parts.add(TextSpan(text: url, style: ink));
     } else {
       final label = match[1];
-      final child = label == null && (page != null || day != null)
-          ? MentionChip(state, url.substring(9).replaceFirst('/', ':'), style)
+      final target = reference != null
+          ? 'page:${reference.page}'
+          : day != null
+          ? 'date:${url.substring(14)}'
+          : null;
+      final child = label == null && target != null
+          ? MentionChip(state, target, style)
           : Text(label ?? url, style: ink);
       parts.add(
         WidgetSpan(
@@ -145,8 +150,10 @@ Widget commentText(
               ? child
               : InkWell(
                   onTap: () async {
-                    if (page != null) {
-                      await state.openPageById(page);
+                    if (reference case (:final page, :final block?)) {
+                      await state.openPassage(page, block, comment: false);
+                    } else if (reference != null) {
+                      await state.openPageById(reference.page);
                     } else {
                       await Links.open(url);
                     }
