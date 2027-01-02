@@ -1,4 +1,4 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use automerge::transaction::Transactable;
@@ -13,7 +13,7 @@ use crate::workspace_table::table_changed;
 use crate::{
     BlockId, Cell, Changed, ColumnMember, Created, Document, Error, FieldId, FieldKind, Filter,
     JoinedColumn, JoinedTables, MAX_VIEW_TABLES, Match, Mutation, NumberFormat, OptionId, PageId,
-    Permission, Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace, values,
+    Permission, Place, RowId, RowQuery, TabSetup, View, ViewId, ViewRow, Workspace,
 };
 
 type Drag<'a> = (&'a FieldId, Option<&'a Cell>, &'a Cell);
@@ -701,31 +701,60 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
             .find(|member| member.table == *table)
             .map(|member| member.field.clone())
     };
-    let cell = |cell: &Cell| match cell {
-        Cell::Select(value) => columns
-            .iter()
-            .flat_map(|column| &column.values)
-            .find(|member| member.table == *table && member.value == *value)
-            .map(|member| Cell::Select(member.option.clone())),
-        cell => Some(cell.clone()),
-    };
-    let each = |given: &Cell| match given {
-        Cell::Options(chosen) => {
-            let chosen = chosen.iter().map(|value| Cell::Select(value.clone()));
-            let native = chosen.filter_map(|value| cell(&value));
-            let native = native.filter_map(|value| match value {
-                Cell::Select(option) => Some(option),
-                _ => None,
-            });
-            Cell::Options(native.collect())
+    let mut options = HashMap::<_, Vec<_>>::new();
+    for member in columns.iter().flat_map(|column| &column.values) {
+        if member.table == *table {
+            options
+                .entry(&member.value)
+                .or_default()
+                .push(member.option.clone());
         }
-        given => given.clone(),
+    }
+    let native = |value: &OptionId| options.get(value).into_iter().flatten().cloned();
+    let cells = |cell: &Cell| match cell {
+        Cell::Select(value) => native(value).map(Cell::Select).collect(),
+        cell => vec![cell.clone()],
     };
+    let mut filters = Vec::new();
+    for filter in &setup.filters {
+        let Some(field) = field(&filter.field) else {
+            continue;
+        };
+        let mut add = |matches| {
+            filters.push(Filter {
+                field: field.clone(),
+                matches,
+            })
+        };
+        match &filter.matches {
+            Match::Is(Cell::Select(value)) | Match::IsNot(Cell::Select(value)) => {
+                let negative = matches!(filter.matches, Match::IsNot(_));
+                match options.get(value).map(Vec::as_slice) {
+                    None | Some([]) => {}
+                    Some([one]) if negative => add(Match::IsNot(Cell::Select(one.clone()))),
+                    Some([one]) => add(Match::Is(Cell::Select(one.clone()))),
+                    Some(many) if negative => add(Match::NoneOf(Cell::Options(many.to_vec()))),
+                    Some(many) => add(Match::AnyOf(Cell::Options(many.to_vec()))),
+                }
+            }
+            Match::AllOf(Cell::Options(chosen))
+                if chosen.iter().any(|id| native(id).count() > 1) =>
+            {
+                for id in chosen {
+                    add(Match::AnyOf(Cell::Options(native(id).collect())));
+                }
+            }
+            other => add(other.with_values(|value| match value {
+                Cell::Options(chosen) => Cell::Options(chosen.iter().flat_map(native).collect()),
+                value => value.clone(),
+            })),
+        }
+    }
     let group = setup.group.as_ref().and_then(field);
     let sub_group = setup.sub_group.as_ref().and_then(field);
     TabSetup {
         folded: if group.is_some() {
-            setup.folded.iter().filter_map(cell).collect()
+            setup.folded.iter().flat_map(cells).collect()
         } else {
             Vec::new()
         },
@@ -741,7 +770,7 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
             .collect(),
         group,
         sub_folded: if sub_group.is_some() {
-            setup.sub_folded.iter().filter_map(cell).collect()
+            setup.sub_folded.iter().flat_map(cells).collect()
         } else {
             Vec::new()
         },
@@ -749,21 +778,25 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
         limits: setup
             .limits
             .iter()
-            .filter_map(|limit| {
-                Some(crate::GroupLimit {
-                    field: field(&limit.field)?,
-                    value: cell(&limit.value)?,
-                    rows: limit.rows,
+            .flat_map(|limit| {
+                cells(&limit.value).into_iter().filter_map(|value| {
+                    Some(crate::GroupLimit {
+                        field: field(&limit.field)?,
+                        value,
+                        rows: limit.rows,
+                    })
                 })
             })
             .collect(),
         hidden: setup
             .hidden
             .iter()
-            .filter_map(|group| {
-                Some(crate::HiddenGroup {
-                    field: field(&group.field)?,
-                    value: cell(&group.value)?,
+            .flat_map(|group| {
+                cells(&group.value).into_iter().filter_map(|value| {
+                    Some(crate::HiddenGroup {
+                        field: field(&group.field)?,
+                        value,
+                    })
                 })
             })
             .collect(),
@@ -782,28 +815,7 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
                 })
             })
             .collect(),
-        filters: setup
-            .filters
-            .iter()
-            .filter_map(|filter| {
-                Some(Filter {
-                    field: field(&filter.field)?,
-                    matches: match &filter.matches {
-                        Match::Is(value) => Match::Is(cell(value)?),
-                        Match::IsNot(value) => Match::IsNot(cell(value)?),
-                        Match::AnyOf(_) | Match::AllOf(_) | Match::NoneOf(_) => {
-                            let found = filter.matches.with_values(each);
-                            let left = found.values().map_or_else(Vec::new, values::ids);
-                            if left.is_empty() {
-                                return None;
-                            }
-                            found
-                        }
-                        matches => matches.clone(),
-                    },
-                })
-            })
-            .collect(),
+        filters,
         totals: setup
             .totals
             .iter()
