@@ -419,6 +419,7 @@ class TableRows({
       final answer = await state.read(
         _asked(current, part.start, part.count, part.place),
       );
+      if (answer.rows.length != part.count) throw const TableChanged();
       _incomplete = answer.incomplete;
       rows.addAll(answer.rows);
       follows.addAll(answer.follows);

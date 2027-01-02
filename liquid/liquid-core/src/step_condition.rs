@@ -337,7 +337,7 @@ impl<S: Store> Workspace<S> {
             let met = database_query::in_force(&database, condition).is_some_and(|mut asked| {
                 moving_date::settle([&mut asked], today);
                 let gone = gone.of(&database, &asked);
-                database_query::fulfils(&shown, &asked.field, &asked.matches, gone)
+                database_query::fulfils(&shown, &asked.field, &asked.matches, gone, false)
             });
             if !met {
                 return Ok(Some(SkipReason::NotMet(condition.clone())));
