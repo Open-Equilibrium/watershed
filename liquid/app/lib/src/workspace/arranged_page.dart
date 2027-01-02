@@ -29,6 +29,7 @@ class const ArrangedPage({
   super.key,
   required final PageViews views,
   required final BlockBuilder block,
+  required final Widget? whileLoading,
 }) extends StatefulWidget {
   @override
   State<ArrangedPage> createState() => _ArrangedPageState();
@@ -46,7 +47,7 @@ const _reorderBy = 24.0;
 const _rowsRange = (3, 50);
 
 class _ArrangedPageState() extends State<ArrangedPage> with Owns {
-  List<BridgeView> _all = const [];
+  List<BridgeView>? _all;
   final _heights = <String, double>{};
   final _remembered = <String, double>{};
   final _asked = <String>{};
@@ -217,7 +218,7 @@ class _ArrangedPageState() extends State<ArrangedPage> with Owns {
       _views.arranging.value = false;
       return .handled;
     }
-    final tiles = tilesOf(_all);
+    final tiles = tilesOf(_all ?? const []);
     final at = tiles.indexWhere((tile) => tile.lead.id == _selected);
     if (at < 0) return .ignored;
     final tile = tiles[at];
@@ -447,6 +448,9 @@ class _ArrangedPageState() extends State<ArrangedPage> with Owns {
 
   @override
   Widget build(BuildContext context) {
+    if (_all == null && widget.whileLoading != null) {
+      return widget.whileLoading!;
+    }
     final ws = context.ws;
     return SliverLayoutBuilder(
       builder: (context, constraints) {
@@ -456,7 +460,7 @@ class _ArrangedPageState() extends State<ArrangedPage> with Owns {
         if (preview) width = math.min(width, narrowWidth - 160);
         final narrow = preview || width < narrowWidth;
         _narrow = narrow;
-        final tiles = tilesOf(_all);
+        final tiles = tilesOf(_all ?? const []);
         final rects = place(
           tiles,
           width: width,
