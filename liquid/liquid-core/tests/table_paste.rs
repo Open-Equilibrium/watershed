@@ -174,6 +174,28 @@ fn name_of(field: &liquid_core::Field, id: &liquid_core::OptionId) -> String {
 }
 
 #[test]
+fn copied_currency_preserves_exact_cents_on_large_amounts() {
+    let mut s = sheet(&[("Amount", FieldKind::Number)], 1);
+    let format = Mutation::SetFieldFormat {
+        block: s.table.clone(),
+        field: s.fields[1].clone(),
+        format: NumberFormat {
+            style: NumberStyle::Currency("EUR".into()),
+            ..NumberFormat::default()
+        },
+    };
+    apply(&mut s.w, format).unwrap();
+    for text in ["1234567890123.25", "12345678901234.25"] {
+        s.written(s.target(0, 1), text);
+        assert_eq!(s.texts()[0][1], text);
+        let copy =
+            s.w.copy_cells(&s.target(0, 1).range, None, &region())
+                .unwrap();
+        assert_eq!(copy.text.unwrap().trim_end(), text);
+    }
+}
+
+#[test]
 fn pasting_another_decimal_mark_does_not_change_a_neighbouring_amount() {
     let mut s = sheet(&[("Amount", FieldKind::Number)], 2);
     s.written(s.target(0, 0), "A\t1,234\nB\t400,5\nC\t1 234,5\n");

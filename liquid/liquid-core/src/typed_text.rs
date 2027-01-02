@@ -152,11 +152,17 @@ impl Order {
 
 pub fn rounded_number(number: f64, decimals: u8) -> f64 {
     let scale = 10_f64.powi(i32::from(decimals));
-    let scaled = crate::formula::round15(number * scale);
-    if !scaled.is_finite() {
-        return number;
+    let scaled = number * scale;
+    if !scaled.is_finite() || scaled.fract() == 0.0 {
+        return number + 0.0;
     }
-    crate::formula::round15(scaled.round() / scale) + 0.0
+    let corrected = crate::formula::round15(scaled);
+    let nearest = if corrected.fract().abs() == 0.5 {
+        corrected
+    } else {
+        scaled
+    };
+    nearest.round() / scale + 0.0
 }
 
 impl Region {
