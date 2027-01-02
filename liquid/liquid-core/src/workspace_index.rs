@@ -197,6 +197,7 @@ impl<S: Store> Workspace<S> {
         if self.store.index_version()? >= INDEX_VERSION {
             return Ok(());
         }
+        self.recompute_values()?;
         let mut old = HashSet::new();
         for found in [Found::Row, Found::Text, Found::Link] {
             old.extend(

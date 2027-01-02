@@ -196,3 +196,12 @@ fn numeric_text_criteria_match_across_types() {
         "2"
     );
 }
+
+#[test]
+fn visible_precision_decides_comparisons_and_ties() {
+    assert_eq!(shown("0.1+0.2=0.3"), "TRUE");
+    assert_eq!(shown("COUNTIF(0.1+0.2,0.3)"), "1");
+    assert_eq!(shown("0=-0"), "TRUE");
+    assert_eq!(shown("MAX(0.3,0.1+0.2)-0.3"), "0");
+    assert_eq!(shown("MIN(0.1+0.2,0.3)-(0.1+0.2)"), "0");
+}

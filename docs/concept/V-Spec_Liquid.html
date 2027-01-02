@@ -152,7 +152,7 @@
 <div class="card"><h3>3 — App logic</h3><p>App Blocks cover custom interactive functionality that would be awkward as formulas or rules.</p></div>
 </div>
 <p>Connections and Automations are the medium through which Pages, Blocks and Sources communicate. Layout proximity never creates a Connection or permission. Liquid Automations may call a Meta-Harness public action, while Meta-Harness separately owns agent-process schedules and orchestration on its host.</p>
-<p>Formulas use Excel's functions and operators, as <code>=2000 − SUM(Expenses.Amount)</code>, with references bound to stable IDs, so renaming keeps a formula (ADR-0315). <code>liquid-core</code> (<code>formula</code>) parses and computes them over 64-bit floats shown to 15 significant digits, with Excel's error values and Excel's length limits; a deleted reference, a cycle or nesting past 128 levels gives #REF!.</p>
+<p>Formulas use Excel's functions and operators, as <code>=2000 − SUM(Expenses.Amount)</code>, with references bound to stable IDs, so renaming keeps a formula (ADR-0315). <code>liquid-core</code> (<code>formula</code>) parses and computes them over 64-bit floats shown and compared to 15 significant digits, with Excel's error values and Excel's length limits; a deleted reference, a cycle or nesting past 128 levels gives #REF!.</p>
 <p>Built in <code>liquid-core</code> and <code>liquid/app/lib/src/workspace</code>:</p>
 <ul>
 <li><b>Calculation Block:</b> lines of a label and a value or formula, plain, heading, subtotal or total; <code>SUM(ABOVE)</code> adds the plain lines up to the heading above.</li>
