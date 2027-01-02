@@ -676,3 +676,53 @@ fn equivalent_file_names_get_distinct_export_paths() {
     assert_eq!(files[1].path, "Trip/Café.md");
     assert_eq!(files[2].path, "Trip/CAFE\u{301} 2.md");
 }
+
+#[test]
+fn selected_folders_keep_their_own_pages_and_links() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let files = [
+        (
+            "Notes/Index.md",
+            "[mine](Caf%C3%A9.md) [plain](Café) [missing](Budget.md) [literal](Caf%25C3%25A9.md)",
+        ),
+        ("Notes/Café.md", "# Here"),
+        ("Notes/Budget.md", "# Unrelated"),
+        ("Notes/Caf%C3%A9.md", "# Literal"),
+    ];
+    let change = Mutation::ImportMarkdown {
+        roots: vec![0, 0, 2, 0],
+        area: home.clone(),
+        parent: None,
+        files: files
+            .into_iter()
+            .map(|(path, text)| MarkdownFile {
+                path: path.into(),
+                text: text.into(),
+            })
+            .collect(),
+        images: vec![],
+    };
+    apply(&mut w, change).unwrap();
+    let pages = w.pages(&home).unwrap();
+    let page = |title| pages.iter().find(|p| p.title == title).unwrap();
+    assert_eq!(page("Index").parent, page("Here").parent);
+    assert_ne!(page("Index").parent, page("Unrelated").parent);
+    let links = &w.export_markdown(&page("Index").id, false).unwrap().files[0].text;
+    for link in [
+        "[mine](Here.md)",
+        "[plain](Here.md)",
+        "[missing](Budget.md)",
+        "[literal](Literal.md)",
+    ] {
+        assert!(links.contains(link), "{links}");
+    }
+    for target in [
+        "%2e%2e/Outside.md",
+        "Notes%2fIndex.md",
+        "Notes%5CIndex.md",
+        "%FF.md",
+    ] {
+        assert_eq!(liquid_core::resolve_markdown_path("Index.md", target), None);
+    }
+}

@@ -192,19 +192,31 @@ fn link_path(path: String) -> String {
         .replace(')', "%29")
 }
 
+fn decoded(target: &str) -> Option<String> {
+    let mut bytes = Vec::with_capacity(target.len());
+    let mut rest = target;
+    while let Some((before, after)) = rest.split_once('%') {
+        bytes.extend_from_slice(before.as_bytes());
+        rest = after;
+        if let Some((hex, tail)) = after.split_at_checked(2)
+            && hex.bytes().all(|b| b.is_ascii_hexdigit())
+            && let Ok(byte) = u8::from_str_radix(hex, 16)
+        {
+            if matches!(byte, b'/' | b'\\' | 0) {
+                return None;
+            }
+            bytes.push(byte);
+            rest = tail;
+        } else {
+            bytes.push(b'%');
+        }
+    }
+    bytes.extend_from_slice(rest.as_bytes());
+    String::from_utf8(bytes).ok()
+}
+
 pub fn resolve(file: &str, target: &str) -> Option<String> {
-    let target = target
-        .split(['#', '?'])
-        .next()?
-        .replace("%20", " ")
-        .replace("%23", "#")
-        .replace("%3F", "?")
-        .replace("%3f", "?")
-        .replace("%3A", ":")
-        .replace("%3a", ":")
-        .replace("%28", "(")
-        .replace("%29", ")")
-        .replace("%25", "%");
+    let target = decoded(target.split(['#', '?']).next()?)?;
     if target.is_empty() || target.contains("://") || target.starts_with('/') {
         return None;
     }
@@ -235,11 +247,12 @@ struct Node {
     file: Option<usize>,
 }
 
-fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
+fn tree(files: &[MarkdownFile], roots: &[usize]) -> BTreeMap<(Option<usize>, String), Node> {
     let mut nodes = BTreeMap::new();
-    let mut counts: HashMap<String, usize> = HashMap::new();
+    let mut counts: HashMap<_, usize> = HashMap::new();
     for (index, file) in files.iter().enumerate() {
-        let key = key(&file.path).to_owned();
+        let root = roots.get(index).copied();
+        let key = key(&file.path);
         let mut parts: Vec<&str> = key.split('/').collect();
         parts.pop();
         let mut folder = String::new();
@@ -248,22 +261,22 @@ fn tree(files: &[MarkdownFile]) -> BTreeMap<String, Node> {
                 folder.push('/');
             }
             folder.push_str(part);
-            nodes.entry(folder.clone()).or_insert_with(|| Node {
+            nodes.entry((root, folder.clone())).or_insert_with(|| Node {
                 title: part.to_string(),
                 file: None,
             });
         }
-        let mut free = key.clone();
-        let count = counts.entry(key.clone()).or_insert(1);
+        let mut free = (root, key.to_owned());
+        let count = counts.entry((root, key)).or_insert(1);
         while nodes
             .get(&free)
             .is_some_and(|node: &Node| node.file.is_some())
         {
             *count += 1;
-            free = format!("{key} {count}");
+            free.1 = format!("{key} {count}");
         }
         let node = nodes.entry(free).or_insert_with(|| Node {
-            title: key.rsplit('/').next().unwrap_or(&key).to_string(),
+            title: key.rsplit('/').next().unwrap_or(key).to_string(),
             file: None,
         });
         node.file = Some(index);
@@ -284,7 +297,7 @@ fn titled(items: &mut Vec<Item>) -> Option<String> {
 
 struct Import<'a> {
     written: Written,
-    pages: HashMap<String, PageId>,
+    pages: HashMap<(Option<usize>, &'a str), PageId>,
     paths: HashMap<(Option<usize>, &'a str), PageId>,
     images: HashMap<&'a str, &'a Media>,
 }
@@ -324,17 +337,18 @@ impl<S: Store> Workspace<S> {
                 .map(|image| (image.path.as_str(), &image.media))
                 .collect(),
         };
-        let nodes = tree(files);
+        let nodes = tree(files, roots);
         let mut last = crate::model::LastKeys::new();
         let mut contents: Vec<(PageId, usize, Vec<Item>)> = Vec::new();
-        for (page_key, node) in &nodes {
+        for ((root, page_key), node) in &nodes {
+            let root = *root;
             let mut items = node
                 .file
                 .map(|index| markdown::parse(&files[index].text))
                 .unwrap_or_default();
             let title = titled(&mut items).unwrap_or_else(|| node.title.clone());
             let above = match page_key.rsplit_once('/') {
-                Some((folder, _)) => import.pages.get(folder).cloned(),
+                Some((folder, _)) => import.pages.get(&(root, folder)).cloned(),
                 None => parent.cloned(),
             };
             let (page, doc, mut made) =
@@ -347,13 +361,13 @@ impl<S: Store> Workspace<S> {
                 .written
                 .created
                 .get_or_insert(Created::Page(page.clone()));
-            import.pages.insert(page_key.clone(), page.clone());
+            import.pages.insert((root, page_key), page.clone());
             if let Some(index) = node.file {
                 let path = files[index].path.as_str();
-                let root = roots.get(index).copied();
-                for lookup in [(None, path), (root, path), (root, key(path))] {
-                    import.paths.entry(lookup).or_insert_with(|| page.clone());
-                }
+                import
+                    .paths
+                    .entry((root, path))
+                    .or_insert_with(|| page.clone());
                 contents.push((page, index, items));
             }
         }
@@ -528,8 +542,7 @@ impl<S: Store> Workspace<S> {
                         && let Some(linked) = import
                             .paths
                             .get(&(root, target.as_str()))
-                            .or_else(|| import.paths.get(&(None, target.as_str())))
-                            .or_else(|| import.pages.get(key(&target)))
+                            .or_else(|| import.pages.get(&(root, key(&target))))
                     {
                         *url = format!("{PAGE_LINK}{linked}");
                     }
