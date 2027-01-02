@@ -612,6 +612,11 @@ async fn commands_name_the_request_queued_turn_or_message_they_act_on() {
         visit,
         json!({"type":"thread.visit","threadId":"thread-1","opened":true})
     );
+    thread.viewed().await.unwrap();
+    let viewed = command(&fake);
+    assert_eq!(viewed["type"], "thread.visit");
+    assert_eq!(viewed["opened"], false);
+    assert!(crate::t3::millis(&viewed["visitedAt"]).is_some());
     thread
         .respond(&RequestId("req-1".into()), "accept")
         .await

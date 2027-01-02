@@ -144,6 +144,24 @@ Finder composerIn(Finder tile) =>
     find.descendant(of: tile, matching: find.byKey(const Key('composer')));
 
 void main() {
+  testWidgets('only a visible conversation records a visit', (tester) async {
+    final kit = _Kit(tester);
+    final first = kit.on('thread-1');
+    kit.on('thread-2');
+    final last = kit.on('thread-3');
+    kit.host.threadList = [for (var i = 1; i <= 3; i++) threadOf('thread-$i')];
+    await kit.show([
+      for (var i = 1; i <= 3; i++) conversationAt('thread-$i', 'Thread $i'),
+    ]);
+    expect(first.visits, 1);
+    expect(last.visits, 0);
+    first.tell(turnsChanged(1, [turnOf(1)]));
+    last.tell(turnsChanged(1, [turnOf(1)]));
+    await tester.pumpAndSettle();
+    expect(first.visits, 2);
+    expect(last.visits, 0);
+  });
+
   testWidgets('a vanished conversation cannot open another thread’s Diff', (
     tester,
   ) async {

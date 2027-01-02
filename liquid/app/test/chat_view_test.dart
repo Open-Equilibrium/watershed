@@ -46,6 +46,24 @@ void main() {
     expect(chat.actions, isEmpty);
   });
 
+  testWidgets('watching a turn marks it read only in a focused window', (
+    tester,
+  ) async {
+    final chat = await showChat(tester, turns: [runningTurn(1)]);
+    final session = chat.session;
+    final opened = session.visits;
+    session.tell(turnsChanged(1, [turnOf(1)]));
+    await tester.pumpAndSettle();
+    expect(session.visits, opened + 1);
+    tester.binding.handleAppLifecycleStateChanged(.inactive);
+    session.tell(turnsChanged(2, [turnOf(2)]));
+    await tester.pumpAndSettle();
+    expect(session.visits, opened + 1);
+    tester.binding.handleAppLifecycleStateChanged(.resumed);
+    await tester.pumpAndSettle();
+    expect(session.visits, opened + 2);
+  });
+
   testWidgets('Edit from here rewinds the chat and returns the prompt, and '
       'Revert files too also undoes the turn’s files', (tester) async {
     final chat = await showFinished(tester, files: 1);

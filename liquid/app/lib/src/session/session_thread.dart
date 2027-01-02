@@ -51,6 +51,15 @@ class ThreadSession._(
   final sessionBuiltIn = ValueNotifier(false);
   final queued = ValueNotifier<List<BridgeTurn>>(const []);
   final turns = ValueNotifier<List<BridgeTurn>>(const []);
+  (int, int?)? get lastFinished {
+    for (final turn in turns.value.reversed) {
+      if (turn.status == .completed || turn.status == .aborted) {
+        return (turn.number, turn.endedMs);
+      }
+    }
+    return null;
+  }
+
   late final statistics = WatchedValue<BridgeStatistics?>(
     null,
     onWatched: () {
@@ -270,7 +279,6 @@ class ThreadSession._(
     unawaited(_follow(next));
     unawaited(_readAgent());
     unawaited(tools.read());
-    unawaited(next.visit().catchError((Object _) {}));
     return true;
   }
 
