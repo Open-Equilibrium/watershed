@@ -8,7 +8,6 @@ import '../agent/chat_settings.dart';
 import '../agent/composer_attachments.dart' show attachmentOnlyPrompt;
 import '../agent/remote_text.dart' show PullRequestTexts;
 import '../agent_hosts/agent_hosts.dart';
-import '../diff/review_comments.dart';
 import '../finishing.dart';
 import '../format.dart';
 import '../pasted_keys/pasted_keys.dart';
@@ -421,7 +420,6 @@ class SessionState {
 
   final lastCitation = ValueNotifier<AssistantCitation?>(null);
   final ReviewDrafts reviewDrafts;
-  final lineSelections = <(Object, String), ReviewDraft>{};
   final lineTexts = <(Object, String), CommentDraft>{};
   final pullRequestTexts = <PullRequestPlace, PullRequestTexts>{};
 

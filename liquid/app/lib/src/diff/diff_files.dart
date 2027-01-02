@@ -17,6 +17,8 @@ import 'stacked_diff.dart';
 import 'test_files.dart';
 import '../owns.dart';
 
+final _selections = Expando<Map<(Object, String), ReviewDraft>>();
+
 mixin DiffFiles<T extends StatefulWidget> on State<T>, Owns<T> {
   final collapsed = <String>{};
   final folded = <String>{};
@@ -121,30 +123,25 @@ mixin DiffFiles<T extends StatefulWidget> on State<T>, Owns<T> {
     bool alreadyPlaced = false,
   }) {
     final key = (owner, section.id);
-    void end() => setState(() => state.lineSelections.remove(key));
+    final selections = _selections[state] ??= {};
+    void end() => setState(() => selections.remove(key));
     return DiffComments(
       comments: comments,
-      draft: state.lineSelections[key],
+      draft: selections[key],
       alreadyPlaced: alreadyPlaced,
       section: section,
       submitLabel: submitLabel,
       note: note,
       text: (state.lineTexts, key),
       onSelect: (path, lines, index, {required extend}) => setState(() {
-        final draft = state.lineSelections[key];
+        final draft = selections[key];
         final anchor = extend && draft?.path == path
             ? draft?.anchorOn(lines)
             : null;
         final from = anchor != null && sameHunk(path, anchor, index)
             ? anchor
             : index;
-        state.lineSelections[key] = ReviewDraft(
-          section.id,
-          path,
-          lines,
-          from,
-          index,
-        );
+        selections[key] = ReviewDraft(section.id, path, lines, from, index);
       }),
       onCancel: end,
       onSubmit: (comment) {
