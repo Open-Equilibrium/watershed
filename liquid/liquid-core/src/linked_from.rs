@@ -463,7 +463,7 @@ impl<S: Store> Workspace<S> {
                 let Some(dest) = field.link.filter(|_| !rows.is_empty()) else {
                     continue;
                 };
-                if !self.shows_table(reader, &dest).unwrap_or(false) {
+                if self.shown_table(reader, &dest)?.is_none() {
                     continue;
                 }
                 let mut link = LinkSource {
