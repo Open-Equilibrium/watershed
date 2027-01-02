@@ -6,7 +6,7 @@ use pulldown_cmark::{
 };
 
 use crate::address_kind::on_the_web;
-use crate::markdown_escape::{escape, escape_entities};
+use crate::markdown_escape::{destination, escape};
 use crate::section::{MAX_INDENT, VALUE};
 use crate::value_link::{VALUE_LINK, id_in};
 use crate::{Callout, CalloutId, CalloutKind, TextMark, TextStyle};
@@ -975,7 +975,7 @@ pub fn inline(runs: &[(String, Vec<TextMark>)], link: &dyn Fn(&str) -> String) -
                 if out.ends_with('!') {
                     out.insert(out.len() - 1, '\\');
                 }
-                let url = escape_entities(&link(url).replace(' ', "%20"));
+                let url = destination(&link(url));
                 if url.is_empty() && group[0].0.contains(VALUE) {
                     out.push_str(&inner);
                 } else {
@@ -1029,7 +1029,11 @@ fn marker(style: TextStyle, indent: u8, levels: &mut Vec<Level>) -> (String, Str
 }
 
 fn table(rows: &[Vec<String>]) -> String {
-    let cell = |text: &str| text.replace('|', "\\|").replace('\n', " ");
+    let cell = |text: &str| {
+        crate::markdown_escape::literal(text)
+            .replace('|', "\\|")
+            .replace('\n', " ")
+    };
     let width = rows.iter().map(Vec::len).max().unwrap_or(0).max(1);
     let line = |row: &[String]| {
         let cells: Vec<String> = (0..width)

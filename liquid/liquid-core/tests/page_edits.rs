@@ -1024,3 +1024,28 @@ fn a_search_drops_a_match_when_only_its_calculated_value_becomes_hidden() {
         }
     }
 }
+
+#[test]
+fn reading_and_writing_markdown_preserves_links_and_plain_text() {
+    let plain = "Trip A_B costs $5 (tax included), 2 * 3 = 6 & more.";
+    let url = "https://example.org/a)b c";
+    let mut desk = Desk::new(
+        &format!("{plain} [Guide](<{url}>)\n\n| Code |\n| --- |\n| \\*123\\* |"),
+        Template::CanEdit,
+    );
+    let (version, text) = desk.read();
+    let passage = text.lines().find(|line| line.contains(plain)).unwrap();
+    assert_eq!(
+        desk.edit(&version, &[(passage, passage)]).unwrap_err().code,
+        "no_change"
+    );
+    assert_eq!(desk.read(), (version.clone(), text.clone()));
+    desk.edit(&version, &[("Trip", "Route")]).unwrap();
+    assert_eq!(desk.read().1, text.replace("Trip", "Route"));
+    let parsed = liquid_core::parse_markdown(passage);
+    let [liquid_core::MarkdownItem::Line(line)] = &parsed[..] else {
+        panic!("{passage}");
+    };
+    let link = TextMark::Link(url.into());
+    assert!(line.runs.iter().any(|(_, marks)| marks.contains(&link)));
+}

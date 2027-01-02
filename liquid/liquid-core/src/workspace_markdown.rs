@@ -185,6 +185,7 @@ impl MarkdownImage {
 
 fn link_path(path: String) -> String {
     path.replace('%', "%25")
+        .replace(' ', "%20")
         .replace('#', "%23")
         .replace('?', "%3F")
         .replace(':', "%3A")

@@ -759,3 +759,17 @@ fn a_title_and_a_media_block_keep_their_links_in_the_body() {
     );
     assert!(text.contains("[Map](https://example.org/map)"), "{text}");
 }
+
+#[test]
+fn table_cells_keep_literal_codes_and_link_destinations() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let source = "| Product | \\*Code\\* |\n| --- | --- |\n| [Portal](https://example.org/portal) | A123 |\n| Special | \\*123\\*\\|x |\n";
+    let root = import(&mut w, &home, &[("Stock.md", source)]);
+    let rows = exported_table(&mut w, &root);
+    assert_eq!(rows[0][1], "*Code*");
+    assert!(rows[1][0].contains("Portal"));
+    assert!(rows[1][0].contains("https://example.org/portal"));
+    assert_eq!(rows[1][1], "A123");
+    assert_eq!(rows[2][1], "*123*|x");
+}
