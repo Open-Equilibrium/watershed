@@ -18,7 +18,7 @@ impl Mutation {
         matches!(self, Self::CreateAutomation { .. }) || self.known_automation().is_some()
     }
 
-    fn known_automation(&self) -> Option<&AutomationId> {
+    pub(crate) fn known_automation(&self) -> Option<&AutomationId> {
         match self {
             Self::SetAutomation { automation, .. }
             | Self::SetAutomationOn { automation, .. }

@@ -505,6 +505,7 @@ impl<S: Store> Workspace<S> {
             }
             let text = match value {
                 _ if !settable(field.kind) => return Err(unsettable(field)),
+                Value::Null if field.kind == FieldKind::Link => "[]".to_owned(),
                 Value::Null => {
                     cells.push((field.id.clone(), Cell::Empty));
                     continue;

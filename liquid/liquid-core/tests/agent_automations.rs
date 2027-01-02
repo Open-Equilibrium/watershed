@@ -493,6 +493,21 @@ fn liq_answers_the_same_for_what_is_hidden_and_what_is_missing() {
 }
 
 #[test]
+fn approval_needs_the_agent_to_still_read_the_table_an_automation_uses() {
+    let mut o = Office::new();
+    let private = area(&mut o.w, "Private");
+    let log = table_in_area(&mut o.w, &private, "Log");
+    let setup = o.setup("Log it", json!({"AddRow": {"table": log, "cells": []}}));
+    let (create, _) = o.waits(CreateAutomation { setup });
+    o.allow(&create).unwrap();
+    let automation = o.w.automations().unwrap().remove(0).id;
+    let (off, _) = o.waits(turn(&automation, false));
+    o.agent_may(Target::Area(o.here.clone()), EDIT, vec![]);
+    assert!(matches!(o.allow(&off), Err(Error::Refused(_))));
+    assert!(o.w.automations().unwrap()[0].on);
+}
+
+#[test]
 fn a_person_allows_only_what_the_card_said() {
     let mut o = Office::new();
     let (tells, adds) = (o.tells(), o.adds());

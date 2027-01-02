@@ -1,7 +1,7 @@
 use super::brought_templates::page;
 use super::*;
 use liquid_core::{
-    Actor, AgentProfileId, Allows, Document, Grant, MemoryStore, Store, Target, Write,
+    Actor, AgentProfileId, Allows, Document, Grant, MemoryStore, Permission, Store, Target, Write,
 };
 use serde_json::json;
 
@@ -202,6 +202,21 @@ fn taking_back_the_start_of_an_agent_tells_what_a_person_did_on_it() {
     apply(&mut c.w, rename).unwrap();
     let went = c.w.revert(&owner(), &[started]).unwrap().went;
     assert_eq!(went.len(), 1, "{went:?}");
+}
+
+#[test]
+fn approval_needs_the_agent_to_still_read_the_page_template() {
+    let mut c = Customers::new();
+    apply(&mut c.w, sets(&c.table, None)).unwrap();
+    let agent = c.agent(vec![(Target::Area(c.area.clone()), SUGGEST)]);
+    c.asks(&agent, sets(&c.table, Some(&c.template))).unwrap();
+    let proposal = c.w.proposals().unwrap().remove(0).id;
+    c.agent(vec![(Target::Table(c.table.clone()), SUGGEST)]);
+    let approved = c.w.approve(&owner(), &Permission::Owner, &proposal);
+    assert!(matches!(approved, Err(Error::Refused(_))));
+    assert_eq!(c.w.proposals().unwrap()[0].id, proposal);
+    let table = c.w.database(&c.table).unwrap().unwrap();
+    assert!(table.page_template.is_none());
 }
 
 #[test]

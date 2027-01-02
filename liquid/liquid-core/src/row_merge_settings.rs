@@ -234,11 +234,6 @@ impl<S: Store> Workspace<S> {
                 return Err(unreachable());
             }
         }
-        if let Mutation::SetAutomation { setup, .. } = change
-            && !self.reads_automation(reader, setup)?
-        {
-            return Err(unreachable());
-        }
         self.gate(reader, change)
     }
 
