@@ -196,7 +196,7 @@ extension _TableBlockJoined on _TableBlockState {
     final data = _joinedNow;
     if (data == null) return _NewRow(onTap: () => unawaited(_addRow()));
     final filters = _liveFilters;
-    final offered = data.offered(_state.newRowValues(filters));
+    final offered = data.offered(filters, _state.newRowValues(filters));
     if (_entering && offered.isNotEmpty) {
       return NewRowEntry(
         data: data,
