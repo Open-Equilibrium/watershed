@@ -9,7 +9,7 @@ final _token = RegExp(
 final _attribute = RegExp(
   r'''([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?''',
 );
-final _entity = RegExp(r'&(#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z]+);');
+final _entity = RegExp(r'&(#\d+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]+);');
 final _hidden = RegExp(
   r'display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)',
 );
@@ -23,13 +23,40 @@ final _markers = RegExp(
   r'\\(?=[!-/:-@\[-`{-~\n]|$)|[`\[\]]|<(?=[A-Za-z/!?])|&(?=#?[A-Za-z0-9]+;)|\*+|_+|~{2,}',
 );
 const _void = {'br', 'hr', 'img', 'input', 'link', 'meta', 'wbr', 'col'};
-const _names = {
+final _names = {
+  for (final pair
+      in ('nbsp\u00a0 iexcl¡ cent¢ pound£ curren¤ yen¥ brvbar¦ sect§ uml¨ copy© ordfª '
+              'laquo« not¬ shy\u00ad reg® macr¯ deg° plusmn± sup2² sup3³ acute´ microµ '
+              'para¶ middot· cedil¸ sup1¹ ordmº raquo» frac14¼ frac12½ frac34¾ '
+              'iquest¿ AgraveÀ AacuteÁ AcircÂ AtildeÃ AumlÄ AringÅ AEligÆ CcedilÇ '
+              'EgraveÈ EacuteÉ EcircÊ EumlË IgraveÌ IacuteÍ IcircÎ IumlÏ ETHÐ '
+              'NtildeÑ OgraveÒ OacuteÓ OcircÔ OtildeÕ OumlÖ times× OslashØ UgraveÙ '
+              'UacuteÚ UcircÛ UumlÜ YacuteÝ THORNÞ szligß agraveà aacuteá acircâ '
+              'atildeã aumlä aringå aeligæ ccedilç egraveè eacuteé ecircê eumlë '
+              'igraveì iacuteí icircî iumlï ethð ntildeñ ograveò oacuteó ocircô '
+              'otildeõ oumlö divide÷ oslashø ugraveù uacuteú ucircû uumlü yacuteý '
+              'thornþ yumlÿ OEligŒ oeligœ ScaronŠ scaronš YumlŸ fnofƒ circˆ tilde˜ '
+              'AlphaΑ BetaΒ GammaΓ DeltaΔ EpsilonΕ ZetaΖ EtaΗ ThetaΘ IotaΙ KappaΚ '
+              'LambdaΛ MuΜ NuΝ XiΞ OmicronΟ PiΠ RhoΡ SigmaΣ TauΤ UpsilonΥ PhiΦ ChiΧ '
+              'PsiΨ OmegaΩ alphaα betaβ gammaγ deltaδ epsilonε zetaζ etaη thetaθ '
+              'iotaι kappaκ lambdaλ muμ nuν xiξ omicronο piπ rhoρ sigmafς sigmaσ '
+              'tauτ upsilonυ phiφ chiχ psiψ omegaω thetasymϑ upsihϒ pivϖ ensp\u2002 emsp\u2003 '
+              'thinsp\u2009 zwnj\u200c zwj\u200d lrm\u200e rlm\u200f ndash– mdash— lsquo‘ rsquo’ sbquo‚ '
+              'ldquo“ rdquo” bdquo„ dagger† Dagger‡ bull• hellip… permil‰ prime′ '
+              'Prime″ lsaquo‹ rsaquo› oline‾ frasl⁄ euro€ imageℑ weierp℘ realℜ '
+              'trade™ alefsymℵ larr← uarr↑ rarr→ darr↓ harr↔ crarr↵ lArr⇐ uArr⇑ '
+              'rArr⇒ dArr⇓ hArr⇔ forall∀ part∂ exist∃ empty∅ nabla∇ isin∈ notin∉ ni∋ '
+              'prod∏ sum∑ minus− lowast∗ radic√ prop∝ infin∞ ang∠ and∧ or∨ cap∩ cup∪ '
+              'int∫ there4∴ sim∼ cong≅ asymp≈ ne≠ equiv≡ le≤ ge≥ sub⊂ sup⊃ nsub⊄ '
+              'sube⊆ supe⊇ oplus⊕ otimes⊗ perp⊥ sdot⋅ lceil⌈ rceil⌉ lfloor⌊ rfloor⌋ '
+              'lang〈 rang〉 loz◊ spades♠ clubs♣ hearts♥ diams♦')
+          .split(' '))
+    pair.substring(0, pair.length - 1): pair[pair.length - 1],
   'amp': '&',
   'lt': '<',
   'gt': '>',
   'quot': '"',
   'apos': "'",
-  'nbsp': '\u00a0',
 };
 
 typedef _Open = ({

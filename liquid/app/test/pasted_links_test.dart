@@ -2,6 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/pasted_html.dart';
 
 void main() {
+  test('named characters preserve web formatting', () {
+    expect(pageMarkdown('<b>Caf&eacute; &mdash; &copy;</b>'), '**Café — ©**');
+  });
+
   test('GitHub tasks, links and code keep Markdown structure', () {
     expect(
       pageMarkdown(
