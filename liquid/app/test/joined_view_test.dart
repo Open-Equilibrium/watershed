@@ -347,6 +347,29 @@ void main() {
     expectOne(find.text('Refund now'));
   });
 
+  testWidgets('New requires the link used by this row', (tester) async {
+    await showBoth(
+      tester,
+      secondFields: [...requestFields, field('parent', 'Parent', .link)],
+    );
+    kit.change(
+      mutation(
+        .setFieldLink,
+        block: requests,
+        field: kit.id('parent'),
+        link: tickets,
+      ),
+    );
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [BridgeFilter(field: columnId('Parent'), matches: .thisRow)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(find.text('New in Requests'));
+  });
+
   testWidgets('a filter by ID keeps New for every Table and gives the new row '
       'no ID', (tester) async {
     await showBoth(tester, numbered: true);

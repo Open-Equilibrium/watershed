@@ -390,33 +390,56 @@ impl<S: Store> Workspace<S> {
                 if row >= count || reading.fates[row] == Fate::Stays {
                     continue;
                 }
-                let held = stored(row).map(|held| plain(&planned.field, held));
-                let exported = held.is_some_and(|held| held == given.text);
-                let by_name = matches!(planned.field.kind, FieldKind::Select | FieldKind::Link);
-                let fit = match exported && by_name {
-                    true => None,
-                    false => {
-                        let into = (&mut planned, &links.names);
-                        let fit = self.fit(into, given, &orders, region)?;
-                        Some(fit).filter(|fit| !(exported && matches!(fit, Fit::Not(_))))
-                    }
+                let fit = if let Some(held) = stored(row)
+                    && plain(&planned.field, held) == given.text
+                {
+                    Fit::Cell(held.cell(&planned.field.id).cloned().unwrap_or(Cell::Empty))
+                } else {
+                    self.fit((&mut planned, &links.names), given, &orders, region)?
                 };
-                match (fit, stored(row)) {
-                    (Some(fit), _) => fitted.push((row, fit)),
-                    (None, Some(held)) => {
-                        let held = held.cell(&planned.field.id).cloned();
-                        fitted.push((row, Fit::Cell(held.unwrap_or(Cell::Empty))));
+                let fit = match (
+                    fit,
+                    linked,
+                    stored(row).and_then(|it| it.cell(&planned.field.id)),
+                ) {
+                    (Fit::Rows(rows), Some(names), Some(Cell::Links(held))) => {
+                        let found = rows.into_iter().flat_map(|link| {
+                            if let Linked::Several(name) = &link {
+                                let candidates = names.find(name);
+                                let kept: Vec<_> = held
+                                    .iter()
+                                    .filter(|id| candidates.contains(id))
+                                    .cloned()
+                                    .map(Linked::Row)
+                                    .collect();
+                                if !kept.is_empty() {
+                                    return kept;
+                                }
+                            }
+                            vec![link]
+                        });
+                        Fit::Rows(found.collect())
                     }
-                    (None, None) => {}
-                }
+                    (fit, _, _) => fit,
+                };
+                fitted.push((row, fit));
             }
             check.misfit = misfit(&fitted, column, &planned.field, &links.names);
             if let Some(misfit) = &mut check.misfit {
+                let fallback = format!("{} (text)", planned.field.name);
+                let mut fields = reading.there.iter().flat_map(|it| &it.database.fields);
+                if let Some(text) =
+                    fields.find(|it| it.kind == FieldKind::Text && it.name == fallback)
+                {
+                    joint.texts.insert(
+                        planned.field.id.clone(),
+                        (text.id.clone(), text.name.clone()),
+                    );
+                }
                 let known = joint.texts.get(&planned.field.id);
                 misfit.as_text = match known {
                     Some((_, name)) => Some(name.clone()),
-                    None => (joint.room > 0)
-                        .then(|| joint.unique(&format!("{} (text)", planned.field.name))),
+                    None => (joint.room > 0).then(|| joint.unique(&fallback)),
                 };
                 let several = |it: &Linked| matches!(it, Linked::Several(_));
                 let mixed = fitted.iter().any(|(_, fit)| match fit {
@@ -430,6 +453,34 @@ impl<S: Store> Workspace<S> {
                     misfit.answer = ImportMisfit::Empty;
                 }
             }
+            let mut record =
+                |joint: &Joint, row: usize, field: &Field, value: Cell, text: String| {
+                    if let Fate::Of(id) = &reading.fates[row] {
+                        let earlier = joint.planned.get(id).and_then(|it| it.get(&field.id));
+                        let there = stored(row);
+                        let held = match earlier {
+                            Some(earlier) => Some(&earlier.cell),
+                            None => there.and_then(|it| it.cell(&field.id)),
+                        };
+                        if same(held, &value, field.found) {
+                            return;
+                        }
+                        clashes[row] |= earlier.is_some();
+                        let old = || there.map(|it| own_given(field, it, region).text);
+                        told[row].push(ImportedCell {
+                            field: field.name.clone(),
+                            kind: field.kind,
+                            old: match earlier {
+                                Some(earlier) => earlier.text.clone(),
+                                None => old().unwrap_or_default(),
+                            },
+                            new: text.clone(),
+                        });
+                    }
+                    let cell = value.clone();
+                    texts_of[row].push((field.id.clone(), Told { cell, text }));
+                    cells[row].push((field.id.clone(), value));
+                };
             let answer = check.misfit.as_ref().map(|it| it.answer);
             let link = planned.field.link.clone();
             let mut texts = Vec::new();
@@ -472,31 +523,7 @@ impl<S: Store> Workspace<S> {
                     Cell::Checkbox(ticked) => ticked.to_string(),
                     _ => given.text.trim().to_owned(),
                 };
-                if let Fate::Of(id) = &reading.fates[row] {
-                    let earlier = joint.planned.get(id).and_then(|it| it.get(&field.id));
-                    let there = stored(row);
-                    let held = match earlier {
-                        Some(earlier) => Some(&earlier.cell),
-                        None => there.and_then(|it| it.cell(&field.id)),
-                    };
-                    if same(held, &value, field.found) {
-                        continue;
-                    }
-                    clashes[row] |= earlier.is_some();
-                    let old = || there.map(|it| own_given(field, it, region).text);
-                    told[row].push(ImportedCell {
-                        field: field.name.clone(),
-                        kind: field.kind,
-                        old: match earlier {
-                            Some(earlier) => earlier.text.clone(),
-                            None => old().unwrap_or_default(),
-                        },
-                        new: text.clone(),
-                    });
-                }
-                let cell = value.clone();
-                texts_of[row].push((field.id.clone(), Told { cell, text }));
-                cells[row].push((field.id.clone(), value));
+                record(joint, row, field, value, text);
             }
             let made = &planned.options[options..];
             check.options = made.iter().map(|it| it.name.clone()).collect();
@@ -529,15 +556,7 @@ impl<S: Store> Workspace<S> {
                     });
                 }
                 for (row, text) in texts {
-                    if matches!(reading.fates[row], Fate::Of(_)) {
-                        told[row].push(ImportedCell {
-                            field: name.clone(),
-                            kind: FieldKind::Text,
-                            old: String::new(),
-                            new: text.clone(),
-                        });
-                    }
-                    cells[row].push((field.id.clone(), Cell::Text(text)));
+                    record(joint, row, &field, Cell::Text(text.clone()), text);
                 }
             }
             joint.columns.insert(planned.field.id.clone(), planned);

@@ -517,3 +517,80 @@ fn an_agents_change_in_any_table_of_a_view_is_marked_on_its_page() {
         )]
     );
 }
+
+#[test]
+fn returning_to_one_table_expands_shared_statuses() {
+    let mut desk = Desk::new();
+    let status = group_by_status(&mut desk);
+    let table = desk.requests.id.clone();
+    let value = desk
+        .column("Status")
+        .values
+        .into_iter()
+        .find(|it| it.option == desk.requests.values[0])
+        .unwrap()
+        .value;
+    let join = Mutation::JoinValue {
+        page: desk.page.clone(),
+        view: desk.view.clone(),
+        table: table.clone(),
+        option: desk.requests.values[1].clone(),
+        value: Some(value.clone()),
+    };
+    apply(&mut desk.w, join).unwrap();
+    let tab = desk
+        .w
+        .view(&desk.page, &desk.view)
+        .unwrap()
+        .unwrap()
+        .tabs
+        .remove(0);
+    let one = Cell::Select(value.clone());
+    let many = Cell::Options(vec![value]);
+    let change = Mutation::SetTab {
+        target: (desk.page.clone(), desk.view.clone()).into(),
+        tab: tab.id,
+        change: tab_change(|it| {
+            it.folded.set.push(one.clone());
+            it.hidden.set.push(liquid_core::HiddenGroup {
+                field: status.clone(),
+                value: one.clone(),
+            });
+            it.filters = Some(
+                [
+                    Match::Is(one.clone()),
+                    Match::IsNot(one),
+                    Match::AnyOf(many.clone()),
+                    Match::NoneOf(many),
+                ]
+                .map(|matches| filter(&status, matches))
+                .into(),
+            );
+        }),
+    };
+    apply(&mut desk.w, change).unwrap();
+    desk.choose(std::slice::from_ref(&table));
+    let setup = desk
+        .w
+        .view(&desk.page, &desk.view)
+        .unwrap()
+        .unwrap()
+        .tabs
+        .remove(0)
+        .setup;
+    let both = desk.requests.values[..2].to_vec();
+    for option in &both {
+        let value = Cell::Select(option.clone());
+        assert!(setup.folded.contains(&value));
+        assert!(setup.hidden.iter().any(|it| it.value == value));
+    }
+    assert_eq!(setup.filters.len(), 4);
+    for (at, filter) in setup.filters.into_iter().enumerate() {
+        let mut query = all();
+        query.filters.push(filter);
+        assert_eq!(
+            desk.w.rows(&table, &query).unwrap().count,
+            if at % 2 == 0 { 2 } else { 0 }
+        );
+    }
+}

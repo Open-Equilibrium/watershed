@@ -460,7 +460,7 @@ pub(crate) fn in_force(database: &Database, filter: &Filter) -> Option<Filter> {
     let mut filter = trimmed(database, filter);
     numbered(database, std::slice::from_mut(&mut filter)).ok()?;
     whole_id(database, &mut filter);
-    (check_filter(database, &filter) != Err(Error::WrongKind)).then_some(filter)
+    check_filter(database, &filter).ok().map(|()| filter)
 }
 
 pub(crate) fn check_new(
