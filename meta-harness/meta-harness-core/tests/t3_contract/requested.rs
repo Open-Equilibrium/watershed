@@ -671,6 +671,8 @@ async fn an_identified_connection_never_reaches_another_host() {
     held.agent_routine_prepare("asked").await.unwrap();
     first.stop().await;
     let file = |home: &Path| home.join("connection.json");
+    let lock = std::fs::File::open(one.2.join("service.lock")).unwrap();
+    lock.try_lock().unwrap();
     std::fs::copy(file(&other.2), file(&one.2)).unwrap();
     let elsewhere = there.environment_id().await.unwrap();
     assert_ne!(elsewhere, here);

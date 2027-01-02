@@ -179,3 +179,16 @@ esac
     assert!(links.list(&store).await.is_err());
     assert!(!home.join("redirected").exists());
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_link_refusal_keeps_the_input_private() {
+    let dir = Dir::new();
+    let binary = super::fake_t3(&dir.join("t3"), "cat >&2; exit 1").await;
+    let cli = crate::t3::Cli::new(binary, dir.to_path_buf());
+    let refused = cli
+        .link("https://desk.test", "example-input", "auto", "Desk")
+        .await
+        .unwrap_err();
+    assert!(!refused.contains("example-input"));
+}

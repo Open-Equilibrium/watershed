@@ -158,13 +158,16 @@ pub(crate) fn client(
     Ok(found)
 }
 
-pub(crate) fn paired(db: &Connection, name: &str) -> Result<bool, String> {
-    let count: i64 = db.one(
-        "SELECT COUNT(*) FROM client WHERE name = ?1",
-        [name],
+pub(crate) fn paired(db: &Connection, name: &str, since: i64) -> Result<Access, String> {
+    let access: Option<String> = db.found(
+        "SELECT access FROM client WHERE name = ?1 AND created_ms = ?2 AND kind = 'host'",
+        params![name, since],
         |row| row.get(0),
     )?;
-    Ok(count > 0)
+    access
+        .as_deref()
+        .and_then(Access::of)
+        .ok_or_else(|| "This host is no longer paired here.".to_owned())
 }
 
 pub(crate) fn revoke(db: &Connection, name: &str) -> Result<bool, String> {

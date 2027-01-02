@@ -581,6 +581,7 @@ async fn unpublished_t3_refuses_host_invitations_and_pairing_but_devices_still_p
 
     session.caller = Caller::Host(Access::Auto);
     let pairing = Call::Hosts(HostsCall::T3Pairing {
+        access: Access::Auto,
         label: "Desk".into(),
     });
     assert_eq!(session.call(pairing).await, refused);

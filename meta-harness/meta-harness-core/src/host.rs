@@ -84,7 +84,7 @@ impl Host {
         let prepare = || write_settings(home, agents, managed);
         let server = Server::start(binary, home, prepare).await?;
         started();
-        let client = Client::connect(&server.origin, server.issuer()).await?;
+        let client = Client::connect(&server.origin, server.issuer(), server.running()).await?;
         Ok(Self {
             origin: server.origin.clone(),
             server: tokio::sync::Mutex::new(server),
