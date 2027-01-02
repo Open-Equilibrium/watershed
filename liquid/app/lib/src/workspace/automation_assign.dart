@@ -537,8 +537,31 @@ extension _AssignEditing on _AutomationEditorState {
     if (shown != null && mounted) await showAssignMessage(context, shown);
   }
 
-  Future<void> _test() async {
+  bool get _previewsTest => _setup.steps.any(
+    (step) =>
+        step.assign != null ||
+        step.onlyIf.isNotEmpty ||
+        step.kind == .changeRows,
+  );
+
+  Future<void> _runTest(
+    Future<bool> Function(String) run,
+    String? title,
+  ) async {
     final id = widget.automation;
+    if (!await run(id)) return;
+    if (!mounted || title == null || title.isEmpty || _kind == .timeComes) {
+      return;
+    }
+    try {
+      final result = (await _state.automationNow(id)).last;
+      if (result != null) _update(() => _tested = (result, title));
+    } on Object catch (error) {
+      if (mounted) _state.readFailed(error);
+    }
+  }
+
+  Future<void> _test() async {
     final steps = _setup.steps;
     final at = steps.indexWhere((step) => step.assign != null);
     final planned = steps.any(
@@ -548,7 +571,7 @@ extension _AssignEditing on _AutomationEditorState {
     if ((planned && plan == null) || !mounted) return;
     if (at < 0) {
       if (plan != null && !await askTest(context, plan)) return;
-      return _state.testAutomation(id);
+      return _runTest(_state.testAutomation, plan?.title ?? _testRow);
     }
     final shown = await _testMessage();
     if (shown == null || !mounted) return;
@@ -566,8 +589,8 @@ extension _AssignEditing on _AutomationEditorState {
       },
     );
     await switch (test) {
-      .withAgent => _state.testAutomation(id),
-      .withoutAgent => _state.testWithoutAgent(id),
+      .withAgent => _runTest(_state.testAutomation, shown.title),
+      .withoutAgent => _runTest(_state.testWithoutAgent, shown.title),
       null => Future<void>.value(),
     };
   }

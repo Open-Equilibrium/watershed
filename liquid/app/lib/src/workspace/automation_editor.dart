@@ -87,6 +87,8 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
   late BridgeTriggerKind? _kind = widget.starts;
   String? _table;
   String? _field;
+  String? _testRow;
+  (BridgeLastRun, String)? _tested;
   BridgeAutomationSetup? _draft;
   BridgeAutomationSetup? _base;
   BridgeAutomationSetup? _renaming;
@@ -177,6 +179,7 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
     if (trigger == left) return;
     _choosingTrigger = false;
     _stored = trigger;
+    _testRow = null;
     if (trigger != null) {
       _kind = trigger.kind;
       _table = trigger.table;
@@ -213,6 +216,19 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
           _databases[table] =
               answer.database ?? const BridgeDatabase(name: '', fields: []);
         });
+        if (table == _table && _kind != .timeComes && !_previewsTest) {
+          String? title;
+          try {
+            title = (await _state.workspace.testPlan(
+              automation: widget.automation,
+            )).title;
+          } on Object {
+            title = null;
+          }
+          if (mounted && table == _table && title != _testRow) {
+            setState(() => _testRow = title);
+          }
+        }
       } on Object catch (error) {
         _state.readFailed(error);
       } finally {
@@ -582,11 +598,21 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                     ),
                     (
                       'Started by',
-                      Text(switch (setup.trigger?.kind) {
-                        .timeComes => 'The time it names',
-                        .dateComes => 'A date a person entered, never an agent',
-                        _ => 'A person’s change or click, never an agent’s',
-                      }),
+                      Text(
+                        [
+                          switch (setup.trigger?.kind) {
+                            .timeComes => 'The time it names',
+                            .dateComes =>
+                              'A date a person entered, never an agent',
+                            _ => 'A person’s change or click, never an agent’s',
+                          },
+                          if (_testRow case final title?
+                              when title.isNotEmpty &&
+                                  !_previewsTest &&
+                                  _kind != .timeComes)
+                            'Test runs on the real row “$title”.',
+                        ].join(' · '),
+                      ),
                     ),
                     (
                       'Belongs to',
@@ -604,7 +630,14 @@ class _AutomationEditorState() extends State<AutomationEditor> with Owns {
                         runSpacing: WsMetrics.space2,
                         crossAxisAlignment: .center,
                         children: [
-                          Text(runResult(last).join(' · ')),
+                          Text(
+                            [
+                              ...runResult(last),
+                              if (_tested case (final result, final title)
+                                  when result == last)
+                                '“$title”',
+                            ].join(' · '),
+                          ),
                           if (failed != null) ?_askAbout(automation, failed),
                         ],
                       ),

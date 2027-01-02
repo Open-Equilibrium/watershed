@@ -641,7 +641,9 @@ void main() {
       } else {
         await openAutomations(tester);
         await tap(tester, find.text('Mark expense'));
+        expectOne(mentioning(['Test', 'Rent']));
         await tapAndPump(tester, find.text('Test'));
+        expectOne(mentioning(['Succeeded', 'Rent']));
       }
       expect(amount(), 7);
       if (button) {

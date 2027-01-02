@@ -930,18 +930,21 @@ class WorkspaceState(
     }
   }());
 
-  Future<void> testAutomation(String automation) =>
+  Future<bool> testAutomation(String automation) =>
       track(_tested(() => workspace.test(automation: automation)));
 
-  Future<void> _tested(Future<BridgeRan> Function() test) async {
+  Future<bool> _tested(Future<BridgeRan> Function() test) async {
     try {
-      ran([await turn(test)]);
+      final result = await turn(test);
+      ran([result]);
+      return result.action != null;
     } on Object catch (error) {
       report('Liquid did not test this Automation: $error');
+      return false;
     }
   }
 
-  Future<void> testWithoutAgent(String automation) =>
+  Future<bool> testWithoutAgent(String automation) =>
       track(_tested(() => workspace.testWithoutAgent(automation: automation)));
 
   final open = ValueNotifier<OpenPage?>(null);
