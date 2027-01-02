@@ -204,15 +204,37 @@ fn changes_any(action: &Action, documents: &[Document]) -> bool {
     changes.any(|(document, _)| documents.contains(document))
 }
 
-fn typing(action: &Action) -> Option<&BlockId> {
+#[derive(PartialEq)]
+enum Typing<'a> {
+    Text(&'a BlockId),
+    Table(&'a BlockId),
+    Page(&'a PageId),
+    View(&'a PageId, &'a crate::ViewId),
+    Source(&'a SourceId),
+    Workspace,
+}
+
+fn typing(action: &Action) -> Option<Typing<'_>> {
     match &action.operation {
         Operation::Mutation(
             Mutation::EditText { block, .. } | Mutation::SetCodeText { code: block, .. },
-        ) => Some(block),
+        ) => Some(Typing::Text(block)),
         Operation::Mutation(Mutation::EditSection { block, edits, .. })
             if edits.iter().all(crate::SectionEdit::typing) =>
         {
-            Some(block)
+            Some(Typing::Text(block))
+        }
+        Operation::Mutation(change)
+            if action.origin == Origin::Ui && matches!(action.actor, Actor::Person(_)) =>
+        {
+            match change {
+                Mutation::RenameDatabase { block, .. } => Some(Typing::Table(block)),
+                Mutation::RenamePage { page, .. } => Some(Typing::Page(page)),
+                Mutation::RenameView { page, view, .. } => Some(Typing::View(page, view)),
+                Mutation::RenameSource { source, .. } => Some(Typing::Source(source)),
+                Mutation::RenameWorkspace { .. } => Some(Typing::Workspace),
+                _ => None,
+            }
         }
         _ => None,
     }
