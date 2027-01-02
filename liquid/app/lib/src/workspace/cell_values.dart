@@ -130,6 +130,11 @@ String dateText(String value, DateFormat days, {bool editing = false}) {
   if (day == null) return value;
   final date = days.format(day);
   if (parts.length == 1) return date;
+  return '$date ${clockText(value, editing: editing)}';
+}
+
+String clockText(String value, {bool editing = false}) {
+  final parts = value.split('[');
   final zone = parts.last.replaceAll(']', '');
   final clock = formatClock(DateTime.parse('${parts.first}Z'));
   final different =
@@ -139,7 +144,7 @@ String dateText(String value, DateFormat days, {bool editing = false}) {
       : different
       ? ' ${zonePlace(zone)}'
       : '';
-  return '$date $clock$place';
+  return '$clock$place';
 }
 
 String? dateInput(
