@@ -24,7 +24,7 @@ pub(crate) const RANKS: &str = "ranks";
 const GROUPS: [&str; 7] = [TABLES, FIELDS, OPTIONS, NAMES, SHOWN, VALUES, RANKS];
 
 const TABLE_COLUMN: &str = "00000000000000000000000000000001";
-const TABLE_NAME: &str = "Table";
+pub(crate) const TABLE_NAME: &str = "Table";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Rank {
