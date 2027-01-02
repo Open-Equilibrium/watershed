@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/settings/shortcut_groups.dart';
 import 'package:liquid/src/shortcuts/keymap.dart';
 import 'package:liquid/src/shortcuts/shortcut_store.dart';
 
@@ -15,6 +16,13 @@ const replaceAsk = 'Replace the Custom profile?';
 const clearNew = 'Use anyway, clear New thread';
 
 void main() {
+  test('every editable command can be found in Settings', () {
+    expect([
+      for (final group in [...leftGroups, ...rightGroups])
+        for (final entry in group.$2) ?entry.command,
+    ], unorderedEquals(Command.values));
+  });
+
   late ShortcutController shortcuts;
 
   Future<void> show(WidgetTester tester, ShortcutSettings stored) async {
