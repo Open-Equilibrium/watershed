@@ -618,7 +618,7 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
-    fn check_replaced(&mut self, proposal: &Proposal) -> Result<(), Error> {
+    fn check_replaced(&mut self, proposal: &Proposal, by: &Permission) -> Result<(), Error> {
         let rows = replaced(&proposal.steps);
         if rows.is_empty() {
             return Ok(());
@@ -635,6 +635,7 @@ impl<S: Store> Workspace<S> {
             let Document::Table(table) = &document else {
                 continue;
             };
+            let readable = self.shows_table(by, table)?;
             let doc = self.doc(&document)?;
             if doc.get_heads() == heads {
                 continue;
@@ -653,6 +654,12 @@ impl<S: Store> Workspace<S> {
                     };
                     let key = id.as_str();
                     let changed = match (old.fields.get(key), current.fields.get(key)) {
+                        (Some(_), None) if readable => {
+                            let name = quoted(&database::live(&then, table)?.field(id)?.name);
+                            return Err(Error::Refused(format!(
+                                "The field {name} was removed. {CHANGED_SINCE}"
+                            )));
+                        }
                         (Some(_), None) => true,
                         (Some(was), Some(field))
                             if matches!(input, Input::Values(_)) && was.several =>
@@ -754,7 +761,7 @@ impl<S: Store> Workspace<S> {
         {
             return Err(Error::Loses);
         }
-        self.check_replaced(&stored)
+        self.check_replaced(&stored, by)
             .map_err(|error| gone(error, &missing))?;
         let turn = std::mem::replace(&mut self.turn, stored.turn.clone());
         let approved = self.approve_stored(approver, by, stored);
