@@ -2344,3 +2344,30 @@ fn deleting_a_table_after_warning_about_an_unreadable_view() {
     w.deletion(&table_deletion(&t)).unwrap();
     delete_table(&mut w, &t);
 }
+
+#[test]
+fn one_app_action_triggers_each_rule_once_on_the_final_value() {
+    let (mut w, _, page) = app_workspace();
+    let source = LIST.replace(
+        "db.table(items).insert({ name: args.name }); return",
+        "const id = db.table(items).insert({ name: 'Pending' }); db.table(items).update(id, {name: args.name}); return",
+    );
+    let (app, _) = create_app(&mut w, &page, &source);
+    let table = table_id(&mut w, "Items");
+    let field = first_field(&mut w, &table);
+    let added = Trigger::RowAdded(table.clone());
+    automate(&mut w, rule("Added", added, vec![notify("New")]));
+    let trigger = Trigger::FieldChanged(table, field.clone());
+    let mut setup = rule("Order", trigger, vec![notify("Cup")]);
+    setup.conditions.push(filter(
+        &field,
+        liquid_core::Match::Is(Cell::Text("Cup".into())),
+    ));
+    automate(&mut w, setup);
+    for (name, runs) in [("Cup", 2), ("Mug", 1)] {
+        let run = w
+            .run_action(&page, &app, &owner_call(), "add", json!({"name":name}))
+            .unwrap();
+        assert_eq!(run.applied.unwrap().ran.len(), runs);
+    }
+}

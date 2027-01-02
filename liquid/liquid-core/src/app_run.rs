@@ -438,7 +438,7 @@ impl<S: Store> Workspace<S> {
             mut touched,
             mut changed,
             mut index,
-            fired,
+            mut fired,
             unasked,
             ..
         } = pending;
@@ -460,6 +460,8 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         changed.dedup();
+        let mut seen = HashSet::new();
+        fired.retain(|event| seen.insert(event.clone()));
         let id = ActionId::new()?;
         let record = Action {
             id: id.clone(),
