@@ -760,32 +760,11 @@ impl<S: Store> Workspace<S> {
                     );
                 }
             }
-            (Mutation::SetRows { block, sets, .. }, _) => {
-                for (rows, set) in sets {
-                    cells.extend(rows.iter().flat_map(|row| {
-                        set.iter()
-                            .map(|(field, _)| (block.clone(), row.clone(), field.clone()))
-                    }));
-                }
-            }
             (Mutation::RemoveRows { block, rows: gone }, _) => {
                 for row in gone {
                     rows.push((block.clone(), row.clone()));
                     named.push((block.clone(), row.clone()));
                 }
-            }
-            (
-                Mutation::SetCells {
-                    block,
-                    row,
-                    cells: set,
-                },
-                _,
-            ) => {
-                cells.extend(
-                    set.iter()
-                        .map(|(field, _)| (block.clone(), row.clone(), field.clone())),
-                );
             }
             (
                 Mutation::ChangeTables { tables: changes }
@@ -813,34 +792,11 @@ impl<S: Store> Workspace<S> {
                 }
             }
             (
-                Mutation::ChangeValues {
-                    block,
-                    row,
-                    cells: set,
-                    values,
-                },
-                _,
-            ) => {
-                let fields = set.iter().map(|(field, _)| field);
-                let fields = fields.chain(values.iter().map(|change| &change.field));
-                cells.extend(fields.map(|field| (block.clone(), row.clone(), field.clone())));
-            }
-            (
-                Mutation::SetCell {
-                    block, row, field, ..
-                }
-                | Mutation::SetFirstCell {
+                Mutation::SetFirstCell {
                     block, row, field, ..
                 },
                 _,
             ) => cells.push((block.clone(), row.clone(), field.clone())),
-            (
-                Mutation::MoveRow { block, row, .. } | Mutation::MoveViewRow { block, row, .. },
-                _,
-            ) => {
-                let fields = mutation.regrouped().into_iter();
-                cells.extend(fields.map(|(field, ..)| (block.clone(), row.clone(), field.clone())));
-            }
             (
                 Mutation::MoveRows {
                     from,
@@ -882,7 +838,9 @@ impl<S: Store> Workspace<S> {
                 | Mutation::DeleteComment { page, comment },
                 _,
             ) => writes.extend(self.comment_writes(page, Some(comment))?),
-            _ => {}
+            _ => mutation.edited_cells(|block, row, field| {
+                cells.push((block.clone(), row.clone(), field.clone()));
+            }),
         }
         let mut names: HashMap<BlockId, Option<FieldId>> = HashMap::new();
         for (table, row, field) in cells {

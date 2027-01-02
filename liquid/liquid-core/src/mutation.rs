@@ -1140,6 +1140,45 @@ impl Mutation {
         }
     }
 
+    pub(crate) fn edited_cells<'a>(
+        &'a self,
+        mut visit: impl FnMut(&'a BlockId, &'a RowId, &'a FieldId),
+    ) {
+        match self {
+            Self::SetCell {
+                block, row, field, ..
+            } => visit(block, row, field),
+            Self::SetCells { block, row, cells }
+            | Self::ChangeValues {
+                block, row, cells, ..
+            } => {
+                for (field, _) in cells {
+                    visit(block, row, field);
+                }
+                if let Self::ChangeValues { values, .. } = self {
+                    for change in values {
+                        visit(block, row, &change.field);
+                    }
+                }
+            }
+            Self::SetRows { block, sets, .. } => {
+                for (rows, cells) in sets {
+                    for row in rows {
+                        for (field, _) in cells {
+                            visit(block, row, field);
+                        }
+                    }
+                }
+            }
+            Self::MoveRow { block, row, .. } | Self::MoveViewRow { block, row, .. } => {
+                for (field, ..) in self.regrouped() {
+                    visit(block, row, field);
+                }
+            }
+            _ => {}
+        }
+    }
+
     pub(crate) fn regrouped(&self) -> Vec<(&FieldId, Option<&Cell>, &Cell)> {
         match self {
             Self::MoveRow {

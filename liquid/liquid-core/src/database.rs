@@ -2260,6 +2260,16 @@ pub(crate) fn numbered_row(
     Ok(Some((shown_id, read.written)))
 }
 
+pub(crate) fn row_values(
+    doc: &AutoCommit,
+    block: &BlockId,
+) -> Result<impl Fn(&RowId) -> HashMap<String, Cell>, Error> {
+    let entry = entry(doc, block)?;
+    let fields = shapes(doc, &map(doc, &entry, FIELDS)?);
+    let rows = map(doc, &entry, ROWS)?;
+    Ok(move |row: &RowId| cells(doc, &rows, row.as_str(), &fields))
+}
+
 pub(crate) fn row_cells(
     doc: &AutoCommit,
     block: &BlockId,
