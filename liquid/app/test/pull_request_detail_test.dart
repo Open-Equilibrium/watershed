@@ -209,6 +209,24 @@ void main() {
     expectOne(find.byKey(const ValueKey('t1')));
   });
 
+  testWidgets(
+    'a pending commit hides unrelated files and failure allows return',
+    (tester) async {
+      final git = await pump(
+        tester,
+        files: [aFile],
+        timeline: const [firstCommit],
+      );
+      final gate = git.gates['pullRequestFiles'] = Completer<void>();
+      await tapTexts(tester, ['All commits', 'First step']);
+      expectNone(find.text('src/a.rs'));
+      gate.completeError(StateError('unavailable'));
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('All commits'));
+      expectOne(find.text('src/a.rs'));
+    },
+  );
+
   testWidgets('each comment edit survives another edit and a refresh', (
     tester,
   ) async {
