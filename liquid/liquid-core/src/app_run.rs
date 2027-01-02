@@ -1176,7 +1176,19 @@ fn cells_of(database: &Database, value: Option<&Value>) -> Result<Vec<(FieldId, 
 }
 
 fn not_taken(field: &Field) -> Error {
-    Error::App(format!("field {} does not take that value", field.name))
+    let takes = match field.kind {
+        FieldKind::Link if field.several => "a list of row IDs",
+        FieldKind::Link => "one row ID or a list with at most one row ID",
+        FieldKind::Text => "text",
+        FieldKind::Date => "a date such as 2026-12-31",
+        FieldKind::Number => "a number",
+        FieldKind::Id => "an ID with the field's prefix",
+        FieldKind::Checkbox => "true or false",
+        FieldKind::Select if field.several => "option names",
+        FieldKind::Select => "an option name",
+        _ => return Error::App(format!("an App cannot set field {}", field.name)),
+    };
+    Error::App(format!("field {} takes {takes}", field.name))
 }
 
 fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
@@ -1200,6 +1212,14 @@ fn cell_of(field: &Field, value: &Value) -> Result<Cell, Error> {
                 .map(|name| option_named(field, name.as_str().ok_or_else(refused)?))
                 .collect::<Result<Vec<_>, _>>()?,
         ),
+        (FieldKind::Link, Value::String(id)) if !field.several => {
+            Cell::Links(vec![RowId::stored(id)])
+        }
+        (FieldKind::Link, Value::Array(ids))
+            if !field.several && ids.windows(2).any(|pair| pair[0] != pair[1]) =>
+        {
+            return Err(refused());
+        }
         (FieldKind::Link, Value::Array(ids)) => Cell::Links(
             ids.iter()
                 .map(|id| id.as_str().map(RowId::stored).ok_or_else(refused))
