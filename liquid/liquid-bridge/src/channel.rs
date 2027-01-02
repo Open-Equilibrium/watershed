@@ -19,6 +19,7 @@ use serde_json::Value;
 
 use crate::api::replica::LiquidWorkspace;
 use crate::app_action::{act, load_ahead};
+use crate::charts::Settled;
 use crate::life::Life;
 use crate::linked::Link;
 use crate::state::{Door, Inner, State, locked};
@@ -618,13 +619,26 @@ impl Door {
         })
     }
 
-    fn chart_for(&self, who: &Who<'_>, args: &Value) -> Result<Value, Failure> {
-        let read = opened(self)?.drawn(|inner| {
-            let actor = who(inner)?;
-            inner.workspace.asked_chart(&actor, args).map(Some)
-        });
-        let answer = read?.map(|(named, chart)| named.answer(&chart));
-        self.step(who, |_, _| Ok(answer.unwrap_or_default()))
+    pub(crate) fn chart_for(&self, who: &Who<'_>, args: &Value) -> Result<Value, Failure> {
+        let read = opened(self)?.settled(
+            |inner| {
+                let actor = who(inner)?;
+                inner.workspace.in_turn(None);
+                inner.workspace.asked_chart(&actor, args).map(Some)
+            },
+            liquid_core::OverTime::draw,
+            |inner, named, settled| {
+                if let Settled::OverTime(plan, _) = &settled {
+                    let actor = who(inner)?;
+                    inner.workspace.in_turn(None);
+                    inner.workspace.recheck_chart(&actor, &named, plan)?;
+                }
+                Ok((named, settled.chart()))
+            },
+        )?;
+        Ok(read
+            .map(|(named, chart)| named.answer(&chart))
+            .unwrap_or_default())
     }
 }
 

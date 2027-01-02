@@ -307,29 +307,7 @@ impl<S: Store> Workspace<S> {
             Mutation::BindAppConnection { table, .. }
             | Mutation::SetAppDraftConnection { table, .. } => Root::Table(table.clone()),
             Mutation::CreateAutomation { setup } | Mutation::SetAutomation { setup, .. } => {
-                let Some(trigger) = &setup.trigger else {
-                    return Ok(Walk::default());
-                };
-                let of_row = |field: &FieldId| Root::Field(trigger.table().clone(), field.clone());
-                let mut roots: Vec<Root> = setup
-                    .filters()
-                    .map(|condition| of_row(&condition.field))
-                    .collect();
-                for step in &setup.steps {
-                    match &step.act {
-                        crate::Step::Fill(fill) => roots.extend(fill.read.iter().map(of_row)),
-                        crate::Step::ChangeRows(change) => {
-                            let table = &change.table;
-                            let filters = change.filters.iter();
-                            let filters = filters
-                                .map(|filter| Root::Field(table.clone(), filter.field.clone()));
-                            roots.push(Root::Table(table.clone()));
-                            roots.extend(filters.chain(change.reads().map(of_row)));
-                        }
-                        _ => {}
-                    }
-                }
-                return self.walk(roots);
+                return self.automation_reads(setup);
             }
             _ => match mutation.at() {
                 At::Field(block, field) => Root::Field(block.clone(), field.clone()),
@@ -651,6 +629,16 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub(crate) fn proposer_rights(&mut self, proposer: &Actor) -> Result<Permission, Error> {
+        let Actor::Agent { profile, .. } = proposer else {
+            return Ok(Permission::Owner);
+        };
+        match self.authority(proposer) {
+            Err(Error::NoGrant) => Ok(Permission::Role(self.agent_role(profile)?)),
+            known => known,
+        }
+    }
+
     pub(crate) fn permission_allows(
         &mut self,
         permission: &Permission,
@@ -739,7 +727,7 @@ impl<S: Store> Workspace<S> {
             {
                 gate = Gate::Propose;
             }
-            self.check_derived_reads(permission, mutation)?;
+            self.check_reads(permission, mutation, false)?;
             return Ok(gate);
         }
         if matches!(mutation, Mutation::SetOutsideRow { .. }) {
@@ -752,22 +740,9 @@ impl<S: Store> Workspace<S> {
             }
         }
         if let Mutation::MoveRows { .. } = mutation {
-            self.check_named(permission, mutation)?;
             gate = Gate::Propose;
         }
-        if let Some(copied) = copied_scope(mutation)
-            && !self.permission_allows(permission, &copied)?.read
-        {
-            return Err(unreadable());
-        }
-        self.check_derived_reads(permission, mutation)?;
-        let automations = match permission {
-            Permission::Owner => false,
-            _ => match self.copies(mutation)? {
-                Some(copying) => self.check_copied(permission, copying)?,
-                None => false,
-            },
-        };
+        let automations = self.check_reads(permission, mutation, false)?;
         let sensitive = self.holds_back(permission, mutation)?;
         let needs_person = self.needs_person(mutation)?;
         let by_agent = matches!(permission, Permission::Agent { .. });
@@ -851,11 +826,20 @@ impl<S: Store> Workspace<S> {
         Ok(scopes)
     }
 
-    fn check_derived_reads(
+    pub(crate) fn check_reads(
         &mut self,
         permission: &Permission,
         mutation: &Mutation,
-    ) -> Result<(), Error> {
+        approving: bool,
+    ) -> Result<bool, Error> {
+        if matches!(mutation, Mutation::MoveRows { .. }) {
+            self.check_named(permission, mutation, approving)?;
+        }
+        if let Some(copied) = copied_scope(mutation)
+            && !self.permission_allows(permission, &copied)?.read
+        {
+            return Err(unreadable());
+        }
         if let Mutation::MoveTable { parent, place, .. }
         | Mutation::MovePage { parent, place, .. } = mutation
         {
@@ -873,10 +857,21 @@ impl<S: Store> Workspace<S> {
             }
         }
         let walk = self.derived_reads(mutation)?;
-        match self.withholds(permission, walk, &[])? {
-            true => Err(unreadable()),
-            false => Ok(()),
+        if self.withholds(permission, walk, &[])? {
+            return Err(unreadable());
         }
+        if let Some(id) = mutation.known_automation()
+            && let Some(stored) = self.stored_automation(id)?
+            && !self.reads_automation(permission, &stored.setup)?
+        {
+            return Err(unreadable());
+        }
+        if !matches!(permission, Permission::Owner)
+            && let Some(copying) = self.copies(mutation)?
+        {
+            return self.check_copied(permission, copying);
+        }
+        Ok(false)
     }
 
     pub(crate) fn reads_automation(
@@ -884,13 +879,30 @@ impl<S: Store> Workspace<S> {
         permission: &Permission,
         setup: &AutomationSetup,
     ) -> Result<bool, Error> {
-        let setup = Box::new(setup.clone());
-        let mut walk = self.derived_reads(&Mutation::CreateAutomation {
-            setup: setup.clone(),
-        })?;
-        for table in setup.tables() {
-            self.table_scope(table.clone(), &mut walk)?;
+        let walk = self.automation_reads(setup)?;
+        Ok(!self.withholds(permission, walk, &[])?)
+    }
+
+    fn automation_reads(&mut self, setup: &AutomationSetup) -> Result<Walk, Error> {
+        let mut roots: Vec<_> = setup.tables().cloned().map(Root::Table).collect();
+        if let Some(trigger) = &setup.trigger {
+            let of_row = |field: &FieldId| Root::Field(trigger.table().clone(), field.clone());
+            roots.extend(setup.filters().map(|condition| of_row(&condition.field)));
+            for step in &setup.steps {
+                match &step.act {
+                    crate::Step::Fill(fill) => roots.extend(fill.read.iter().map(of_row)),
+                    crate::Step::ChangeRows(change) => {
+                        let table = &change.table;
+                        let filters = change.filters.iter();
+                        let filters =
+                            filters.map(|filter| Root::Field(table.clone(), filter.field.clone()));
+                        roots.extend(filters.chain(change.reads().map(of_row)));
+                    }
+                    _ => {}
+                }
+            }
         }
+        let mut walk = self.walk(roots)?;
         for step in &setup.steps {
             if let Step::CreatePage {
                 template,
@@ -910,7 +922,7 @@ impl<S: Store> Workspace<S> {
                 walk.found.extend((!row).then(|| Scope::Area(area.clone())));
             }
         }
-        Ok(!self.withholds(permission, walk, &[])?)
+        Ok(walk)
     }
 
     pub(crate) fn reads_scope(
