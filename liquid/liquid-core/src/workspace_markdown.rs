@@ -980,9 +980,18 @@ impl<S: Store> Workspace<S> {
                     items.push(Item::Table(rows));
                 }
                 if incomplete {
+                    let mut name = view.title.clone();
+                    for table in view.joined.iter().flat_map(|joined| &joined.tables) {
+                        let scope = Scope::Table(table.clone());
+                        if self.table_name(table)?.as_ref() == Some(&name)
+                            && !self.permission_allows(reader.by, &scope)?.read
+                        {
+                            name.clear();
+                        }
+                    }
                     left_out.push(LeftOut {
                         kind: BlockKind::Database,
-                        name: view.title.clone(),
+                        name,
                     });
                 }
             }
@@ -996,7 +1005,7 @@ impl<S: Store> Workspace<S> {
                 } else {
                     left_out.push(LeftOut {
                         kind: BlockKind::Database,
-                        name: view.title.clone(),
+                        name: String::new(),
                     });
                 }
             }

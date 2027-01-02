@@ -703,7 +703,7 @@ impl<S: Store> Workspace<S> {
                 "This proposal names no agent host, so it can only be denied.".into(),
             ));
         }
-        if let Some((first, rest)) = stored.steps.split_first()
+        let (proposer, check_reads) = if let Some((first, rest)) = stored.steps.split_first()
             && let Some(merge) = first.mutation.merging()
         {
             let proposer = self.authority(&stored.actor)?;
@@ -713,13 +713,32 @@ impl<S: Store> Workspace<S> {
             if now != rest {
                 return Err(Error::Refused(CHANGED_SINCE.into()));
             }
-        }
+            (proposer, false)
+        } else {
+            (
+                self.proposer_rights(&stored.actor)?,
+                matches!(stored.actor, Actor::Agent { .. }),
+            )
+        };
         let missing = missing(&stored.steps);
         let mut check_description = false;
         for step in &stored.steps {
             self.authorize(approver, by, &step.mutation)
-                .and_then(|()| self.check_still_named(&stored.actor, &step.mutation))
                 .map_err(|error| gone(error, &missing))?;
+            if check_reads {
+                self.check_reads(&proposer, &step.mutation, true)
+                    .map_err(|error| match error {
+                        Error::Denied {
+                            capability: Capability::Read,
+                            ..
+                        } => Error::Refused(
+                            "This change uses something its agent may no longer read. \
+                             Deny it and make the change yourself."
+                                .into(),
+                        ),
+                        other => gone(other, &missing),
+                    })?;
+            }
             if matches!(
                 step.mutation,
                 Mutation::DeletePage { .. }
@@ -735,11 +754,8 @@ impl<S: Store> Workspace<S> {
                 let tables = self
                     .tables_taken(&step.mutation)
                     .map_err(|error| gone(error, &missing))?;
-                if !tables.is_empty() {
-                    let proposer = self.proposer_rights(&stored.actor)?;
-                    for table in tables {
-                        self.scope_gate(&proposer, &Scope::Table(table))?;
-                    }
+                for table in tables {
+                    self.scope_gate(&proposer, &Scope::Table(table))?;
                 }
             }
             if matches!(step.mutation, Mutation::SetAppDraftCheck { .. }) {

@@ -188,11 +188,6 @@ impl<S: Store> Workspace<S> {
             setup: was,
             ..
         } = chosen_tab(call, tabs)?;
-        let mut now = was.clone();
-        self.shape(call, &shown, &mut now, false)?;
-        if let Some(name) = call.text("name")? {
-            now.name = name.to_owned();
-        }
         let cleared = call.strings("clear")?;
         let asked = |key: &str| {
             let given = match call.args.get(key) {
@@ -202,6 +197,21 @@ impl<S: Store> Workspace<S> {
             };
             given || cleared.contains(&key)
         };
+        let hidden = |field: &FieldId| match &shown {
+            Shown::Table(_, hidden) => hidden.contains(field),
+            Shown::View(plan) => plan.withholding(field).0 > 0,
+        };
+        if asked("group") && was.group.as_ref().is_some_and(hidden)
+            || asked("where") && was.filters.iter().any(|filter| hidden(&filter.field))
+            || asked("sort") && was.sorts.iter().any(|sort| hidden(&sort.field))
+        {
+            return Err(crate::agent::unreadable().into());
+        }
+        let mut now = was.clone();
+        self.shape(call, &shown, &mut now, false)?;
+        if let Some(name) = call.text("name")? {
+            now.name = name.to_owned();
+        }
         let change = TabChange {
             folded: TabChange::between(&was, &now).folded,
             name: asked("name").then_some(now.name),
