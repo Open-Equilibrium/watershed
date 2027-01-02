@@ -79,4 +79,35 @@ void main() {
       isTrue,
     );
   });
+  testWidgets('drag state clears after crossing edge', (t) async {
+    await kit.show(t, [TextPart('Line\n' * 100)]);
+    final id = kit.views.first.id;
+    final slot = find.byKey(ValueKey(id));
+    final handle = find.byKey(Key('handle $id'));
+    final scroll = Scrollable.of(t.element(slot));
+    final top = t.getTopLeft(find.byWidget(scroll.widget)).dy;
+    final mouse = await t.createGesture(kind: .mouse);
+    await mouse.addPointer(location: t.getTopLeft(slot) + const Offset(55, 10));
+    await t.pumpAndSettle();
+    final center = t.getCenter(handle);
+    await mouse.moveTo(center);
+    await mouse.down(center);
+    await mouse.moveBy(const Offset(0, 30));
+    await t.pump();
+    scroll.position.jumpTo(center.dy - top + 8);
+    await t.pumpAndSettle();
+    await mouse.up();
+    await mouse.removePointer();
+    scroll.position.jumpTo(0);
+    await t.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: slot,
+        matching: find.byWidgetPredicate(
+          (w) => w is Opacity && w.opacity == 0.4,
+        ),
+      ),
+      findsNothing,
+    );
+  });
 }

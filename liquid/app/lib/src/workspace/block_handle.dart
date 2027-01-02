@@ -471,11 +471,9 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
               slot.getTransformTo(viewport),
               Offset(0, _line),
             );
-            if (!viewport.paintBounds
+            final visible = viewport.paintBounds
                 .deflate(_handleSize / 2)
-                .contains(center)) {
-              return const SizedBox.shrink();
-            }
+                .contains(center);
             afterBuild(_measure);
             final Offset(:dx, :dy) = MatrixUtils.transformPoint(
               info.childPaintTransform,
@@ -489,7 +487,10 @@ class _FlowSlotState() extends State<FlowSlot> with Owns {
                 onPointerDown: (event) {
                   if (_ranged) _views.rangePress = event.pointer;
                 },
-                child: _handleButton(info.childSize),
+                child: Offstage(
+                  offstage: !visible,
+                  child: _handleButton(info.childSize),
+                ),
               ),
             );
           },
