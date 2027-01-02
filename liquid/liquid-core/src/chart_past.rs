@@ -174,6 +174,28 @@ impl<S: Store> Workspace<S> {
         }
     }
 
+    pub fn recheck_chart(
+        &mut self,
+        actor: &crate::Actor,
+        named: &crate::ChartName,
+        drawn: &OverTime,
+    ) -> Result<(), Error> {
+        use crate::role::Scope;
+
+        let by = self.authority(actor)?;
+        if !self.reads_scope(&by, &Scope::Page(named.page.clone()))?
+            || self.hides_chart(&by, &named.page, drawn.chart.setup.clone())?
+        {
+            return Err(crate::agent::unreadable());
+        }
+        for table in drawn.tables.keys() {
+            if !self.reads_scope(&by, &Scope::Table(table.clone()))? {
+                return Err(crate::agent::unreadable());
+            }
+        }
+        Ok(())
+    }
+
     pub fn accepts(&mut self, drawn: &OverTime) -> bool {
         let same = drawn.tables.iter().all(|(table, follower)| {
             let loaded = self.docs.get(&Document::Table(table.clone()));

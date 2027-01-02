@@ -85,6 +85,7 @@ impl LiquidWorkspace {
         Err(Undrawn::Changing.into())
     }
 
+    #[cfg(test)]
     pub(crate) fn drawn<T, E: From<Undrawn>>(
         &self,
         read: impl Fn(&mut Inner) -> Result<Option<(T, ChartRead)>, E>,
