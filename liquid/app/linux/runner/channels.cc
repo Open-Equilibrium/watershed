@@ -45,7 +45,7 @@ void clipboard_call(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   if (method != "write") return (void)fl_method_call_respond_not_implemented(call, nullptr);
   auto args = fl_method_call_get_args(call);
   Flavors values;
-  for (auto key : {"text", "html", "cells"}) {
+  for (auto key : {"text", "html", "cells", "copyId"}) {
     auto value = fl_value_lookup_string(args, key);
     if (value && fl_value_get_type(value) == FL_VALUE_TYPE_STRING)
       values[key] = fl_value_get_string(value);

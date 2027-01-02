@@ -190,12 +190,14 @@ private func clipboardCall(_ call: FlutterMethodCall, result: @escaping FlutterR
   }
 }
 
+private let copyType = NSPasteboard.PasteboardType("org.openequilibrium.liquid.copy")
 private let cellsType = NSPasteboard.PasteboardType("org.openequilibrium.liquid.cells")
 
 func writeClipboard(_ flavors: [String: Any], to board: NSPasteboard = .general) -> Bool {
   let item = NSPasteboardItem()
   if let text = flavors["text"] as? String { item.setString(text, forType: .string) }
   if let html = flavors["html"] as? String { item.setString(html, forType: .html) }
+  if let id = flavors["copyId"] as? String { item.setString(id, forType: copyType) }
   if let cells = flavors["cells"] as? String { item.setString(cells, forType: cellsType) }
   if let image = flavors["image"] as? FlutterStandardTypedData {
     item.setData(image.data, forType: .png)
@@ -234,6 +236,7 @@ func clipboardFlavors(_ board: NSPasteboard) -> [String: Any] {
   }
   read["vscode"] = board.string(forType: NSPasteboard.PasteboardType("vscode-editor-data"))
   read["html"] = board.string(forType: .html)
+  read["copyId"] = board.string(forType: copyType)
   read["cells"] = board.string(forType: cellsType)
   read["urlName"] = board.string(forType: NSPasteboard.PasteboardType("public.url-name"))
   read["text"] = board.string(forType: .string)

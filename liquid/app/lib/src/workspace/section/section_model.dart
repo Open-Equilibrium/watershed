@@ -153,13 +153,15 @@ class Para {
   }
 
   String shown(WorkspaceState state) =>
-      slice(0, text.length, workspace: state).runs.map((run) {
-        final label = run.marks
-            .where((mark) => mark.kind == .mention || mark.kind == .value)
-            .firstOrNull
-            ?.shown;
-        return label == null ? run.text : run.text.replaceAll('\uFFFC', label);
-      }).join();
+      shownRuns(slice(0, text.length, workspace: state).runs);
+
+  static String shownRuns(List<BridgeRun> runs) => runs.map((run) {
+    final label = run.marks
+        .where((mark) => mark.kind == .mention || mark.kind == .value)
+        .firstOrNull
+        ?.shown;
+    return label == null ? run.text : run.text.replaceAll('\uFFFC', label);
+  }).join();
 
   BridgeParagraph slice(
     int from,

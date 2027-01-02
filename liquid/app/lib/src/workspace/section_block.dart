@@ -837,7 +837,6 @@ class SectionBlockState()
     final Pasted pasted;
     try {
       pasted = await read;
-      await SectionMarkdown.check(pasted);
     } on Object catch (error) {
       _state.report(
         previous == null
@@ -846,7 +845,8 @@ class SectionBlockState()
       );
       return null;
     }
-    final table = pasted.text == null && pasted.html == null
+    final copy = SectionMarkdown.checked(pasted);
+    final table = copy != null || pasted.text == null && pasted.html == null
         ? null
         : await cellsForTable(clipboard: cellsOf(pasted));
     if (pasted.skippedNotice case final told?) _state.report(told);
@@ -871,7 +871,7 @@ class SectionBlockState()
     }
     final text = pasted.text;
     if (_state.copiedView case final copied?
-        when copied.text == text && copied.change == pasted.change) {
+        when copied.copy == pasted.pageCopy) {
       await settled();
       if (!current()) return null;
       if (await views.pasteCopy(copied, _view)) return null;
@@ -879,7 +879,7 @@ class SectionBlockState()
       _state.copiedView = null;
     }
     if (_state.copiedBlock case final copied?
-        when copied.text == text && copied.change == pasted.change) {
+        when copied.copy == pasted.pageCopy) {
       await settled();
       if (!current()) return null;
       if (await views.pasteBlock(copied, _view)) return null;
@@ -896,7 +896,7 @@ class SectionBlockState()
     }
     if (text == null || text.isEmpty || !current()) return null;
     final plain = text.replaceAll('\r\n', '\n');
-    final own = SectionMarkdown.copied(plain)?.own;
+    final own = copy?.own;
     final web =
         own == null && pasted.cells == null && pastedAddress(plain) == null
         ? pageMarkdown(pasted.html, plain: plain)
@@ -927,6 +927,7 @@ class SectionBlockState()
     editor.paste(
       text,
       parsed: items,
+      copy: copy,
       linkTitle:
           pasted.linkTitle ??
           (page == null
