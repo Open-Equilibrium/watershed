@@ -13,6 +13,8 @@ import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 import 'package:liquid/src/workspace/cell_values.dart';
 
 import 'package:liquid/src/workspace/lookup.dart';
+import 'package:liquid/src/workspace/print_html.dart' show PrintSettings;
+import 'package:liquid/src/workspace/print_page.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
@@ -742,6 +744,14 @@ void main() {
     );
     await tester.pumpAndSettle();
     expectOne(find.textContaining('Several currencies', findRichText: true));
+    final printed = await tester.runAsync(
+      () => PrintPage(
+        kit.workspace,
+        NumberFormat.decimalPattern('en_US'),
+        'en_US',
+      ).render(kit.page, const PrintSettings(), subpages: false),
+    );
+    expect(printed!.split('<body>').last, contains('Several currencies'));
     kit.retab((tab) => copiedTab(tab, group: (columnId('Status'),)));
     await tester.pumpAndSettle();
     expect(
