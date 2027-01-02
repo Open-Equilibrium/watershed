@@ -57,7 +57,7 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
             "win32-x64",
             true,
             || Ok(vec![home.clone()]),
-            || manager.task_launcher(),
+            |launcher| manager.task_at(launcher),
             |program, args, _| match args[0] {
                 "/End" if outcome != "fresh prefix" => Ok(true),
                 "service" => {
@@ -177,7 +177,7 @@ fn windows_restores_both_launchers_before_restarting_after_selection_write_failu
             "win32-x64",
             service,
             || Ok(vec![]),
-            || Ok(Some(Installation::at(&prefix).launcher())),
+            running_task(),
             |path, args, _| match args[0] {
                 "/End" => Ok(true),
                 "service" => {
@@ -230,18 +230,21 @@ fn windows_never_stops_or_restarts_a_task_for_another_prefix() {
         let launcher = install_files(&old, &prefix, "win32-x64", &[]).unwrap();
         let foreign = install_files(&old, &other, "win32-x64", &[]).unwrap();
         let ended = std::cell::Cell::new(false);
+        let plan = |program| login::Plan::new(program, root.join("home"), |_| None).unwrap();
+        let own = login::Manager::existing_task(&prefix, &plan(launcher));
+        let other_task = login::Manager::existing_task(&other, &plan(foreign.clone()));
         let result = install_with(
             &download(&root, "2.0.0", "win32-x64"),
             &prefix,
             "win32-x64",
             service,
             || Ok(vec![]),
-            || {
-                Ok(Some(if changed && !ended.get() {
-                    launcher.clone()
+            |path| {
+                if changed && !ended.get() {
+                    own.task_at(path)
                 } else {
-                    foreign.clone()
-                }))
+                    other_task.task_at(path)
+                }
             },
             |_, args, _| match args[0] {
                 "/End" if changed => {
@@ -265,7 +268,7 @@ fn windows_recovers_a_publication_that_was_cut_before_the_selection() {
         let prefix = root.join("prefix");
         let installation = Installation::at(&prefix);
         let bundle = download(&root, "1.0.0", "win32-x64");
-        let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+        install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
         put_program(prefix.join("versions/launcher.new"), "meta-launcher 2.0.0");
         for name in &["liq", "meta"][..replaced] {
             put_program(program(&prefix, name), "meta-launcher 2.0.0");
@@ -277,7 +280,7 @@ fn windows_recovers_a_publication_that_was_cut_before_the_selection() {
             "win32-x64",
             service,
             || Ok(vec![]),
-            || Ok(Some(launcher.clone())),
+            running_task(),
             |_, args, _| {
                 ran.push(args[0].to_owned());
                 Ok(true)
@@ -316,7 +319,7 @@ fn windows_reinstalls_after_an_interrupted_uninstall_or_first_publication() {
             "win32-x64",
             service,
             || Ok(vec![]),
-            || Ok(registered.then(|| launcher.clone())),
+            |_| Ok(registered.then(|| task(true))),
             |program, args, _| {
                 assert!(!registered);
                 assert_eq!(program, launcher);
@@ -356,7 +359,7 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
         let bundle = download(&root, "1.0.0", "win32-x64");
         for query in [
             Err("scheduler unavailable".to_owned()),
-            Ok(Some(installation.launcher())),
+            Ok(Some(task(true))),
         ] {
             let failed = install_with(
                 &bundle,
@@ -364,7 +367,7 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
                 "win32-x64",
                 service,
                 || Ok(vec![]),
-                || query.clone(),
+                |_| query.clone(),
                 |_, args, _| panic!("unverified task: {args:?}"),
             );
             let reason = if query.is_ok() {
@@ -376,7 +379,7 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
             assert!(installation.state().unwrap().is_none());
             assert!(!installation.launcher().exists());
         }
-        let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+        install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
         std::fs::remove_file(installation.versions().join("state.json")).unwrap();
         let failed = install_with(
             &bundle,
@@ -384,7 +387,7 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
             "win32-x64",
             service,
             || Ok(vec![]),
-            || Ok(Some(launcher.clone())),
+            running_task(),
             |_, args, _| panic!("incomplete installation: {args:?}"),
         );
         assert!(failed.unwrap_err().contains("incomplete"));

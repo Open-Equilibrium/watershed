@@ -147,7 +147,13 @@ fn until_failure(step: Step) -> Step {
 const MISMATCH: &str = "The registered login task does not match the saved task, so nothing was \
     changed. Delete the task Meta-Harness in Task Scheduler, then try again.";
 
-type TaskQuery = Box<dyn Fn() -> Result<Option<String>, String> + Send + Sync>;
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+pub struct Task {
+    pub arguments: String,
+    pub active: bool,
+}
+
+type TaskQuery = Box<dyn Fn() -> Result<Option<Task>, String> + Send + Sync>;
 
 pub struct Manager {
     pub file: PathBuf,
@@ -221,7 +227,7 @@ impl Manager {
 
     pub fn task_scheduler(
         local: &Path,
-        query: impl Fn() -> Result<Option<String>, String> + Send + Sync + 'static,
+        query: impl Fn() -> Result<Option<Task>, String> + Send + Sync + 'static,
     ) -> Self {
         let file = local.join("Meta-Harness").join("meta-harness-task.xml");
         let next = file.with_file_name("meta-harness-task-next.xml");
@@ -255,22 +261,30 @@ impl Manager {
 
     #[cfg(test)]
     pub(crate) fn existing_task(local: &Path, plan: &Plan) -> Self {
-        let arguments = task_arguments(plan);
-        let manager = Self::task_scheduler(local, move || Ok(Some(arguments.clone())));
+        let task = Task {
+            arguments: task_arguments(plan),
+            active: true,
+        };
+        let manager = Self::task_scheduler(local, move || Ok(Some(task.clone())));
         crate::testing::put(&manager.file, manager.encode(&task_of(plan)));
         manager
     }
 
-    pub fn task_launcher(&self) -> Result<Option<PathBuf>, String> {
-        match &self.task {
-            Some(query) => query()?.map_or(Ok(None), |live| self.checked_task(Some(&live))),
-            None => Ok(None),
+    pub fn task_at(&self, launcher: &Path) -> Result<Option<Task>, String> {
+        let Some(query) = &self.task else {
+            return Ok(None);
+        };
+        let live = query()?;
+        if let Some(task) = &live {
+            let program = self.checked_task(Some(&task.arguments))?.ok_or(MISMATCH)?;
+            check_launcher(launcher, &program)?;
         }
+        Ok(live)
     }
 
     pub fn launcher(&self) -> Result<Option<PathBuf>, String> {
-        if self.task.is_some() {
-            return self.task_launcher();
+        if let Some(query) = &self.task {
+            return query()?.map_or(Ok(None), |live| self.checked_task(Some(&live.arguments)));
         }
         let Some(bytes) = self.read_service()? else {
             return Ok(None);
@@ -400,7 +414,7 @@ impl Manager {
         take_back: impl FnOnce() -> Result<(), String>,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<(), String> {
-        let existing = task_at(&plan.program, self.task_launcher()?)?;
+        let existing = self.task_at(&plan.program)?.is_some();
         if meta_harness_launcher::home_in_use(&plan.home)? {
             let same = self
                 .recorded_home()?
@@ -516,7 +530,7 @@ impl Manager {
         let Some(bytes) = self.read_file(next)? else {
             return Ok(None);
         };
-        let live = query()?.map(|live| self.encode(&task_xml(&live)));
+        let live = query()?.map(|live| self.encode(&task_xml(&live.arguments)));
         Ok((live.as_ref() == Some(&bytes)).then_some(bytes))
     }
 
@@ -554,11 +568,12 @@ impl Manager {
         let live = self.task.as_ref().map(|query| query()).transpose()?;
         let program = match &live {
             None => self.launcher()?,
-            Some(live) => self.checked_task(live.clone().or(self.saved_arguments()?).as_deref())?,
+            Some(Some(task)) => self.checked_task(Some(&task.arguments))?,
+            Some(None) => self.checked_task(self.saved_arguments()?.as_deref())?,
         };
         let no_file = program.is_none();
         match program {
-            Some(program) => drop(task_at(&launcher()?, Some(program))?),
+            Some(program) => check_launcher(&launcher()?, &program)?,
             None if live.is_some() => return Ok(Vec::new()),
             None => {}
         }
@@ -718,25 +733,22 @@ fn plist_of(plan: &Plan) -> String {
     )
 }
 
-pub fn task_at(launcher: &Path, task: Option<PathBuf>) -> Result<bool, String> {
-    let Some(program) = task else {
-        return Ok(false);
-    };
-    if !starts(&program, launcher) {
+fn check_launcher(launcher: &Path, program: &Path) -> Result<(), String> {
+    if !starts(program, launcher) {
         return Err(format!(
             "The login service belongs to another installation, {}. Uninstall that one first, or \
              run this command there.",
             program.display()
         ));
     }
-    Ok(true)
+    Ok(())
 }
 
 pub fn starts(program: &Path, launcher: &Path) -> bool {
     program.is_absolute() && real_place(program) == real_place(launcher)
 }
 
-fn registered_task() -> Result<Option<String>, String> {
+fn registered_task() -> Result<Option<Task>, String> {
     let query = r#"
 $ErrorActionPreference = 'Stop'
 $scheduler = New-Object -ComObject Schedule.Service
@@ -753,7 +765,12 @@ catch {
 $actions = $task.Definition.Actions
 if ($actions.Count -ne 1 -or $actions.Item(1).Path -ne 'conhost.exe') { exit 1 }
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-[Console]::Write((ConvertTo-Json -Compress -InputObject ([string]$actions.Item(1).Arguments)))
+$state = $task.State
+if ($state -notin 1,2,3,4) { exit 1 }
+[Console]::Write((ConvertTo-Json -Compress -InputObject @{
+    arguments = [string]$actions.Item(1).Arguments
+    active = $state -in 2,4
+}))
 "#;
     let mut command = std::process::Command::new("powershell.exe");
     command.args(["-NoProfile", "-NonInteractive", "-Command", query]);
@@ -762,7 +779,7 @@ if ($actions.Count -ne 1 -or $actions.Item(1).Path -ne 'conhost.exe') { exit 1 }
     task_reply(answer.success, &answer.stdout)
 }
 
-fn task_reply(success: bool, stdout: &str) -> Result<Option<String>, String> {
+fn task_reply(success: bool, stdout: &str) -> Result<Option<Task>, String> {
     if !success {
         return Err("Could not verify the registered login task.".to_owned());
     }

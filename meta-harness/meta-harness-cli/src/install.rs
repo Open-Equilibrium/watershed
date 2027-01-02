@@ -202,7 +202,7 @@ pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
         platform,
         service,
         || installation_homes(default_home()?, &login::Manager::current()?),
-        || login::Manager::current()?.task_launcher(),
+        |launcher| login::Manager::current()?.task_at(launcher),
         |program, args, quiet| {
             let mut command = std::process::Command::new(program);
             command.args(args);
@@ -257,22 +257,31 @@ fn install_with(
     platform: &str,
     service: bool,
     homes: impl Fn() -> Result<Vec<PathBuf>, String>,
-    task: impl Fn() -> Result<Option<PathBuf>, String>,
+    task: impl Fn(&Path) -> Result<Option<login::Task>, String>,
     mut run: impl FnMut(&Path, &[&str], bool) -> std::io::Result<bool>,
 ) -> Result<(), String> {
     let mut prepared = prepare(bundle, prefix, platform, &homes)?;
     let installation = Installation::at(prefix);
     let before = installation.state()?;
-    let has_task = || login::task_at(&installation.launcher(), task()?);
-    let runs = platform == "win32-x64" && has_task()?;
-    if runs {
+    let query = || task(&installation.launcher());
+    let previous = if platform == "win32-x64" {
+        query()?
+    } else {
+        None
+    };
+    if previous.is_some() {
         prepared.check_task_programs()?;
     }
-    let restart = |run: &mut _| {
-        if !has_task()? {
-            return Err("The previous login task is missing.".to_owned());
+    let restart = |old: &login::Task, run: &mut _| {
+        let current = query()?.ok_or("The previous login task is missing.")?;
+        if old.arguments != current.arguments {
+            return Err("The previous login task changed.".to_owned());
         }
-        restart_task(run)
+        if current.active {
+            Ok(())
+        } else {
+            restart_task(run)
+        }
     };
     let check_previous = || {
         if installation.state()? != before {
@@ -282,7 +291,9 @@ fn install_with(
         check_homes(prefix, &homes()?)
     };
     let schtasks = Path::new("schtasks");
-    let ended = runs && run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false);
+    let ended = previous.as_ref().filter(|task| {
+        task.active && run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false)
+    });
     let replaced = before.as_ref().map(|state| state.current.as_str());
     let staged = replaced.filter(|current| service && !current.is_empty());
     let installed = if staged.is_some() {
@@ -290,13 +301,15 @@ fn install_with(
     } else {
         prepared.install().map(|path| (path, None))
     };
-    if ended && (installed.is_err() || !service) {
+    if let Some(old) = ended
+        && (installed.is_err() || !service)
+    {
         let checked = if installed.is_err() {
             check_previous()
         } else {
             Ok(())
         };
-        if let Err(error) = checked.and_then(|()| restart(&mut run)) {
+        if let Err(error) = checked.and_then(|()| restart(old, &mut run)) {
             let failure = format!("Could not restart the previous task: {error}");
             return Err(match installed {
                 Err(reason) => format!("{reason}. {failure}"),
@@ -311,46 +324,39 @@ fn install_with(
         drop(prepared);
         let started = run(&program, &args, false);
         drop(lock);
-        if staged.is_some()
-            && !matches!(started, Ok(true))
-            && let (Some(version), Ok(held)) = (program.ancestors().nth(2), installation.hold())
-        {
-            held.discard(version);
-        }
-        match started {
-            Ok(true) => {}
-            Ok(false) if staged.is_some() && installation.state()? == before => {
-                return Err(format!(
+        if !matches!(started, Ok(true)) {
+            let held = installation.hold();
+            if staged.is_some()
+                && let (Some(version), Ok(lock)) = (program.ancestors().nth(2), &held)
+            {
+                lock.discard(version);
+            }
+            let recovery = ended.map(|old| {
+                held.and_then(|_lock| {
+                    check_previous()?;
+                    restart(old, &mut run)
+                })
+            });
+            let reason = match started {
+                Err(error) => format!("Could not run {}: {error}", program.display()),
+                _ if staged.is_some() && installation.state()? == before => format!(
                     "Meta-Harness {} did not start as the login service, so the installed version \
-                     stays in {}. Fix what is reported above and install again; --no-service \
-                     installs without starting it",
+                     stays in {}. Try installing again; --no-service installs without starting it",
                     bundle_info(bundle)?.0,
                     prefix.display()
-                ));
-            }
-            Ok(false) => {
-                return Err(format!(
+                ),
+                _ => format!(
                     "the files are installed in {}, but the login service did not start; \
                      --no-service installs without it",
                     prefix.display()
-                ));
-            }
-            Err(error) => {
-                let reason = format!("Could not run {}: {error}", program.display());
-                if ended {
-                    let mut recover = || {
-                        let _held = installation.hold()?;
-                        check_previous()?;
-                        restart(&mut run)
-                    };
-                    if let Err(failure) = recover() {
-                        return Err(format!(
-                            "{reason}. Could not restart the previous task: {failure}"
-                        ));
-                    }
+                ),
+            };
+            return Err(match recovery {
+                Some(Err(failure)) => {
+                    format!("{reason}. Could not restart the previous task: {failure}")
                 }
-                return Err(reason);
-            }
+                _ => reason,
+            });
         }
     }
     println!(
@@ -572,6 +578,18 @@ mod tests {
 
     use super::*;
     use crate::testing::{Dir, put, put_program, read};
+
+    fn task(active: bool) -> login::Task {
+        login::Task {
+            arguments: "meta launch".into(),
+            active,
+        }
+    }
+
+    fn running_task() -> impl Fn(&Path) -> Result<Option<login::Task>, String> {
+        let active = std::cell::Cell::new(true);
+        move |_| Ok(Some(task(active.replace(false))))
+    }
 
     fn program(folder: &Path, name: &str) -> PathBuf {
         let name = format!("{name}{}", std::env::consts::EXE_SUFFIX);
@@ -1020,7 +1038,7 @@ mod tests {
                 "win32-x64",
                 true,
                 || Ok(vec![home.clone()]),
-                || Ok(Some(Installation::at(&prefix).launcher())),
+                running_task(),
                 |_, _, _| panic!("the task stays"),
             );
             let service = install_service_at(&program, None, home.clone(), &manager, |_| {
@@ -1044,7 +1062,12 @@ mod tests {
 
     #[test]
     fn a_windows_service_that_cannot_start_recovers_only_under_the_installation_lock() {
-        for (blocked, restart) in [(false, true), (false, false), (true, false)] {
+        for (blocked, restart, interrupted) in [
+            (false, true, false),
+            (false, false, false),
+            (true, false, false),
+            (false, true, true),
+        ] {
             let root = Dir::new();
             let bundle = download(&root, "1.0.0", "win32-x64");
             let prefix = root.join("prefix");
@@ -1064,13 +1087,16 @@ mod tests {
                 "win32-x64",
                 true,
                 || Ok(vec![]),
-                || Ok(Some(Installation::at(&prefix).launcher())),
+                running_task(),
                 |program, args, _| {
                     ran.push(args[0].to_owned());
                     match args[0] {
                         "/End" => Ok(true),
                         "service" => {
                             assert_eq!(program, installation.program("1.0.0_1", "meta").unwrap());
+                            if interrupted {
+                                return Ok(false);
+                            }
                             if blocked {
                                 held = Some(installation.hold().unwrap());
                             }
@@ -1086,7 +1112,9 @@ mod tests {
                 },
             );
             let error = result.unwrap_err();
-            assert!(error.contains("installer unavailable"), "{error}");
+            if !interrupted {
+                assert!(error.contains("installer unavailable"), "{error}");
+            }
             if blocked {
                 assert_eq!(ran, ["/End", "service"]);
                 assert!(error.contains("Another"), "{error}");
@@ -1099,28 +1127,38 @@ mod tests {
 
     #[test]
     fn windows_recovery_rechecks_selection_and_data_before_restarting() {
-        for changed in ["selection", "data"] {
+        for changed in ["selection", "data", "task"] {
             let root = Dir::new();
             let prefix = root.join("prefix");
             let bundle = download(&root, "1.0.0", "win32-x64");
             let home = root.join("home");
             install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+            let ended = std::cell::Cell::new(false);
             let failed = install_with(
                 &bundle,
                 &prefix,
                 "win32-x64",
                 true,
                 || Ok(vec![home.clone()]),
-                || Ok(Some(Installation::at(&prefix).launcher())),
+                |_| {
+                    let mut live = task(!ended.get());
+                    if changed == "task" && ended.get() {
+                        live.arguments.push_str(" --home elsewhere");
+                    }
+                    Ok(Some(live))
+                },
                 |_, args, _| match args[0] {
-                    "/End" => Ok(true),
+                    "/End" => {
+                        ended.set(true);
+                        Ok(true)
+                    }
                     "service" => {
                         if changed == "selection" {
                             put(
                                 prefix.join("versions/state.json"),
                                 r#"{"current":"2.0.0_1"}"#,
                             );
-                        } else {
+                        } else if changed == "data" {
                             put(home.join("meta-harness.sqlite"), "unknown");
                         }
                         Err(std::io::Error::other("service refused"))
@@ -1150,6 +1188,7 @@ mod tests {
         .unwrap();
         let attempt = |service: bool, homes: &[PathBuf], answer: bool| {
             let mut ran = Vec::new();
+            let active = std::cell::Cell::new(true);
             let run = |program: &Path, args: &[&str], _: bool| {
                 let name = program.file_name().unwrap().to_string_lossy();
                 assert_eq!(
@@ -1157,6 +1196,7 @@ mod tests {
                     name == "schtasks"
                 );
                 ran.push(format!("{name} {}", args.join(" ")));
+                active.set(name != "schtasks" && !answer);
                 Ok(answer || name == "schtasks")
             };
             let result = install_with(
@@ -1165,7 +1205,7 @@ mod tests {
                 "win32-x64",
                 service,
                 || Ok(homes.to_vec()),
-                || Ok(Some(Installation::at(&prefix).launcher())),
+                |_| Ok(Some(task(active.get()))),
                 run,
             );
             (result, ran)
@@ -1198,7 +1238,7 @@ mod tests {
             "win32-x64",
             true,
             || Ok(vec![]),
-            || Ok(Some(Installation::at(&prefix).launcher())),
+            running_task(),
             |task, args, _| {
                 if args[0] == "/End" {
                     std::fs::remove_file(program(&bundle, "liq")).unwrap();
@@ -1217,7 +1257,7 @@ mod tests {
             "win32-x64",
             false,
             || Ok(vec![]),
-            || Ok(Some(Installation::at(&prefix).launcher())),
+            running_task(),
             |_, args, _| match args[0] {
                 "/Run" => Err(std::io::Error::other("restart unavailable")),
                 _ => Ok(true),

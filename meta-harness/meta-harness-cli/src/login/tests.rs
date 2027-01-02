@@ -10,6 +10,13 @@ fn plan(dir: &Path, home: &str) -> Plan {
     .unwrap()
 }
 
+fn active(arguments: String) -> Task {
+    Task {
+        arguments,
+        active: true,
+    }
+}
+
 fn attempt(
     manager: &Manager,
     plan: &Plan,
@@ -327,7 +334,9 @@ fn uninstall_keeps_the_service_file_unless_the_service_stopped_or_was_not_loaded
     assert_eq!(std::fs::read(&task.file).unwrap(), saved);
     let args = task_arguments(&plan);
     let deleted = dir.join("deleted");
-    let task = Manager::task_scheduler(&dir, move || Ok((!deleted.exists()).then(|| args.clone())));
+    let task = Manager::task_scheduler(&dir, move || {
+        Ok((!deleted.exists()).then(|| active(args.clone())))
+    });
     let warnings = task
         .uninstall(launcher, |step| {
             if step.args[0] == "/Delete" {
@@ -458,7 +467,7 @@ fn the_registered_task_must_match_the_recorded_action_and_installation() {
     assert!(manager.checked_task(None).is_err());
     let other = Plan::new(dir.join("elsewhere/meta"), plan.home, |_| None).unwrap();
     let saved = std::fs::read(&manager.file).unwrap();
-    let manager = Manager::task_scheduler(&dir, move || Ok(Some(args.clone())));
+    let manager = Manager::task_scheduler(&dir, move || Ok(Some(active(args.clone()))));
     assert!(
         manager
             .install(&other, |_| panic!("the task stays"))
@@ -477,7 +486,8 @@ fn an_interrupted_task_replacement_is_carried_on_from_either_definition() {
         Manager::existing_task(&dir, &old);
         let live = Arc::new(Mutex::new(Some(task_arguments(&old))));
         let asked = Arc::clone(&live);
-        let manager = Manager::task_scheduler(&dir, move || Ok(asked.lock().unwrap().clone()));
+        let manager =
+            Manager::task_scheduler(&dir, move || Ok(asked.lock().unwrap().clone().map(active)));
         let act = |step: &Step| {
             let mut live = live.lock().unwrap();
             match step.args[0].as_str() {
@@ -504,7 +514,7 @@ fn an_interrupted_task_replacement_is_carried_on_from_either_definition() {
         assert!(cut.is_err());
         let home = if registered { &new.home } else { &old.home };
         assert_eq!(manager.recorded_home().unwrap().as_ref(), Some(home));
-        assert_eq!(manager.task_launcher().unwrap(), Some(new.program.clone()));
+        assert_eq!(manager.launcher().unwrap(), Some(new.program.clone()));
         if removes {
             manager.uninstall(|| Ok(new.program.clone()), act).unwrap();
             assert_eq!(*live.lock().unwrap(), None);
@@ -525,8 +535,8 @@ fn only_an_explicit_successful_absence_allows_a_fresh_task() {
         assert!(task_reply(true, reply).is_err());
     }
     let args = task_arguments(&plan(&Dir::new(), "data"));
-    let reply = serde_json::to_string(&args).unwrap();
-    assert_eq!(task_reply(true, &reply), Ok(Some(args)));
+    let reply = serde_json::json!({"arguments":args,"active":true});
+    assert_eq!(task_reply(true, &reply.to_string()), Ok(Some(active(args))));
 }
 
 #[test]
@@ -548,8 +558,8 @@ fn only_the_registered_task_of_this_installation_is_removed() {
         }
         let manager = Manager::task_scheduler(&dir, move || match change {
             "query failed" => Err("unavailable".to_owned()),
-            "foreign" => Ok(Some(args.replace("data", "elsewhere"))),
-            _ => Ok(Some(args.clone())),
+            "foreign" => Ok(Some(active(args.replace("data", "elsewhere")))),
+            _ => Ok(Some(active(args.clone()))),
         });
         let mut ran = Vec::new();
         let result = manager.uninstall(
@@ -604,7 +614,7 @@ fn an_unconfirmed_task_deletion_keeps_the_ownership_record() {
         let attempted = dir.join("attempted");
         let manager = Manager::task_scheduler(&dir, move || {
             if !attempted.exists() {
-                return Ok(Some(args.clone()));
+                return Ok(Some(active(args.clone())));
             }
             if confirmed {
                 Ok(None)
