@@ -379,6 +379,32 @@ fn a_condition_on_a_field_the_role_may_not_read_stops_the_run() {
 }
 
 #[test]
+fn approval_needs_the_agent_to_still_read_the_automation() {
+    let mut d = Desk::new();
+    let salary = d.salary();
+    let agent = scribe(&mut d.w, Template::CanManage);
+    let step = only_if(notify("Yes"), &salary, NotEmpty);
+    let setup = Box::new(d.setup(vec![step]));
+    apply_as(&mut d.w, &agent, CreateAutomation { setup }).unwrap();
+    let proposal = d.w.proposals().unwrap().remove(0).id;
+    let allow = |w: &mut Workspace| w.approve(&owner(), &Permission::Owner, &proposal);
+    let narrow = d.only_here();
+    set_agent_role(&mut d.w, narrow);
+    let approved = allow(&mut d.w);
+    assert!(matches!(approved, Err(Error::Refused(_))));
+    assert!(d.w.automations().unwrap().is_empty());
+    assert_eq!(d.w.proposals().unwrap()[0].id, proposal);
+    let revoke = RevokeAgentGrant {
+        host: "desk".into(),
+        thread: "t".into(),
+    };
+    apply(&mut d.w, revoke).unwrap();
+    assert!(allow(&mut d.w).is_err());
+    set_agent_role(&mut d.w, Template::CanView.id());
+    allow(&mut d.w).unwrap();
+}
+
+#[test]
 fn an_agent_cannot_put_a_field_it_may_not_read_into_a_condition() {
     let mut d = Desk::new();
     let salary = d.salary();

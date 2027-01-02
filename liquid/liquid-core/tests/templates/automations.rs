@@ -416,6 +416,10 @@ fn an_agent_proposes_a_template_that_brings_automations() {
     allow_role(&mut r.b.w, narrow);
     let told = told_in_proposals(&mut r.b.w, &scribe);
     assert_eq!(told, "Created a Page from “Untitled”");
+    let approved = r.b.w.approve(&owner(), &Permission::Owner, &proposal.id);
+    assert!(matches!(approved, Err(Error::Refused(_))));
+    assert_eq!(r.b.w.automations().unwrap(), before);
+    assert_eq!(r.b.w.proposals().unwrap()[0].id, proposal.id);
     allow_role(&mut r.b.w, Template::CanEdit.id());
     r.b.w
         .approve(&owner(), &Permission::Owner, &proposal.id)

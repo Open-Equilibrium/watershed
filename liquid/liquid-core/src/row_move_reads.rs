@@ -3,7 +3,7 @@ use std::collections::HashSet;
 use crate::agent::unreadable;
 use crate::row_move::{fits, has_room};
 use crate::store::Store;
-use crate::{Actor, BlockId, Cell, Error, Field, FieldKind, FieldMove, Mutation};
+use crate::{BlockId, Cell, Error, Field, FieldKind, FieldMove, Mutation};
 use crate::{Permission, RowId, Workspace};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -16,36 +16,12 @@ enum Named {
 impl<S: Store> Workspace<S> {
     pub(crate) fn check_named(
         &mut self,
-        proposer: &Permission,
+        reader: &Permission,
         mutation: &Mutation,
+        approving: bool,
     ) -> Result<(), Error> {
-        match self.named_by(proposer, mutation)? {
-            Named::Shown => Ok(()),
-            Named::Withheld | Named::Gone => Err(unreadable()),
-        }
-    }
-
-    pub(crate) fn proposer_rights(&mut self, proposer: &Actor) -> Result<Permission, Error> {
-        let Actor::Agent { profile, .. } = proposer else {
-            return Ok(Permission::Owner);
-        };
-        match self.authority(proposer) {
-            Err(Error::NoGrant) => Ok(Permission::Role(self.agent_role(profile)?)),
-            known => known,
-        }
-    }
-
-    pub(crate) fn check_still_named(
-        &mut self,
-        proposer: &Actor,
-        mutation: &Mutation,
-    ) -> Result<(), Error> {
-        let named = matches!(mutation, Mutation::MoveRows { .. });
-        if !named || !matches!(proposer, Actor::Agent { .. }) {
-            return Ok(());
-        }
-        let reader = self.proposer_rights(proposer)?;
-        match self.named_by(&reader, mutation)? {
+        match self.named_by(reader, mutation)? {
+            Named::Withheld | Named::Gone if !approving => Err(unreadable()),
             Named::Withheld => Err(Error::Refused(
                 "This move would write a name into the row that its agent may not read. \
                  Deny it and move the row yourself."
