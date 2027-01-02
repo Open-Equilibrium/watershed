@@ -183,6 +183,19 @@ impl<S: Store> Workspace<S> {
             hits.truncate(limit);
             for hit in &mut hits {
                 match found {
+                    Found::Text if hit.text.contains(crate::section::VALUE) => {
+                        if let Some(page) = &hit.page {
+                            let texts = self.section_search_texts(
+                                page,
+                                &BlockId::stored(&hit.id),
+                                &[],
+                                crate::section_value::HIDDEN,
+                            )?;
+                            if let Some(text) = self.store.excerpt(&words, *found, &texts)? {
+                                hit.text = text;
+                            }
+                        }
+                    }
                     Found::Comment => hit.id = crate::comment::id_of_entry(&hit.id).to_string(),
                     Found::Source => hit.text = self.source_content(&SourceId::stored(&hit.id))?.0,
                     _ => {}
@@ -191,6 +204,21 @@ impl<S: Store> Workspace<S> {
             all.append(&mut hits);
         }
         Ok(all)
+    }
+
+    pub(crate) fn section_search_texts(
+        &mut self,
+        page: &PageId,
+        block: &BlockId,
+        hidden: &[String],
+        instead: &str,
+    ) -> Result<Vec<(String, String)>, Error> {
+        let lines = self.section_hiding(page, block, hidden, instead)?;
+        let text: Vec<String> = lines.iter().map(crate::Paragraph::text).collect();
+        let chunks = crate::search::section_chunks(&text.join("\n"))
+            .into_iter()
+            .enumerate();
+        Ok(chunks.map(|(at, text)| (at.to_string(), text)).collect())
     }
 
     pub(crate) fn ensure_index(&mut self) -> Result<(), Error> {
@@ -411,7 +439,12 @@ impl<S: Store> Workspace<S> {
             let section = model::section_object(doc, block.as_str())
                 .map(|object| {
                     crate::section::plain(doc, &object, |mark| {
-                        targets.extend(target(mark));
+                        if let Some(page) = target(mark) {
+                            targets.insert(page);
+                            if let crate::TextMark::Mention { shown, .. } = mark {
+                                crate::section::VALUE.clone_into(shown);
+                            }
+                        }
                     })
                 })
                 .transpose()?;
