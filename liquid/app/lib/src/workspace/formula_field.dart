@@ -252,7 +252,10 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       height:
           WsMetrics.rowMenu * (_suggestions.length + (_issue == null ? 0 : 1)) +
           2 * WsMetrics.space1,
-      menu: (_) => formulaMenu(_choices, _suggestions, _issue, ws: ws),
+      menu: (_) => inTapGroups(
+        context,
+        formulaMenu(_choices, _suggestions, _issue, ws: ws),
+      ),
       child: Container(
         height: 26,
         padding: const .symmetric(horizontal: WsMetrics.space3),

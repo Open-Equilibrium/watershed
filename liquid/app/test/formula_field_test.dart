@@ -70,6 +70,25 @@ void main() {
     expectOne(kit.inTable(find.text('42')));
   }, variant: TargetPlatformVariant.only(.macOS));
 
+  testWidgets('clicking a formula suggestion keeps the field menu open', (
+    tester,
+  ) async {
+    await kit.show(tester, [table]);
+    await tap(tester, kit.inTable(find.text('Half')), buttons: 2);
+    final field = inMenu(
+      inside(find.byType(FormulaField), find.byType(TextField)),
+    );
+    await tester.enterText(field, '=Am');
+    await tester.pumpAndSettle();
+    final click = await tester.startGesture(
+      tester.getCenter(find.text('Amount').last),
+    );
+    await tester.pump();
+    await click.up();
+    await tester.pumpAndSettle();
+    expectOne(inMenu(find.text('Amount')));
+  });
+
   testWidgets('typing a field name binds its ID and rounds only the result', (
     tester,
   ) async {
