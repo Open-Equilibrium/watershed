@@ -412,9 +412,27 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
 
   void _linkBefore(Pos end) {
     final para = model.paras[end.para];
-    final url = _addressEnd.firstMatch(para.text.substring(0, end.offset))?[1];
-    if (url == null || pastedAddress(url) == null) return;
-    final start = end.offset - url.length;
+    final before = para.text.substring(0, end.offset);
+    final raw = _addressEnd.firstMatch(before)?[1];
+    if (raw == null || '`'.allMatches(before).length.isOdd) return;
+    final start = end.offset - raw.length;
+    final extra = {
+      for (final (open, close) in [('(', ')'), ('[', ']'), ('{', '}')])
+        close: close.allMatches(raw).length - open.allMatches(raw).length,
+    };
+    var length = raw.length;
+    while (length > 0) {
+      final last = raw[length - 1];
+      if ((extra[last] ?? 0) > 0) {
+        extra[last] = extra[last]! - 1;
+      } else if (!'.,;:!?…’”'.contains(last)) {
+        break;
+      }
+      length--;
+    }
+    final url = pastedAddress(raw.substring(0, length));
+    if (url == null) return;
+    end = (para: end.para, offset: start + length);
     for (final span in para.marks) {
       if (span.start < end.offset &&
           span.end > start &&
@@ -496,8 +514,16 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       model.change(() {
         model
           ..delete((para: index, offset: close), at)
-          ..delete(from, (para: index, offset: open + mark.length))
-          ..mark(from, to, BridgeMark(kind: kind), on: true);
+          ..delete(from, (para: index, offset: open + mark.length));
+        if (kind == BridgeMarkKind.code) {
+          for (final link in para.spansOf(.link)) {
+            if (link.start < to.offset && link.end > open) {
+              model.mark(from, to, link.mark, on: false);
+              break;
+            }
+          }
+        }
+        model.mark(from, to, BridgeMark(kind: kind), on: true);
       });
       select(to);
       return _settle(inside: false);

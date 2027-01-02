@@ -17,6 +17,8 @@ void main() {
     await t.pumpAndSettle();
   }
 
+  const link = BridgeMarkKind.link;
+  const url = 'https://example.org/a';
   testWidgets('nested deletion keeps bold', (t) async {
     await kit.show(t, const [TextPart('')]);
     board = const Pasted(text: 'old', html: '<del><s><b>old</b></s></del>');
@@ -26,5 +28,37 @@ void main() {
       editorOf(t, 0).model.paras.first.marksAt(1).keys,
       unorderedEquals([BridgeMarkKind.bold, BridgeMarkKind.strike]),
     );
+  });
+  testWidgets('punctuation left outside destination', (t) async {
+    await kit.show(t, const [TextPart('')]);
+    await place(t, 0, start);
+    await typeIn(t, '$url.');
+    await typeIn(t, ' ');
+    expect(editorOf(t, 0).model.paras.first.marksAt(0)[link]?.url, url);
+  });
+  testWidgets('inline code remains unlinked', (t) async {
+    await kit.show(t, const [TextPart('')]);
+    await place(t, 0, start);
+    await typeIn(t, '`curl $url');
+    await typeIn(t, ' ');
+    expect(editorOf(t, 0).model.paras.first.marksAt(6)[link], isNull);
+    await typeIn(t, '-I`');
+    final m = editorOf(t, 0).model.paras.first.marksAt(6);
+    expect(m.keys, contains(BridgeMarkKind.code));
+    expect(m[link]?.url, isNull);
+  });
+  testWidgets('closing code around an existing address removes its link', (
+    t,
+  ) async {
+    await kit.show(t, const [TextPart('')]);
+    await place(t, 0, start);
+    await typeIn(t, 'curl $url(a)). ');
+    final editor = editorOf(t, 0);
+    expect(editor.model.paras.first.marksAt(5)[link]?.url, '$url(a)');
+    editor.place(start);
+    await typeIn(t, '`');
+    editor.place(editor.model.end(0));
+    await typeIn(t, '-I`');
+    expect(editor.model.paras.first.marksAt(5).keys, [BridgeMarkKind.code]);
   });
 }
