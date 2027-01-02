@@ -282,7 +282,10 @@ impl Manager {
         Ok(live)
     }
 
-    pub fn launcher(&self) -> Result<Option<PathBuf>, String> {
+    pub fn launcher(
+        &self,
+        expected: impl FnOnce() -> Result<PathBuf, String>,
+    ) -> Result<Option<PathBuf>, String> {
         if let Some(query) = &self.task {
             return query()?.map_or(Ok(None), |live| self.checked_task(Some(&live.arguments)));
         }
@@ -291,11 +294,11 @@ impl Manager {
         };
         match self.decode(&bytes).and_then(|text| service_program(&text)) {
             Some(program) => Ok(Some(PathBuf::from(program))),
-            None => Err(self.missing_field("launcher")),
+            None => Err(self.missing_field("launcher", &expected()?)),
         }
     }
 
-    fn missing_field(&self, field: &str) -> String {
+    fn missing_field(&self, field: &str, launcher: &Path) -> String {
         let reason = format!(
             "The login service file {} does not name its {field}, so nothing was changed.",
             self.file.display()
@@ -303,6 +306,13 @@ impl Manager {
         let Some(check) = &self.active else {
             return reason;
         };
+        let Some(program) = launcher
+            .to_str()
+            .filter(|s| launcher.is_absolute() && !s.chars().any(char::is_control))
+        else {
+            return reason;
+        };
+        let program = program.replace('\'', r"'\''");
         let (inspect, stop) = if check.program == "launchctl" {
             let target = &check.args[1];
             (
@@ -316,9 +326,10 @@ impl Manager {
             )
         };
         format!(
-            "{reason} Check `{inspect}`. If the service is loaded, verify it starts this \
-             installation, then run `{stop}`. Once it is stopped or absent, move the file aside, \
-             set META_HARNESS_HOME to the original data folder and run `meta service install`."
+            "{reason} Check `{inspect}`. Keep the file unless you can verify the installation \
+             and its original data folder. If the service is loaded, check it starts '{program}' \
+             before running `{stop}`. Once stopped or absent, move the file aside, export \
+             META_HARNESS_HOME with the original data folder and run `'{program}' service install`."
         )
     }
 
@@ -417,7 +428,7 @@ impl Manager {
         let existing = self.task_at(&plan.program)?.is_some();
         if meta_harness_launcher::home_in_use(&plan.home)? {
             let same = self
-                .recorded_home()?
+                .recorded_home(&plan.program)?
                 .is_some_and(|home| real_place(&home) == real_place(&plan.home));
             let replacing = same
                 && self
@@ -549,25 +560,25 @@ impl Manager {
         }
     }
 
-    pub fn recorded_home(&self) -> Result<Option<PathBuf>, String> {
+    pub fn recorded_home(&self, launcher: &Path) -> Result<Option<PathBuf>, String> {
         let Some(bytes) = self.read_service()? else {
             return Ok(None);
         };
         match self.decode(&bytes).and_then(|text| (self.home_of)(&text)) {
             Some(home) => Ok(Some(PathBuf::from(home))),
-            None => Err(self.missing_field("data folder")),
+            None => Err(self.missing_field("data folder", launcher)),
         }
     }
 
     pub fn uninstall(
         &self,
-        launcher: impl FnOnce() -> Result<PathBuf, String>,
+        launcher: impl Fn() -> Result<PathBuf, String>,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<Vec<String>, String> {
         self.settle_next()?;
         let live = self.task.as_ref().map(|query| query()).transpose()?;
         let program = match &live {
-            None => self.launcher()?,
+            None => self.launcher(&launcher)?,
             Some(Some(task)) => self.checked_task(Some(&task.arguments))?,
             Some(None) => self.checked_task(self.saved_arguments()?.as_deref())?,
         };

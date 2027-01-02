@@ -129,7 +129,7 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
             })
             .unwrap();
         assert_eq!(
-            manager.recorded_home(),
+            manager.recorded_home(&plan.program),
             Ok(Some(plan.home)),
             "{:?}",
             manager.file
@@ -137,7 +137,7 @@ fn every_service_file_names_its_data_folder_and_one_that_does_not_is_refused() {
     }
     let systemd = Manager::systemd(&dir.join("config"));
     put(&systemd.file, "[Service]\nExecStart=/bin/meta serve\n");
-    assert!(systemd.recorded_home().is_err());
+    assert!(systemd.recorded_home(&dir.join("bin/meta")).is_err());
 }
 
 #[cfg(unix)]
@@ -310,7 +310,7 @@ fn a_failed_replacement_restores_and_restarts_the_previous_service() {
             .unwrap()
             .ends_with("restart meta-harness.service")
     );
-    assert_eq!(manager.recorded_home(), Ok(Some(old.home)));
+    assert_eq!(manager.recorded_home(&old.program), Ok(Some(old.home)));
 }
 
 #[test]
@@ -513,14 +513,20 @@ fn an_interrupted_task_replacement_is_carried_on_from_either_definition() {
         }));
         assert!(cut.is_err());
         let home = if registered { &new.home } else { &old.home };
-        assert_eq!(manager.recorded_home().unwrap().as_ref(), Some(home));
-        assert_eq!(manager.launcher().unwrap(), Some(new.program.clone()));
+        assert_eq!(
+            manager.recorded_home(&new.program).unwrap().as_ref(),
+            Some(home)
+        );
+        assert_eq!(
+            manager.launcher(|| Ok(new.program.clone())).unwrap(),
+            Some(new.program.clone())
+        );
         if removes {
             manager.uninstall(|| Ok(new.program.clone()), act).unwrap();
             assert_eq!(*live.lock().unwrap(), None);
         } else {
             manager.install(&new, act).unwrap();
-            assert_eq!(manager.recorded_home().unwrap(), Some(new.home));
+            assert_eq!(manager.recorded_home(&new.program).unwrap(), Some(new.home));
         }
         let left = std::fs::read_dir(manager.file.parent().unwrap()).unwrap();
         assert_eq!(left.count(), usize::from(!removes));
@@ -679,14 +685,19 @@ fn a_damaged_login_file_stays_in_place_with_steps_to_recover() {
             "systemctl --user stop",
         ),
     ] {
+        let launcher = dir.join("Pat's install/bin/meta");
         put(&manager.file, "<");
         for error in [
-            manager.recorded_home().unwrap_err(),
+            manager.recorded_home(&launcher).unwrap_err(),
             manager
-                .uninstall(|| unreachable!(), |_| unreachable!())
+                .uninstall(|| Ok(launcher.clone()), |_| unreachable!())
                 .unwrap_err(),
         ] {
-            for step in [inspect, stop, "META_HARNESS_HOME", "meta service install"] {
+            let command = format!(
+                r"'{}' service install",
+                launcher.display().to_string().replace('\'', r"'\''")
+            );
+            for step in [inspect, stop, "META_HARNESS_HOME", &command] {
                 assert!(error.contains(step), "{error}");
             }
         }

@@ -87,9 +87,12 @@ pub(crate) fn check_served(
     installation: &Installation,
     home: &Path,
 ) -> Result<(), String> {
-    let launcher = manager.launcher()?;
+    let launcher = manager.launcher(|| Ok(installation.launcher()))?;
     let ours = launcher.is_some_and(|program| login::starts(&program, &installation.launcher()));
-    match manager.recorded_home()?.filter(|_| ours) {
+    match manager
+        .recorded_home(&installation.launcher())?
+        .filter(|_| ours)
+    {
         Some(served) if real_place(&served) != real_place(home) => Err(format!(
             "Nothing was changed: the login service of this installation uses the data in {}, but \
              this is about {}. A change of version reaches both, but backs up only one. Set \
@@ -201,7 +204,13 @@ pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
         &prefix,
         platform,
         service,
-        || installation_homes(default_home()?, &login::Manager::current()?),
+        || {
+            installation_homes(
+                default_home()?,
+                &login::Manager::current()?,
+                &Installation::at(&prefix).launcher(),
+            )
+        },
         |launcher| login::Manager::current()?.task_at(launcher),
         |program, args, quiet| {
             let mut command = std::process::Command::new(program);
@@ -231,9 +240,13 @@ pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
     )
 }
 
-fn installation_homes(home: PathBuf, manager: &login::Manager) -> Result<Vec<PathBuf>, String> {
+fn installation_homes(
+    home: PathBuf,
+    manager: &login::Manager,
+    launcher: &Path,
+) -> Result<Vec<PathBuf>, String> {
     Ok(std::iter::once(home)
-        .chain(manager.recorded_home()?)
+        .chain(manager.recorded_home(launcher)?)
         .collect())
 }
 
@@ -420,7 +433,7 @@ fn install_service_at(
     };
     check_homes(
         installation.prefix(),
-        &installation_homes(home.clone(), manager)?,
+        &installation_homes(home.clone(), manager, &installation.launcher())?,
     )?;
     let plan = login::Plan::new(installation.launcher(), home, |name| {
         std::env::var(name).ok()
@@ -464,7 +477,7 @@ pub(crate) fn remove_login_service() -> Result<(), String> {
 
 fn remove_service(
     manager: &login::Manager,
-    launcher: impl FnOnce() -> Result<PathBuf, String>,
+    launcher: impl Fn() -> Result<PathBuf, String>,
     run: impl FnMut(&login::Step) -> Result<(), String>,
 ) -> Result<(), String> {
     for failure in manager.uninstall(launcher, run)? {
@@ -503,7 +516,8 @@ async fn uninstall_at(
     manager: &login::Manager,
     run: impl FnMut(&login::Step) -> Result<(), String>,
 ) -> Result<(), String> {
-    let served = manager.recorded_home()?;
+    let installation = Installation::at(prefix);
+    let served = manager.recorded_home(&installation.launcher())?;
     let homes: Vec<PathBuf> = std::iter::once(home.to_path_buf())
         .chain(served.clone())
         .collect();
@@ -516,11 +530,10 @@ async fn uninstall_at(
             prefix.display()
         ));
     }
-    let installation = Installation::at(prefix);
     let held = installation.hold()?;
     held.check_removal()?;
     let other = manager
-        .launcher()?
+        .launcher(|| Ok(installation.launcher()))?
         .filter(|program| !login::starts(program, &installation.launcher()));
     let served = served.filter(|_| other.is_none());
     if served.is_none() && held.runs(Duration::ZERO)? {
@@ -1017,7 +1030,10 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        assert_eq!(manager.recorded_home().unwrap(), Some(new));
+        assert_eq!(
+            manager.recorded_home(&installation.launcher()).unwrap(),
+            Some(new)
+        );
     }
 
     #[test]

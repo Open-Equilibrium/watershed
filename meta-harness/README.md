@@ -19,7 +19,7 @@ Installation adds `meta`, `liq`, [pinned T3](t3.lock) and a user login service w
 
 Reinstall at the same prefix to upgrade and restart with the same T3 pin. `versions/` keeps the previous version. Reinstall refuses a different or unknown pin because it skips the [database backup and trial](../SECURITY.md#configuration-and-installation). In that case keep the existing installation and use `meta update`. If the service manager rejects the restart, the previous version stays. A new prefix or `meta uninstall` leaves the data in `META_HARNESS_HOME` (default `~/.meta-harness`).
 
-If a damaged macOS or Linux login service file blocks reinstall or removal, follow the commands in the error to check which installation the service starts. Stop it only if it belongs to this installation. Once stopped or absent, move the named file aside, set `META_HARNESS_HOME` to the original data folder and run `meta service install`.
+If a damaged macOS or Linux login service file blocks reinstall or removal, use the inspection command in the error. Keep the file unless you can verify the installation and its original data folder. Stop only that installation’s service. Once stopped or absent, move the file aside, export `META_HARNESS_HOME` with the original data folder and run the error’s `service install` command with its quoted absolute path to `bin/meta`.
 
 Stop a foreground service before installing a login service for the same data folder.
 
