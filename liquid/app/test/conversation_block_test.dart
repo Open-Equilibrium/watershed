@@ -144,6 +144,26 @@ Finder composerIn(Finder tile) =>
     find.descendant(of: tile, matching: find.byKey(const Key('composer')));
 
 void main() {
+  testWidgets('a vanished conversation cannot open another thread’s Diff', (
+    tester,
+  ) async {
+    final kit = _Kit(tester)
+      ..on('thread-1')
+      ..on('thread-2');
+    await kit.show([conversationAt('thread-1', 'Fix login')]);
+    await kit.session.openThread('thread-2', root: acmeRoot);
+    await tester.pumpAndSettle();
+    final chat = tester.widget<ChatView>(
+      find.descendant(of: tiles, matching: find.byType(ChatView)),
+    );
+    kit.host.threadList = [threadOf('thread-2')];
+    await kit.session.loadThreads();
+    chat.onOpenDiff!(1);
+    await tester.pumpAndSettle();
+    expect(kit.session.thread.key.thread, 'thread-2');
+    expect(find.byKey(const Key('right panel')), findsNothing);
+  });
+
   testWidgets('the status bar follows work in a visible conversation', (
     tester,
   ) async {
