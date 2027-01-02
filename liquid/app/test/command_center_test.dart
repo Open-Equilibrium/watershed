@@ -220,6 +220,25 @@ void _search() {
     );
   });
 
+  testWidgets('Page find follows a match pushed down by another block', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Plan'), TextPart('Refunds')]);
+    await place(tester, 0, (para: 0, offset: 0));
+    await startFind(tester);
+    expectOne(sectionText('Refunds').hitTestable());
+    kit.change(
+      mutation(
+        .editSection,
+        page: kit.page,
+        block: kit.blockAt(0),
+        edits: [edit(.insert, at: 1, text: 'Menu ' * 900)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expectOne(sectionText('Refunds').hitTestable());
+  });
+
   testWidgets('Page find counts a late Page title', (tester) async {
     await kit.show(tester, const [TextPart('Menu')]);
     await place(tester, 0, (para: 0, offset: 1));
