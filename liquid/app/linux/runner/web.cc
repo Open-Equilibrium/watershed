@@ -110,6 +110,8 @@ struct Page {
   void at(const char* uri);
   void moved();
   void out(const char* url, const char* file = "") {
+    if (url && *file && (g_str_has_prefix(url, "blob:") || g_str_has_prefix(url, "data:")))
+      url = shown.c_str();
     if (!sealed() && url &&
         (g_str_has_prefix(url, "https://") || g_str_has_prefix(url, "http://") ||
          g_str_has_prefix(url, "mailto:")))
@@ -186,6 +188,8 @@ gboolean Page::decide(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPoli
         return FALSE;
       if (g_str_has_prefix(url, "about:blank#link-") && strlen(url) <= 26)
         page->web.tell({page->id, "may", url}, {});
+    } else if (g_str_has_prefix(url, "blob:") || g_str_has_prefix(url, "data:")) {
+      page->out(url, "Download");
     } else if (g_str_has_prefix(url, "mailto:")) {
       if (pressed) page->out(url);
     } else if (type == WEBKIT_POLICY_DECISION_TYPE_NEW_WINDOW_ACTION) {

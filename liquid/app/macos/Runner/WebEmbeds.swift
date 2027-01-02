@@ -352,7 +352,7 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
   ) {
     guard let url = action.request.url else { return decisionHandler(.cancel) }
     if action.shouldPerformDownload {
-      owner?.tell("out", self, ["url": url.absoluteString, "file": url.lastPathComponent])
+      refusedDownload(url, name: url.lastPathComponent)
       return decisionHandler(.cancel)
     }
     guard let frame = action.targetFrame else { return decisionHandler(.allow) }
@@ -382,10 +382,16 @@ extension WebEmbed: WKNavigationDelegate, WKUIDelegate {
     guard !response.canShowMIMEType || kept?.lowercased().hasPrefix("attachment") == true else {
       return decisionHandler(.allow)
     }
-    owner?.tell(
-      "out", self,
-      ["url": answer.url?.absoluteString ?? "", "file": answer.suggestedFilename ?? ""])
+    refusedDownload(answer.url, name: answer.suggestedFilename ?? "")
     decisionHandler(.cancel)
+  }
+
+  private func refusedDownload(_ url: URL?, name: @autoclosure () -> String) {
+    let local = url?.scheme == "blob" || url?.scheme == "data"
+    let page = local ? backForwardList.currentItem?.url : url
+    owner?.tell("out", self, [
+      "url": page?.absoluteString ?? "", "file": local ? "Download" : name(),
+    ])
   }
 
   func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {

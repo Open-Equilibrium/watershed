@@ -339,7 +339,9 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
         embed._tell(() {
           embed
             ..note = '“${said['file']}” is not saved here.'
-            ..elsewhere = '$url';
+            ..elsewhere = url.isScheme('http') || url.isScheme('https')
+                ? '$url'
+                : '${embed.shown}';
         });
       case 'offline' when embed.at == null:
         embeds._offlineAt(embed, said['why'] as String);

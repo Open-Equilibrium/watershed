@@ -491,6 +491,11 @@ void main() {
     expect(find.text('“a.csv” is not saved here.'), findsOneWidget);
     await press(tester, find.text('Open in browser'));
     expect(browsed.last, file['url']);
+    for (final url in ['blob:https://docs.example/id', 'data:text/plain,x']) {
+      await say(tester, 'out', id, {...file, 'url': url});
+      await press(tester, find.text('Open in browser'));
+      expect(browsed.last, 'https://$long/');
+    }
 
     expect(webPagesShown.value, 1);
     await press(tester, find.byTooltip('Full screen'));

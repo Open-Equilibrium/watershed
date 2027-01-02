@@ -280,6 +280,19 @@ final class WebEmbedTests: XCTestCase {
     XCTAssertEqual(said("at").last, site.url("/"))
   }
 
+  func testLocalDownloadsPointBackToThePage() throws {
+    let site = try Site { _ in ("text/html", "<p>Export</p>") }
+    let embed = try open(site.url("/"))
+    for source in ["'data:text/plain,x'", "URL.createObjectURL(new Blob(['x']))"] {
+      let before = said("out").count
+      embed.evaluateJavaScript(
+        "{let a=document.createElement('a');a.download='x';a.href=\(source);document.body.append(a);a.click()}0")
+      spin("download refused", until: { said("out").count > before })
+      XCTAssertEqual(said("out").last, site.url("/"))
+      XCTAssertNotNil(told.last { $0.what == "out" }?.with["file"])
+    }
+  }
+
   func testTheNameIsThatOfThePageShown() throws {
     let silent = try Site { _ in nil }
     let site = try Site { _ in ("text/html", "<p>here</p>") }

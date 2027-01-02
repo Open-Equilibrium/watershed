@@ -208,6 +208,12 @@ int main(int argc, char** argv) {
            "let file=document.createElement('input'); file.type='file'; document.body.append(file); "
            "file.click();0");
     WAIT(saw("upload " + base + "cleared"));
+    for (auto source : {"'data:text/plain,x'", "URL.createObjectURL(new Blob(['x']))"}) {
+      events.clear();
+      script(page, std::string("{let a=document.createElement('a');a.download='x';a.href=") +
+                       source + ";document.body.append(a);a.click()}0");
+      WAIT(saw("out " + base + "clearedDownload"));
+    }
     script(page, "location.href='/file';0");
     WAIT(saw("out " + base + "filerows.csv"));
     script(page, "open('/outside','_blank');0");
