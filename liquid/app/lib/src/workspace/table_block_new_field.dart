@@ -312,7 +312,7 @@ void _nameField(TableWriter table, Future<BridgeNewField> adding, String name) {
         text: name,
         named: [id, conflict ?? field.name],
       );
-      if ((await table.ask(change)).action.isNotEmpty) return;
+      if ((await table.ask(change, inTurn: true)).action.isNotEmpty) return;
       final database = (await state.read(query(.database, block: table.block)))
           .database;
       final current = database?.fields.byId(id)?.name;

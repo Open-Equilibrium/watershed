@@ -193,6 +193,22 @@ void main() {
     );
   }
 
+  testWidgets('Undo takes back the value submitted after Tab before the row', (
+    tester,
+  ) async {
+    await show(tester, rows: []);
+    await tabTo(tester, keyed('table grid'));
+    final held = kit.core.gate = Completer<void>();
+    await pressKeys(tester, [.keyA, .tab, .digit4, .enter]);
+    unawaited(kit.workspace.undo());
+    await letArrive(tester, held);
+    expect(stored().single.take(2), ['a', '']);
+    await kit.workspace.redo();
+    await tester.pumpAndSettle();
+    expect(stored().single.take(2), ['a', '4']);
+    expect(await kit.workspace.mayClose(() {}), isTrue);
+  });
+
   testWidgets('a late paste cannot add a row after the draft changes', (
     tester,
   ) async {
