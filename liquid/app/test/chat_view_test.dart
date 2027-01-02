@@ -37,6 +37,15 @@ void main() {
     );
   });
 
+  testWidgets('a busy thread explains why it cannot rewind', (tester) async {
+    final chat = await showFinished(tester);
+    chat.state.thread.status.value = .running;
+    await chat.hover(find.text('Fix login'));
+    await tap(tester, find.byTooltip('Edit from here'));
+    expect(chat.state.notice.value, isNotNull);
+    expect(chat.actions, isEmpty);
+  });
+
   testWidgets('Edit from here rewinds the chat and returns the prompt, and '
       'Revert files too also undoes the turn’s files', (tester) async {
     final chat = await showFinished(tester, files: 1);

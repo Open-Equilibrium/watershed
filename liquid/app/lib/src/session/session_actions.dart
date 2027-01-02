@@ -1020,6 +1020,12 @@ extension ThreadActions on ThreadSession {
     atMs: max(atMs, asked.atMs ?? 0),
   );
 
+  bool canStartRevert() {
+    if (status.value == .idle) return true;
+    _warn('Finish or stop the current turn before rewinding the chat.');
+    return false;
+  }
+
   Future<bool> revert(int turn, {required bool restoreFiles}) async =>
       await _state.attempt(() async {
         final session = _open;
