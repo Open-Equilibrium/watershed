@@ -840,3 +840,34 @@ fn an_id_says_which_field_a_condition_turns_round() {
     assert_eq!(rows["rows"].as_array().unwrap().len(), 1);
     assert_eq!(rows["rows"][0]["cells"]["Ticket"], "Door");
 }
+
+#[test]
+fn empty_filters_use_presence_in_tables_and_views() {
+    let mut d = Desk::new(Template::CanEdit);
+    d.table_new(
+        "Jobs",
+        json!([{"name":"Job"},{"name":"Cost","kind":"number"}]),
+    )
+    .unwrap();
+    for set in ["Job=", "Cost=0"] {
+        d.liq("row add", json!({"table":"Jobs","set":[set]}))
+            .unwrap();
+    }
+    let view = d
+        .liq(
+            "view new",
+            json!({"page":"Support","table":"Jobs","where":["Cost="]}),
+        )
+        .unwrap()["view"]
+        .clone();
+    for (command, args) in [
+        ("table rows", json!({"table":"Jobs","where":["Cost!="]})),
+        ("table rows", json!({"table":"Jobs","where":["Job="]})),
+        (
+            "view rows",
+            json!({"view":view,"tab":"Table","where":["Job!="]}),
+        ),
+    ] {
+        assert_eq!(d.liq(command, args).unwrap()["count"], 1);
+    }
+}

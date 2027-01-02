@@ -266,6 +266,10 @@ impl<'a> Asked<'a> {
             Asks::Below if sized => Match::Below(cell()?),
             Asks::Between if kind == FieldKind::Date => {
                 let days = self.value.split_once("..");
+            if self.value.is_empty() {
+                let filter = fitting(database, field, Match::Empty, self.value)?;
+                return self.turned(database, filter).map(Some);
+            }
                 let (from, until) = days.ok_or_else(|| {
                     let told = format!(
                         "{}:between takes two days such as 2026-12-01..2026-12-31.",
