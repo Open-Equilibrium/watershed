@@ -423,12 +423,38 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
   void typeText(String text, [TextRange? range]) =>
       _field?.replace(range ?? _text.selection, text, .keyboard);
 
+  static final _addressEnd = RegExp(
+    r'(?:^|\s)(https?://\S+)$',
+    caseSensitive: false,
+  );
+
+  void _linkBefore(Pos end) {
+    final para = model.paras[end.para];
+    final url = _addressEnd.firstMatch(para.text.substring(0, end.offset))?[1];
+    if (url == null || pastedAddress(url) == null) return;
+    final start = end.offset - url.length;
+    for (final span in para.marks) {
+      if (span.start < end.offset &&
+          span.end > start &&
+          (span.mark.kind == .code || span.mark.kind == .link)) {
+        return;
+      }
+    }
+    model.mark(
+      (para: end.para, offset: start),
+      end,
+      BridgeMark(kind: .link, url: url),
+      on: true,
+    );
+  }
+
   void _shortcut() {
     if (!collapsed) return;
     final at = caret;
     final Pos(para: index, :offset) = at;
     final para = model.paras[index];
     final before = para.text.substring(0, offset);
+    if (before.endsWith(' ')) _linkBefore((para: index, offset: offset - 1));
     final start = (para: index, offset: 0);
     if (para.style == .paragraph) {
       if (shortcuts[before] case final style?) {
@@ -508,6 +534,7 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     }
     select(
       model.change(() {
+        if (a == b) _linkBefore(a);
         final at = model.delete(a, b);
         final leaves = para.style != .paragraph || model.ends[at.para];
         if (left.isNotEmpty || !leaves) {

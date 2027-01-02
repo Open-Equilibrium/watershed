@@ -225,6 +225,28 @@ void main() {
     expect(editorOf(tester, 0).caret, (para: 1, offset: 4));
   });
 
+  for (final enter in [false, true]) {
+    testWidgets('a typed address links until Undo (Enter: $enter)', (
+      tester,
+    ) async {
+      const url = 'https://example.org/a';
+      await showAt(tester, 'See ', 4);
+      await typeIn(tester, url);
+      if (enter) {
+        await key(tester, .enter);
+      } else {
+        await typeIn(tester, ' ');
+      }
+      Para first() => editorOf(tester, 0).model.paras.first;
+      expect(first().marksAt(4)[BridgeMarkKind.link]?.url, url);
+      expect(first().marksAt(4 + url.length)[BridgeMarkKind.link], isNull);
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(first().marksAt(4)[BridgeMarkKind.link], isNull);
+      expect(first().text, startsWith('See $url'));
+    });
+  }
+
   testWidgets('pending typing precedes Undo and Redo', (tester) async {
     await showAt(tester, 'xy', 1);
     final gate = kit.core.ackGate = Completer<void>();
