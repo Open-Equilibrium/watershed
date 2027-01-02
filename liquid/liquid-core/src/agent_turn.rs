@@ -78,11 +78,8 @@ impl<S: Store> Workspace<S> {
         let (Some(mut turn), Some(thread)) = (self.turn.clone(), thread_of(actor)) else {
             return Ok(None);
         };
-        if turn.first.is_some() {
-            return Ok(Some(turn));
-        }
         let runs = self.turns.entry(thread.clone()).or_default();
-        if runs.is_empty() || runs.len() >= 2 * RECENT {
+        if !runs.contains_key(&turn.run) && (runs.is_empty() || runs.len() >= 2 * RECENT) {
             let recent = self.store.history(None, RECENT)?;
             runs.clear();
             for action in recent {
@@ -94,18 +91,16 @@ impl<S: Store> Workspace<S> {
                 }
             }
         }
-        turn.first = runs.get(&turn.run).cloned();
+        turn.first = turn.first.or_else(|| runs.get(&turn.run).cloned());
         Ok(Some(turn))
     }
 
     pub(crate) fn joined_turn(&mut self, action: &Action) {
-        if let (Some(turn), Some(thread)) = (&action.turn, thread_of(&action.actor))
-            && turn.first.is_none()
-        {
-            self.turns
-                .entry(thread)
-                .or_default()
-                .insert(turn.run.clone(), action.id.clone());
+        if let (Some(turn), Some(thread)) = (&action.turn, thread_of(&action.actor)) {
+            self.turns.entry(thread).or_default().insert(
+                turn.run.clone(),
+                turn.first.as_ref().unwrap_or(&action.id).clone(),
+            );
         }
     }
 
