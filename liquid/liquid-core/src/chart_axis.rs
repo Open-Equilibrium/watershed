@@ -170,6 +170,27 @@ pub(crate) fn check<S: Store>(
     Ok(())
 }
 
+pub(crate) fn available<S: Store>(
+    workspace: &mut Workspace<S>,
+    page: &PageId,
+    setup: &ChartSetup,
+    uses: &mut Vec<Used>,
+) -> Result<bool, Error> {
+    let fields = [setup.from.field(), setup.to.field()];
+    if fields == [None, None] {
+        return Ok(true);
+    }
+    let Some((table, _)) = workspace.row_of(page)? else {
+        return Ok(false);
+    };
+    let known = workspace.table_fields(&table)?;
+    uses.push(Used::Table(table));
+    Ok(fields
+        .into_iter()
+        .flatten()
+        .all(|id| known.iter().any(|field| field.id == *id)))
+}
+
 pub(crate) fn edges<S: Store>(
     workspace: &mut Workspace<S>,
     page: &PageId,

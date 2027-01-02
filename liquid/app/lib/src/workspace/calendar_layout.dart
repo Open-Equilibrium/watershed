@@ -219,17 +219,10 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
     if (day == '') unawaited(load());
   }
 
-  String? _time(BridgeRow row) {
-    final value = widget.data.valueIn(row, widget.date!)?.text;
-    return value != null && value.length > 10
-        ? formatClock(DateTime.parse("${value.split('[').first}Z"))
-        : null;
-  }
-
-  String _chipText(BridgeRow row, {bool listed = false}) {
+  String _chipText(BridgeRow row, String clock) {
     final data = widget.data;
     return [
-      if (!listed) _time(row) ?? '',
+      clock,
       rowTitle(row, data.of(row).database),
       if (widget.tab.cards != null)
         for (final column in cardFields)
@@ -243,7 +236,9 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
 
   Widget _chip(BridgeRow row, {bool listed = false, bool inMenu = false}) {
     final ws = context.ws;
-    final text = _chipText(row, listed: listed);
+    final value = widget.data.valueIn(row, widget.date!)?.text;
+    final clock = value != null && value.contains('[') ? clockText(value) : '';
+    final text = _chipText(row, listed ? '' : clock);
     Widget face({bool lifted = false}) => Container(
       height: listed ? 34 : 20,
       padding: const .symmetric(horizontal: WsMetrics.space2),
@@ -261,9 +256,15 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       child: Row(
         children: [
           if (listed)
-            SizedBox(
-              width: clockIs24Hour ? 52 : 68,
-              child: OneLine(_time(row) ?? '', compactStyle(ws.textMuted)),
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                minWidth: clockIs24Hour ? 52 : 68,
+                maxWidth: lifted ? 80 : _listWidth / 2,
+              ),
+              child: Padding(
+                padding: const .only(right: WsMetrics.space2),
+                child: OneLine(clock, compactStyle(ws.textMuted)),
+              ),
             ),
           if (row.page) ...[
             const ExcludeSemantics(child: RowPageMark(size: 12)),
@@ -291,7 +292,7 @@ class _CalendarLayoutState() extends CardLayoutState<CalendarLayout> {
       context,
       row.table ?? widget.data.block,
       row.id,
-      face(),
+      dateHover(value, widget.data.dayFormat, face()),
     );
     final drag = listed && touchFirst
         ? LongPressDraggable<BridgeRow>.new
