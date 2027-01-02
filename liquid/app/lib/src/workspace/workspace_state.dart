@@ -280,6 +280,12 @@ typedef CopiedBlock = ({PageCopy copy, String page, String view});
 
 bool unreported(Object _) => false;
 
+typedef _DraftFailure = ({
+  String error,
+  List<Object> revisions,
+  PageDrafts store,
+});
+
 const leaveUnsavedLabel = 'Leave without saving';
 
 class _Wanted(
@@ -2376,10 +2382,24 @@ class WorkspaceState(
   bool get quitting => _quitting;
   bool _quitting = false;
   bool _closing = false;
-  List<Object?>? _leaving;
+  ({List<Object?> fields, _DraftFailure? drafts})? _leaving;
+  _DraftFailure? _failedDrafts;
   Completer<void>? _leaveOffer;
   bool _ended = false;
   String? _unsaved;
+
+  Future<void> saveDrafts(PageDrafts drafts) async {
+    final before = _closing ? drafts.revisions : null;
+    try {
+      await drafts.keep();
+    } on Object catch (error) {
+      if (_closing && before != null) {
+        _failedDrafts = (error: '$error', revisions: before, store: drafts);
+      } else {
+        refused(error);
+      }
+    }
+  }
 
   final _tracked = <Future<void>>{};
 
@@ -2411,13 +2431,21 @@ class WorkspaceState(
     _leaving = null;
     _quitting = _closing = true;
     _unsaved = null;
+    _failedDrafts = null;
     final failed = finishing.run();
     await _finishText();
     await _emptied();
     _quitting = _closing = false;
     final seen = pendingValues.refusals;
+    final drafts = _failedDrafts;
+    _failedDrafts = null;
     final why = {
-      if (failed.isNotEmpty && !listEquals(accepted, failed))
+      if (drafts != null &&
+          (accepted?.drafts?.error != drafts.error ||
+              !listEquals(accepted?.drafts?.revisions, drafts.revisions) ||
+              !listEquals(drafts.revisions, drafts.store.revisions)))
+        drafts.error,
+      if (failed.isNotEmpty && !listEquals(accepted?.fields, failed))
         'a value you typed does not fit its field',
       ?_unsaved,
       ...seen.values,
@@ -2445,7 +2473,7 @@ class WorkspaceState(
           unawaited(mayClose(leave));
           return;
         }
-        _leaving = failed;
+        _leaving = (fields: failed, drafts: drafts);
         leave();
       },
       openLabel: leaveUnsavedLabel,

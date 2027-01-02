@@ -283,9 +283,7 @@ class Workspaces._(
     if (_current case final state?) {
       state.unfolded.addAll(_expanded.remove(dir) ?? const {});
       state.commentDrafts = _drafts.of(dir);
-      state.finishing.add(
-        () => state.track(_drafts.keep().catchError(state.refused)),
-      );
+      state.finishing.add(() => state.track(state.saveDrafts(_drafts)));
     }
     _problem = opened.problem;
     _unopened = opened.unopened;

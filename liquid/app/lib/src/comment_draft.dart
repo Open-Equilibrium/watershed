@@ -21,6 +21,12 @@ class PageDrafts([final Future<void> Function()? _write]) {
   Map<String, CommentDraft> of(String workspace) =>
       _drafts.putIfAbsent(workspace, () => {});
 
+  List<Object> get revisions => [
+    for (final workspace in _drafts.entries)
+      for (final draft in workspace.value.entries)
+        (workspace.key, draft.key, draft.value, draft.value.revision),
+  ];
+
   void forget(String workspace) => _drafts.remove(workspace);
 
   Map<String, Object?> toJson() => {
