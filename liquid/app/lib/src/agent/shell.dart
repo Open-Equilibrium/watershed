@@ -744,6 +744,11 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _openThread(threads[((at < 0 && by < 0 ? 0 : at) + by) % threads.length]);
   }
 
+  late final _findPage = Fixed.findInDocument
+      .bind([() => widget.workspace?.currentPage.value?.find.start()])
+      .entries
+      .single;
+
   KeyEventResult _tabKeys(KeyEvent event) {
     if (_settings.value != null || !_onTop) {
       return .ignored;
@@ -1343,6 +1348,17 @@ class _AgentShellState() extends State<AgentShell> with Owns {
               FocusScope(
                 child: Focus(
                   focusNode: _focus,
+                  onKeyEvent: (_, event) {
+                    if (!_findPage.key.accepts(event, .instance) ||
+                        _tabs.selected.place is! PagePlace ||
+                        _settings.value != null ||
+                        _overTabs ||
+                        _overlaying.isNotEmpty) {
+                      return .ignored;
+                    }
+                    _findPage.value();
+                    return .handled;
+                  },
                   autofocus: true,
                   skipTraversal: true,
                   child: _withSettings(

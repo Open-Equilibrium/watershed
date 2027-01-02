@@ -1,6 +1,7 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/sidebar.dart';
 import 'package:liquid/src/menu.dart' show Menu;
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/command_center.dart';
@@ -76,6 +77,13 @@ void _search() {
     await tester.enterText(field, query);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('Page find works directly from the sidebar', (tester) async {
+    await kit.show(tester, const [TextPart('Refunds')]);
+    await tap(tester, inside(find.byType(Sidebar), find.text('Untitled')));
+    await startFind(tester);
+    expect(fieldOf(tester, 0).widget.marks, isNotEmpty);
+  });
 
   testWidgets('Page find reaches the word in a mid-paragraph excerpt', (
     tester,
