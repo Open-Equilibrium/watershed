@@ -277,11 +277,35 @@ impl Manager {
         };
         match self.decode(&bytes).and_then(|text| service_program(&text)) {
             Some(program) => Ok(Some(PathBuf::from(program))),
-            None => Err(format!(
-                "The login service file {} does not name its launcher, so nothing was changed.",
-                self.file.display()
-            )),
+            None => Err(self.missing_field("launcher")),
         }
+    }
+
+    fn missing_field(&self, field: &str) -> String {
+        let reason = format!(
+            "The login service file {} does not name its {field}, so nothing was changed.",
+            self.file.display()
+        );
+        let Some(check) = &self.active else {
+            return reason;
+        };
+        let (inspect, stop) = if check.program == "launchctl" {
+            let target = &check.args[1];
+            (
+                format!("launchctl print {target}"),
+                format!("launchctl bootout {target}"),
+            )
+        } else {
+            (
+                format!("systemctl --user show -p FragmentPath -p ExecStart {UNIT}"),
+                format!("systemctl --user stop {UNIT}"),
+            )
+        };
+        format!(
+            "{reason} Check `{inspect}`. If the service is loaded, verify it starts this \
+             installation, then run `{stop}`. Once it is stopped or absent, move the file aside, \
+             set META_HARNESS_HOME to the original data folder and run `meta service install`."
+        )
     }
 
     fn checked_task(&self, arguments: Option<&str>) -> Result<Option<PathBuf>, String> {
@@ -517,10 +541,7 @@ impl Manager {
         };
         match self.decode(&bytes).and_then(|text| (self.home_of)(&text)) {
             Some(home) => Ok(Some(PathBuf::from(home))),
-            None => Err(format!(
-                "The login service file {} does not name its data folder, so nothing was changed.",
-                self.file.display()
-            )),
+            None => Err(self.missing_field("data folder")),
         }
     }
 

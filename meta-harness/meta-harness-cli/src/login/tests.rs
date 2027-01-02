@@ -653,3 +653,33 @@ fn a_failed_install_never_registers_a_retired_task_from_saved_xml() {
     assert_eq!(actions, ["/Create", "/Run", "/End", "/Delete"]);
     assert_eq!(std::fs::read(&manager.file).unwrap(), saved);
 }
+
+#[test]
+fn a_damaged_login_file_stays_in_place_with_steps_to_recover() {
+    let dir = Dir::new();
+    for (manager, inspect, stop) in [
+        (
+            Manager::launchd(&dir, 501),
+            "launchctl print",
+            "launchctl bootout",
+        ),
+        (
+            Manager::systemd(&dir),
+            "systemctl --user show",
+            "systemctl --user stop",
+        ),
+    ] {
+        put(&manager.file, "<");
+        for error in [
+            manager.recorded_home().unwrap_err(),
+            manager
+                .uninstall(|| unreachable!(), |_| unreachable!())
+                .unwrap_err(),
+        ] {
+            for step in [inspect, stop, "META_HARNESS_HOME", "meta service install"] {
+                assert!(error.contains(step), "{error}");
+            }
+        }
+        assert_eq!(read(&manager.file), "<");
+    }
+}
