@@ -132,7 +132,7 @@ class RightPanels({
     (session) => ThreadTerminals(
       session,
       onError: _fail,
-      onExit: closeTerminal,
+      onExit: (id) => unawaited(closeTerminal(id)),
       onLost: (text, back) => state.notify(.warning, text, until: back),
       running: (id) => _keptRuns(session, id),
     ),
@@ -622,18 +622,13 @@ class RightPanels({
       switch (tab) {
         case ServerPanelTab(:final tab):
           unawaited(serverTabs?.close(tab));
-        case TerminalPanelTab(terminals: final ids):
-          for (final id in ids) {
-            _panel.keptTerminals.remove(id);
-            unawaited(terminals?.close(id));
-          }
         case ThreadPanelTab(:final thread):
           _closeSide(thread);
         case LinkedThreadPanelTab(:final id):
           _dropRead([id]);
         case FilePanelTab(:final path):
           _unsaved(state.thread.key, path);
-        case SinglePanelTab():
+        case SinglePanelTab() || TerminalPanelTab():
       }
     }
   }
@@ -653,10 +648,17 @@ class RightPanels({
     return false;
   }
 
-  void closeTerminal(String id) {
-    unawaited(terminals?.close(id));
-    _dropTerminal(_panel, id);
+  Future<bool> closeTerminal(String id) async {
+    final panel = _panel;
+    final shells = terminals;
+    if (shells == null || !await shells.of(id).close() || _disposed) {
+      return false;
+    }
+    if (!_threads.containsValue(panel)) return false;
+    _dropTerminal(panel, id);
+    if (!identical(panel, _panel)) return false;
     if (focus.hasFocus) takeFocus();
+    return true;
   }
 
   void runCommand(String command) {

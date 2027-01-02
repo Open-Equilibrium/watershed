@@ -140,7 +140,12 @@ void main() {
     await typeInto(tester, field, 'ERROR');
     expectOne(find.text('2/2'));
     await tap(tester, find.byTooltip('Close find'));
+    chat.session.failures['terminal close'] = StateError('host away');
     await tap(tester, find.byTooltip('Close Terminal'));
+    expectOne(find.textContaining('host away'));
+    expectOne(find.byType(TerminalView));
+    await tap(tester, find.byTooltip('Close Terminal'));
+    expectNone(_panel);
     expect(chat.session.calls, contains('terminal close term-1'));
   });
 
@@ -160,6 +165,10 @@ void main() {
     expect(tabs(tester), ['[Terminal 1]']);
 
     await letArrive(tester, connects);
+    back.failures['terminal close'] = StateError('lost connection');
+    await menuOf(tester, chat.tab('Terminal 1'), 'Close');
+    await tap(tester, find.text('Close terminal'));
+    expect(tabs(tester), ['[Terminal 1]']);
     await menuOf(tester, chat.tab('Terminal 1'), 'Close');
     await tap(tester, find.text('Close terminal'));
     expect(back.calls, contains('terminal close term-1'));
