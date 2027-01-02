@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../editing/edited_span.dart';
+import '../menu.dart';
 import '../shortcuts/paste_keys.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
@@ -34,17 +35,20 @@ class KeyFormatter({
     BuildContext _,
     EditableTextState editor, [
     List<ContextMenuButtonItem> extra = const [],
-  ]) => AdaptiveTextSelectionToolbar.buttonItems(
-    anchors: editor.contextMenuAnchors,
-    buttonItems: [
-      ...extra,
-      for (final item in editor.contextMenuButtonItems)
-        item.type == .paste
-            ? item.copyWith(
-                onPressed: () => unawaited(_paste(editor, .toolbar)),
-              )
-            : item,
-    ],
+  ]) => inTapGroups(
+    editor.context,
+    AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: editor.contextMenuAnchors,
+      buttonItems: [
+        ...extra,
+        for (final item in editor.contextMenuButtonItems)
+          item.type == .paste
+              ? item.copyWith(
+                  onPressed: () => unawaited(_paste(editor, .toolbar)),
+                )
+              : item,
+      ],
+    ),
   );
 
   bool get plain => _plain;

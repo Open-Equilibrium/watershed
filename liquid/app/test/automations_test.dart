@@ -15,6 +15,7 @@ import 'condition_kit.dart';
 import 'core_kit.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart' show pasteInto;
 
 const buttonFields = [
   ...expenseFields,
@@ -456,6 +457,20 @@ void main() {
     final may = await kit.workspace.mayClose(() {});
     expect((may, saved(kit).name), (true, 'Review expenses'));
   });
+
+  testWidgets('Paste from the menu edits an Automation condition', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    await showBudget(tester, kit);
+    addAutomation(kit, 'Flag expenses');
+    await openAutomations(tester);
+    await tap(tester, find.text('Flag expenses'));
+    await addCondition(tester, 'Amount');
+    await pasteInto(tester, keyed('condition value'), '95', fromMenu: true);
+    await submitField(tester);
+    expect(saved(kit).conditions.single.value?.number, 95);
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('quit finishes the active rule condition', (tester) async {
     final kit = CoreKit();

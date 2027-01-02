@@ -256,6 +256,7 @@ class _SetFieldMenuState() extends State<SetFieldMenu> with Owns {
             ws,
             height: widget.tall ? touchTarget : WsMetrics.rowMenu,
             child: TextField(
+              contextMenuBuilder: fieldToolbar,
               key: const Key('set value'),
               controller: _text,
               focusNode: _typing,

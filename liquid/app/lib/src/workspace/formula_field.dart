@@ -262,6 +262,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
           children: [
             Expanded(
               child: TextField(
+                contextMenuBuilder: fieldToolbar,
                 controller: _text,
                 selectAllOnFocus: widget.input == null ? null : false,
                 focusNode: _focus,

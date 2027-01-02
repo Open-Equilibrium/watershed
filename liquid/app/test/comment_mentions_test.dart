@@ -8,6 +8,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show agentName;
 
 import 'page_clipboard.dart';
+import 'pasted_keys_kit.dart' show pasteInto;
 import 'comments_kit.dart';
 import 'core_kit.dart';
 import 'core_workspace.dart' show canView;
@@ -101,6 +102,16 @@ Finder _asked(String agent) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('Paste from the menu edits the open Ask box', (tester) async {
+    await _Asking().writeName(tester, 'Check ');
+    await key(tester, .enter);
+    await pasteInto(tester, _box, 'details', fromMenu: true);
+    expect(
+      tester.widget<TextField>(_box).controller!.text,
+      contains('details'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
   testWidgets('a quoted Page follows its title and deletion', (tester) async {
     final kit = _Asking();
     await kit.writeName(tester, 'Check ');

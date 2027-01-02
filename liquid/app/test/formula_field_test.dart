@@ -7,6 +7,7 @@ import 'package:liquid/src/workspace/formula_text.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart' show pasteInto;
 
 const amount = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
 const half = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
@@ -56,6 +57,18 @@ void main() {
       fieldOf(half, 'Half', .formula, '{$amount} / 2'),
     ],
   );
+
+  testWidgets('Paste from the menu edits a field formula', (tester) async {
+    await kit.show(tester, [table]);
+    await tap(tester, kit.inTable(find.text('Half')), buttons: 2);
+    final field = inMenu(
+      inside(find.byType(FormulaField), find.byType(TextField)),
+    );
+    await tester.enterText(field, '');
+    await pasteInto(tester, field, '=42', fromMenu: true);
+    await key(tester, .enter);
+    expectOne(kit.inTable(find.text('42')));
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('typing a field name binds its ID and rounds only the result', (
     tester,
