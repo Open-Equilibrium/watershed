@@ -15,14 +15,12 @@ import '../rust/third_party/liquid_core.dart';
 import '../theme/icons.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../finishing.dart';
 import 'follow.dart';
 import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
 import 'page_block.dart';
 import 'pending_setup.dart';
-import 'pending_values.dart';
 import 'table_cells.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
@@ -206,8 +204,7 @@ class _CalculationBlockState() extends State<CalculationBlock> {
             _Line(
               key: ValueKey(line.id),
               line: line,
-              finishing: _state.finishing,
-              drafts: _state.pendingValues.drafts,
+              state: _state,
               pending: _pending(line),
               focusLabel: _labelled == line.id,
               known: () => _known(line),
@@ -235,8 +232,7 @@ LineSetup _setupOf(BridgeLine line) =>
 class const _Line({
   super.key,
   required final BridgeLine line,
-  required final Finishing finishing,
-  required final Set<UnsentText> drafts,
+  required final WorkspaceState state,
   required final PendingSetup<LineSetup> pending,
   required final bool focusLabel,
   required final List<Suggestion> Function() known,
@@ -258,7 +254,7 @@ enum _Start() {
 }
 
 class _LineState() extends State<_Line> with Owns {
-  late final _label = own(TextEditingController(text: widget.line.label));
+  late final _label = own(SetupText(_setup.label));
   late final _labelFocus = own(FocusNode(debugLabel: 'Line label'));
   late final VoidCallback _finished;
   bool _hovered = false;
@@ -334,17 +330,14 @@ class _LineState() extends State<_Line> with Owns {
     super.initState();
     _letters = FirstLetters(focus: _valueFocus, onText: _type);
     _labelFocus.addListener(_leftLabel);
-    _finished = widget.finishing.add(_saveLabel);
+    _finished = widget.state.finishing.add(_saveLabel);
     _takeLabel();
   }
 
   @override
   void didUpdateWidget(_Line old) {
     super.didUpdateWidget(old);
-    final label = _setup.label;
-    if (!_labelFocus.hasFocus && _label.text != label) {
-      writeText(_label, TextEditingValue(text: label));
-    }
+    _label.follow(_setup.label);
     _takeLabel();
   }
 
@@ -367,7 +360,9 @@ class _LineState() extends State<_Line> with Owns {
     _saveLabel();
   }
 
-  void _saveLabel() => _set(label: _label.text).ignore();
+  void _saveLabel() {
+    if (_label.take(widget.state)) _set(label: _label.text).ignore();
+  }
 
   void _restyle(LineStyle style) => _set(style: style).ignore();
 
@@ -433,8 +428,11 @@ class _LineState() extends State<_Line> with Owns {
               if (_start != null)
                 Expanded(
                   child: FormulaField(
-                    finishing: widget.finishing,
-                    line: (id: _line.id, drafts: widget.drafts),
+                    finishing: widget.state.finishing,
+                    line: (
+                      id: _line.id,
+                      drafts: widget.state.pendingValues.drafts,
+                    ),
                     input: _typing ? _takeInput : null,
                     submit: _start == .submit,
                     formula: _line.formula,

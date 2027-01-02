@@ -1,3 +1,6 @@
+import 'package:flutter/widgets.dart';
+
+import '../text.dart';
 import 'same_content.dart';
 import 'workspace_state.dart';
 
@@ -15,6 +18,36 @@ List<E>? exchanged<E>(List<E> now, E? from, E? to) {
       ? now.length
       : now.indexWhere((held) => sameContent(held, from));
   return at < 0 ? null : [...now.take(at), ?to, ...now.skip(at + 1)];
+}
+
+class SetupText(String stored) extends TextEditingController {
+  this : _base = stored, _latest = stored, super(text: stored);
+
+  String _base;
+  String _latest;
+
+  void follow(String stored, {bool editing = true}) {
+    _latest = stored;
+    if (editing && text != _base && text != stored) return;
+    _base = stored;
+    writeText(this, TextEditingValue(text: stored));
+  }
+
+  bool take(WorkspaceState state) {
+    if (_latest != _base) {
+      final conflict = text != _base && text != _latest;
+      follow(_latest, editing: false);
+      if (conflict) {
+        state.report(
+          'Liquid did not save your edit. This value changed elsewhere.',
+        );
+      }
+      return false;
+    }
+    if (text == _base) return false;
+    _base = _latest = text;
+    return true;
+  }
 }
 
 class SetupQueue(var Object? seen) {

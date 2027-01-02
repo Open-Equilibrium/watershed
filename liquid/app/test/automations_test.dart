@@ -846,6 +846,31 @@ void main() {
     expect(saved(kit).conditions, hasLength(2));
   });
 
+  testWidgets('leaving an untouched message keeps another edit', (t) async {
+    final kit = CoreKit(statusBar: true);
+    await showBudget(t, kit);
+    final id = addAutomation(kit, 'Review expenses');
+    await openAutomations(t);
+    await tap(t, find.text('Review expenses'));
+    final message = inside(keyed('message 0'), find.byType(TextField));
+    await tapAndPump(t, message);
+    kit.change(
+      mutation(
+        .setAutomation,
+        automation: id,
+        automationSetup: BridgeAutomationSetup(
+          name: 'Updated',
+          trigger: saved(kit).trigger,
+          conditions: const [],
+          steps: const [BridgeStep(kind: .notify, cells: [], message: 'New')],
+        ),
+      ),
+    );
+    await t.pumpAndSettle();
+    await tap(t, keyed('automation name'));
+    expect(saved(kit).steps.single.message, 'New');
+  });
+
   testWidgets('a trigger chosen while an earlier one saves stays chosen, and '
       'a rename elsewhere shows', (tester) async {
     final kit = await showHeld(tester);

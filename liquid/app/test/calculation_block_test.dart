@@ -111,6 +111,32 @@ void main() {
     );
   }
 
+  for (final edited in [false, true]) {
+    testWidgets('a concurrent label rename survives blur (edited $edited)', (
+      t,
+    ) async {
+      await kit.show(t, [
+        CalculationPart([setup('Price', '7')]),
+      ]);
+      await tapAndPump(t, field('Label'));
+      if (edited) await type(t, 'Unit price');
+      kit.change(
+        mutation(
+          .setLine,
+          page: kit.page,
+          block: blockOf(0),
+          line: linesOf(0).single.id,
+          lineSetup: setup('Cost', '9'),
+        ),
+      );
+      await t.pumpAndSettle();
+      expectOne(inBlock(find.text('9')));
+      await tap(t, find.byKey(const Key('page-title')));
+      expect(linesOf(0).single.label, 'Cost');
+      expectOne(inBlock(find.text('Cost')));
+    });
+  }
+
   testWidgets('Enter keeps an existing function call', (tester) async {
     await kit.show(tester, [
       CalculationPart([setup('SUM(1,2)', '999'), setup('Total', 'SUM(1,2)')]),
