@@ -258,7 +258,7 @@ impl TableImport {
         let (mut rows, mut cells) = (0, 0);
         for sheet in &self.sheets {
             let width = sheet.read.rows.first().map_or(0, Vec::len);
-            if width > MAX_FIELDS {
+            if width > MAX_FIELDS || sheet.read.total > sheet.read.rows.len() {
                 return false;
             }
             rows += sheet.read.total.saturating_sub(1);

@@ -879,3 +879,20 @@ fn import_matching_by_amount_keeps_the_regional_target() {
     d.import();
     assert_eq!(d.texts(&table, "Name")[0], "Small");
 }
+
+#[test]
+fn a_wide_tail_refuses_instead_of_importing_a_prefix() {
+    for width in [3, 500] {
+        let tail = vec!["x"; width].join(",");
+        let csv = format!("Name,City\n{}{tail}\nEnd,Paris\n", "Jo,Rome\n".repeat(500));
+        let mut d = desk(&[("People.csv", &csv)]);
+        d.choices = d.import.by_name(None);
+        let done = d.import();
+        if width == 3 {
+            assert_eq!(done.tables[0].added, 502);
+        } else {
+            assert!(!done.check.fits);
+            assert!(done.applied.is_none());
+        }
+    }
+}

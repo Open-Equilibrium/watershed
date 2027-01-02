@@ -1379,16 +1379,18 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(Vec<Document>, Option<RowPage>), Error> {
         let mut documents = self.page_documents(page)?;
         let own = match self.row_of(page)? {
-            Some((table, row)) if !documents.contains(&Document::Table(table.clone())) => {
+            Some((table, row)) => {
                 let text = documents.clone();
                 let places = self.places_of(&table, &row)?;
-                let tables = places
-                    .iter()
-                    .map(|(table, _)| Document::Table(table.clone()));
-                documents.extend(tables);
+                for (table, _) in &places {
+                    let table = Document::Table(table.clone());
+                    if !documents.contains(&table) {
+                        documents.push(table);
+                    }
+                }
                 Some(RowPage { places, text })
             }
-            _ => None,
+            None => None,
         };
         Ok((documents, own))
     }
@@ -1416,6 +1418,7 @@ impl<S: Store> Workspace<S> {
                     Mutation::AddRow { .. }
                         | Mutation::AddRows { .. }
                         | Mutation::AddViewRow { .. }
+                        | Mutation::DuplicateTable { .. }
                 ) {
                     return self.any_place(own, |w, table, row| w.adds_row(action, table, row));
                 }
