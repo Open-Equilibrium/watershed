@@ -2,6 +2,7 @@ use std::path::PathBuf;
 
 use rusqlite::{Connection, params};
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
 use super::{
     Access, ClientInfo, fitted, held_t3_labels, own_session_label, paired, pin_t3_label, printable,
@@ -183,7 +184,12 @@ impl Links {
         Ok(host.client)
     }
 
-    pub(crate) async fn revoke(&self, store: &Store, name: &str) -> Result<bool, String> {
+    pub(crate) async fn revoke(
+        &self,
+        store: &Store,
+        name: &str,
+        client: &t3::Client,
+    ) -> Result<bool, String> {
         let _slot = self
             .pairing
             .acquire()
@@ -196,18 +202,31 @@ impl Links {
             return Ok(false);
         }
         let kept = held_t3_labels(&store.db(), name)?;
-        self.end_pairing_codes().await?;
+        self.end_pairing_codes(store, client).await?;
         self.end_unkept_sessions(&kept).await?;
         revoke(&store.db(), name)
     }
 
-    async fn end_pairing_codes(&self) -> Result<(), String> {
+    async fn end_pairing_codes(&self, store: &Store, client: &t3::Client) -> Result<(), String> {
+        let mut ids: Vec<String> = store.db().all(
+            "SELECT substr(key, length('t3-code:') + 1) FROM setting WHERE key GLOB 't3-code:*'",
+            [],
+            |row| row.get(0),
+        )?;
         for code in self.t3.pairing_codes().await? {
             if code.label.as_deref() == Some(t3::LINK_PAIRING_LABEL) {
-                self.t3.revoke_pairing_code(&code.id).await?;
+                ids.push(code.id);
             }
         }
-        Ok(())
+        for id in ids {
+            client
+                .http
+                .post("/api/auth/pairing-links/revoke", &json!({"id":id}))
+                .await?;
+        }
+        store
+            .db()
+            .run("DELETE FROM setting WHERE key GLOB 't3-code:*'", [])
     }
 
     async fn end_unkept_sessions(&self, kept: &[String]) -> Result<(), String> {
@@ -217,7 +236,9 @@ impl Links {
                 .label
                 .as_deref()
                 .is_some_and(|label| kept.iter().any(|kept| kept == label));
-            if session.subject == "mcp-client" && !kept_session {
+            let legacy = session.subject == "one-time-token"
+                && session.client.label.as_deref() == Some(t3::LINK_PAIRING_LABEL);
+            if legacy || session.subject == "mcp-client" && !kept_session {
                 self.t3.end_session(&session.id).await?;
             }
         }
@@ -265,40 +286,72 @@ impl Links {
     pub(crate) async fn pairing_code(
         &self,
         store: &Store,
-        host: Option<&str>,
+        host: Option<(&str, i64)>,
         label: &str,
         access: Access,
         url: String,
-        environment: String,
+        local: &crate::Host,
     ) -> Result<T3Pairing, String> {
+        let environment = local.environment_id().await?;
         let _slot = self.pairing.try_acquire().map_err(|_| {
             "Another pairing code is still being made; try again in a moment.".to_owned()
         })?;
-        let label = match host {
-            Some(client) => {
-                if !paired(&store.db(), client)? {
-                    return Err("This host is no longer paired here.".to_owned());
-                }
-                pin_t3_label(&store.db(), client, label)?
+        let (label, access) = match host {
+            Some((client, since)) => {
+                let db = store.db();
+                let cap = paired(&db, client, since)?;
+                (pin_t3_label(&db, client, label)?, access.min(cap))
             }
-            None => label.to_owned(),
+            None => (label.to_owned(), access),
         };
+        let request =
+            json!({"purpose":"peer-link", "access":access, "label":t3::LINK_PAIRING_LABEL});
+        let issued = local
+            .client
+            .http
+            .post("/api/auth/pairing-token", &request)
+            .await?;
+        let invalid = "T3 did not issue a peer link at the requested access level. Update T3.";
+        if issued["purpose"] != "peer-link" || issued["access"] != access.word() {
+            return Err(invalid.to_owned());
+        }
+        let id = issued["id"].as_str().ok_or(invalid)?;
+        let expires = issued["expiresAt"]
+            .as_str()
+            .and_then(crate::util::rfc3339_millis)
+            .ok_or(invalid)?;
+        let code = issued["credential"].as_str().ok_or(invalid)?;
+        let db = store.db();
+        db.run(
+            "DELETE FROM setting WHERE key GLOB 't3-code:*' AND CAST(value AS INTEGER) <= ?1",
+            [crate::store::sql(crate::store::now_ms())],
+        )?;
+        db.run(
+            "INSERT INTO setting (key, value) VALUES ('t3-code:' || ?1, ?2)",
+            params![id, expires],
+        )?;
         Ok(T3Pairing {
             url,
-            code: self.t3.pairing_code(access).await?.into(),
+            code: code.to_owned().into(),
             environment,
             label,
+            access,
         })
     }
 
     async fn link_t3(&self, host: &mut LinkedHost, environment_label: &str) -> Result<(), String> {
         let other = tokio::time::timeout(TIMEOUT, async {
             let other = remote::Host::connect_to(&host.address, &host.token, &self.name).await?;
-            other.t3_pairing(environment_label).await
+            other.t3_pairing(environment_label, host.access).await
         })
         .await
         .map_err(|_| format!("{} did not answer in time.", host.name))??;
         check_link(&host.address, &other.url)?;
+        if other.access != host.access {
+            return Err(
+                "The invitation level changed. Request a new invitation and link again.".to_owned(),
+            );
+        }
         self.t3
             .link(&other.url, &other.code, host.access.word(), &other.label)
             .await?;

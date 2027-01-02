@@ -164,9 +164,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_link_to_the_previous_api_requires_an_upgrade_before_it_can_transfer_sets() {
+    fn an_older_host_must_upgrade_before_linking_or_transferring_sets() {
         let mut request = Request::new(());
-        for previous in [57_u32, 58] {
+        for previous in [57_u32, 58, 65] {
             request
                 .headers_mut()
                 .insert(api::API_HEADER, previous.into());

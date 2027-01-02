@@ -39,12 +39,17 @@ enum Body<'a> {
 pub(crate) struct Http {
     origin: Url,
     issue: Issue,
+    running: Box<dyn Fn() -> bool + Send + Sync>,
     token: Mutex<Option<String>>,
     client: reqwest::Client,
 }
 
 impl Http {
-    pub fn new(origin: &str, issue: Issue) -> Result<Self, String> {
+    pub fn new(
+        origin: &str,
+        issue: Issue,
+        running: impl Fn() -> bool + Send + Sync + 'static,
+    ) -> Result<Self, String> {
         let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
         let origin = Url::parse(origin).map_err(|e| format!("T3's address is not a URL: {e}"))?;
         let client = reqwest::Client::builder()
@@ -56,6 +61,7 @@ impl Http {
         Ok(Self {
             origin,
             issue,
+            running: Box::new(running),
             token: Mutex::new(None),
             client,
         })
@@ -274,12 +280,20 @@ impl Http {
         send(self.bearer().await?).await
     }
 
+    fn check_server(&self) -> Result<(), String> {
+        (self.running)()
+            .then_some(())
+            .ok_or_else(|| "T3 connection is closed.".to_owned())
+    }
+
     async fn bearer(&self) -> Result<String, String> {
         let mut token = self.token.lock().await;
+        self.check_server()?;
         if let Some(current) = token.as_ref() {
             return Ok(current.clone());
         }
         let fresh = (self.issue)().await?;
+        self.check_server()?;
         *token = Some(fresh.clone());
         Ok(fresh)
     }
@@ -374,6 +388,7 @@ mod tests {
         let http = Http::new(
             &format!("http://{}", listener.local_addr().unwrap()),
             numbered_sessions().1,
+            || true,
         )
         .unwrap();
         let server = async {
@@ -389,7 +404,7 @@ mod tests {
     async fn an_asset_past_the_limit_is_refused_while_it_arrives() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
-        let http = Http::new(&origin, numbered_sessions().1).unwrap();
+        let http = Http::new(&origin, numbered_sessions().1, || true).unwrap();
         let server = async {
             let (mut client, _) = asked(&listener).await;
             client
@@ -410,7 +425,7 @@ mod tests {
     async fn an_upload_ends_with_the_answer_and_shows_no_sign_in() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
-        let http = Http::new(&origin, numbered_sessions().1).unwrap();
+        let http = Http::new(&origin, numbered_sessions().1, || true).unwrap();
         for (status, taken) in [("204 No Content", true), ("200 OK", false)] {
             let server = async {
                 let (mut client, request) = asked(&listener).await;
@@ -431,7 +446,7 @@ mod tests {
 
     #[tokio::test]
     async fn a_late_refusal_of_an_old_session_keeps_the_new_one() {
-        let http = Http::new("http://127.0.0.1:1", numbered_sessions().1).unwrap();
+        let http = Http::new("http://127.0.0.1:1", numbered_sessions().1, || true).unwrap();
         let send = |token: String| {
             let http = &http;
             async move {
@@ -449,7 +464,7 @@ mod tests {
     async fn a_download_names_its_tab_and_stops_at_the_limit() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
-        let http = Http::new(&origin, numbered_sessions().1).unwrap();
+        let http = Http::new(&origin, numbered_sessions().1, || true).unwrap();
         for (limit, accepted) in [(2, true), (1, false)] {
             let server = async {
                 let (mut socket, text) = asked(&listener).await;
@@ -473,7 +488,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("http://{}", listener.local_addr().unwrap());
         let (issued, issue) = numbered_sessions();
-        let http = Http::new(&origin, issue).unwrap();
+        let http = Http::new(&origin, issue, || true).unwrap();
         let server = async {
             let (mut socket, _) = asked(&listener).await;
             socket.write_all(REFUSED.as_bytes()).await.unwrap();
@@ -495,7 +510,7 @@ mod tests {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let origin = format!("https://{}", listener.local_addr().unwrap());
         let (_, issue) = numbered_sessions();
-        let http = Http::new(&origin, issue).unwrap();
+        let http = Http::new(&origin, issue, || true).unwrap();
         let seen = tokio::spawn(async move {
             let (mut socket, _) = listener.accept().await.unwrap();
             let mut sent = Vec::new();
@@ -532,7 +547,7 @@ mod tests {
             handshake
         });
         let issue: Issue = Arc::new(|| Box::pin(async { Ok("token".to_owned()) }));
-        let http = Http::new(&origin, issue).unwrap();
+        let http = Http::new(&origin, issue, || true).unwrap();
         assert!(http.post("/api/ping", &json!({})).await.is_err());
         assert_eq!(
             first_key_share_group(&server.await.unwrap()),
