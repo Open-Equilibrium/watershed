@@ -1416,6 +1416,7 @@ impl<S: Store> Workspace<S> {
                     Mutation::AddRow { .. }
                         | Mutation::AddRows { .. }
                         | Mutation::AddViewRow { .. }
+                        | Mutation::DuplicateTable { .. }
                 ) {
                     return self.any_place(own, |w, table, row| w.adds_row(action, table, row));
                 }

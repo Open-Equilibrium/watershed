@@ -1,7 +1,7 @@
 use liquid_core::{
-    AgentProfileId, AreaId, BlockId, Cell, Dependent, Document, EntryQuery, Error, FieldId,
-    FieldKind, Filter, Found, Match, MemoryStore, Mutation, Origin, PageId, Permission, Purge,
-    RowId, RowPlace, Store, Target, Template, Write,
+    ActionId, AgentProfileId, AreaId, BlockId, Cell, Dependent, Document, EntryQuery, Error,
+    FieldId, FieldKind, Filter, Found, Match, MemoryStore, Mutation, Origin, PageId, Permission,
+    Purge, RowId, RowPlace, Store, Target, Template, Write,
 };
 
 use super::entries;
@@ -838,4 +838,29 @@ fn a_row_names_who_wrote_it_through_page_text_a_move_and_a_copy() {
     assert_eq!(shown(&mut w, &done), ["You", "An agent"]);
     w.undo(&owner()).unwrap().unwrap();
     assert_eq!(shown(&mut w, &tasks), ["You", "An agent"]);
+}
+
+fn listed(w: &mut Workspace, page: &PageId, action: &ActionId) -> bool {
+    let query = EntryQuery {
+        page: Some(page.clone()),
+        ..newest(60)
+    };
+    let history = w.entries_by_turn(&query).unwrap().entries;
+    history.iter().any(|entry| entry.actions.contains(action))
+}
+
+#[test]
+fn row_history_includes_the_initial_values_of_a_duplicated_table() {
+    let mut t = tickets();
+    let source = t.w.row_page(&t.table, &t.row).unwrap();
+    let table = block(&mut t.w, duplicate_table(&t.board, &t.table, "Copy")).0;
+    let then = latest(&mut t.w);
+    let page = t.w.row_page(&table, &t.row).unwrap();
+    let field = first_field(&mut t.w, &table);
+    set_cell(&mut t.w, &table, &t.row, &field, text_cell("New name"));
+    let mut w = Workspace::open(t.w.into_store()).unwrap();
+    assert_eq!(w.row_page(&table, &t.row).unwrap(), page);
+    assert!(listed(&mut w, &page, &then));
+    assert_eq!(w.row_page(&t.table, &t.row).unwrap(), source);
+    assert!(!listed(&mut w, &source, &then));
 }
