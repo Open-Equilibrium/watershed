@@ -478,7 +478,10 @@ impl LiquidWorkspace {
             let target = match &mutation {
                 Mutation::EditSection { page, block, .. }
                 | Mutation::EditText { page, block, .. } => Some((page, block.clone())),
-                Mutation::BreakSection { page, view, .. }
+                Mutation::CopyBlock {
+                    source: page, view, ..
+                }
+                | Mutation::BreakSection { page, view, .. }
                 | Mutation::TurnIntoCode { page, view, .. }
                 | Mutation::TurnIntoMath { page, view, .. }
                 | Mutation::PasteMarkdown { page, view, .. } => {

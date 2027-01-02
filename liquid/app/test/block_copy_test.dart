@@ -124,6 +124,29 @@ void main() {
     expect(copied, 'Due 2027-01-01\n');
   });
 
+  testWidgets('Copy preserves Code across a later edit', (tester) async {
+    await kit.show(tester, const [TextPart('Plan'), CodePart('old')]);
+    final source = views().last;
+    await blockAction(tester, source, 'Copy');
+    expect(copied, contains('old'));
+    kit.change(
+      mutation(
+        .editText,
+        page: kit.page,
+        block: source.block,
+        at: 0,
+        delete: 3,
+        text: 'new',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(kit.codeText(source.block), 'new');
+    await pasteIn(tester, 0);
+    expect(views(), hasLength(3));
+    expect(views()[1].block, isNot(source.block));
+    expect(kit.codeText(views()[1].block), 'old');
+  });
+
   testWidgets('a Block copied and deleted since pastes from the clipboard', (
     tester,
   ) async {

@@ -719,7 +719,12 @@ class PageViews(final WorkspaceState state, final String page)
       final text = answer.text ?? '';
       final copy = await writePageCopy(text);
       if (copy == null) return;
-      state.copiedBlock = (copy: copy, page: page, view: view.id);
+      state.copiedBlock = (
+        copy: copy,
+        page: page,
+        view: view.id,
+        version: answer.drawnFrom.single.seq + 1,
+      );
     } on Object catch (error) {
       state.report('Liquid could not copy the Block: $error');
     }
@@ -734,8 +739,10 @@ class PageViews(final WorkspaceState state, final String page)
           after: after,
           source: copied.page,
           view: copied.view,
+          version: copied.version,
         ),
         const [],
+        shouldReport: unreported,
       );
       return true;
     } on Object {
