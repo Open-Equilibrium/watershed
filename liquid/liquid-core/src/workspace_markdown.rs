@@ -285,11 +285,19 @@ fn tree(files: &[MarkdownFile], roots: &[usize]) -> BTreeMap<(Option<usize>, Str
 }
 
 fn titled(items: &mut Vec<Item>) -> Option<String> {
-    if let Some(Item::Line(line)) = items.first()
+    if let Some(Item::Line(line)) = items.first_mut()
         && line.style == crate::TextStyle::Heading(1)
     {
         let title = line.text();
-        items.remove(0);
+        if line
+            .runs
+            .iter()
+            .any(|(_, marks)| markdown::link_of(marks).is_some())
+        {
+            line.style = crate::TextStyle::Paragraph;
+        } else {
+            items.remove(0);
+        }
         return Some(title);
     }
     None

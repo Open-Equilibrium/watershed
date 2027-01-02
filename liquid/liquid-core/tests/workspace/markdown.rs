@@ -726,3 +726,36 @@ fn selected_folders_keep_their_own_pages_and_links() {
         assert_eq!(liquid_core::resolve_markdown_path("Index.md", target), None);
     }
 }
+
+#[test]
+fn a_title_and_a_media_block_keep_their_links_in_the_body() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let mut media = file(&mut w, "map.png");
+    media.media_type = "image/png".into();
+    let change = Mutation::ImportMarkdown {
+        roots: vec![0],
+        area: home,
+        parent: None,
+        files: vec![MarkdownFile {
+            path: "Trip.md".into(),
+            text:
+                "# [Guide](https://example.org/guide)\n\n[![Map](map.png)](https://example.org/map)"
+                    .into(),
+        }],
+        images: vec![liquid_core::MarkdownImage {
+            path: "/0/map.png".into(),
+            media,
+        }],
+    };
+    let root = id_of!(Page, created(&mut w, change));
+    let export = w.export_markdown(&root, false).unwrap();
+    assert_eq!(export.left_out[0].kind, BlockKind::Media);
+    let text = &export.files[0].text;
+    assert!(text.starts_with("# Guide\n"));
+    assert!(
+        text.contains("[Guide](https://example.org/guide)"),
+        "{text}"
+    );
+    assert!(text.contains("[Map](https://example.org/map)"), "{text}");
+}
