@@ -258,7 +258,6 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   }
 
   final _blocks = GlobalKey();
-  (int, FileMatch?, FindPlace?)? _lastMatch;
 
   void _closeFind() {
     final origin = _views.find.origin;
@@ -294,9 +293,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
 
   void _found() {
     final find = _views.find;
-    final current = (find.steps, find.match, find.place);
-    if (!find.placing || _lastMatch == current) return;
-    _lastMatch = current;
+    if (!find.placing) return;
     if (find.place case final place?) unawaited(_showFound(place, find.match));
   }
 
@@ -318,7 +315,9 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     if (match == null || place.title) {
       await _settleCaret(place.view, live, top: true);
     } else {
-      await _scrollTo(place.view, live);
+      final shown = await _scrollTo(place.view, live);
+      await WidgetsBinding.instance.endOfFrame;
+      if (shown != null && !shown.mounted) await _scrollTo(place.view, live);
     }
   }
 
@@ -647,6 +646,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
           }
           _comments?.attend(pressed: true);
         },
+        onPointerSignal: (_) => _views.find.cancelPlacement(),
+        onPointerPanZoomStart: (_) => _views.find.cancelPlacement(),
         onPointerUp: (_) => _comments?.attend(pressed: false),
         onPointerCancel: (_) => _comments?.attend(pressed: false),
         child: Stack(

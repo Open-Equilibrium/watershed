@@ -26,6 +26,7 @@ pub struct BridgeScheduledTask {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeScheduledTasks {
+    pub time_zone: Option<String>,
     pub tasks: Vec<BridgeScheduledTask>,
     pub may_miss: Vec<MissingRoutines>,
     pub waiting: Vec<BridgeWaitingRoutine>,
@@ -306,4 +307,9 @@ impl AgentHost {
 #[flutter_rust_bridge::frb(sync)]
 pub fn task_unavailable() -> String {
     meta_harness_core::TASK_UNAVAILABLE.into()
+}
+
+#[flutter_rust_bridge::frb(sync)]
+pub fn zoned_task_time(zone: String, value: String, to_host: bool) -> Option<String> {
+    meta_harness_core::zoned_task_time(&zone, &value, to_host)
 }

@@ -1400,3 +1400,152 @@ fn trash_keeps_a_row_claimed_by_a_move_received_only_at_the_destination() {
     let page = w.row_page(&b, &moved[0]).unwrap();
     assert_eq!(texts(&mut w, &page), [["important"]]);
 }
+
+#[test]
+fn trash_removes_a_moved_page_and_comments_only_with_the_last_owner() {
+    use super::moved_rows::{comment, move_rows};
+    use Step::{Back, Drop, To};
+    use liquid_core::Store;
+    enum Step {
+        To(usize),
+        Back(usize),
+        Drop(usize),
+    }
+    for steps in [
+        &[To(1), To(2), Drop(2), Drop(1), Drop(0)][..],
+        &[To(1), To(2), Drop(0), To(3), Drop(2), Drop(3), Drop(1)],
+        &[To(1), To(2), Back(1), Drop(1), Drop(2), Drop(0)],
+        &[
+            To(1),
+            To(2),
+            To(3),
+            To(0),
+            Drop(1),
+            Drop(0),
+            Drop(3),
+            Drop(2),
+        ],
+    ] {
+        let (mut w, area, _) = private_page("Home");
+        let tables = ["A", "B", "C", "D"].map(|name| table_in_area(&mut w, &area, name));
+        let mut at = 0;
+        let mut rows = vec![row(&mut w, &tables[at])];
+        let page = w.row_page(&tables[at], &rows[0]).unwrap();
+        section(&mut w, &page, None, "notes");
+        comment(&mut w, &page, "reply").unwrap();
+        let docs = [
+            Document::Page(page.clone()),
+            Document::Comments(page.clone()),
+        ];
+        let mut gone = false;
+        for step in steps {
+            match *step {
+                To(to) => {
+                    rows = move_rows(&mut w, &tables[at], &rows, &tables[to], vec![]);
+                    at = to;
+                    assert_eq!(w.row_page(&tables[at], &rows[0]).unwrap(), page);
+                }
+                Back(to) => {
+                    let moved = latest(&mut w);
+                    w.revert(&owner(), &[moved]).unwrap();
+                    at = to;
+                }
+                Drop(i) => {
+                    let deleted = delete_table(&mut w, &tables[i]);
+                    w.purge_trash(&owner(), &deleted).unwrap();
+                    gone |= i == at;
+                }
+            }
+            let mut store = w.into_store();
+            for doc in &docs {
+                assert_eq!(store.chunks(doc).unwrap().is_empty(), gone, "{doc:?}");
+            }
+            w = Workspace::open(store).unwrap();
+        }
+        assert!(w.trash().unwrap().is_empty());
+    }
+}
+
+#[test]
+fn trash_keeps_a_page_when_only_the_departure_of_a_return_move_arrived() {
+    use super::moved_rows::move_rows;
+    use liquid_core::Store;
+    let (mut w, area, _) = private_page("Home");
+    let [a, b] = ["A", "B"].map(|name| table_in_area(&mut w, &area, name));
+    let r = row(&mut w, &a);
+    let p = w.row_page(&a, &r).unwrap();
+    section(&mut w, &p, None, "notes");
+    let [mut w, mut peer] = devices(w);
+    let moved = move_rows(&mut peer, &a, &[r], &b, vec![]);
+    move_rows(&mut peer, &b, &moved, &a, vec![]);
+    receive(&mut w, &mut peer, &Document::Table(b));
+    let deleted = delete_table(&mut w, &a);
+    w.purge_trash(&owner(), &deleted).unwrap();
+    let stored = w.into_store().chunks(&Document::Page(p)).unwrap();
+    assert!(!stored.is_empty());
+}
+
+#[test]
+fn trash_keeps_an_earlier_page_until_its_last_table_is_gone() {
+    use super::moved_rows::{move_apart, move_rows};
+    use liquid_core::Store;
+    for (partial, purged) in [(false, false), (false, true), (true, true)] {
+        let (mut w, home, _) = private_page("Home");
+        let other = area(&mut w, "Other");
+        let [a, b] = ["A", "B"].map(|name| table_in_area(&mut w, &home, name));
+        let c = table_in_area(&mut w, &other, "C");
+        let r = row(&mut w, &a);
+        let p = w.row_page(&a, &r).unwrap();
+        section(&mut w, &p, None, "notes");
+        let [mut behind, mut w] = devices(w);
+        let there = move_rows(&mut w, &a, &[r], &b, vec![]);
+        let apart = move_apart(&mut w, &b, &there[0], &c);
+        let copy = w.row_page(&c, &apart).unwrap();
+        if partial {
+            for doc in [
+                Document::Table(b.clone()),
+                Document::Table(c.clone()),
+                Document::Page(copy.clone()),
+            ] {
+                receive(&mut behind, &mut w, &doc);
+            }
+            w = behind;
+        }
+        if purged {
+            w.purge(&owner(), &Purge::Table(b.clone())).unwrap();
+        }
+        let deleted = delete_table(&mut w, &a);
+        w.purge_trash(&owner(), &deleted).unwrap();
+        let mut w = Workspace::open(w.into_store()).unwrap();
+        assert_eq!(w.earlier_page(&copy).unwrap().unwrap().page, p);
+        assert_eq!(texts(&mut w, &p), [["notes"]]);
+        for table in [b, c] {
+            let deleted = delete_table(&mut w, &table);
+            w.purge_trash(&owner(), &deleted).unwrap();
+        }
+        let chunks = w.into_store().chunks(&Document::Page(p)).unwrap();
+        assert!(chunks.is_empty(), "{partial} {purged}");
+    }
+}
+
+#[test]
+fn trash_keeps_the_page_of_a_row_another_device_brought_back() {
+    use super::moved_rows::move_rows;
+    let (mut w, area, _) = private_page("Home");
+    let [a, b, c] = ["A", "B", "C"].map(|name| table_in_area(&mut w, &area, name));
+    let r = row(&mut w, &a);
+    let p = w.row_page(&a, &r).unwrap();
+    section(&mut w, &p, None, "notes");
+    let there = move_rows(&mut w, &a, from_ref(&r), &b, vec![]);
+    let moved = latest(&mut w);
+    let [mut w, mut peer] = devices(w);
+    move_rows(&mut w, &b, &there, &c, vec![]);
+    peer.revert(&owner(), &[moved]).unwrap();
+    receive(&mut w, &mut peer, &Document::Table(a.clone()));
+    assert_eq!(w.rows(&a, &all()).unwrap().rows[0].id, r);
+    let deleted = delete_table(&mut w, &c);
+    w.purge_trash(&owner(), &deleted).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert_eq!(w.row_page(&a, &r).unwrap(), p);
+    assert_eq!(texts(&mut w, &p), [["notes"]]);
+}

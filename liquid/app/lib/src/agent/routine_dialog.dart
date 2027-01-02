@@ -10,13 +10,16 @@ import '../owns.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../random_hex.dart';
 import '../rust/api/agents.dart';
+import '../rust/api/database.dart' show deviceZone;
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/third_party/meta_harness_core.dart';
 import '../session/agents_state.dart';
+import '../session/session_state.dart';
 import '../session/task_setup.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import '../workspace/cell_values.dart' show zonePlace;
 import 'card_automations.dart';
 import 'dialog_field.dart';
 import 'task_setup_fields.dart';
@@ -34,14 +37,18 @@ const _days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
 Future<void> showAddRoutine(
   BuildContext context,
-  AgentsState agents,
+  SessionState state,
   HostAgent hosted,
 ) => showOwnedDialog<void>(
   context: context,
   builder: (_) => RoutineDialog(
     title: 'Add Automation · ${hosted.name}',
     action: 'Add Automation',
-    save: (id, routine) => agents.addRoutine(
+    timeZone: state.scheduledTasks.hosts
+        .where((on) => identical(on.host, hosted.host))
+        .firstOrNull
+        ?.timeZone,
+    save: (id, routine) => state.agents.addRoutine(
       hosted,
       id,
       routine.title!,
@@ -61,6 +68,7 @@ class const RoutineDialog({
     BridgeTaskEdit routine,
   )
   save,
+  final String? timeZone,
   final BridgeScheduledTask? task,
   final TaskSetupDraft Function()? setup,
   final Widget? address,
@@ -98,6 +106,13 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
   late final _signature = own(
     WebhookSignatureDraft(widget.task?.webhook?.signature),
   );
+
+  String? get _zone => widget.timeZone ?? _setup?.on.timeZone;
+
+  String get _atLabel => switch (_zone) {
+    final zone? when zone != deviceZone() => 'At · ${zonePlace(zone)}',
+    _ => 'At',
+  };
 
   bool get _wasWebhook => widget.task?.automation.schedule.kind == .webhook;
 
@@ -137,8 +152,15 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
           ..addAll(days.isEmpty ? const [0, 1, 2, 3, 4, 5, 6] : days);
       case .once:
         _runs = Runs.once;
-        final at = DateTime.tryParse(schedule.runAt ?? '')?.toLocal();
-        _once.text = at == null ? '' : '$at'.substring(0, 16);
+        if (_zone case final zone?) {
+          _once.text =
+              zonedTaskTime(
+                zone: zone,
+                value: schedule.runAt ?? '',
+                toHost: true,
+              ) ??
+              '';
+        }
       case .webhook:
         _runs = Runs.webhook;
     }
@@ -189,12 +211,21 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
               : (_weekdays.toList()..sort()),
         );
       case Runs.once:
-        final at = DateTime.tryParse(_once.text.trim());
-        if (at == null) {
-          _problem = 'The time is a date and time, such as 2026-12-01 09:00.';
+        final zone = _zone;
+        if (zone == null) {
+          _problem = 'The host’s time zone is unavailable.';
           return null;
         }
-        return of(.once, runAt: _iso(at));
+        final at = zonedTaskTime(
+          zone: zone,
+          value: _once.text.trim(),
+          toHost: false,
+        );
+        if (at == null) {
+          _problem = 'Enter a date and time that occurs once, such as 2026-12-01 09:00.';
+          return null;
+        }
+        return of(.once, runAt: at);
       case Runs.webhook:
         return of(.webhook);
     }
@@ -410,7 +441,7 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
             ),
           ),
           Runs.once => DialogField(
-            'At',
+            _atLabel,
             child: TextField(
               controller: _once,
               decoration: const InputDecoration(
@@ -472,14 +503,4 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
       ],
     );
   }
-}
-
-String _iso(DateTime local) {
-  final offset = local.timeZoneOffset;
-  final sign = offset.isNegative ? '-' : '+';
-  final minutes = offset.inMinutes.abs();
-  String two(int value) => value.toString().padLeft(2, '0');
-  return '${local.year.toString().padLeft(4, '0')}-${two(local.month)}-'
-      '${two(local.day)}T${two(local.hour)}:${two(local.minute)}:00'
-      '$sign${two(minutes ~/ 60)}:${two(minutes % 60)}';
 }

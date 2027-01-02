@@ -119,7 +119,7 @@ pub use host::scheduled_tasks::{
     FilterTest, MissingRoutines, NewTask, ScheduledTask, ScheduledTasks, SignatureEdit,
     TASK_CHANGED, TASK_UNAVAILABLE, TaskChange, TaskDestination, TaskEdit, TaskProject, TaskSetup,
     TaskWorkspace, WaitingRoutine, WebhookDelivery, WebhookFilter, WebhookRequest, WebhookSettings,
-    WebhookSignature,
+    WebhookSignature, zoned_task_time,
 };
 pub use host::tool_approvals::ToolApproval;
 pub use host::usage::{

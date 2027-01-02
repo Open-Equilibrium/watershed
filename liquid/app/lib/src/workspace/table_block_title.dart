@@ -62,7 +62,11 @@ extension _TableBlockTitle on _TableBlockState {
     }
     final tab = _tab;
     final fields = tab.layout == .list
-        ? <BridgeField>{?_fields.title, ..._visible(_dataNow)}.toList()
+        ? <BridgeField>{
+            ?_fields.title,
+            ?_fields.byId(tableColumn),
+            ..._visible(_dataNow),
+          }.toList()
         : _fields;
     final rows = await _rows.ids(0, _rows.count!);
     if (!mounted || !sameContent(tab, _tab)) throw const TableChanged();

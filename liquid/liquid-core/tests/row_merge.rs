@@ -699,6 +699,15 @@ fn reverting_chained_merges_in_either_order_restores_values_and_links_once() {
     for (earlier_first, redone) in [(true, false), (false, false), (true, true), (false, true)] {
         let mut s = shop();
         let last = row(&mut s.w, &s.customers);
+        let field = s.replaces();
+        let original = filter(&field, liquid_core::Match::Is(links([&s.other])));
+        let mut set = s.set_filters(vec![original]);
+        if let Mutation::SetTab { change, .. } = &mut set {
+            change.group = Some(Some(field));
+            change.folded.set.push(links([&s.other]));
+        }
+        apply(&mut s.w, set).unwrap();
+        let settings = s.customers_tab().setup;
         let before = s.shown();
         s.merge(&[]).unwrap();
         let first = entries(&mut s.w).remove(0).actions;
@@ -727,6 +736,11 @@ fn reverting_chained_merges_in_either_order_restores_values_and_links_once() {
             s.w.revert(&owner(), &step).unwrap();
         }
         assert_eq!(s.shown(), before);
+        assert_eq!(
+            s.customers_tab().setup,
+            settings,
+            "{earlier_first} {redone}"
+        );
     }
 }
 

@@ -25,6 +25,7 @@ class HostTasks(
   String? problem;
   StreamSubscription<Object?>? _heard;
 
+  String? get timeZone => _now?.timeZone;
   List<BridgeScheduledTask>? get tasks => _now?.tasks;
   List<BridgeWaitingRoutine> get waiting => _now?.waiting ?? const [];
   List<MissingRoutines> get mayMiss => _now?.mayMiss ?? const [];

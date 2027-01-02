@@ -19,6 +19,8 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../theme/tumbled.dart';
 import 'app_picker.dart';
+import 'cell_values.dart' show dateText, shownDays;
+import 'table_cells.dart' show daysLocale;
 import 'block_insert.dart';
 import 'history_words.dart' show agentName;
 import 'lookup.dart';
@@ -657,6 +659,22 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
         open,
   ];
 
+  String _rowLabel(BridgeHit hit) {
+    if (hit.dates.isEmpty) return hit.text;
+    final days = shownDays(daysLocale(context));
+    final label = StringBuffer();
+    var last = 0;
+    for (var i = 0; i < hit.dates.length; i += 2) {
+      final start = hit.dates[i];
+      final end = hit.dates[i + 1];
+      label
+        ..write(hit.text.substring(last, start))
+        ..write(dateText(hit.text.substring(start, end), days));
+      last = end;
+    }
+    return (label..write(hit.text.substring(last))).toString();
+  }
+
   List<CommandItem> _items() {
     final typed = _text.text;
     if (typed.startsWith('@')) {
@@ -801,7 +819,7 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                 id: hit.id,
                 group: 'Rows',
                 icon: LucideIcons.table,
-                label: hit.text,
+                label: _rowLabel(hit),
                 detail: 'Row in ${_tableNameOf(hit.id)}',
                 run: () async {
                   final [table, row] = hit.id.split('/');
