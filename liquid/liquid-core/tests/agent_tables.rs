@@ -924,3 +924,27 @@ fn duplicate_names_keep_both_values_in_rows() {
         assert_eq!(cells[b.as_str()], 2.);
     }
 }
+
+#[test]
+fn rename_preserves_implicit_board_and_calendar_fields() {
+    let mut d = Desk::new(Template::CanEdit);
+    let (_, view) = table(&mut d.w, &d.page, "Jobs");
+    let tab = d.w.views(&d.page, 0, 9).unwrap()[0].tabs[0].id.clone();
+    for (layout, key) in [(Layout::Board, "group"), (Layout::Calendar, "date")] {
+        apply(
+            &mut d.w,
+            Mutation::SetTab {
+                target: (d.page.clone(), view.clone()).into(),
+                tab: tab.clone(),
+                change: tab_change(|it| it.layout = Some(layout)),
+            },
+        )
+        .unwrap();
+        d.liq("view set", json!({"view":view.to_string(),"name":key}))
+            .unwrap();
+        assert!(
+            d.liq("view set", json!({"view":view.to_string(),"clear":[key]}))
+                .is_err()
+        );
+    }
+}

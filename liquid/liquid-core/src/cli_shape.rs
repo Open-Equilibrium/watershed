@@ -71,9 +71,17 @@ impl<S: Store> Workspace<S> {
         }
     }
 
-    fn shape(&mut self, call: &Call, shown: &Shown, setup: &mut TabSetup) -> Result<(), Failure> {
+    fn shape(
+        &mut self,
+        call: &Call,
+        shown: &Shown,
+        setup: &mut TabSetup,
+        new: bool,
+    ) -> Result<(), Failure> {
+        let layout = setup.layout;
         let group = setup.group.clone();
-        for cleared in call.strings("clear")? {
+        let cleared = call.strings("clear")?;
+        for &cleared in &cleared {
             match cleared {
                 "group" => setup.group = None,
                 "date" => setup.date = None,
@@ -113,9 +121,14 @@ impl<S: Store> Workspace<S> {
         if setup.group != group {
             setup.folded.clear();
         }
+        let needs = |key| new || setup.layout != layout || cleared.contains(&key);
         match setup.layout {
-            Layout::Board if setup.group.is_none() => Err(usage("A board needs --group.")),
-            Layout::Calendar if setup.date.is_none() => Err(usage("A calendar needs --date.")),
+            Layout::Board if needs("group") && setup.group.is_none() => {
+                Err(usage("A board needs --group."))
+            }
+            Layout::Calendar if needs("date") && setup.date.is_none() => {
+                Err(usage("A calendar needs --date."))
+            }
             _ => Ok(()),
         }
     }
@@ -125,7 +138,7 @@ impl<S: Store> Workspace<S> {
             .text("layout")?
             .map_or(Ok(Layout::Table), layout_named)?;
         let mut setup = TabSetup::of(layout);
-        self.shape(call, shown, &mut setup)?;
+        self.shape(call, shown, &mut setup, true)?;
         Ok(setup)
     }
 
@@ -176,7 +189,7 @@ impl<S: Store> Workspace<S> {
             ..
         } = chosen_tab(call, tabs)?;
         let mut now = was.clone();
-        self.shape(call, &shown, &mut now)?;
+        self.shape(call, &shown, &mut now, false)?;
         if let Some(name) = call.text("name")? {
             now.name = name.to_owned();
         }
