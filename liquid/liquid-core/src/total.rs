@@ -62,6 +62,16 @@ pub(crate) fn links<'a>(
         .filter(|field| field.kind == FieldKind::Link)
 }
 
+pub(crate) fn formula_links<'a>(database: &'a Database, totals: &[FieldTotal]) -> Vec<&'a Field> {
+    totals
+        .iter()
+        .filter(|asked| matches!(asked.total, Total::Formula(_)))
+        .flat_map(|asked| fields(std::slice::from_ref(asked)))
+        .filter_map(|id| database.field(&id).ok())
+        .filter(|field| field.kind == FieldKind::Link)
+        .collect()
+}
+
 pub(crate) fn over_formula(database: &Database, totals: &[FieldTotal]) -> bool {
     fields(totals)
         .iter()
@@ -142,6 +152,15 @@ impl<R: QueryRow> Resolve for Column<'_, R> {
                 self.rows
                     .iter()
                     .map(|row| match field.kind {
+                        FieldKind::Link => {
+                            let names: Vec<_> = row
+                                .linked(&field.id)
+                                .iter()
+                                .filter(|row| row.moved.is_none())
+                                .map(|row| row.name.as_str())
+                                .collect();
+                            calculation::link_text(field, names.into_iter())
+                        }
                         FieldKind::Formula => {
                             row.computed(&field.id).cloned().unwrap_or(Value::Blank)
                         }
