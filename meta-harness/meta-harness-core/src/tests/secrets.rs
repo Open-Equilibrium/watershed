@@ -51,7 +51,7 @@ fn a_pairing_shows_its_credentials_in_no_debug_output() {
     shown(format!("{pairing:?}"));
     let pairing: T3Pairing =
         serde_json::from_value(json!({"url": "http://desk", "code": "fake-credential",
-        "environment": "env", "label": "Desk"}))
+        "environment": "env", "label": "Desk", "access":"auto"}))
         .unwrap();
     shown(format!("{pairing:?}"));
     let add: Call = serde_json::from_value(json!({"hosts": {"add": {"address": "ws://desk",

@@ -965,20 +965,24 @@ impl Session {
         let shared = &self.shared;
         sets::before(shared, call.begins(), liquid).await?;
         match call {
-            HostsCall::T3Pairing { label } => {
+            HostsCall::T3Pairing { label, access } => {
                 let url = self.pairing_url().await?;
                 shared.device_threads.linked()?;
-                let host = matches!(self.caller, Caller::Host(_)).then_some(self.client.as_str());
-                let environment = self.host().environment_id().await?;
+                let host = match self.caller {
+                    Caller::Host(_) => {
+                        Some((self.client.as_str(), self.since.ok_or(REFUSED_CALL)?))
+                    }
+                    _ => None,
+                };
                 to(shared
                     .links
                     .pairing_code(
                         &shared.store,
                         host,
                         &label,
-                        self.caller.access(),
+                        access.min(self.caller.access()),
                         url,
-                        environment,
+                        self.host(),
                     )
                     .await?)
             }
@@ -1014,7 +1018,10 @@ impl Session {
             }
             HostsCall::HoldsLimits => to(sets::limits_hold(shared)?),
             HostsCall::Revoke(name) => {
-                let had_client = shared.links.revoke(&shared.store, &name).await?;
+                let had_client = shared
+                    .links
+                    .revoke(&shared.store, &name, &shared.host.client)
+                    .await?;
                 let _ = shared.revoked.send(name.clone());
                 if had_client {
                     to(())

@@ -264,31 +264,97 @@ async fn paired_host(b: &remote::Host, address: &str, client: &str) -> remote::H
         .unwrap()
 }
 
-fn redeem(home: &Path, label: &str, url: &str, code: &str) -> std::process::Output {
-    Command::new(t3())
+fn redeem(
+    home: &Path,
+    label: &str,
+    pairing: &meta_harness_core::api::T3Pairing,
+    access: Access,
+) -> bool {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = Command::new(t3())
         .args([
             "environment",
             "link",
-            url,
-            "--pairing-code",
-            code,
+            "--from",
+            "-",
             "--access",
-            "auto",
+            access.word(),
         ])
         .env("T3CODE_HOME", home)
         .env("T3CODE_ENVIRONMENT_LABEL", label)
         .env("T3CODE_TELEMETRY_ENABLED", "false")
-        .output()
-        .unwrap()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    writeln!(
+        child.stdin.take().unwrap(),
+        "{} {}",
+        pairing.url,
+        &*pairing.code
+    )
+    .unwrap();
+    child.wait().unwrap().success()
 }
 
-fn redeem_as(home: &Path, label: &str, url: &str, code: &str) {
-    let output = redeem(home, label, url, code);
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_code_only_pairs_a_peer_at_the_receivers_level() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let code = invite(&b, ClientKind::Host, Access::ApprovalRequired).await;
+    let paired = remote::pair(&address, &code, "desk").await.unwrap();
+    let host = remote::Host::connect_to(&address, &paired.token, "desk")
+        .await
+        .unwrap();
+    let pairing = host.t3_pairing("Desk", Access::Auto).await.unwrap();
+    assert_eq!(pairing.access, Access::ApprovalRequired);
+    let status = reqwest::Client::builder()
+        .no_proxy()
+        .build()
+        .unwrap()
+        .post(format!("{}/oauth/token", pairing.url.trim_end_matches('/')))
+        .form(&[
+            (
+                "grant_type",
+                "urn:ietf:params:oauth:grant-type:token-exchange",
+            ),
+            ("subject_token", &*pairing.code),
+            (
+                "subject_token_type",
+                "urn:t3:params:oauth:token-type:environment-bootstrap",
+            ),
+            (
+                "requested_token_type",
+                "urn:ietf:params:oauth:token-type:access_token",
+            ),
+        ])
+        .send()
+        .await
+        .unwrap()
+        .status();
+    let home = dir.path().join("desk");
+    let higher = host.t3_pairing("Desk", Access::Auto).await.unwrap();
+    let accepted = redeem(&home, "Desk", &higher, Access::Auto);
+    assert_eq!((status.as_u16(), accepted), (401, false));
+    assert!(redeem(&home, "Desk", &pairing, Access::ApprovalRequired));
+    handoff::store(dir.path(), "b")
+        .execute(
+            "UPDATE client SET access = 'read-only' WHERE name = 'desk'",
+            [],
+        )
+        .unwrap();
+    let renewal = host.t3_pairing("Desk", Access::Auto).await.unwrap();
+    assert_eq!(renewal.access, Access::ReadOnly);
+    assert!(redeem(
+        &dir.path().join("renewal"),
+        "Desk",
+        &renewal,
+        Access::ReadOnly
+    ));
+    b.revoke_client("desk").await.unwrap();
+    assert_eq!(link_sessions(&dir.path().join("b"), ["Desk"]), [0]);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -297,16 +363,16 @@ async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
     let (_service, b, address) = receiving(dir.path()).await;
     let alpha = paired_host(&b, &address, "alpha-host").await;
     let other = paired_host(&b, &address, "other-host").await;
-    other.t3_pairing("Beta").await.unwrap();
-    other.t3_pairing("Beta ").await.unwrap();
-    assert_refused(other.t3_pairing("Desk").await, "\"Beta\"");
-    let pairing = alpha.t3_pairing("Alpha").await.unwrap();
-    redeem_as(
+    other.t3_pairing("Beta", Access::Auto).await.unwrap();
+    other.t3_pairing("Beta ", Access::Auto).await.unwrap();
+    assert_refused(other.t3_pairing("Desk", Access::Auto).await, "\"Beta\"");
+    let pairing = alpha.t3_pairing("Alpha", Access::Auto).await.unwrap();
+    assert!(redeem(
         &dir.path().join("decoy"),
         "Decoy",
-        &pairing.url,
-        &pairing.code,
-    );
+        &pairing,
+        Access::Auto
+    ));
     let home_b = dir.path().join("b");
     assert_eq!(link_sessions(&home_b, ["Decoy"]), [1]);
 
@@ -316,4 +382,86 @@ async fn revoking_any_host_ends_a_session_under_a_label_no_paired_host_holds() {
     b.revoke_client("other-host").await.unwrap();
 
     assert_eq!(link_sessions(&home_b, ["Decoy"]), [0]);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn revocation_after_restart_covers_unused_codes_and_legacy_pairings() {
+    let dir = tempdir::Dir::new();
+    let home = dir.path().join("b");
+    let (service, b, address) = receiving(dir.path()).await;
+    let host = paired_host(&b, &address, "desk").await;
+    let mut pending = host.t3_pairing("Desk", Access::Auto).await.unwrap();
+    let legacy = || {
+        t3_json(&home, &["auth", "session", "list", "--json"])
+            .iter()
+            .filter(|s| s["subject"] == "one-time-token" && s["client"]["label"] == "meta-harness")
+            .count()
+    };
+    let issued = Command::new(t3())
+        .args([
+            "auth",
+            "session",
+            "issue",
+            "--subject",
+            "one-time-token",
+            "--label",
+            "meta-harness",
+        ])
+        .env("T3CODE_HOME", home.join("t3"))
+        .env("T3CODE_TELEMETRY_ENABLED", "false")
+        .stdout(std::process::Stdio::null())
+        .status()
+        .unwrap();
+    assert!(issued.success());
+    assert_eq!(legacy(), 1);
+    service.stop().await;
+    let (_service, b) = start_service(&home).await;
+    pending.url = b.t3_pairing("Here", Access::Auto).await.unwrap().url;
+    b.revoke_client("desk").await.unwrap();
+    assert_eq!(legacy(), 0);
+    assert!(!redeem(
+        &dir.path().join("desk"),
+        "Desk",
+        &pending,
+        Access::Auto
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn full_access_can_link_at_full_access_or_ask_for_less() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let code = invite(&b, ClientKind::Host, Access::FullAccess).await;
+    let paired = remote::pair(&address, &code, "desk").await.unwrap();
+    let host = remote::Host::connect_to(&address, &paired.token, "desk")
+        .await
+        .unwrap();
+    for level in [
+        Access::FullAccess,
+        Access::AutoAcceptEdits,
+        Access::ReadOnly,
+    ] {
+        let pairing = host.t3_pairing("Desk", level).await.unwrap();
+        assert_eq!(pairing.access, level);
+        let home = dir.path().join(level.word());
+        if level != Access::FullAccess {
+            assert!(!redeem(&home, "Desk", &pairing, Access::FullAccess));
+        }
+        assert!(redeem(&home, "Desk", &pairing, level));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn adding_a_host_never_adopts_an_existing_t3_link_at_a_different_level() {
+    let dir = tempdir::Dir::new();
+    let (_service, b, address) = receiving(dir.path()).await;
+    let home = dir.path().join("a");
+    let (_service_a, a) = start_service(&home).await;
+    let old = paired_host(&b, &address, "old").await;
+    let pairing = old.t3_pairing("Old", Access::Auto).await.unwrap();
+    assert!(redeem(&home.join("t3"), "Old", &pairing, Access::Auto));
+    let code = invite(&b, ClientKind::Host, Access::ReadOnly).await;
+    assert!(a.host_add(&address, &code, None).await.is_err());
+    assert!(a.hosts().await.unwrap().hosts.is_empty());
+    assert_eq!(t3_environments(&home)[0]["access"], "auto");
 }

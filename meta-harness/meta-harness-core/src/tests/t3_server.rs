@@ -182,6 +182,9 @@ import json, os, subprocess, sys, time
 if sys.argv[1:] == ["--version"]:
     print("t3 vVERSION")
     sys.exit(0)
+if sys.argv[1] == "auth":
+    print("test")
+    sys.exit(0)
 home = os.environ["T3CODE_HOME"]
 null = subprocess.DEVNULL
 launcher = """
@@ -488,4 +491,33 @@ fn only_the_slice_t3_names_after_its_own_data_is_stopped() {
     assert_eq!(named("/home/person/.meta-harness/t3"), slice);
     assert_eq!(named("/home//person/x/../.meta-harness/./t3"), slice);
     assert_ne!(named("/home/person/.t3"), slice);
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn a_client_stops_sending_when_its_t3_ends() {
+    let dir = Dir::new();
+    let (mut server, pid, _) = serving(&dir).await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    server.origin = format!("http://{}", listener.local_addr().unwrap());
+    let accept = async {
+        tokio_tungstenite::accept_async(listener.accept().await.unwrap().0)
+            .await
+            .unwrap()
+    };
+    let (client, _socket) = tokio::join!(
+        crate::t3::Client::connect(&server.origin, server.issuer(), server.running()),
+        accept
+    );
+    let client = client.unwrap();
+    send(pid, rustix::process::Signal::KILL);
+    server.ended().await;
+    tokio::select! {
+        _ = listener.accept() => panic!("connected after T3 ended"),
+        outcome = client.http.get("/api/test") => assert!(outcome.is_err()),
+    }
+    tokio::select! {
+        _ = listener.accept() => panic!("reconnected after T3 ended"),
+        outcome = client.http.orchestration() => assert!(outcome.is_err()),
+    }
 }

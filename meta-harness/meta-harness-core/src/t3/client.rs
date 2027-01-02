@@ -170,8 +170,9 @@ impl Client {
     pub async fn connect(
         origin: &str,
         issue: impl Fn() -> BoxFuture<'static, Result<String, String>> + Send + Sync + 'static,
+        running: impl Fn() -> bool + Send + Sync + 'static,
     ) -> Result<Self, String> {
-        let http = Arc::new(Http::new(origin, Arc::new(issue))?);
+        let http = Arc::new(Http::new(origin, Arc::new(issue), running)?);
         let socket = http.orchestration().await?;
         let link: Link = Arc::default();
         let served = install(&link, socket);

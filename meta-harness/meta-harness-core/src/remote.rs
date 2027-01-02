@@ -143,29 +143,61 @@ impl Endpoint {
             Self::Fixed { url, token } => Ok((url.clone(), token.clone())),
             Self::File(path) => {
                 let file = path.clone();
-                let read = tokio::task::spawn_blocking(move || std::fs::read_to_string(file))
+                tokio::task::spawn_blocking(move || local_connection(&file, reconnecting))
                     .await
-                    .map_err(|_| "Could not read the Meta-Harness connection file.")?;
-                let text = read.map_err(|error| {
-                    if error.kind() != std::io::ErrorKind::NotFound {
-                        return format!("Could not read {}: {error}", path.display());
-                    }
-                    if reconnecting {
-                        return "Could not reach Meta-Harness while its connection file is missing.".to_owned();
-                    }
-                    format!(
-                        "Meta-Harness is not running: {} is missing. {START} {SERVICE_LOG}",
-                        path.display()
-                    )
-                })?;
-                let value: Value = serde_json::from_str(&text)
-                    .map_err(|e| format!("{} is damaged: {e}", path.display()))?;
-                match (value["url"].as_str(), value["token"].as_str()) {
-                    (Some(url), Some(token)) => Ok((url.to_owned(), token.to_owned())),
-                    _ => Err(format!("{} names no address and token.", path.display())),
-                }
+                    .map_err(|_| "Could not read the Meta-Harness connection file.")?
             }
         }
+    }
+}
+
+fn local_connection(path: &Path, reconnecting: bool) -> Result<(String, String), String> {
+    use std::fs::{File, TryLockError};
+    use std::io::ErrorKind;
+
+    let read = std::fs::read_to_string(path);
+    let lock = path.with_file_name("service.lock");
+    let held = match File::open(&lock) {
+        Ok(file) => match file.try_lock_shared() {
+            Ok(()) => false,
+            Err(TryLockError::WouldBlock) => true,
+            Err(TryLockError::Error(e)) => {
+                return Err(format!("Could not check {}: {e}", lock.display()));
+            }
+        },
+        Err(e) if e.kind() == ErrorKind::NotFound => false,
+        Err(e) => return Err(format!("Could not open {}: {e}", lock.display())),
+    };
+    let waiting = "Could not reach Meta-Harness while its connection is changing.";
+    if !held {
+        return Err(if reconnecting {
+            waiting.to_owned()
+        } else {
+            format!(
+                "Meta-Harness is not running: {} is not held. {START} {SERVICE_LOG}",
+                lock.display()
+            )
+        });
+    }
+    let text = read.map_err(|error| {
+        if error.kind() == ErrorKind::NotFound {
+            waiting.to_owned()
+        } else {
+            format!("Could not read {}: {error}", path.display())
+        }
+    })?;
+    let value: Value =
+        serde_json::from_str(&text).map_err(|e| format!("{} is damaged: {e}", path.display()))?;
+    let pid = value["pid"]
+        .as_u64()
+        .and_then(|pid| u32::try_from(pid).ok())
+        .ok_or(waiting)?;
+    if crate::platform::process(pid)?.is_none() {
+        return Err(waiting.to_owned());
+    }
+    match (value["url"].as_str(), value["token"].as_str()) {
+        (Some(url), Some(token)) => Ok((url.to_owned(), token.to_owned())),
+        _ => Err(format!("{} names no address and token.", path.display())),
     }
 }
 
@@ -369,15 +401,6 @@ impl Host {
             ],
         )?;
         let socket = dial(&url, request).await?.map_err(|e| match e {
-            tokio_tungstenite::tungstenite::Error::Io(io)
-                if io.kind() == std::io::ErrorKind::ConnectionRefused
-                    && !reconnecting
-                    && matches!(self.inner.endpoint, Endpoint::File(_)) =>
-            {
-                format!(
-                    "Meta-Harness is not running: nothing answers at {url}. {START} {SERVICE_LOG}"
-                )
-            }
             tokio_tungstenite::tungstenite::Error::Http(response)
                 if response.status() == StatusCode::UPGRADE_REQUIRED =>
             {

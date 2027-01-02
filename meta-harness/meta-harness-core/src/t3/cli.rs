@@ -1,32 +1,15 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use serde_json::Value;
 use tokio::process::Command;
 
 use super::server::QUIET_ENV;
 use crate::asked::{answered, asked, start};
-use crate::hosts::Access;
 use crate::util::TIMEOUT;
 
 const FIRST_RUN: Duration = Duration::from_secs(60);
 const MIGRATION: Duration = Duration::from_secs(240);
 const OUTPUT: u64 = 16 * 1024 * 1024;
-
-fn scopes(access: Access) -> &'static [&'static str] {
-    match access {
-        Access::ReadOnly => &["orchestration:read"],
-        Access::FullAccess => &[
-            "orchestration:read",
-            "orchestration:operate",
-            "settings:write",
-            "source-control:write",
-        ],
-        Access::ApprovalRequired | Access::AutoAcceptEdits | Access::Auto => {
-            &["orchestration:read", "orchestration:operate"]
-        }
-    }
-}
 
 #[derive(Clone)]
 pub(crate) struct Verified {
@@ -189,36 +172,9 @@ impl Cli {
         .map(|token| token.trim().to_owned())
     }
 
-    pub(crate) async fn pairing_code(&self, access: Access) -> Result<String, String> {
-        let mut args = vec![
-            "auth",
-            "pairing",
-            "create",
-            "--json",
-            "--ttl",
-            "5m",
-            "--label",
-            LINK_PAIRING_LABEL,
-        ];
-        for scope in scopes(access) {
-            args.extend(["--scope", scope]);
-        }
-        let text = self.run("issue a pairing code", &args).await?;
-        serde_json::from_str::<Value>(&text)
-            .ok()
-            .and_then(|value| value["credential"].as_str().map(str::to_owned))
-            .ok_or_else(|| "T3 issued no pairing code.".to_owned())
-    }
-
     pub(crate) async fn pairing_codes(&self) -> Result<Vec<PairingCode>, String> {
         self.list("pairing codes", &["auth", "pairing", "list", "--json"])
             .await
-    }
-
-    pub(crate) async fn revoke_pairing_code(&self, id: &str) -> Result<(), String> {
-        self.run("revoke a pairing code", &["auth", "pairing", "revoke", id])
-            .await
-            .map(drop)
     }
 
     pub(crate) async fn links(&self) -> Result<Vec<Linked>, String> {
@@ -233,14 +189,17 @@ impl Cli {
         access: &str,
         label: &str,
     ) -> Result<(), String> {
-        self.run_with_input(
+        let outcome = self.run_with_input(
             "link the environment",
             &["environment", "link", "--from", "-", "--access", access],
             &format!("{url} {code}\n"),
             &[("T3CODE_ENVIRONMENT_LABEL", label)],
         )
-        .await
-        .map(drop)
+        .await.map_err(|_| "T3 could not link the environment. Check the address and request a new invitation.")?;
+        if outcome.contains(": already linked as ") {
+            return Err("T3 kept an existing link. Remove it before linking again.".to_owned());
+        }
+        Ok(())
     }
 
     pub(crate) async fn unlink(&self, environment_id: &str) -> Result<(), String> {
