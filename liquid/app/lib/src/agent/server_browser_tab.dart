@@ -443,6 +443,9 @@ class _ServerPageViewState() extends State<ServerPageView> with Owns {
   @override
   void initState() {
     super.initState();
+    listen(_view, () {
+      if (_view.control?.dialog == null) _shownDialog = null;
+    });
     if (defaultTargetPlatform == .linux) {
       _letters = FirstLetters(focus: _focus, onText: _text);
     }
