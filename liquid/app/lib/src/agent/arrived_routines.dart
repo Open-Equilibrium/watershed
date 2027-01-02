@@ -218,6 +218,7 @@ class _PausedRoutinesState() extends State<PausedRoutines> {
           if (hosted != null)
             _Rows(
               routines: all,
+              zone: _state.scheduledTasks.zoneOf(hosted.host),
               host: _state.hostNameOf(hosted.address),
               onStart: startable
                   ? (arrived) => unawaited(_start(hosted, [arrived]))
@@ -327,6 +328,7 @@ class const _GoOnWithout({
 class const _Rows({
   required final List<BridgeArrivedRoutine> routines,
   required final String host,
+  required final String? zone,
   required final ValueChanged<BridgeArrivedRoutine>? onStart,
 }) extends StatefulWidget {
   @override
@@ -358,7 +360,7 @@ class _RowsState() extends State<_Rows> {
             children: [
               OneLine(title, const TextStyle(height: 1.2)),
               OneLine(
-                '${scheduleLabel(arrived.routine.schedule)}${_state(arrived)}',
+                '${scheduleLabel(arrived.routine.schedule, widget.zone)}${_state(arrived)}',
                 TextStyle(
                   fontSize: WsMetrics.fsCaption,
                   fontWeight: WsMetrics.fwRegular,
@@ -559,6 +561,7 @@ class _ArrivedRoutinesDialogState()
           _ArrivedRoutine(
             key: ValueKey(arrived.routine.identity),
             arrived: arrived,
+            zone: widget.state.scheduledTasks.zoneOf(_review.hosted.host),
             host: host,
             model: switch (arrived.model) {
               final model? => modelNameOf(
@@ -591,6 +594,7 @@ class const _ArrivedRoutine({
   super.key,
   required final BridgeArrivedRoutine arrived,
   required final String host,
+  required final String? zone,
   required final String model,
   required final bool restricted,
   required final bool changed,
@@ -598,7 +602,7 @@ class const _ArrivedRoutine({
   required final ValueChanged<bool>? onChoose,
 }) extends StatelessWidget {
   String get _when =>
-      '${scheduleLabel(arrived.routine.schedule)} · '
+      '${scheduleLabel(arrived.routine.schedule, zone)} · '
       '${arrived.proposed
           ? 'not on $host yet'
           : arrived.routine.enabled
