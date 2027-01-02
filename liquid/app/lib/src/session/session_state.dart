@@ -523,9 +523,9 @@ class SessionState {
     ];
   }
 
-  void dismissNotice() {
+  void dismissNotice({bool faded = false}) {
     workspaceRestore.value = null;
-    notice.value = _unread.lastOrNull;
+    notice.value = faded ? null : _unread.lastOrNull;
   }
 
   void addCitation(AssistantCitation cite) => lastCitation.value = cite;
