@@ -889,3 +889,23 @@ fn repeating_a_misfit_reuses_its_text() {
     desk.aim(&table, file);
     assert_eq!(desk.check().sheets[0].changed, 0);
 }
+
+#[test]
+fn adding_a_link_keeps_the_known_namesake() {
+    let (mut desk, table) = invoices();
+    let customers = table_in_area(&mut desk.w, &desk.area.clone(), "Clients");
+    let name = desk.field(&customers, "Name");
+    let client = field(&mut desk.w, &table, "Client", FieldKind::Link);
+    set_field_link(&mut desk.w, &table, &client, &customers);
+    let [first, other] = ["Lopez", "Maier"]
+        .map(|it| filled_row(&mut desk.w, &customers, &name, Cell::Text(it.into())));
+    desk.aim(&table, "No.,Client\nINV-201,Lopez\n");
+    desk.import();
+    filled_row(&mut desk.w, &customers, &name, Cell::Text("Lopez".into()));
+    desk.aim(&table, "No.,Client\nINV-201,\"Lopez, Maier\"\n");
+    desk.import();
+    assert_eq!(
+        desk.column_of(&table, "Client")[0],
+        Some(Cell::Links(vec![first, other]))
+    );
+}

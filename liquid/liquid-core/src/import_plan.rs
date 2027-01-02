@@ -397,6 +397,31 @@ impl<S: Store> Workspace<S> {
                 } else {
                     self.fit((&mut planned, &links.names), given, &orders, region)?
                 };
+                let fit = match (
+                    fit,
+                    linked,
+                    stored(row).and_then(|it| it.cell(&planned.field.id)),
+                ) {
+                    (Fit::Rows(rows), Some(names), Some(Cell::Links(held))) => {
+                        let found = rows.into_iter().flat_map(|link| {
+                            if let Linked::Several(name) = &link {
+                                let candidates = names.find(name);
+                                let kept: Vec<_> = held
+                                    .iter()
+                                    .filter(|id| candidates.contains(id))
+                                    .cloned()
+                                    .map(Linked::Row)
+                                    .collect();
+                                if !kept.is_empty() {
+                                    return kept;
+                                }
+                            }
+                            vec![link]
+                        });
+                        Fit::Rows(found.collect())
+                    }
+                    (fit, _, _) => fit,
+                };
                 fitted.push((row, fit));
             }
             check.misfit = misfit(&fitted, column, &planned.field, &links.names);
