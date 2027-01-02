@@ -237,6 +237,12 @@ pub(crate) struct Course {
     pub(crate) groups: Option<Rc<crate::shared_start::Groups>>,
 }
 
+impl Course {
+    fn first(&self) -> Option<&ActionId> {
+        self.run.as_ref().or(self.scheduled.as_ref())
+    }
+}
+
 pub(crate) struct Run<'a> {
     automation: &'a Automation,
     table: BlockId,
@@ -265,7 +271,7 @@ impl<'a> Run<'a> {
         course: &Course,
     ) -> Self {
         let earlier = automation.last.clone().filter(|last| last.run.is_some());
-        let earlier = earlier.filter(|last| last.run == course.run);
+        let earlier = earlier.filter(|last| last.run.as_ref() == course.first());
         Self {
             automation,
             table,
@@ -1707,12 +1713,7 @@ impl<S: Store> Workspace<S> {
             Given::Worker(assigned) => assigned.id.clone(),
             _ => ActionId::new()?,
         };
-        let first = course
-            .run
-            .as_ref()
-            .or(course.scheduled.as_ref())
-            .unwrap_or(&id)
-            .clone();
+        let first = course.first().unwrap_or(&id).clone();
         let mut refused = None;
         let mut idle = false;
         let mut course = course.clone();
@@ -1823,6 +1824,7 @@ impl<S: Store> Workspace<S> {
         } = run;
         let (table, row) = (table.clone(), *row);
         let role = Permission::Role(automation.role.clone());
+        let mut set = false;
         for at in part {
             let step = &automation.setup.steps[at];
             let triggering = if matches!(automation.setup.trigger, Some(Trigger::TimeComes(..))) {
@@ -1861,11 +1863,18 @@ impl<S: Store> Workspace<S> {
                 });
                 continue;
             }
+            match step.act {
+                Step::Set { .. } | Step::Change { .. } if !set => {
+                    last.set += 1;
+                    set = true;
+                }
+                Step::AddRow { .. } => last.added += 1,
+                _ => {}
+            }
             match &step.act {
                 Step::Set { field, value } => {
                     self.write_set_cell(&table, row, field, value, false)?;
                     open.retain(|open| open != field);
-                    last.set += 1;
                     touched.push(Document::Table(table.clone()));
                     changed.push(Changed::Table(table.clone()));
                     let set = Mutation::SetCell {
@@ -1883,7 +1892,6 @@ impl<S: Store> Workspace<S> {
                         remove: remove.clone(),
                     };
                     self.write_change_values(&table, row, &change, false)?;
-                    last.set += 1;
                     touched.push(Document::Table(table.clone()));
                     changed.push(Changed::Table(table.clone()));
                 }
@@ -1906,7 +1914,6 @@ impl<S: Store> Workspace<S> {
                     if copied {
                         self.keep_origin((&table, row), (to, &added))?;
                     }
-                    last.added += 1;
                     touched.push(Document::Table(to.clone()));
                     changed.push(Changed::Table(to.clone()));
                     let add = Mutation::AddRow {

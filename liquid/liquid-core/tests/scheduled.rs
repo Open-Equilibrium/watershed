@@ -85,7 +85,11 @@ fn one_history_entry_per_scheduled_run_keeps_row_authors_and_reverts_together() 
     it.add(at(HOUR));
     it.add(at(2 * HOUR));
     assert_eq!(it.runs(HOUR + 1), 2);
+    it.w = Workspace::open(it.w.into_store()).unwrap();
+    let added = |w: &mut Workspace| w.automations().unwrap().remove(0).last.unwrap().added;
+    assert_eq!(added(&mut it.w), 2);
     assert_eq!(it.runs(2 * HOUR + 1), 3);
+    assert_eq!(added(&mut it.w), 1);
     it.w = Workspace::open(it.w.into_store()).unwrap();
     let history = entries(&mut it.w);
     assert_eq!(history[0].actions.len(), 1);
