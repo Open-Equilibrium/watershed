@@ -1,11 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 use crate::database::{Database, ID_BYTES};
-use crate::database_query::{QueryRow, is_formula};
+use crate::database_query::{Match, QueryRow, fulfils, is_formula};
 use crate::mean::mean;
 use crate::{
-    Cell, Failure, Field, FieldId, FieldKind, Formula, Operand, Reference, Resolve, Value,
-    calculation,
+    Failure, Field, FieldId, FieldKind, Formula, Operand, Reference, Resolve, Value, calculation,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -101,16 +100,19 @@ fn summary<R: QueryRow>(rows: &[R], field: Option<&Field>, total: &Total) -> Val
     let numbers = rows.iter().filter_map(|row| row.number(&field?.id));
     let n = match total {
         Total::Count => rows.len() as f64,
-        Total::Empty | Total::Filled => rows
-            .iter()
-            .filter(|row| {
-                let empty = field.is_none_or(|field| match row.stored(&field.id) {
-                    Some(cell) => matches!(cell, Cell::Empty),
-                    None => matches!(row.computed(&field.id), None | Some(Value::Blank)),
-                });
-                empty == matches!(total, Total::Empty)
-            })
-            .count() as f64,
+        Total::Empty | Total::Filled => {
+            let wanted = match total {
+                Total::Empty => Match::Empty,
+                _ => Match::NotEmpty,
+            };
+            rows.iter()
+                .filter(|row| {
+                    field.map_or(*total == Total::Empty, |field| {
+                        fulfils(*row, &field.id, &wanted, None)
+                    })
+                })
+                .count() as f64
+        }
         _ if numbers.clone().next().is_none() => return Value::Blank,
         Total::Sum => numbers.sum(),
         Total::Average => mean(numbers),

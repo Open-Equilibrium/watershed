@@ -563,7 +563,23 @@ impl<S: Store> Workspace<S> {
                                 Some((total.field.clone(), value(pick, &total.field)?))
                             })
                             .collect(),
-                        computed: Vec::new(),
+                        computed: totals
+                            .iter()
+                            .filter_map(|total| {
+                                let (table, row) = pick;
+                                let member = &plan.members[table];
+                                if member.withholds(&total.field) {
+                                    return None;
+                                }
+                                let native = member.native(&total.field)?;
+                                let error @ Value::Error(_) =
+                                    valued.get(&table)?[row].computed(native)?
+                                else {
+                                    return None;
+                                };
+                                Some((total.field.clone(), error.clone()))
+                            })
+                            .collect(),
                         links: Vec::new(),
                         marks: Vec::new(),
                         outside: None,

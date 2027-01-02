@@ -518,3 +518,28 @@ fn untouched_checkboxes_are_false_in_rows_and_ranges() {
     assert_eq!(page.rows[0].computed, [(due, Value::Bool(true))]);
     assert_eq!(page.totals[0].1, Value::Number(1.));
 }
+
+#[test]
+fn footer_emptiness_agrees_with_formula_filters() {
+    use liquid_core::{FieldTotal, Total, Value};
+    let (mut w, t) = sheet();
+    let n = field(&mut w, &t, "Number", Kind::Number);
+    let f = field(&mut w, &t, "Result", Kind::Formula);
+    set_formula(&mut w, &t, &f, &format!(r#"IF({{{n}}}<0,"",1/{{{n}}})"#));
+    for x in [-1., 0., 1.] {
+        filled_row(&mut w, &t, &n, Number(x));
+    }
+    for (total, wanted) in [
+        (Total::Empty, Match::Empty),
+        (Total::Filled, Match::NotEmpty),
+    ] {
+        let mut q = all();
+        q.totals.push(FieldTotal {
+            field: f.clone(),
+            total,
+        });
+        assert_eq!(w.rows(&t, &q).unwrap().totals[0].1, Value::Number(1.));
+        q.within.push(filter(&f, wanted));
+        assert_eq!(w.rows(&t, &q).unwrap().count, 1);
+    }
+}

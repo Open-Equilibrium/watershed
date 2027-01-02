@@ -945,3 +945,22 @@ fn an_unknown_sort_direction_is_refused() {
         assert_ne!(first(&mut desk, "Cost:desc").unwrap(), lowest);
     }
 }
+
+#[test]
+fn joined_footers_exclude_formula_errors_from_empty_and_filled() {
+    let mut desk = Desk::new();
+    for table in [&desk.tickets.id, &desk.requests.id] {
+        let f = field(&mut desk.w, table, "Result", FieldKind::Formula);
+        set_formula(&mut desk.w, table, &f, "1/0");
+    }
+    let field = desk.column("Result").field.id;
+    let mut query = all();
+    for total in [Total::Empty, Total::Filled] {
+        query.totals = vec![FieldTotal {
+            field: field.clone(),
+            total,
+        }];
+        let rows = desk.rows(&Permission::Owner, &query);
+        assert_eq!(rows.totals[0].1, liquid_core::Value::Number(0.));
+    }
+}
