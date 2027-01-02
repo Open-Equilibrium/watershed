@@ -41,12 +41,12 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
             install_files(&old, &prefix, "win32-x64", &[]).unwrap();
         }
         let home = root.join("home");
-        let manager = if outcome == "fresh prefix" {
-            login::Manager::task_scheduler(&root, || Ok(None))
-        } else {
-            let plan = login::Plan::new(installation.launcher(), home.clone(), |_| None).unwrap();
-            login::Manager::existing_task(&root, &plan)
-        };
+        let plan = login::Plan::new(installation.launcher(), home.clone(), |name| {
+            std::env::var(name).ok()
+        })
+        .unwrap();
+        let (manager, register) =
+            login::Manager::simulated_task(&root, (outcome != "fresh prefix").then_some(&plan));
         let saved = std::fs::read(&manager.file).ok();
         let current = || installation.state().unwrap().unwrap_or_default().current;
         let bundle = download(&root, "2.0.0", "win32-x64");
@@ -57,7 +57,7 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
             "win32-x64",
             true,
             || Ok(vec![home.clone()]),
-            |launcher| manager.task_at(launcher),
+            |launcher| manager.locked_task_at(launcher),
             |program, args, _| match args[0] {
                 "/End" if outcome != "fresh prefix" => Ok(true),
                 "service" => {
@@ -94,6 +94,11 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
                                 );
                             }
                             steps.push(step.args[0].clone());
+                            match step.args[0].as_str() {
+                                "/Create" => register(Some(&plan)),
+                                "/Delete" => register(None),
+                                _ => {}
+                            }
                             if step.args[0] == "/Run" {
                                 let launchers = ["meta", "liq"];
                                 let launchers =
@@ -241,9 +246,9 @@ fn windows_never_stops_or_restarts_a_task_for_another_prefix() {
             || Ok(vec![]),
             |path| {
                 if changed && !ended.get() {
-                    own.task_at(path)
+                    own.locked_task_at(path)
                 } else {
-                    other_task.task_at(path)
+                    other_task.locked_task_at(path)
                 }
             },
             |_, args, _| match args[0] {
@@ -319,7 +324,7 @@ fn windows_reinstalls_after_an_interrupted_uninstall_or_first_publication() {
             "win32-x64",
             service,
             || Ok(vec![]),
-            |_| Ok(registered.then(|| task(true))),
+            |_| Ok((None, registered.then(|| task(true)))),
             |program, args, _| {
                 assert!(!registered);
                 assert_eq!(program, launcher);
@@ -367,7 +372,7 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
                 "win32-x64",
                 service,
                 || Ok(vec![]),
-                |_| query.clone(),
+                |_| query.clone().map(|task| (None, task)),
                 |_, args, _| panic!("unverified task: {args:?}"),
             );
             let reason = if query.is_ok() {

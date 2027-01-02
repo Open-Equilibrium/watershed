@@ -199,6 +199,7 @@ pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
         .and_then(Path::parent)
         .map(Path::to_path_buf)
         .ok_or("meta install runs from the bin folder of an unpacked download.")?;
+    let manager = login::Manager::current()?;
     install_with(
         &bundle,
         &prefix,
@@ -207,11 +208,11 @@ pub(crate) fn install_download(args: &[&str]) -> Result<(), String> {
         || {
             installation_homes(
                 default_home()?,
-                &login::Manager::current()?,
+                &manager,
                 &Installation::at(&prefix).launcher(),
             )
         },
-        |launcher| login::Manager::current()?.task_at(launcher),
+        |launcher| manager.locked_task_at(launcher),
         |program, args, quiet| {
             let mut command = std::process::Command::new(program);
             command.args(args);
@@ -270,23 +271,24 @@ fn install_with(
     platform: &str,
     service: bool,
     homes: impl Fn() -> Result<Vec<PathBuf>, String>,
-    task: impl Fn(&Path) -> Result<Option<login::Task>, String>,
+    task: impl Fn(&Path) -> Result<login::TaskSnapshot, String>,
     mut run: impl FnMut(&Path, &[&str], bool) -> std::io::Result<bool>,
 ) -> Result<(), String> {
     let mut prepared = prepare(bundle, prefix, platform, &homes)?;
     let installation = Installation::at(prefix);
     let before = installation.state()?;
     let query = || task(&installation.launcher());
-    let previous = if platform == "win32-x64" {
+    let (task_lock, previous) = if platform == "win32-x64" {
         query()?
     } else {
-        None
+        (None, None)
     };
     if previous.is_some() {
         prepared.check_task_programs()?;
     }
     let restart = |old: &login::Task, run: &mut _| {
-        let current = query()?.ok_or("The previous login task is missing.")?;
+        let (_lock, current) = query()?;
+        let current = current.ok_or("The previous login task is missing.")?;
         if old.arguments != current.arguments {
             return Err("The previous login task changed.".to_owned());
         }
@@ -307,6 +309,7 @@ fn install_with(
     let ended = previous.as_ref().filter(|task| {
         task.active && run(schtasks, &["/End", "/TN", "Meta-Harness"], true).unwrap_or(false)
     });
+    drop(task_lock);
     let replaced = before.as_ref().map(|state| state.current.as_str());
     let staged = replaced.filter(|current| service && !current.is_empty());
     let installed = if staged.is_some() {
@@ -599,9 +602,9 @@ mod tests {
         }
     }
 
-    fn running_task() -> impl Fn(&Path) -> Result<Option<login::Task>, String> {
+    fn running_task() -> impl Fn(&Path) -> Result<login::TaskSnapshot, String> {
         let active = std::cell::Cell::new(true);
-        move |_| Ok(Some(task(active.replace(false))))
+        move |_| Ok((None, Some(task(active.replace(false)))))
     }
 
     fn program(folder: &Path, name: &str) -> PathBuf {
@@ -1161,7 +1164,7 @@ mod tests {
                     if changed == "task" && ended.get() {
                         live.arguments.push_str(" --home elsewhere");
                     }
-                    Ok(Some(live))
+                    Ok((None, Some(live)))
                 },
                 |_, args, _| match args[0] {
                     "/End" => {
@@ -1221,7 +1224,7 @@ mod tests {
                 "win32-x64",
                 service,
                 || Ok(homes.to_vec()),
-                |_| Ok(Some(task(active.get()))),
+                |_| Ok((None, Some(task(active.get())))),
                 run,
             );
             (result, ran)

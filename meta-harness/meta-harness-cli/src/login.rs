@@ -153,6 +153,8 @@ pub struct Task {
     pub active: bool,
 }
 
+pub type TaskSnapshot = (Option<std::fs::File>, Option<Task>);
+
 type TaskQuery = Box<dyn Fn() -> Result<Option<Task>, String> + Send + Sync>;
 
 pub struct Manager {
@@ -252,34 +254,40 @@ impl Manager {
             start: std::iter::once(end()).chain(create(&next)).collect(),
             stop: vec![end(), delete()],
             stop_without_file: None,
-            restore: vec![delete()],
+            restore: Vec::new(),
             restart: create(&file),
             next: Some(next),
             file,
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn existing_task(local: &Path, plan: &Plan) -> Self {
-        let task = Task {
-            arguments: task_arguments(plan),
-            active: true,
-        };
-        let manager = Self::task_scheduler(local, move || Ok(Some(task.clone())));
-        crate::testing::put(&manager.file, manager.encode(&task_of(plan)));
-        manager
+    fn hold_task(&self) -> Result<Option<std::fs::File>, String> {
+        if self.task.is_none() {
+            return Ok(None);
+        }
+        let path = self.file.with_extension("lock");
+        let failed = |e| format!("Could not lock the login task at {}: {e}", path.display());
+        std::fs::create_dir_all(path.parent().expect("a task has a folder")).map_err(failed)?;
+        let mut options = std::fs::File::options();
+        options.create(true).truncate(false).write(true);
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 3);
+        let lock = options.open(&path).map_err(failed)?;
+        lock.try_lock().map_err(|e| failed(e.into()))?;
+        Ok(Some(lock))
     }
 
-    pub fn task_at(&self, launcher: &Path) -> Result<Option<Task>, String> {
+    pub fn locked_task_at(&self, launcher: &Path) -> Result<TaskSnapshot, String> {
         let Some(query) = &self.task else {
-            return Ok(None);
+            return Ok((None, None));
         };
+        let lock = self.hold_task()?;
         let live = query()?;
         if let Some(task) = &live {
             let program = self.checked_task(Some(&task.arguments))?.ok_or(MISMATCH)?;
             check_launcher(launcher, &program)?;
         }
-        Ok(live)
+        Ok((lock, live))
     }
 
     pub fn launcher(
@@ -425,7 +433,8 @@ impl Manager {
         take_back: impl FnOnce() -> Result<(), String>,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<(), String> {
-        let existing = self.task_at(&plan.program)?.is_some();
+        let (_lock, registered) = self.locked_task_at(&plan.program)?;
+        let existing = registered.is_some();
         if meta_harness_launcher::home_in_use(&plan.home)? {
             let same = self
                 .recorded_home(&plan.program)?
@@ -462,6 +471,12 @@ impl Manager {
         let untouched = activated.is_err();
         let mut enabled = false;
         let started = activated.and_then(|()| {
+            if let Some(query) = &self.task {
+                verify_task(
+                    query,
+                    registered.as_ref().map(|task| task.arguments.as_str()),
+                )?;
+            }
             run_all(start, &mut |step| {
                 run(step)?;
                 enabled |= step.args == ENABLE_UNIT;
@@ -474,10 +489,27 @@ impl Manager {
             }
             return Ok(());
         };
-        if !untouched {
-            if self.task.is_some() {
-                let _ = run(&self.stop[0]);
+        if let Some(query) = &self.task {
+            if !untouched {
+                let new = task_arguments(plan);
+                let stopped = verify_task(query, Some(&new)).map(|()| {
+                    let _ = run(&self.stop[0]);
+                });
+                if let Err(kept) = take_back() {
+                    error = format!("{error}. {kept}");
+                }
+                if let Err(failure) = stopped
+                    .and_then(|()| self.restore_task(query, &new, registered.as_ref(), &mut run))
+                {
+                    return Err(format!(
+                        "{error}. Could not restore the previous login task: {failure}"
+                    ));
+                }
             }
+            let _ = self.settle_next();
+            return Err(error);
+        }
+        if !untouched {
             if enabled
                 && previous.is_none()
                 && let Err(failure) = run(&self.stop[0])
@@ -488,12 +520,11 @@ impl Manager {
                 error = format!("{error}. {kept}");
             }
         }
-        let restored = match (&self.next, &previous) {
-            (Some(_), _) => Ok(()),
-            (None, Some(bytes)) => write_record(&self.file, bytes),
-            (None, None) => ignore_missing(std::fs::remove_file(&self.file)),
+        let restored = match &previous {
+            Some(bytes) => write_record(&self.file, bytes),
+            None => ignore_missing(std::fs::remove_file(&self.file)),
         };
-        let failed = match restored {
+        Err(match restored {
             Ok(()) if untouched => error,
             Ok(()) => {
                 let mut message = error;
@@ -504,8 +535,7 @@ impl Manager {
                 {
                     message = format!("{message}. {failure}");
                 }
-                if !fresh_task
-                    && previous.is_some()
+                if previous.is_some()
                     && let Err(failure) = run_all(&self.restart, &mut run)
                 {
                     message =
@@ -517,9 +547,28 @@ impl Manager {
                 "{error}. The previous service file could not be restored: {e} ({})",
                 self.file.display()
             ),
-        };
-        let _ = self.settle_next();
-        Err(failed)
+        })
+    }
+
+    fn restore_task(
+        &self,
+        query: &TaskQuery,
+        new: &str,
+        old: Option<&Task>,
+        run: &mut impl FnMut(&Step) -> Result<(), String>,
+    ) -> Result<(), String> {
+        verify_task(query, Some(new))?;
+        run(&self.stop[1])?;
+        if let Some(old) = old {
+            if self.read_file(&self.file)? != Some(self.encode(&task_xml(&old.arguments))) {
+                return Err("The saved login task changed.".to_owned());
+            }
+            verify_task(query, None)?;
+            run(&self.restart[0])?;
+            verify_task(query, Some(&old.arguments))?;
+            run(&self.restart[1])?;
+        }
+        Ok(())
     }
 
     fn settle_next(&self) -> Result<(), String> {
@@ -575,6 +624,7 @@ impl Manager {
         launcher: impl Fn() -> Result<PathBuf, String>,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<Vec<String>, String> {
+        let _lock = self.hold_task()?;
         self.settle_next()?;
         let live = self.task.as_ref().map(|query| query()).transpose()?;
         let program = match &live {
@@ -595,6 +645,9 @@ impl Manager {
         };
         let mut failures = Vec::new();
         for step in stop {
+            if let (Some(query), Some(Some(task))) = (&self.task, &live) {
+                verify_task(query, Some(&task.arguments))?;
+            }
             let Err(failure) = run(step) else { continue };
             if let Some(query) = &self.task
                 && step.args[0] == "/Delete"
@@ -742,6 +795,13 @@ fn plist_of(plan: &Plan) -> String {
 </plist>
 "#
     )
+}
+
+fn verify_task(query: &TaskQuery, expected: Option<&str>) -> Result<(), String> {
+    if query()?.as_ref().map(|task| task.arguments.as_str()) != expected {
+        return Err("The login task changed. It was left alone.".to_owned());
+    }
+    Ok(())
 }
 
 fn check_launcher(launcher: &Path, program: &Path) -> Result<(), String> {
