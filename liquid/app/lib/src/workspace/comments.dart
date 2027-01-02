@@ -94,7 +94,7 @@ class PageComments(
       open > 0 ||
       showsResolved ||
       _writtenIn != null ||
-      (closed ? resolved > 0 : _entered || _started);
+      (closed ? resolved > 0 : _question != null || _entered || _started);
 
   bool get _started => state.commentDrafts.containsKey(_draft);
   String get _draft => 'page $page';
