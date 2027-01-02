@@ -448,7 +448,11 @@ fn a_reading_goes_on_until_its_stop_or_a_later_one_whichever_comes_first() {
 
 #[test]
 fn a_list_waits_for_a_lost_connection_and_tells_a_real_failure_once() {
-    let mut answers = vec!["No such command.", "Meta-Harness is not running."];
+    let mut answers = vec![
+        "No such command.",
+        "T3 is reconnecting; try again",
+        "Meta-Harness is not running.",
+    ];
     let mut open = || std::future::ready(Err(answers.pop().unwrap().to_owned()));
     let mut told = Vec::new();
     paused_runtime().block_on(async {

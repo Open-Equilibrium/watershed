@@ -931,6 +931,8 @@ class const ThreadRightPanel({
         final address = thread.address;
         return FilesPanel(
           key: ObjectKey(panels.files),
+          changes: thread.fileChanges,
+          root: thread.root,
           changedBy: (path) {
             final agent = state.agents.hostedOf(thread);
             if (agent == null) return null;
