@@ -823,7 +823,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn get(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, None)?;
         let row = RowId::stored(text_of(request, "id")?);
         self.workspace.table_doc(table)?;
         let original = self
@@ -844,7 +844,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn list(&mut self, table: &BlockId, request: &Value, owned: bool) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, None)?;
         let hidden = self.hidden(table, &database)?;
         let filters = filters_of(&database, &hidden, request.get("filter"))?;
         let sorts = sorts_of(&database, &hidden, request.get("sort"))?;
@@ -920,7 +920,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn insert(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, request.get("values"))?;
         let cells = self.given(table, &database, request)?;
         let row = match self.mutate(Mutation::AddRow {
             block: table.clone(),
@@ -935,7 +935,7 @@ impl<S: Store> Access<'_, S> {
     }
 
     fn update(&mut self, table: &BlockId, request: &Value) -> Result<Value, Error> {
-        let database = self.database(table)?;
+        let database = self.database(table, request.get("values"))?;
         let row = RowId::stored(text_of(request, "id")?);
         let cells = self.given(table, &database, request)?;
         self.set_cells(table, &row, cells)?;
@@ -1018,8 +1018,40 @@ impl<S: Store> Access<'_, S> {
         Ok(self.workspace.gate(self.permission, mutation)? == Gate::Propose)
     }
 
-    fn database(&mut self, table: &BlockId) -> Result<Database, Error> {
-        self.workspace.database(table)?.ok_or(Error::NotFound)
+    fn database(&mut self, table: &BlockId, writes: Option<&Value>) -> Result<Database, Error> {
+        let mut database = self.workspace.database(table)?.ok_or(Error::NotFound)?;
+        let mut seen = HashSet::new();
+        let duplicates: HashSet<_> = database
+            .fields
+            .iter()
+            .filter(|field| {
+                !seen.insert(&field.name)
+                    && writes.is_none_or(|values| values.get(&field.name).is_some())
+            })
+            .map(|field| field.name.clone())
+            .collect();
+        if duplicates.is_empty() {
+            return Ok(database);
+        }
+        let marked = if self.owned.iter().any(|(id, _)| id == table) {
+            crate::database::from_app(self.workspace.table_doc(table)?, table)?
+        } else {
+            HashSet::new()
+        };
+        for name in duplicates {
+            let mut matching = database
+                .fields
+                .iter()
+                .filter(|f| f.name == name && marked.contains(&f.id));
+            if matching.next().is_some() && matching.next().is_none() {
+                database
+                    .fields
+                    .retain(|f| f.name != name || marked.contains(&f.id));
+            } else {
+                return Err(Error::App(format!("more than one field is named {name}")));
+            }
+        }
+        Ok(database)
     }
 }
 

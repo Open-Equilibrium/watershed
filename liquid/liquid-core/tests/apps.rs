@@ -138,6 +138,61 @@ fn typed_actions_are_atomic_and_undoable() {
 }
 
 #[test]
+fn an_app_keeps_its_own_name_field_when_another_is_added() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let other = field(&mut w, &habits, "name", FieldKind::Text);
+    w.run_action(
+        &page,
+        &app,
+        &owner_call(),
+        "addHabit",
+        json!({"name":"Walk"}),
+    )
+    .unwrap();
+    assert_eq!(query_value(&mut w, &page, &app, "open"), json!(["Walk"]));
+    assert_eq!(w.rows(&habits, &all()).unwrap().rows[0].cell(&other), None);
+}
+
+#[test]
+fn saving_the_displayed_phone_never_overwrites_another_phone() {
+    let source = r#"import {app,connection,action} from "liquid:app";
+export default app({connections:{tasks:connection()},actions:{
+  save:action({description:"Save phone"},db=>{
+    const people=db.table("tasks");
+    const row=people.list()[0];
+    people.update(row.id,{Phone:row.fields.Phone});
+    return row.fields.Phone;
+  })
+}});"#;
+    let (mut w, area, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, source);
+    let people = table_in_area(&mut w, &area, "Contacts");
+    let phone = field(&mut w, &people, "Phone", FieldKind::Text);
+    let work = field(&mut w, &people, "Work", FieldKind::Text);
+    let person = filled_row(&mut w, &people, &phone, Cell::Text("111".into()));
+    set_cell(&mut w, &people, &person, &work, Cell::Text("222".into()));
+    bind_tasks(&mut w, &page, &app, Some(&people));
+    let save = |w: &mut Workspace| w.run_action(&page, &app, &owner_call(), "save", json!({}));
+    assert_eq!(save(&mut w).unwrap().value, "111");
+    apply(
+        &mut w,
+        Mutation::RenameField {
+            block: people.clone(),
+            field: work.clone(),
+            name: "Phone".into(),
+        },
+    )
+    .unwrap();
+    let before = w.rows(&people, &all()).unwrap().rows.remove(0);
+    assert!(matches!(save(&mut w), Err(Error::App(_))));
+    let after = w.rows(&people, &all()).unwrap().rows.remove(0);
+    assert_eq!(after.cell(&work), before.cell(&work));
+    assert_eq!(after.cell(&phone), before.cell(&phone));
+}
+
+#[test]
 fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alias() {
     let (mut w, _, p) = app_workspace();
     let (app, _) = create_app(&mut w, &p, HABITS);
