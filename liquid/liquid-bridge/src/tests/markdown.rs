@@ -289,7 +289,7 @@ fn each_chosen_document_imports_its_own_neighbouring_picture() {
 }
 
 #[test]
-fn picked_links_prefer_siblings_and_fall_back_to_the_first_file() {
+fn picked_links_reach_only_their_own_siblings() {
     let space = Space::new("markdown-linked-neighbours");
     let paths = ["A", "B", "C"]
         .into_iter()
@@ -307,13 +307,14 @@ fn picked_links_prefer_siblings_and_fall_back_to_the_first_file() {
         .import_markdown(space.area.clone(), None, paths)
         .unwrap();
     let pages = space.pages();
-    for (name, target) in [("A", "A"), ("B", "B"), ("C", "A")] {
+    for (name, target) in [
+        ("A", "Notes%20A.md"),
+        ("B", "Notes%20B.md"),
+        ("C", "notes.md"),
+    ] {
         let page = pages.iter().find(|p| p.title == name).unwrap();
         let exported = space.export_markdown(page.id.clone(), false).unwrap();
         let text = &exported.files[0].text;
-        assert!(
-            text.contains(&format!("(Notes%20{target}.md)")),
-            "{name}: {text}"
-        );
+        assert!(text.contains(&format!("({target})")), "{name}: {text}");
     }
 }
