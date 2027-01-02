@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import '../comment_draft.dart';
+import '../session/session_state.dart';
 import '../controls.dart';
 import '../rust/api/events.dart';
 import '../rust/api/session.dart';
@@ -25,8 +25,6 @@ mixin DiffFiles<T extends StatefulWidget> on State<T>, Owns<T> {
   late final filesFocus = own(FocusNode(debugLabel: 'files'));
   var generation = 0;
   String? selectedFile;
-  ReviewDraft? _draft;
-  final _draftText = <String, CommentDraft>{};
 
   DiffSettingsController get diffSettings;
 
@@ -112,6 +110,8 @@ mixin DiffFiles<T extends StatefulWidget> on State<T>, Owns<T> {
       unawaited(diffSettings.change(settings));
 
   DiffComments commentsOn({
+    required SessionState state,
+    required Object owner,
     required ReviewSection section,
     required List<BridgeReviewComment> comments,
     required ValueChanged<BridgeReviewComment> onSubmit,
@@ -119,34 +119,41 @@ mixin DiffFiles<T extends StatefulWidget> on State<T>, Owns<T> {
     String submitLabel = 'Comment',
     String? note,
     bool alreadyPlaced = false,
-  }) => DiffComments(
-    comments: comments,
-    draft: _draft,
-    alreadyPlaced: alreadyPlaced,
-    section: section,
-    submitLabel: submitLabel,
-    note: note,
-    text: (_draftText, section.id),
-    onSelect: (path, lines, index, {required extend}) => setState(() {
-      final draft = _draft;
-      final anchor =
-          extend && draft?.section == section.id && draft?.path == path
-          ? draft?.anchorOn(lines)
-          : null;
-      final from = anchor != null && sameHunk(path, anchor, index)
-          ? anchor
-          : index;
-      _draft = ReviewDraft(section.id, path, lines, from, index);
-    }),
-    onCancel: () => setState(_endComment),
-    onSubmit: (comment) {
-      onSubmit(comment);
-      setState(_endComment);
-    },
-    onDelete: onDelete,
-  );
-
-  void _endComment() => _draft = null;
+  }) {
+    final key = (owner, section.id);
+    void end() => setState(() => state.lineSelections.remove(key));
+    return DiffComments(
+      comments: comments,
+      draft: state.lineSelections[key],
+      alreadyPlaced: alreadyPlaced,
+      section: section,
+      submitLabel: submitLabel,
+      note: note,
+      text: (state.lineTexts, key),
+      onSelect: (path, lines, index, {required extend}) => setState(() {
+        final draft = state.lineSelections[key];
+        final anchor = extend && draft?.path == path
+            ? draft?.anchorOn(lines)
+            : null;
+        final from = anchor != null && sameHunk(path, anchor, index)
+            ? anchor
+            : index;
+        state.lineSelections[key] = ReviewDraft(
+          section.id,
+          path,
+          lines,
+          from,
+          index,
+        );
+      }),
+      onCancel: end,
+      onSubmit: (comment) {
+        onSubmit(comment);
+        end();
+      },
+      onDelete: onDelete,
+    );
+  }
 
   Widget collapseToggle(List<BridgeFileChange> files) {
     final all =
