@@ -1,3 +1,4 @@
+#include "../runner/sound.h"
 #include "../runner/web.h"
 
 #include <algorithm>
@@ -162,6 +163,10 @@ int main(int argc, char** argv) {
     return 0;
   }
   gtk_init(&argc, &argv);
+  if (!strcmp(argv[2], "sound")) {
+    g_assert(play_tone());
+    return 0;
+  }
   auto server = soup_server_new(nullptr, nullptr);
   soup_server_add_handler(server, nullptr, serve, nullptr, nullptr);
   g_assert(soup_server_listen_local(server, 0, SOUP_SERVER_LISTEN_IPV4_ONLY, nullptr));
