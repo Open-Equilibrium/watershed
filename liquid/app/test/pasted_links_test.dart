@@ -6,6 +6,16 @@ void main() {
     expect(pageMarkdown('<b>Caf&eacute; &mdash; &copy;</b>'), '**Café — ©**');
   });
 
+  test('deleted web text keeps its strike mark', () {
+    expect(
+      pageMarkdown(
+        '<s>a</s> <del>b</del> <strike>c</strike> '
+        '<span style="text-decoration: line-through">d</span>',
+      ),
+      '~~a~~ ~~b~~ ~~c~~ ~~d~~',
+    );
+  });
+
   test('GitHub tasks, links and code keep Markdown structure', () {
     expect(
       pageMarkdown(

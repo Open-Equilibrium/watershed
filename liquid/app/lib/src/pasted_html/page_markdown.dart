@@ -115,11 +115,17 @@ String? pageMarkdown(String? html, {String plain = ''}) {
             !style.contains('font-weight:400');
     final italic =
         name == 'em' || name == 'i' || style.contains('font-style:italic');
+    final strike =
+        name == 's' ||
+        name == 'del' ||
+        name == 'strike' ||
+        RegExp(r'text-decoration(?:-line)?:[^;]*line-through').hasMatch(style);
     final mark = '${bold ? '**' : ''}${italic ? '*' : ''}';
     final href = element.attributes['href']?.trim();
     final uri = name == 'a' && href != null ? Uri.tryParse(href) : null;
     String item() =>
         text.replaceFirstMapped(RegExp(r'^\[([ x])\] *'), (m) => '[${m[1]}] ');
+    final marked = '$mark$text$mark';
     final value = switch (name) {
       'table' => block(text),
       'pre' || 'code' => code(),
@@ -143,7 +149,8 @@ String? pageMarkdown(String? html, {String plain = ''}) {
               !_invisible.hasMatch(href) &&
               !href.contains(RegExp(r'[\r\n<>]')) =>
         wrap('[$text](${_destination(href)})'),
-      _ when mark.isNotEmpty => wrap('$mark$text$mark'),
+      _ when strike => wrap('~~$marked~~'),
+      _ when mark.isNotEmpty => wrap(marked),
       _ => raw,
     };
     if (value != raw) structured = true;
