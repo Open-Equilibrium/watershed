@@ -654,6 +654,20 @@ void main() {
     expect(started.composerEnvironment, project.environment);
   });
 
+  test('removed hosts stop receiving drafts and new threads', () async {
+    await state.addHost('studio', FakeAgentHost()..environment = 'studio');
+    final first = state.newSession(
+      start: (address: 'studio', root: '/srv/site'),
+    );
+    state.composerDrafts.merge(draftOfThread(first.key), 'Keep this');
+    state.newSession(start: (address: 'studio', root: '/srv/lib'));
+    await state.removeHost('studio');
+    expect((first.startAddress, first.startRoot.value), (null, null));
+    expect(state.composerDrafts.holds(draftOfThread(first.key)), isTrue);
+    expect((state.startAddress, state.startRoot.value), (null, null));
+    expect(state.newSession(fresh: true).startAddress, isNull);
+  });
+
   test('choosing an address again while it is offline keeps the draft with its '
       'own agent host', () async {
     state.newSession(start: (address: null, root: acmeRoot));

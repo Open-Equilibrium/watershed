@@ -68,7 +68,11 @@ extension SessionActions on SessionState {
 
   void chooseStartRoot(String? root, {ThreadSession? of, String? environment}) {
     if (of != null && !of._picking) return;
-    final draft = of ?? _startDraft;
+    _setStartRoot(of ?? _startDraft, root, environment);
+    unawaited(loadStart());
+  }
+
+  void _setStartRoot(ThreadSession draft, String? root, String? environment) {
     final before = (draft.startHostAddress, draft.startEnvironment);
     draft.startRoot.value = root;
     final at = draft.startHostAddress;
@@ -88,7 +92,6 @@ extension SessionActions on SessionState {
       rekeyDraft(draft, root == null ? null : draft.startEnvironment);
       if (identical(draft, thread)) _showStartCheckout();
     }
-    unawaited(loadStart());
   }
 
   Future<void> discardFolder(String root) async {
