@@ -256,9 +256,7 @@ class TableData(
   ]) {
     final field = column ?? _titleOf(table);
     final cell = switch (field?.kind) {
-      .text ||
-      .number ||
-      .date => typedValue(field!.kind, title, numbers, days),
+      .text || .number || .date => typedValue(field!, title, numbers, days),
       .select => switch (field!.options
           .where((option) => option.name.toLowerCase() == title.toLowerCase())
           .firstOrNull) {
@@ -434,7 +432,7 @@ class TableData(
         !(empty && markOn(row, field.id) != null)) {
       return null;
     }
-    final day = typedValue(.date, typed, numbers, days, held: held?.text);
+    final day = typedValue(field, typed, numbers, days, held: held?.text);
     if (day == null && !field.found) return misfit(.date, typed);
     entry.edited = false;
     day == null

@@ -292,6 +292,20 @@ impl Region {
         sign.map_or_else(|| format!("{code} "), str::to_owned)
     }
 
+    pub(crate) fn percent_input(
+        &self,
+        field: &crate::Field,
+        given: &Given,
+        order: Order,
+    ) -> Option<Given> {
+        (field.kind == crate::FieldKind::Number
+            && field.format.style == NumberStyle::Percent
+            && given.own.is_none()
+            && given.exact.is_none()
+            && self.number(given, order)?.style == NumberStyle::Plain)
+            .then(|| Given::text(format!("{}%", given.text.trim())))
+    }
+
     pub(crate) fn number(&self, given: &Given, order: Order) -> Option<TypedNumber> {
         let text = given.filled()?;
         let read = self.number_in(text, order);

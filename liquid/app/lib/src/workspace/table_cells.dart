@@ -77,9 +77,9 @@ String numberText(NumberFormat format, double number, {int shift = 0}) {
 String typedText(BridgeField field, BridgeCell? cell, NumberFormat numbers) =>
     switch (cell?.kind) {
       .text => cell!.text ?? '',
-      .number when field.found && field.format?.style != .plain =>
+      .number when field.found && field.format?.style == .currency =>
         fieldNumberText(field.format, numbers, cell!.number),
-      .number when field.format?.style == .plain => fieldNumberText(
+      .number when field.format?.style != .currency => fieldNumberText(
         field.format,
         numbers,
         cell!.number,

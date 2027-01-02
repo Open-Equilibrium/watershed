@@ -128,7 +128,7 @@ extension _ValueEditing on _AutomationEditorState {
               _update(() {});
               return;
             }
-            final cell = typedValue(field.kind, typed, numbers, days);
+            final cell = typedValue(field, typed, numbers, days);
             if (cell == null) return _state.report(misfit(field.kind, typed));
             if (cell.kind != .empty) onSet(cell);
           },

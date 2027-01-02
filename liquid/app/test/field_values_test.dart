@@ -7,6 +7,8 @@ import 'package:liquid/src/workspace/same_content.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 
+import 'page_kit.dart' show expenseFields;
+
 void main() {
   setUpAll(() => initializeDateFormatting('de'));
 
@@ -27,8 +29,12 @@ void main() {
 
   test('typed text becomes the value of its field, or none', () {
     final numbers = NumberFormat.decimalPattern('de');
-    BridgeCell? typed(FieldKind kind, String text) =>
-        typedValue(kind, text, numbers, 'de');
+    BridgeCell? typed(FieldKind kind, String text) => typedValue(
+      expenseFields.firstWhere((field) => field.kind == kind),
+      text,
+      numbers,
+      'de',
+    );
     for (final (kind, text, value) in <(FieldKind, String, BridgeCell?)>[
       (.text, ' a ', textValue(.text, ' a ')),
       (.text, ' ', emptyValue),

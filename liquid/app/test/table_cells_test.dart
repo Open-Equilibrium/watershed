@@ -27,6 +27,36 @@ void main() {
       (kit.nameOf(set.row)!, kit.nameOf(set.field)!, set.cell!),
   ];
 
+  testWidgets('percent editing uses the same unit with or without a sign', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(expenses)]);
+    kit.change(
+      mutation(
+        .setFieldFormat,
+        block: kit.blockAt(0),
+        field: kit.id('amount'),
+        format: const BridgeNumberFormat(
+          style: .percent,
+          currency: '',
+          thousands: false,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (final (typed, shown) in [('12', '12%'), ('13%', '13%')]) {
+      await tap(tester, cellOf('r1', 'amount'));
+      await key(tester, .enter);
+      await tester.enterText(editor(), typed);
+      await key(tester, .enter);
+      await tap(tester, cellOf('r1', 'amount'));
+      await key(tester, .enter);
+      expect(tester.widget<TextField>(editor()).controller!.text, shown);
+      await key(tester, .enter);
+    }
+    expect(written().map((entry) => entry.$3.number), [0.12, 0.13]);
+  });
+
   testWidgets('a decimal comma never multiplies a cell', (tester) async {
     await kit.show(tester, [TablePart(expenses)]);
     await tap(tester, cellOf('r1', 'amount'));
