@@ -7,6 +7,7 @@ import '../agent/thread_word.dart';
 import '../agent/ticking.dart';
 import '../format.dart' show forAll;
 import '../menu.dart';
+import '../owns.dart';
 import '../rust/api/automation.dart';
 import '../rust/api/database.dart';
 import '../theme/icons.dart';
@@ -355,11 +356,13 @@ class const RowButton({
 }) extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
-    final button = Padding(
-      padding: gap,
-      child: CellButton(
-        label: field.name,
-        onPressed: () => unawaited(state.press(table, row.id, field.id)),
+    final button = _ButtonFocus(
+      child: Padding(
+        padding: gap,
+        child: CellButton(
+          label: field.name,
+          onPressed: () => unawaited(state.press(table, row.id, field.id)),
+        ),
       ),
     );
     final agents = state.rowAgents;
@@ -371,4 +374,23 @@ class const RowButton({
           : button,
     );
   }
+}
+
+class const _ButtonFocus({required final Widget child}) extends StatefulWidget {
+  @override
+  State<_ButtonFocus> createState() => _ButtonFocusState();
+}
+
+class _ButtonFocusState() extends State<_ButtonFocus> with Owns {
+  late final _node = own(FocusNode(canRequestFocus: false));
+
+  @override
+  void deactivate() {
+    if (_node.hasFocus) _node.unfocus();
+    super.deactivate();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      Focus.withExternalFocusNode(focusNode: _node, child: widget.child);
 }

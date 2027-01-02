@@ -54,6 +54,7 @@ extension _TableBlockNewField on _TableBlockState {
         field: const Key('new field name'),
         controller: _newName,
         focusNode: _newNameFocus,
+        selectAllOnFocus: false,
         style: compactStyle(context.ws.text),
         decoration: .collapsed(hintText: 'Field name'),
       ),
@@ -74,7 +75,7 @@ extension _TableBlockNewField on _TableBlockState {
     if (!_newNameFocus.hasFocus) _endNaming();
   }
 
-  KeyEventResult _newNameKey(FocusNode _, KeyEvent event) {
+  KeyEventResult _newNameKey(FocusNode focus, KeyEvent event) {
     final field = _naming;
     _nameInput = _state.pendingPlacementsDropped.value;
     if (event is KeyUpEvent || _addingField == null) return .ignored;
@@ -87,7 +88,10 @@ extension _TableBlockNewField on _TableBlockState {
       case .escape:
         _endNaming(drop: true);
       default:
-        return .ignored;
+        if (focus == _newNameFocus || HardwareKeyboard.instance.isLeadPressed) {
+          return .ignored;
+        }
+        return beforeFrame(_newName, event);
     }
     _cells.cellsFocus.requestFocus();
     return .handled;
@@ -96,7 +100,16 @@ extension _TableBlockNewField on _TableBlockState {
   Future<void> _typeFound(BridgeRow row, BridgeField field, String text) async {
     final data = _dataOf(row);
     if (data == null) return;
-    final typed = await data.typeFound(row.id, field.id, text);
+    final typed = await data.saveTyped(
+      row.id,
+      field,
+      text,
+      _state.pendingValues.version(row),
+    );
+    if (data.views.state.pendingValues.refusal(data.block, row.id, field.id)
+        case final why? when typed == null && why.formula == text) {
+      throw why.message;
+    }
     if (!mounted || typed == null) return;
     if (!typed.first && typed.turned == null) return;
     _update(
@@ -300,7 +313,7 @@ void _nameField(TableWriter table, Future<BridgeNewField> adding, String name) {
   String? conflict;
   final state = table.views.state;
   state.pendingValues.send(
-    UnsentText(table.block, name, null),
+    UnsentText(draftAt(table.block), name),
     adding,
     (_) => _createField(table),
     (field) async {

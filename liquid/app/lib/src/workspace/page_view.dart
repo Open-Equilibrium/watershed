@@ -37,6 +37,7 @@ import 'markdown_export.dart';
 import 'math_block.dart';
 import 'explorer.dart';
 import 'lookup.dart';
+import 'pending_values.dart';
 import 'page_delete.dart';
 import 'row_delete.dart';
 import 'row_menu.dart' show HoverRegion, moveToRow;
@@ -71,7 +72,8 @@ import 'value_change.dart';
 import 'workspace_state.dart';
 
 typedef RowOnPage = ({
-  Future<void> Function(String before, String title)? rename,
+  int version,
+  Future<void> Function(int version, String title)? rename,
   bool written,
   String? title,
   Widget Function(BuildContext context, Widget title) titled,
@@ -104,20 +106,27 @@ class const WorkspacePage({
 
 class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   late final VoidCallback _finished;
+  int get _titleVersion =>
+      widget.row?.version ??
+      widget.state.pendingValues.version(_tree.value.byId(widget.open.page));
+
   late final _title = StoredName(
     _stored,
     view: widget.open.page,
+    place: draftAt(widget.open.page),
     live: widget.row == null,
-    rename: (before, title) =>
-        widget.row?.rename?.call(before, title) ??
+    state: widget.row == null && widget.rename == null ? widget.state : null,
+    version: () => _titleVersion,
+    rename: (version, title) =>
+        widget.row?.rename?.call(version, title) ??
         widget.rename?.call(title) ??
-        widget.state.rename(widget.open.page, title),
+        widget.state.rename(widget.open.page, title, version: version),
     restore: () async {
       if (!mounted) return null;
       try {
         await widget.state.readPages(widget.open.area);
       } on Object catch (_) {}
-      return mounted ? _known : null;
+      return mounted && _known != null ? (_known!, _titleVersion) : null;
     },
     quitting: () => widget.state.quitting,
     replaced: () {
@@ -482,11 +491,12 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
   void _titleChanged() {
     final title = _known;
     if (title == null ||
+        _title.renaming ||
         _titleFocus.hasFocus && _title.composing ||
         widget.row != null && _title.unwritten) {
       return;
     }
-    if (_title.controller.text != title) _title.show(title);
+    _title.show(title);
     _views.find.replaceFirst(title);
   }
 
@@ -618,6 +628,20 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
 
   VoidCallback? get _write =>
       _views.arranging.value || widget.closed ? null : _tailTapped;
+
+  Widget _end(Widget child) {
+    final last = (_views.count ?? 0) - 1;
+    if (_write == null || last < 0) return child;
+    final view = _views.peek(last);
+    if (view == null) return child;
+    return MediaDropZone(
+      views: _views,
+      view: view,
+      index: last,
+      atEnd: true,
+      child: child,
+    );
+  }
 
   void _tailTapped() {
     final count = _views.count ?? 0;
@@ -884,6 +908,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
             ],
           );
         }
+        title = _title.marked(() => _stored, title);
         if (icon.isEmpty) {
           return Column(
             crossAxisAlignment: .start,
@@ -1142,8 +1167,9 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
     ),
   );
 
-  Widget _flow(WsPalette ws) => _Blocks(
+  Widget _flow() => _Blocks(
     key: _blocks,
+    writing: _comments?.writing,
     itemCount: _views.count ?? 0,
     findChildIndexCallback: (key) =>
         _views.indexOf((key as ValueKey<String>).value),
@@ -1162,16 +1188,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
             onSize: (size) => _views.measured(view.id, size),
             onAttach: (box) => _views.placed(view.id, box),
             onDetach: (box) => _views.unplaced(view.id, box),
-            child: ValueListenableBuilder(
-              valueListenable: _views.blockRange,
-              builder: (context, _, child) => ColoredBox(
-                color: _views.inRange(view.id)
-                    ? ws.selected
-                    : Colors.transparent,
-                child: child,
-              ),
-              child: _block(view, index, wide: false, flow: true, keyed: false),
-            ),
+            child: _block(view, index, wide: false, flow: true, keyed: false),
           ),
         ),
       );
@@ -1272,7 +1289,7 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                   : 0,
               0,
               WsMetrics.reviewMargin,
-              WsMetrics.space8,
+              0,
             ),
             sliver: SliverIgnorePointer(
               ignoring: widget.closed,
@@ -1290,10 +1307,10 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
                       block: _block,
                       whileLoading: _blocks.currentContext == null
                           ? null
-                          : _flow(ws),
+                          : _flow(),
                     )
                   else
-                    _flow(ws),
+                    _flow(),
                 ],
               ),
             ),
@@ -1310,12 +1327,17 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
             ),
           if (_comments case final comments?) ...[
             SliverToBoxAdapter(
-              child: TapButton(
-                key: const Key('page end'),
-                focusable: false,
-                label: _write == null ? null : 'Write at the end',
-                onTap: _write,
-                child: const SizedBox(height: _beforeComments),
+              child: _end(
+                TapButton(
+                  key: const Key('page end'),
+                  focusable: false,
+                  label: _write == null ? null : 'Write at the end',
+                  onTap: _write,
+                  child: const SizedBox(
+                    width: .infinity,
+                    height: _beforeComments + WsMetrics.space8,
+                  ),
+                ),
               ),
             ),
             SliverPadding(
@@ -1339,16 +1361,18 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
           ],
           SliverLayoutBuilder(
             builder: (context, constraints) => SliverToBoxAdapter(
-              child: TapButton(
-                key: const Key('page-tail'),
-                label: _write == null ? null : 'Write at the end',
-                onTap: _write,
-                child: SizedBox(
-                  width: .infinity,
-                  height: math.max(
-                    constraints.viewportMainAxisExtent -
-                        constraints.precedingScrollExtent,
-                    WsMetrics.lhProse,
+              child: _end(
+                TapButton(
+                  key: const Key('page-tail'),
+                  label: _write == null ? null : 'Write at the end',
+                  onTap: _write,
+                  child: SizedBox(
+                    width: .infinity,
+                    height: math.max(
+                      constraints.viewportMainAxisExtent -
+                          constraints.precedingScrollExtent,
+                      WsMetrics.lhProse,
+                    ),
                   ),
                 ),
               ),
@@ -1369,6 +1393,7 @@ const double _titleBottom = 14;
 
 class _Blocks({
   super.key,
+  required final FocusNode? writing,
   required super.itemCount,
   required super.findChildIndexCallback,
   required super.itemBuilder,
@@ -1376,13 +1401,17 @@ class _Blocks({
   this : super.builder();
 
   @override
-  RenderSliverList createRenderObject(BuildContext context) =>
-      _BlockList(childManager: context as SliverMultiBoxAdaptorElement);
+  RenderSliverList createRenderObject(BuildContext context) => _BlockList(
+    writing,
+    childManager: context as SliverMultiBoxAdaptorElement,
+  );
 }
 
-class _BlockList({required super.childManager}) extends RenderSliverList {
+class _BlockList(final FocusNode? writing, {required super.childManager})
+    extends RenderSliverList {
   int? _index;
   bool Function()? _live;
+  var _tops = <RenderBox, Rect>{};
 
   void seek(int index, bool Function() live) {
     if (firstChild == null ||
@@ -1412,6 +1441,31 @@ class _BlockList({required super.childManager}) extends RenderSliverList {
       );
     }
     super.performLayout();
+    if (geometry!.scrollOffsetCorrection != null) {
+      _tops.clear();
+      return;
+    }
+    final offset = constraints.scrollOffset;
+    final before = _tops;
+    _tops = {};
+    double? shift;
+    for (var block = firstChild; block != null; block = childAfter(block)) {
+      final top = childScrollOffset(block)!;
+      _tops[block] = Offset(0, top) & block.size;
+      if (shift == null &&
+          index == null &&
+          offset > 0 &&
+          writing?.hasFocus != true) {
+        if (before[block] case final old? when old.bottom > offset) {
+          shift = top - old.top;
+        }
+      }
+    }
+    if (shift != null && shift.abs() > precisionErrorTolerance) {
+      geometry = SliverGeometry(
+        scrollOffsetCorrection: math.max(-offset, shift),
+      );
+    }
   }
 }
 

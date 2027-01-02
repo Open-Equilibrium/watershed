@@ -95,7 +95,7 @@ extension _TableBlockEdits on _TableBlockState {
     int? field = 0,
     bool edit = true,
     bool last = true,
-    (BridgeField, UnsentText)? draft,
+    UnsentText? draft,
   }) async {
     if (_overTables) {
       _update(() => _entering = true);
@@ -107,45 +107,24 @@ extension _TableBlockEdits on _TableBlockState {
         : _fields.elementAtOrNull(field)?.id;
     final data = _dataNow;
     final cells = {for (final cell in _newRowCells()) cell.field: cell.value};
-    if (draft case (final field, final entry)) {
-      final named = data.entryFor(_block, entry.text, field);
-      if (named == null) throw data.entryRefusal(_block, field);
-      final target = entry.target!;
-      if (entry.from != null) {
-        return _state.pendingValues.after(target.id, (row) async {
-          if (row == null) throw 'The preceding row was not saved.';
-          await data.write(
-            data.change(
-              .setCell,
-              row: row,
-              field: field.id,
-              cell: named[field.id],
-              from: entry.from as BridgeCell?,
-            ),
-            inTurn: true,
-          );
-          target.cells.addAll(named);
-          return row;
-        });
-      }
-      cells.addAll(named);
-      target.cells.addAll(cells);
-    }
     final above = after == null ? null : _rowNamed(after);
     if (after != null && above == null) return null;
-    String row;
+    final String row;
     try {
-      row = await data.addTo(
-        _block,
-        cells,
-        const [],
-        after: above,
-        last: last && above == null,
-      );
+      row = draft == null
+          ? await data.addTo(
+              _block,
+              cells,
+              const [],
+              after: above,
+              last: last && above == null,
+            )
+          : await data.saveEntry(draft, cells);
     } on Object {
       if (draft != null) rethrow;
       return null;
     }
+    if (draft?.revision != null) return row;
     if (mounted &&
         column != null &&
         inputs == _state.pendingPlacementsDropped.value) {

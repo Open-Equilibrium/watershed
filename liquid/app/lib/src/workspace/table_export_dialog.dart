@@ -20,6 +20,13 @@ typedef _Preview = ({ExportedView source, BridgeTableExport info});
 typedef _Exports = ({_Preview? view, _Preview? whole});
 typedef _Choice = ({String file, String? sheet, _Preview confirmed});
 
+bool _sameInfo(BridgeTableExport a, BridgeTableExport b) =>
+    a.rows == b.rows &&
+    a.fields == b.fields &&
+    a.otherZones == b.otherZones &&
+    a.pages == b.pages &&
+    a.files == b.files;
+
 const _changed = 'The rows or fields changed. Check the export again.';
 
 Future<void> exportTable(
@@ -81,19 +88,19 @@ Future<void> exportTable(
     ),
   );
 
-  Future<_Exports> load({ExportedView? shown, ExportedView? entire}) async {
+  Future<_Exports> load() async {
     await state.settled;
     return (
-      view: view == null ? null : await preview(shown ?? await view()),
-      whole: table == null ? null : await preview(entire ?? await all()),
+      view: view == null ? null : await preview(await view()),
+      whole: table == null ? null : await preview(await all()),
     );
   }
 
-  Future<_Exports?> check(bool whole, BridgeNamedRange confirmed) async {
+  Future<_Preview?> check(bool whole, ModalRoute<dynamic> route) async {
     await state.settled;
     final current = whole ? await all() : await view!();
-    if (sameContent(current.cells, confirmed)) return null;
-    return whole ? load(entire: current) : load(shown: current);
+    if (!route.isCurrent) return null;
+    return preview(current);
   }
 
   void failed(Object error) => state.report(
@@ -123,8 +130,7 @@ Future<void> exportTable(
       preview: false,
       sheet: chosen.sheet,
     );
-    final info = chosen.confirmed.info;
-    if (export.rows != info.rows || export.fields != info.fields) {
+    if (!_sameInfo(export, chosen.confirmed.info)) {
       state.report(_changed);
       return;
     }
@@ -150,7 +156,7 @@ Future<void> _reveal(WorkspaceState state, String path) async {
 class const _TableExportDialog({
   required final String name,
   required final _Exports initial,
-  required final Future<_Exports?> Function(bool, BridgeNamedRange) check,
+  required final Future<_Preview?> Function(bool, ModalRoute<dynamic>) check,
   required final void Function(Object) failed,
 }) extends StatefulWidget {
   @override
@@ -158,7 +164,8 @@ class const _TableExportDialog({
 }
 
 class _TableExportDialogState() extends State<_TableExportDialog> {
-  bool _excel = true, _checking = false;
+  bool _excel = true;
+  bool _checking = false;
   late bool _whole = widget.initial.whole != null;
   _Exports? _updated;
   _Exports get _shown => _updated ?? widget.initial;
@@ -169,17 +176,23 @@ class _TableExportDialogState() extends State<_TableExportDialog> {
     if (_checking) return;
     final route = ModalRoute.of(context)!;
     final whole = _whole, excel = _excel;
+    final confirmed = _selected;
     setState(() => _checking = true);
     try {
-      final updated = await widget.check(whole, _selected.source.cells);
-      if (!mounted || !route.isCurrent) return;
-      if (updated != null) {
-        setState(() => _updated = updated);
+      final current = await widget.check(whole, route);
+      if (!mounted || !route.isCurrent || current == null) return;
+      if (!sameContent(current.source.cells, confirmed.source.cells) ||
+          !_sameInfo(current.info, confirmed.info)) {
+        setState(
+          () => _updated = whole
+              ? (whole: current, view: _shown.view)
+              : (whole: _shown.whole, view: current),
+        );
       } else if (whole == _whole && excel == _excel) {
         Navigator.of(context).pop((
           file: _file,
-          sheet: excel ? _selected.source.name : null,
-          confirmed: _selected,
+          sheet: excel ? confirmed.source.name : null,
+          confirmed: confirmed,
         ));
       }
     } on Object catch (error) {

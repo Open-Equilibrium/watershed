@@ -10,6 +10,7 @@ import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/database.dart';
 import 'package:liquid/src/workspace/automation_tokens.dart';
 import 'package:liquid/src/workspace/table_cells.dart';
+import 'package:liquid/src/workspace/table_tabs.dart' show copiedTab;
 
 import 'condition_kit.dart';
 import 'core_kit.dart';
@@ -156,6 +157,59 @@ List<String> _described(BridgeAutomationSetup setup, CoreKit kit) {
 }
 
 void main() {
+  testWidgets('a vanishing row button does not refocus the title', (
+    tester,
+  ) async {
+    final kit = CoreKit();
+    final table = await showBudget(tester, kit, rows: expenses);
+    final paid = kit.id('paid');
+    kit.retab(
+      (tab) => copiedTab(
+        tab,
+        filters: [
+          BridgeFilter(
+            field: paid,
+            matches: .is_,
+            value: cell(.checkbox, checked: false),
+          ),
+        ],
+      ),
+    );
+    addAutomation(
+      kit,
+      'Pay',
+      trigger: BridgeTrigger(
+        kind: .clicked,
+        table: table,
+        field: kit.id('flag'),
+      ),
+      steps: [
+        BridgeStep(
+          kind: .set_,
+          field: paid,
+          value: cell(.checkbox, checked: true),
+          cells: const [],
+        ),
+      ],
+    );
+    await tester.pumpAndSettle();
+    await tap(tester, keyed('page-title'));
+    await kit.showLastColumn(tester);
+    final button = kit.inTable(find.byType(CellButton));
+    Focus.of(tester.element(inside(button, find.byType(Icon)).first))
+        .requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(.enter);
+    await tester.pumpAndSettle();
+    expectNone(button);
+    expect(
+      tester
+          .widgetList<EditableText>(find.byType(EditableText))
+          .any((field) => field.focusNode.hasFocus),
+      isFalse,
+    );
+  });
+
   testWidgets('a disconnected start explains itself without hovering', (
     tester,
   ) async {

@@ -99,30 +99,35 @@ pub(crate) fn compute<R: QueryRow>(
                     Ok(parsed) => parsed.evaluate(&mut Column { rows, fields }),
                     Err(_) => Value::Error(Failure::Name),
                 },
-                total => summary(rows, fields.iter().find(|known| known.id == *field), total),
+                total => {
+                    let field = fields.iter().find(|known| known.id == *field);
+                    let numbers = rows.iter().filter_map(|row| row.number(&field?.id));
+                    summary(total, rows.len(), numbers, |wanted| {
+                        rows.iter()
+                            .filter(|row| {
+                                field.map_or(wanted == Match::Empty, |field| {
+                                    fulfils(*row, field, &wanted, None, false)
+                                })
+                            })
+                            .count()
+                    })
+                }
             };
             (field.clone(), shown)
         })
         .collect()
 }
 
-fn summary<R: QueryRow>(rows: &[R], field: Option<&Field>, total: &Total) -> Value {
-    let numbers = rows.iter().filter_map(|row| row.number(&field?.id));
+pub(crate) fn summary(
+    total: &Total,
+    count: usize,
+    numbers: impl Iterator<Item = f64> + Clone,
+    matching: impl FnOnce(Match) -> usize,
+) -> Value {
     let n = match total {
-        Total::Count => rows.len() as f64,
-        Total::Empty | Total::Filled => {
-            let wanted = match total {
-                Total::Empty => Match::Empty,
-                _ => Match::NotEmpty,
-            };
-            rows.iter()
-                .filter(|row| {
-                    field.map_or(*total == Total::Empty, |field| {
-                        fulfils(*row, &field.id, &wanted, None, false)
-                    })
-                })
-                .count() as f64
-        }
+        Total::Count => count as f64,
+        Total::Empty => matching(Match::Empty) as f64,
+        Total::Filled => matching(Match::NotEmpty) as f64,
         _ if numbers.clone().next().is_none() => return Value::Blank,
         Total::Sum => numbers.sum(),
         Total::Average => mean(numbers),

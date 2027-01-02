@@ -231,7 +231,7 @@ class _CurrentState() extends State<_Current> with Owns {
                 field: const Key('workspace name'),
                 owner: widget.state,
                 stored: named.name,
-                rename: (name) async => widget.state?.renameWorkspace(name),
+                rename: (_, name) async => widget.state?.renameWorkspace(name),
                 focusNode: _focus,
                 selectAllOnFocus: true,
                 onSubmitted: close,

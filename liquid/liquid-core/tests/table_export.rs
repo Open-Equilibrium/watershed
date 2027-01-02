@@ -288,6 +288,16 @@ fn joined_exports_identify_the_table_of_each_row() {
         .unwrap();
     let xml = sheet(&book, "xl/worksheets/sheet1.xml");
     assert!(xml.contains("Invoices") && xml.contains("Receipts"));
+    for table in &mut range.tables {
+        table.fields[1] = Some(FieldId::parse("00000000000000000000000000000001").unwrap());
+    }
+    for headers in [Some(names.as_slice()), None] {
+        let copy = desk.w.copy_cells(&range, headers, &region()).unwrap();
+        for source in ["Invoices", "Receipts"] {
+            assert!(copy.text.as_ref().unwrap().contains(source));
+            assert!(copy.html.as_ref().unwrap().contains(source));
+        }
+    }
 }
 
 #[test]
@@ -449,4 +459,34 @@ fn no_exportable_columns_omit_widths() {
         .unwrap();
     let xml = sheet(&bytes.unwrap(), "xl/worksheets/sheet1.xml");
     assert!(!xml.contains("<cols>") && xml.contains("<sheetData>"));
+}
+
+#[test]
+fn csv_keeps_a_single_empty_field() {
+    let mut d = desk();
+    let title = d.title();
+    d.row(&[(&title, text("First"))]);
+    d.row(&[]);
+    d.row(&[(&title, text("Last"))]);
+    let csv = d.whole();
+    assert_eq!(csv.rows, 3);
+    assert_eq!(
+        &read_csv(csv.text.as_bytes(), None, 10).rows[1..],
+        [["First"], [""], ["Last"]]
+    );
+}
+
+#[test]
+fn clipboard_uses_excel_days_before_march_1900() {
+    let mut d = desk();
+    let date = d.field("Date", FieldKind::Date);
+    for day in ["1900-03-01", "1900-02-28"] {
+        d.row(&[(&date, Cell::Date(day.into()))]);
+    }
+    let (range, _) = d.w.whole_table(&d.table).unwrap();
+    let copy = d.w.copy_cells(&range, None, &region()).unwrap();
+    let html = copy.html.unwrap();
+    assert!(html.contains("x:num=\"61\""));
+    assert!(html.contains("x:num=\"59\""));
+    assert!(html.contains(r#""3":60}"#));
 }

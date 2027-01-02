@@ -114,12 +114,12 @@ class _RowPageState() extends State<RowPage> with Owns {
     }
   }
 
-  Future<void> _rename(BridgeField first, String before, String title) =>
+  Future<void> _rename(BridgeField first, int version, String title) =>
       TableWriter(_writer, _table).setCell(
         _rowId,
         first.id,
         title.isEmpty ? emptyValue : textValue(.text, title),
-        from: before.isEmpty ? emptyValue : textValue(.text, before),
+        from: version,
       );
 
   String? _unread(BridgeRow row, BridgeField first) =>
@@ -253,6 +253,7 @@ class _RowPageState() extends State<RowPage> with Owns {
       ),
     ),
     row: (
+      version: 0,
       rename: null,
       written: true,
       title: null,
@@ -294,8 +295,9 @@ class _RowPageState() extends State<RowPage> with Owns {
       agents: widget.agents,
       conversation: widget.conversation,
       row: (
+        version: _state.pendingValues.version(row),
         rename: switch (first?.kind) {
-          .text => (before, title) => _rename(first!, before, title),
+          .text => (version, title) => _rename(first!, version, title),
           _ => null,
         },
         written: place.written,

@@ -13,12 +13,12 @@ class const ServerConfig._({
 }) {
   ValueSection get section => url ? .headers : .env;
 
-  String get line => url
-      ? target ?? ''
-      : [
-          if (target case final command? when command.isNotEmpty) command,
-          ...args,
-        ].map(_shellQuoted).join(' ');
+  String get line => url ? target ?? '' : commandLine(args);
+
+  String commandLine(List<String> arguments) => [
+    if (target case final command? when command.isNotEmpty) command,
+    ...arguments,
+  ].map(_shellQuoted).join(' ');
 
   bool get empty => const ['', 'https://'].contains(target) && args.isEmpty;
 
@@ -187,13 +187,11 @@ List<String>? withVersion(
   String from,
   String to,
 ) {
-  for (final (at, arg) in args.indexed) {
-    for (final mark in ['@', '==']) {
-      final end = '$mark$from';
-      if (arg.startsWith(package) && arg.endsWith(end)) {
-        final kept = arg.substring(0, arg.length - from.length);
-        return [...args]..[at] = '$kept$to';
-      }
+  final at = args.indexWhere((arg) => arg != '-y' && arg != '--yes');
+  if (at < 0) return null;
+  for (final mark in ['@', '==']) {
+    if (args[at] == '$package$mark$from') {
+      return [...args]..[at] = '$package$mark$to';
     }
   }
   return null;

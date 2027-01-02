@@ -74,6 +74,7 @@ class const BlurEdit({
   required final Finishing? finishing,
   final bool autofocus = false,
   required final String value,
+  final String? draft,
   final bool Function()? edited,
   required final Future<bool> Function(String) save,
   required final Widget Function(TextEditingController, FocusNode) builder,
@@ -86,10 +87,10 @@ class _BlurEditState() extends State<BlurEdit> with Owns {
   late final _finishing = widget.finishing ?? Finishing();
   late String _seen = widget.value;
   late String _saved = _seen;
-  late final _text = own(TextEditingController(text: _saved));
+  late final _text = own(TextEditingController(text: widget.draft ?? _saved));
   late final _focus = own(SaveOnBlur(finishing: _finishing, save: _save));
   String? _pending;
-  var _refused = false;
+  late bool _refused = widget.draft != null;
   var _writes = 0;
 
   @override

@@ -7,7 +7,7 @@ import 'package:intl/intl.dart' show NumberFormat;
 import '../after_build.dart';
 import '../controls.dart';
 import '../editing/first_letters.dart';
-import '../pasted_keys/name_text.dart';
+import 'stored_name.dart';
 import '../text.dart';
 import '../rust/api/calculation.dart';
 import '../rust/api/workspace.dart';
@@ -20,7 +20,8 @@ import 'formula_field.dart';
 import 'formula_references.dart';
 import 'formula_text.dart';
 import 'page_block.dart';
-import 'pending_setup.dart';
+import 'page_views.dart';
+import 'pending_values.dart';
 import 'table_cells.dart';
 import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
@@ -98,34 +99,6 @@ class _CalculationBlockState() extends State<CalculationBlock> {
 
   Future<BridgeApplied> _write(BridgeMutation change) =>
       widget.views.write(change, [_block]);
-
-  PendingSetup<LineSetup> _pending(BridgeLine line) {
-    final (state, page, block, id) = (_state, _page, _block, line.id);
-    return PendingSetup(
-      state,
-      'line/$page/$block/$id',
-      _setupOf(line),
-      line,
-      () async {
-        final stored = await state.read(
-          query(.calculation, page: page, block: block),
-        );
-        return _setupOf(stored.lines.firstWhere((kept) => kept.id == id));
-      },
-    );
-  }
-
-  Future<void> Function() _set(String line, LineSetup setup) =>
-      widget.views.writing(
-        mutation(
-          .setLine,
-          page: _page,
-          block: _block,
-          line: line,
-          lineSetup: setup,
-        ),
-        [_block],
-      );
 
   void _forgetAdd() => _adding = null;
 
@@ -209,8 +182,8 @@ class _CalculationBlockState() extends State<CalculationBlock> {
             _Line(
               key: ValueKey(line.id),
               line: line,
-              state: _state,
-              pending: _pending(line),
+              block: _block,
+              views: widget.views,
               focusLabel: _labelled == line.id,
               known: () => _known(line),
               linked: (token) => _linkTargets[token],
@@ -218,10 +191,6 @@ class _CalculationBlockState() extends State<CalculationBlock> {
                 if (_references.isEmpty) unawaited(_loadReferences());
               },
               onLabelled: () => _labelled = null,
-              set: (setup) => _set(line.id, setup),
-              onSettled: () {
-                if (mounted) setState(() {});
-              },
               remove: () => unawaited(_remove(line)),
             ),
           _AddLine(onAdd: () => unawaited(_add())),
@@ -231,21 +200,16 @@ class _CalculationBlockState() extends State<CalculationBlock> {
   }
 }
 
-LineSetup _setupOf(BridgeLine line) =>
-    LineSetup(label: line.label, formula: line.formula, style: line.style);
-
 class const _Line({
   super.key,
   required final BridgeLine line,
-  required final WorkspaceState state,
-  required final PendingSetup<LineSetup> pending,
+  required final String block,
+  required final PageViews views,
   required final bool focusLabel,
   required final List<Suggestion> Function() known,
   required final List<Suggestion>? Function(String token) linked,
   required final VoidCallback onEdit,
   required final VoidCallback onLabelled,
-  required final Future<void> Function() Function(LineSetup setup) set,
-  required final VoidCallback onSettled,
   required final VoidCallback remove,
 }) extends StatefulWidget {
   @override
@@ -259,9 +223,7 @@ enum _Start() {
 }
 
 class _LineState() extends State<_Line> with Owns {
-  late final _label = own(SetupText(_setup.label));
   late final _labelFocus = own(FocusNode(debugLabel: 'Line label'));
-  late final VoidCallback _finished;
   bool _hovered = false;
   late final _input = own(FormulaText());
   _Start? _start;
@@ -303,11 +265,9 @@ class _LineState() extends State<_Line> with Owns {
       _start = .submit;
       return .handled;
     }
+    if (_typing) return beforeFrame(_input, event);
     final typed = event.character;
-    if (typed == null ||
-        typed.isEmpty ||
-        typed.codeUnitAt(0) < 32 ||
-        typed == '\x7f') {
+    if (typed == null || !printableKey(typed)) {
       return .ignored;
     }
     _type(typed);
@@ -316,41 +276,55 @@ class _LineState() extends State<_Line> with Owns {
 
   BridgeLine get _line => widget.line;
 
-  LineSetup get _setup => widget.pending.value;
+  DraftTarget _part(String field) => widget.views.state.pendingValues.editing(
+    draftAt(widget.block, row: _line.id, field: field, view: widget.views.page),
+    _line,
+  );
 
-  Future<void> _set({String? label, String? formula, LineStyle? style}) =>
-      widget.pending
-          .edit(
-            (now) => LineSetup(
-              label: label ?? now.label,
-              formula: formula ?? now.formula,
-              style: style ?? now.style,
-            ),
-            widget.set,
-          )
-          .whenComplete(widget.onSettled);
+  int get _version => widget.views.state.pendingValues.version(_line);
+
+  Future<void> _set({
+    String? label,
+    String? formula,
+    LineStyle? style,
+    int? version,
+  }) => widget.views.write(
+    mutation(
+      .setLine,
+      page: widget.views.page,
+      block: widget.block,
+      line: _line.id,
+      field: label != null
+          ? 'label'
+          : formula != null
+          ? 'formula'
+          : 'style',
+      version: version ?? _version,
+      lineSetup: LineSetup(
+        label: label ?? _line.label,
+        formula: formula ?? _line.formula,
+        style: style ?? _line.style,
+      ),
+    ),
+    [widget.block],
+  );
 
   @override
   void initState() {
     super.initState();
     _letters = FirstLetters(focus: _valueFocus, onText: _type);
-    _labelFocus.addListener(_leftLabel);
-    _finished = widget.state.finishing.add(_saveLabel);
     _takeLabel();
   }
 
   @override
   void didUpdateWidget(_Line old) {
     super.didUpdateWidget(old);
-    _label.follow(_setup.label);
     _takeLabel();
   }
 
   @override
   void dispose() {
     _letters.dispose();
-    _finished();
-    _saveLabel();
     super.dispose();
   }
 
@@ -358,15 +332,6 @@ class _LineState() extends State<_Line> with Owns {
     if (!widget.focusLabel) return;
     widget.onLabelled();
     afterBuild(_labelFocus.requestFocus);
-  }
-
-  void _leftLabel() {
-    if (_labelFocus.hasFocus) return;
-    _saveLabel();
-  }
-
-  void _saveLabel() {
-    if (_label.take(widget.state)) _set(label: _label.text).ignore();
   }
 
   void _restyle(LineStyle style) => _set(style: style).ignore();
@@ -402,11 +367,15 @@ class _LineState() extends State<_Line> with Owns {
       ],
       items: [(LucideIcons.trash, 'Delete line', widget.remove)],
     );
-    final label = NameText(
-      controller: _label,
+    final label = NameField(
+      owner: widget.views.state,
+      target: _part('label'),
+      stored: _line.label,
+      live: false,
+      rename: (version, label) => _set(label: label, version: version),
       focusNode: _labelFocus,
       style: text,
-      onSubmitted: (_) => heading ? null : _edit(),
+      onSubmitted: () => heading ? null : _edit(),
       decoration: .collapsed(hintText: heading ? 'Heading' : 'Label'),
     );
     return MouseRegion(
@@ -433,18 +402,16 @@ class _LineState() extends State<_Line> with Owns {
               if (_start != null)
                 Expanded(
                   child: FormulaField(
-                    finishing: widget.state.finishing,
-                    line: (
-                      id: widget.pending.id,
-                      drafts: widget.state.pendingValues.drafts,
-                    ),
+                    finishing: widget.views.state.finishing,
+                    target: _part('formula'),
                     input: _typing ? _takeInput : null,
                     submit: _start == .submit,
                     formula: _line.formula,
                     names: _line.references,
                     known: widget.known,
                     linked: widget.linked,
-                    onCommit: (formula) => _set(formula: formula),
+                    onCommit: (formula, version) =>
+                        _set(formula: formula, version: version),
                     onDone: () => setState(() => _start = null),
                   ),
                 )

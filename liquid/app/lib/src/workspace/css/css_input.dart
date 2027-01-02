@@ -116,6 +116,13 @@ final class CssInput({
     _hovered = [for (final box in _hovered) ?_boxes[box.token]];
     _pressed = _boxes[_pressed?.token];
     _captured = _boxes[_captured?.token];
+    if (_focused case final box?
+        when box.presses &&
+            !_leaving &&
+            !_tabbing &&
+            !_boxes.containsKey(box.token)) {
+      blur(box);
+    }
     _focused = _boxes[_focused?.token];
     openers.removeWhere((token, _) => !_boxes.containsKey(token));
     final gone = _nodes.keys.where((token) => !_boxes.containsKey(token));

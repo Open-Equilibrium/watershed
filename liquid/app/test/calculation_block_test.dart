@@ -86,6 +86,67 @@ void main() {
     });
   }
 
+  testWidgets(
+    'a Calculation label survives another edit and can be discarded',
+    (tester) async {
+      await kit.show(tester, [
+        CalculationPart([setup('Cost', '7')]),
+      ]);
+      await tester.enterText(field('Label'), 'Mine');
+      kit.change(
+        mutation(
+          .setLine,
+          page: kit.page,
+          block: blockOf(0),
+          line: kit.id('line 0'),
+          lineSetup: setup('Theirs', '9'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expect(linesOf(0).single.label, 'Theirs');
+      expect(await kit.workspace.mayClose(() {}), isFalse);
+      await tap(tester, find.text('Discard change'));
+      expect(textIn(tester, field('Label')).controller.text, 'Theirs');
+      expect(await kit.workspace.mayClose(() {}), isTrue);
+    },
+  );
+
+  for (final saving in [false, true]) {
+    testWidgets('a held formula keeps a newer value (saving $saving)', (
+      tester,
+    ) async {
+      await kit.show(tester, [
+        CalculationPart([setup('Cost', '7')]),
+      ]);
+      final id = kit.id('line 0');
+      await tap(tester, find.byKey(ValueKey('value $id')));
+      await type(tester, '42');
+      if (saving) {
+        kit.core.gate = Completer<void>();
+        await key(tester, .enter);
+      }
+      kit.change(
+        mutation(
+          .setLine,
+          page: kit.page,
+          block: blockOf(0),
+          line: id,
+          lineSetup: setup('Cost', '9'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      if (saving) {
+        await letArrive(tester, kit.core.gate!);
+      } else {
+        await key(tester, .enter);
+      }
+      expect(linesOf(0).single.formula, '9');
+      expect(textIn(tester, value()).controller.text, '42');
+    });
+  }
+
   for (final submitEarly in [false, true]) {
     testWidgets(
       'a delayed save keeps the correction (early Enter $submitEarly)',
@@ -111,29 +172,42 @@ void main() {
     );
   }
 
-  for (final edited in [false, true]) {
-    testWidgets('a concurrent label rename survives blur (edited $edited)', (
-      t,
+  for (final when in ['before', 'during', 'saving']) {
+    testWidgets('a label keeps the amount changed $when editing', (
+      tester,
     ) async {
-      await kit.show(t, [
-        CalculationPart([setup('Price', '7')]),
+      await kit.show(tester, [
+        CalculationPart([setup('Cost', '7')]),
       ]);
-      await tapAndPump(t, field('Label'));
-      if (edited) await type(t, 'Unit price');
+      final label = field('Label');
+      if (when != 'before') await tester.enterText(label, 'Price');
+      if (when == 'saving') {
+        kit.core.gate = Completer<void>();
+        FocusManager.instance.primaryFocus!.unfocus();
+        await tester.pumpAndSettle();
+      }
       kit.change(
         mutation(
           .setLine,
           page: kit.page,
           block: blockOf(0),
-          line: linesOf(0).single.id,
+          line: kit.id('line 0'),
           lineSetup: setup('Cost', '9'),
         ),
       );
-      await t.pumpAndSettle();
-      expectOne(inBlock(find.text('9')));
-      await tap(t, find.byKey(const Key('page-title')));
-      expect(linesOf(0).single.label, 'Cost');
-      expectOne(inBlock(find.text('Cost')));
+      await tester.pumpAndSettle();
+      if (when == 'before') {
+        expectOne(inBlock(find.text('9')));
+        await tester.enterText(label, 'Price');
+      }
+      FocusManager.instance.primaryFocus!.unfocus();
+      if (when == 'saving') await letArrive(tester, kit.core.gate!);
+      await tester.pumpAndSettle();
+      final line = linesOf(0).single;
+      expect(
+        (line.label, line.formula, await kit.workspace.mayClose(() {})),
+        ('Price', '9', true),
+      );
     });
   }
 
@@ -290,6 +364,15 @@ void main() {
     ]);
     await focusValue(tester);
   }
+
+  testWidgets('Backspace corrects the Calculation', (tester) async {
+    await price(tester);
+    await tester.sendKeyEvent(.digit7, character: '7');
+    await tester.sendKeyEvent(.digit8, character: '8');
+    await key(tester, .backspace);
+    await key(tester, .enter);
+    expect(linesOf(0).single.formula, '7');
+  }, variant: TargetPlatformVariant.only(.linux));
 
   testWidgets('typing after Tab starts the Calculation value', (tester) async {
     await price(tester);

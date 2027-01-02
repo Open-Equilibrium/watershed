@@ -21,6 +21,52 @@ import 'core_kit.dart';
 import 'focus_kit.dart';
 
 void main() {
+  void changeZone(CoreKit kit) {
+    final zone = deviceZone() == 'Asia/Tokyo' ? 'Europe/Vienna' : 'Asia/Tokyo';
+    kit.change(
+      mutation(
+        .setCell,
+        block: kit.blockAt(0),
+        row: kit.id('r2'),
+        field: kit.id('date'),
+        cell: cell(.date, text: '2027-01-03T08:30[$zone]'),
+      ),
+    );
+  }
+
+  testWidgets('an export warns of a new time zone before saving', (
+    tester,
+  ) async {
+    final kit = CoreKit(statusBar: true);
+    await kit.show(tester, [TablePart(expenseRows)]);
+    final move = moveToDownloads;
+    addTearDown(() => moveToDownloads = move);
+    String? saved;
+    moveToDownloads = (file, name) async {
+      saved = File(file).readAsStringSync();
+      return '/Downloads/$name';
+    };
+    await tap(tester, keyed('view actions'));
+    await tapText(tester, 'Export…');
+    await tapTexts(tester, ['Shown rows', 'CSV (.csv)']);
+    changeZone(kit);
+    await tester.pumpAndSettle();
+    await tap(tester, keyed('export table'));
+    final warning = find.textContaining('another time zone');
+    await answer(
+      tester,
+      'Export or new warning',
+      () => saved != null || warning.evaluate().isNotEmpty,
+    );
+    expect(saved, isNull);
+    expectOne(warning);
+    await tester.tap(keyed('export table'));
+    await answer(tester, 'Confirmed export', () => saved != null);
+    expect(saved, contains('2027-01-03 08:30'));
+    await tester.pumpAndSettle();
+    await tester.pump(noticeFade);
+  });
+
   final kit = CoreKit(statusBar: true);
   final message = find.byKey(const Key('import message'));
   final undoIt = find.byKey(const Key('status undo'));
@@ -623,7 +669,7 @@ void main() {
   );
 
   testWidgets(
-    'Export can be canceled during the check and reports a later deletion',
+    'Export can be canceled during the check and reports later changes',
     (tester) async {
       await kit.show(tester, [TablePart(expenseRows)]);
       final move = moveToDownloads;
@@ -649,18 +695,27 @@ void main() {
       expectNone(keyed('table export dialog'));
       expect(kit.core.called('export_cells'), hasLength(previews));
       expect(saved, isEmpty);
-      await tap(tester, keyed('view actions'));
-      await tapText(tester, 'Export…');
-      final writing = kit.core.holds['export_cells'] = Completer<void>();
-      await tap(tester, keyed('export table'));
-      expectNone(keyed('table export dialog'));
-      kit.change(mutation(.removeRow, block: table(), row: kit.id('r2')));
-      writing.complete();
-      await tester.pumpAndSettle();
-      expectOne(
-        find.text('The rows or fields changed. Check the export again.'),
-      );
-      expect(saved, isEmpty);
+      for (final remove in [false, true]) {
+        await tap(tester, keyed('view actions'));
+        await tapText(tester, 'Export…');
+        final writing = kit.core.holds['export_cells:write'] =
+            Completer<void>();
+        await tap(tester, keyed('export table'));
+        expectNone(keyed('table export dialog'));
+        if (remove) {
+          kit.change(mutation(.removeRow, block: table(), row: kit.id('r2')));
+        } else {
+          changeZone(kit);
+        }
+        writing.complete();
+        await tester.pumpAndSettle();
+        expectNone(keyed('table export dialog'));
+        expectOne(
+          find.text('The rows or fields changed. Check the export again.'),
+        );
+        expect(saved, isEmpty);
+        await tester.pump(noticeFade);
+      }
     },
   );
 

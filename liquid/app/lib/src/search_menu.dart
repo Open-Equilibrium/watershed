@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'after_build.dart';
 import 'controls.dart';
@@ -106,6 +107,10 @@ class const SearchMenu({
   final Object? again,
   final bool roomy = false,
   final FocusNode? focus,
+  final TextEditingController? controller,
+  final ValueChanged<bool>? onTab,
+  final VoidCallback? onSubmittedRow,
+  final void Function(KeyEventResult Function(KeyEvent event)? keys)? onKeys,
   final List<Widget> tools = const [],
 }) extends StatefulWidget {
   @override
@@ -115,10 +120,11 @@ class const SearchMenu({
 class _SearchMenuState() extends State<SearchMenu> {
   static const _ahead = 4 * WsMetrics.rowMenu;
 
-  final _typed = TextEditingController();
+  late final _typed = widget.controller ?? TextEditingController();
+  late String _query = _typed.text;
   late final _own = FocusNode(debugLabel: 'Search');
   late final _focus = (widget.focus ?? _own)
-    ..onKeyEvent = (_, event) => _keys.key(event);
+    ..onKeyEvent = (_, event) => _key(event);
   Timer? _waiting;
   var _asked = 0;
   var _found = const Found([]);
@@ -134,7 +140,9 @@ class _SearchMenuState() extends State<SearchMenu> {
   @override
   void initState() {
     super.initState();
-    _follow(widget.find(''), '');
+    _follow(widget.find(_query), _query);
+    _typed.addListener(_changed);
+    widget.onKeys?.call(_key);
     if (widget.focus == null) afterBuild(_focus.requestFocus);
   }
 
@@ -155,15 +163,32 @@ class _SearchMenuState() extends State<SearchMenu> {
   @override
   void dispose() {
     _waiting?.cancel();
-    _typed.dispose();
+    widget.onKeys?.call(null);
+    _typed.removeListener(_changed);
+    if (widget.controller == null) _typed.dispose();
     _own.dispose();
     super.dispose();
   }
 
-  void _changed(String typed) => setState(() {
-    _moved = false;
-    _follow(widget.find(typed), typed);
-  });
+  void _changed() {
+    if (_query == _typed.text) return;
+    _query = _typed.text;
+    setState(() {
+      _moved = false;
+      _follow(widget.find(_query), _query);
+    });
+  }
+
+  KeyEventResult _key(KeyEvent event) {
+    if (event.logicalKey == .tab &&
+        event is! KeyUpEvent &&
+        _typed.value.composing.isCollapsed &&
+        widget.onTab != null) {
+      widget.onTab!(HardwareKeyboard.instance.isShiftPressed);
+      return .handled;
+    }
+    return _keys.key(event);
+  }
 
   void _follow(Found found, String typed, {bool now = false}) {
     _waiting?.cancel();
@@ -276,7 +301,10 @@ class _SearchMenuState() extends State<SearchMenu> {
 
   void _take() {
     if (_at < 0 || _foundFor != _typed.text) return;
-    (_entries[_at] as MenuRow).onTap!();
+    final row = _entries[_at] as MenuRow;
+    final submitted = _found.rows?.contains(row) ?? false;
+    row.onTap!();
+    if (submitted) widget.onSubmittedRow?.call();
   }
 
   bool _scrolled(ScrollMetrics metrics) {
@@ -307,7 +335,6 @@ class _SearchMenuState() extends State<SearchMenu> {
                     contextMenuBuilder: keys.menu,
                     controller: _typed,
                     focusNode: _focus,
-                    onChanged: _changed,
                     onSubmitted: (_) => _take(),
                     style: TextStyle(
                       fontSize: WsMetrics.fsProse,
@@ -333,7 +360,6 @@ class _SearchMenuState() extends State<SearchMenu> {
             hint: widget.hint,
             controller: _typed,
             focusNode: _focus,
-            onChanged: _changed,
             onSubmitted: (_) => _take(),
           ),
         );

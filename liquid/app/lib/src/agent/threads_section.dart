@@ -21,8 +21,18 @@ import 'thread_scope.dart';
 
 final _noPage = ValueNotifier<OpenPage?>(null);
 
-List<HostThread> sidebarThreads(SessionState state) =>
-    partitionThreads(visibleThreads(state), state.clock()).ordered;
+List<HostThread> sidebarThreads(SessionState state) {
+  final threads = <ThreadKey, HostThread>{};
+  final sections = partitionThreads(visibleThreads(state), state.clock());
+  for (final listed in sections.ordered) {
+    final prior = threads[listed.key];
+    if (prior == null ||
+        state.hostOf(prior.address, prior.environment) != prior.host) {
+      threads[listed.key] = listed;
+    }
+  }
+  return threads.values.toList();
+}
 
 const _settledInitialCount = 10;
 const _settledPageCount = 25;

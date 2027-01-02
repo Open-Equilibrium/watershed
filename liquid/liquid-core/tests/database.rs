@@ -589,3 +589,17 @@ fn direct_links_follow_visible_titles_in_order() {
     apply(&mut w, row_removal(&people, &b)).unwrap();
     assert_eq!(read(&mut w).rows[0].computed, shown("Eve"));
 }
+
+#[test]
+fn sort_keeps_unchecked_rows_together() {
+    let (mut w, t) = sheet();
+    let paid = field(&mut w, &t, "Paid", Kind::Checkbox);
+    let a = filled_row(&mut w, &t, &paid, Checkbox(true));
+    let b = filled_row(&mut w, &t, &paid, Checkbox(true));
+    set_cell(&mut w, &t, &a, &paid, Checkbox(false));
+    let mut q = all();
+    q.sorts.push(sorted_by(&paid, false));
+    assert_eq!(w.row_ids(&t, &q).unwrap(), [a.clone(), b.clone()]);
+    let c = row(&mut w, &t);
+    assert_eq!(w.row_ids(&t, &q).unwrap(), [a, c, b]);
+}

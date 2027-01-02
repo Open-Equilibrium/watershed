@@ -966,7 +966,8 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
     final problem =
         _problem ??
         ((_messages?.failed ?? false) ? 'Could not search messages' : null);
-    final at = items.indexWhere((item) => item.identity == _chosen);
+    int selected() => items.indexWhere((item) => item.identity == _chosen);
+    final at = selected();
     if (at < 0 && _chosen != null) {
       _replaced?.cancel();
       _replaced = Timer(_pause, () {});
@@ -999,7 +1000,8 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                           event.logicalKey == .numpadEnter)) {
                     return .handled;
                   }
-                  return choices.key(event);
+                  if (typed != _text.text) return .ignored;
+                  return choices.key(event, current: selected());
                 },
                 child: FloatingPanel(
                   key: const Key('command center'),

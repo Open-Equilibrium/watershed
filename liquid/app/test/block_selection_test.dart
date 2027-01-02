@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/rust/third_party/liquid_core.dart';
+import 'package:liquid/src/theme/tokens.g.dart';
 import 'package:liquid/src/workspace/page_views.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
@@ -216,6 +218,38 @@ void main() {
       expect(views.blockRange.value, isNull);
     },
   );
+
+  testWidgets('arranged Blocks show the entire range before Delete', (
+    tester,
+  ) async {
+    await show(tester);
+    final ids = blocks();
+    for (final column in [0, 6]) {
+      kit.change(
+        mutation(
+          .setTile,
+          page: kit.page,
+          view: ids[column ~/ 6],
+          tile: Tile(column: column, span: 6),
+        ),
+      );
+    }
+    await tester.pumpAndSettle();
+    await place(tester, 0, (para: 0, offset: 4));
+    await shifted(tester, .arrowDown);
+    for (final id in ids) {
+      final marked = find.descendant(
+        of: find.byKey(ValueKey(id)),
+        matching: find.byWidgetPredicate(
+          (w) => w is ColoredBox && w.color == WsPalette.light.selected,
+        ),
+      );
+      expect(marked, id == ids.last ? findsNothing : findsOneWidget);
+    }
+    await tester.sendKeyEvent(.delete);
+    await tester.pumpAndSettle();
+    expect(blocks(), [ids.last]);
+  });
 
   testWidgets('⌘C copies the whole range as Markdown', (tester) async {
     await show(tester);

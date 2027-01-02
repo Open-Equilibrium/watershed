@@ -31,6 +31,22 @@ void main() {
     await settle(tester);
   }
 
+  testWidgets('renaming a script to JSON rechecks before sending', (
+    tester,
+  ) async {
+    await show(tester);
+    final block = skill('budget-check');
+    final host = kit.links.hosts[null]!;
+    const path = 'scripts/budget_check.py';
+    final id = kit.core.idOf(path);
+    final before = host.blocks[block] as Map<String, String>;
+    expect(before[path], 'import sys\n');
+    await kit.connected.state.rename(id, 'scripts/settings.json');
+    await settle(tester);
+    expect(host.blocks[block], before);
+    expect(kit.connected.checks.errorsOf(id), isNotEmpty);
+  });
+
   testWidgets('an MCP server goes to the following host once its check '
       'passes, and what changed on the host can be imported', (tester) async {
     await show(tester);

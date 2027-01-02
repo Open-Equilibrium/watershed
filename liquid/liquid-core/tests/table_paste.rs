@@ -142,6 +142,24 @@ impl Sheet {
     }
 }
 
+#[test]
+fn numbers_pasted_into_a_new_field_use_the_same_kind_as_typing() {
+    let mut s = sheet(&[("Code", FieldKind::Text)], 2);
+    let made =
+        s.w.add_found_field(owner(), liquid_core::Origin::Ui, &s.table)
+            .unwrap();
+    s.fields.push(made.field);
+    s.written(s.target(0, 1), "11\t12\n33\t34");
+    assert_eq!(s.names()[1].1, FieldKind::Text);
+    assert_eq!(s.names()[2].1, FieldKind::Number);
+    assert_eq!(s.texts()[1][2], "34");
+    s.w.undo(&owner()).unwrap();
+    s.set(1, 2, Cell::Text("existing".into()));
+    s.written(s.target(0, 2), "56");
+    assert_eq!(s.names()[2].1, FieldKind::Text);
+    assert_eq!(s.texts()[1][2], "existing");
+}
+
 fn texts_of(w: &mut Workspace, table: &BlockId) -> Vec<Vec<String>> {
     let fields = w.database(table).unwrap().unwrap().fields;
     let rows = w.rows(table, &all()).unwrap().rows;

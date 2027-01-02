@@ -89,6 +89,23 @@ Widget composingField(TextEditingController controller, Widget field) => Focus(
   child: field,
 );
 
+KeyEventResult beforeFrame(TextEditingController draft, KeyEvent event) {
+  final typed = event.character;
+  if (event.logicalKey == .backspace && draft.value.composing.isCollapsed) {
+    draft.value = textAtEnd(draft.text.characters.skipLast(1).toString());
+  } else if (typed != null && printableKey(typed)) {
+    draft.value = textAtEnd(draft.text + typed);
+  } else {
+    return .ignored;
+  }
+  return .handled;
+}
+
+bool printableKey(String typed) =>
+    typed.isNotEmpty &&
+    typed.codeUnitAt(0) >= 0x20 &&
+    typed.codeUnitAt(0) != 0x7f;
+
 TextEditingValue textAtEnd(String text) => TextEditingValue(
   text: text,
   selection: .collapsed(offset: text.length),

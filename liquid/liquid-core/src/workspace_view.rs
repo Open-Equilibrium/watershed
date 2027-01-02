@@ -251,13 +251,21 @@ impl<S: Store> Workspace<S> {
                     .home_view(page, &view.block)?
                     .is_some_and(|home| home.id == view.id)
             {
-                let doc = self.table_doc(&view.block)?;
-                let entry = crate::database::entry(doc, &view.block)?;
-                let own = tab::read(doc, &entry, view.block.as_str());
-                if let [only] = own.as_slice()
-                    && only.id.as_str() == view.block.as_str()
-                    && only.setup == TabSetup::of(Layout::Table)
+                let own = self.own_tabs(&view.block)?;
+                let pristine = matches!(own.as_slice(), [only]
+                    if only.id.as_str() == view.block.as_str()
+                        && only.setup == TabSetup::of(Layout::Table));
+                let (doc, _) = self.page(page)?;
+                if pristine
+                    || model::children(doc, VIEWS).into_iter().any(|(id, entry)| {
+                        model::deleted(doc, &entry)
+                            && model::string(doc, &entry, TABLE).as_deref()
+                                == Some(view.block.as_str())
+                            && tab::read(doc, &entry, &id) == own
+                    })
                 {
+                    let doc = self.table_doc(&view.block)?;
+                    let entry = crate::database::entry(doc, &view.block)?;
                     tab::inherit(doc, &entry, &view.tabs)?;
                     written.touched.push(Document::Table(view.block.clone()));
                     written.changed.push(Changed::Table(view.block.clone()));

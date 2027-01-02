@@ -92,7 +92,7 @@ pub(crate) type TotalsAsked = (Vec<FieldTotal>, Vec<u64>, Split);
 
 enum Test<'a> {
     Always(bool),
-    Cell(FieldId, Match, Option<&'a HashSet<RowId>>),
+    Cell(&'a Field, Match, Option<&'a HashSet<RowId>>),
     Option(FieldId, HashSet<OptionId>, bool),
     Every(FieldId, Vec<HashSet<OptionId>>),
 }
@@ -239,7 +239,49 @@ impl Plan {
         linking.collect()
     }
 
-    pub(crate) fn currencies(&self, column: &FieldId) -> usize {
+    pub(crate) fn summary(
+        &self,
+        group: &[(usize, usize)],
+        FieldTotal { field, total }: &FieldTotal,
+        indexes: &[&Index],
+        valued: &HashMap<usize, Vec<Row>>,
+    ) -> crate::Value {
+        if total.numeric() && self.currencies(field) > 1 {
+            return crate::Value::Blank;
+        }
+        let numbers = group.iter().filter_map(|&(table, row)| {
+            let member = &self.members[table];
+            if member.withholds(field) {
+                return None;
+            }
+            let cell = match valued.get(&table) {
+                Some(rows) => member.cell(field, &rows[row]),
+                None => member.cell(field, &indexes[table].rows[row]),
+            };
+            crate::database::number(cell.as_deref(), None)
+        });
+        crate::total::summary(total, group.len(), numbers, |matches| {
+            let filter = Filter {
+                field: field.clone(),
+                matches,
+            };
+            let gone = Gone::default();
+            let tests: Vec<_> = self
+                .members
+                .iter()
+                .map(|member| member.test(&filter, &gone, &[]))
+                .collect();
+            group
+                .iter()
+                .filter(|&&(table, row)| match valued.get(&table) {
+                    Some(rows) => passes(&tests[table], &rows[row], false),
+                    None => passes(&tests[table], &indexes[table].rows[row], false),
+                })
+                .count()
+        })
+    }
+
+    fn currencies(&self, column: &FieldId) -> usize {
         let mut codes: Vec<&str> = self
             .members
             .iter()
@@ -270,6 +312,10 @@ impl Asked {
 impl Source {
     pub(crate) fn native(&self, column: &FieldId) -> Option<&FieldId> {
         self.columns.get(column)
+    }
+
+    fn absent(&self, column: &FieldId) -> Option<&'static Cell> {
+        self.database.field(self.native(column)?).ok()?.absent()
     }
 
     pub(crate) fn withholds(&self, column: &FieldId) -> bool {
@@ -338,7 +384,7 @@ impl Source {
         }
     }
 
-    fn test<'a>(&self, filter: &Filter, gone: &'a Gone, this_row: &[RowAt]) -> Test<'a> {
+    fn test<'a>(&'a self, filter: &Filter, gone: &'a Gone, this_row: &[RowAt]) -> Test<'a> {
         if self.withholds(&filter.field) {
             return Test::Always(false);
         }
@@ -348,13 +394,15 @@ impl Source {
         let Some(native) = self.native(&filter.field).cloned() else {
             return Test::Always(matches(None, &filter.matches));
         };
-        let field = self.database.field(&native).ok();
+        let Ok(field) = self.database.field(&native) else {
+            return Test::Always(false);
+        };
         match &filter.matches {
-            Match::ThisRow => match field.and_then(|field| row_move::linking(field, this_row)) {
-                Some(linking) => Test::Cell(native, linking, None),
+            Match::ThisRow => match row_move::linking(field, this_row) {
+                Some(linking) => Test::Cell(field, linking, None),
                 None => Test::Always(false),
             },
-            found if field.is_some_and(|field| field.kind == FieldKind::Select) => {
+            found if field.kind == FieldKind::Select => {
                 let within = |value: Option<&OptionId>| -> HashSet<OptionId> {
                     self.options
                         .iter()
@@ -390,7 +438,7 @@ impl Source {
                     _ => Test::Always(false),
                 }
             }
-            found if field.is_some_and(|field| field.kind == FieldKind::Id) => {
+            found if field.kind == FieldKind::Id => {
                 let mut own = Filter {
                     field: native.clone(),
                     matches: found.clone(),
@@ -398,7 +446,7 @@ impl Source {
                 match database_query::numbered(&self.database, std::slice::from_mut(&mut own)) {
                     Ok(()) => {
                         database_query::whole_id(&self.database, &mut own);
-                        Test::Cell(native, own.matches, None)
+                        Test::Cell(field, own.matches, None)
                     }
                     Err(_) => Test::Always(matches!(found, Match::IsNot(_))),
                 }
@@ -408,7 +456,7 @@ impl Source {
                     field: native.clone(),
                     matches: found.clone(),
                 };
-                Test::Cell(native, found.clone(), gone.of(&self.database, &own))
+                Test::Cell(field, found.clone(), gone.of(&self.database, &own))
             }
         }
     }
@@ -434,10 +482,21 @@ impl Source {
             return Matched::default();
         }
         let found = asked.search.as_deref().map(|text| self.searching(text));
-        let sorts: Vec<(&Sort, HashMap<&str, usize>)> = asked
+        let sorts: Vec<_> = asked
             .sorts
             .iter()
-            .map(|sort| (sort, positions(&plan.database, &sort.field)))
+            .map(|sort| {
+                (
+                    sort,
+                    self.absent(&sort.field),
+                    positions(&plan.database, &sort.field),
+                )
+            })
+            .collect();
+        let groups: Vec<_> = asked
+            .groups
+            .iter()
+            .map(|id| (id, self.absent(id)))
             .collect();
         let mut kept = Matched {
             keys: Keys::new(asked.sorts.iter()),
@@ -452,15 +511,18 @@ impl Source {
             {
                 continue;
             }
-            for (sort, positions) in &sorts {
+            for (sort, absent, positions) in &sorts {
                 kept.keys.push(if self.withholds(&sort.field) {
                     Key::Missing
                 } else {
-                    Key::of(self.cell(&sort.field, &row).as_deref(), positions)
+                    Key::of(
+                        self.cell(&sort.field, &row).as_deref().or(*absent),
+                        positions,
+                    )
                 });
             }
-            for (group, cells) in asked.groups.iter().zip(&mut kept.groups) {
-                cells.push(self.cell(group, &row).as_deref());
+            for ((group, absent), cells) in groups.iter().zip(&mut kept.groups) {
+                cells.push(self.cell(group, &row).as_deref().or(*absent));
             }
             kept.rows.push(at);
         }

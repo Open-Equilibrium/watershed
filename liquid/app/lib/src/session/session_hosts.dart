@@ -168,6 +168,11 @@ extension SessionHosts on SessionState {
   ({String? address, HostBackend host})? hostIn(String environment) =>
       hostsIn(environment).firstOrNull;
 
+  HostThread? connectedThread(HostThread listed) => listedThread(
+    listed.thread.id,
+    hostOf(listed.address, listed.environment),
+  );
+
   Future<HostThread?> findThread(String environment, String id) async {
     final found = hostIn(environment);
     if (found == null) return null;

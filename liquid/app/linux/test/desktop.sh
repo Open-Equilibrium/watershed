@@ -32,6 +32,7 @@ check() {
 check mounts
 check primary
 for source in sound media; do
+  : > "$HOME/output"
   parec -d preview.monitor --raw --format=s16le --channels=1 > "$HOME/output" &
   audio=$!
   timeout 20s sh -c 'until test -s "$1"; do sleep 0.1; done' - "$HOME/output"
