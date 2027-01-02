@@ -14,6 +14,7 @@ import '../browser/server_input.dart';
 import '../browser/server_tabs.dart';
 import '../browser/server_view.dart';
 import '../controls.dart';
+import '../editing/first_letters.dart';
 import '../menu.dart';
 import '../rust/api/browser.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -437,6 +438,26 @@ class _ServerPageViewState() extends State<ServerPageView> with Owns {
   ServerView get _view => widget.view;
   FocusNode get _focus => widget.focus ?? _own!;
 
+  FirstLetters? _letters;
+
+  @override
+  void initState() {
+    super.initState();
+    if (defaultTargetPlatform == .linux) {
+      _letters = FirstLetters(focus: _focus, onText: _text);
+    }
+  }
+
+  @override
+  void dispose() {
+    _letters?.dispose();
+    super.dispose();
+  }
+
+  void _text(String text) {
+    if (mounted && _view.inControl) _view.send({'type': 'text', 'text': text});
+  }
+
   void _pointer(PointerEvent event) {
     if (!_view.inControl) return;
     if (event is PointerDownEvent) _focus.requestFocus();
@@ -482,6 +503,14 @@ class _ServerPageViewState() extends State<ServerPageView> with Owns {
     }
     if (command && _panelKeys.contains(event.logicalKey)) {
       return .ignored;
+    }
+    if (_letters case final letters?) {
+      if (letters.takes(event) ||
+          (!command &&
+              (event.logicalKey.keyId < LogicalKeyboardKey.unprintablePlane ||
+                  printableCharacter(event.character)))) {
+        return .skipRemainingHandlers;
+      }
     }
     final message = keyMessage(event, modifiers: modifiers);
     if (message != null) _view.send(message);
@@ -544,9 +573,7 @@ class _ServerPageViewState() extends State<ServerPageView> with Owns {
 
   Future<void> _paste() async {
     final text = (await Clipboard.getData(Clipboard.kTextPlain))?.text;
-    if (text != null && text.isNotEmpty) {
-      _view.send({'type': 'text', 'text': text});
-    }
+    if (text != null && text.isNotEmpty) _text(text);
   }
 
   @override
