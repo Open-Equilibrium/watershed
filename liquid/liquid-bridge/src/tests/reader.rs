@@ -59,6 +59,20 @@ fn a_reader_hands_over_only_what_it_has_not_given_yet() {
 }
 
 #[test]
+fn a_title_read_before_an_agent_rename_cannot_replace_it() {
+    let space = Space::new("reader-rename");
+    let pages = space.pages_reader(space.area.clone()).unwrap();
+    let mut mine = mutation!(RenamePage, page = &space.page, text = "Porto");
+    mine.version = pages.read().unwrap().revision;
+    space.as_scribe(Mutation::RenamePage {
+        page: space.page_id(),
+        title: "Faro".into(),
+    });
+    assert!(space.apply(mine).is_err());
+    assert_eq!(pages.read().unwrap().pages[0].title, "Faro");
+}
+
+#[test]
 fn a_reader_ends_with_its_workspace() {
     let space = Space::new("reader-ends");
     let reader = space.pages_reader(space.area.clone()).unwrap();

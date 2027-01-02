@@ -161,7 +161,7 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
 
   late final _drafts = widget.workspace?.pendingValues.drafts;
   late UnsentText? _draft = _drafts
-      ?.where((draft) => draft.place == (code: widget.code))
+      ?.where((draft) => draft.place == draftAt(widget.code))
       .firstOrNull;
   String? _stored;
   String? _base;
@@ -292,7 +292,8 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
       } on Object catch (error) {
         final why = 'Could not save ${editor.fileName}. $error';
         _drafts?.remove(_draft);
-        _draft = UnsentText((code: editor.code), next, _base)..refusal = why;
+        _draft = UnsentText(draftAt(editor.code), next, from: _base)
+          ..refusal = why;
         _drafts?.add(_draft!);
         editor.statusNotice?.call(why);
       }

@@ -88,6 +88,11 @@ void main() {
     kit.core.refuseKinds = {.createPage};
     await typeInto(tester, title, 'L');
     expect(tester.widget<TextField>(title).controller!.text, 'L');
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+    kit.core.refuseKinds = {};
+    await typeInto(tester, title, 'Li');
+    expect(kit.workspace.titleOf(kit.workspace.open.value!.page), 'Li');
+    expect(await kit.workspace.mayClose(() {}), isTrue);
   });
 
   testWidgets('New Page puts the caret into the title, also when the new Page '

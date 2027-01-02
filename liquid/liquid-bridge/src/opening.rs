@@ -406,6 +406,11 @@ impl LiquidWorkspace {
             liq_notice: None,
             registry: None,
             owns_threads: false,
+            window: {
+                use std::sync::atomic::{AtomicU32, Ordering};
+                static NEXT: AtomicU32 = AtomicU32::new(1);
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            },
             life,
             model: None,
             pieces: Pieces::default(),

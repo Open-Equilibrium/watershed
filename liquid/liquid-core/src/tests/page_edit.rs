@@ -456,8 +456,8 @@ impl Desk {
         let text = as_read(&title, &Self::kinds(&shown, |sheet| sheet.text.clone())).0;
         let tables = shown.iter().filter(|sheet| sheet.read.is_none());
         let text = tables.fold(text, |text, sheet| {
-            let block = &sheet.view.as_ref().unwrap().block;
-            let table = self.workspace.block_markdown(&self.page, block).unwrap();
+            let view = &sheet.view.as_ref().unwrap().id;
+            let table = self.workspace.block_markdown(&self.page, view).unwrap();
             text.replacen('\0', table.trim_end(), 1)
         });
         assert_eq!(text, self.shown_markdown(), "the text as it is read");

@@ -60,8 +60,6 @@ class const ChatView({
 }
 
 class _ChatViewState() extends State<ChatView> with Owns, OnScreen {
-  static const _revealJumps = 6;
-
   late final _scroll = own(ScrollController());
 
   late final _away = own(ValueNotifier(false));
@@ -559,31 +557,29 @@ class _ChatViewState() extends State<ChatView> with Owns, OnScreen {
     bool Function(ItemView item) wanted, {
     double alignment = 0.5,
   }) async {
-    for (var jump = 0; jump < _revealJumps; jump++) {
-      final index = widget.state.thread.items.value.indexWhere(wanted);
-      if (index < 0 || !mounted) return;
-      final built =
-          _itemKeys[widget.state.thread.items.value[index].id]?.currentContext;
+    final seek = ++_seek;
+    var lower = 0.0;
+    var upper = double.infinity;
+    while (mounted && seek == _seek && _scroll.hasClients) {
+      final items = widget.state.thread.items.value;
+      final index = items.indexWhere(wanted);
+      if (index < 0) return;
+      final built = _itemKeys[items[index].id]?.currentContext;
       if (built != null && built.mounted) {
         await Scrollable.ensureVisible(built, alignment: alignment);
         return;
       }
-      _jumpNear(index, widget.state.thread.items.value.length);
+      final position = _scroll.position;
+      if (index < _firstShown(items)) {
+        lower = position.pixels;
+      } else {
+        upper = position.pixels;
+      }
+      final end = math.min(upper, position.maxScrollExtent);
+      if (end - lower < 1) return;
+      _scroll.jumpTo((lower + end) / 2);
       await WidgetsBinding.instance.endOfFrame;
     }
-  }
-
-  void _jumpNear(int index, int count) {
-    if (!_scroll.hasClients) return;
-    final position = _scroll.position;
-    final average =
-        (position.maxScrollExtent + position.viewportDimension) / count;
-    final newer = (count - 1 - index) * average;
-    _scroll.jumpTo(
-      (newer - position.viewportDimension / 2)
-          .clamp(0.0, position.maxScrollExtent)
-          .toDouble(),
-    );
   }
 
   @override

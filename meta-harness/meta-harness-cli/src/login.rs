@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use meta_harness_core::TOO_SLOW;
 use meta_harness_launcher::{LAUNCH, real_place, rename_durably, write_record};
@@ -147,7 +147,15 @@ fn until_failure(step: Step) -> Step {
 const MISMATCH: &str = "The registered login task does not match the saved task, so nothing was \
     changed. Delete the task Meta-Harness in Task Scheduler, then try again.";
 
-type TaskQuery = Box<dyn Fn() -> Result<Option<String>, String> + Send + Sync>;
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+pub struct Task {
+    pub arguments: String,
+    pub active: bool,
+}
+
+pub type TaskSnapshot = (Option<std::fs::File>, Option<Task>);
+
+type TaskQuery = Box<dyn Fn() -> Result<Option<Task>, String> + Send + Sync>;
 
 pub struct Manager {
     pub file: PathBuf,
@@ -221,7 +229,7 @@ impl Manager {
 
     pub fn task_scheduler(
         local: &Path,
-        query: impl Fn() -> Result<Option<String>, String> + Send + Sync + 'static,
+        query: impl Fn() -> Result<Option<Task>, String> + Send + Sync + 'static,
     ) -> Self {
         let file = local.join("Meta-Harness").join("meta-harness-task.xml");
         let next = file.with_file_name("meta-harness-task-next.xml");
@@ -246,42 +254,99 @@ impl Manager {
             start: std::iter::once(end()).chain(create(&next)).collect(),
             stop: vec![end(), delete()],
             stop_without_file: None,
-            restore: vec![delete()],
+            restore: Vec::new(),
             restart: create(&file),
             next: Some(next),
             file,
         }
     }
 
-    #[cfg(test)]
-    pub(crate) fn existing_task(local: &Path, plan: &Plan) -> Self {
-        let arguments = task_arguments(plan);
-        let manager = Self::task_scheduler(local, move || Ok(Some(arguments.clone())));
-        crate::testing::put(&manager.file, manager.encode(&task_of(plan)));
-        manager
-    }
-
-    pub fn task_launcher(&self) -> Result<Option<PathBuf>, String> {
-        match &self.task {
-            Some(query) => query()?.map_or(Ok(None), |live| self.checked_task(Some(&live))),
-            None => Ok(None),
+    fn hold_task(&self) -> Result<Option<std::fs::File>, String> {
+        if self.task.is_none() {
+            return Ok(None);
+        }
+        let path = self.file.with_extension("lock");
+        let failed = |e| format!("Could not lock the login task at {}: {e}", path.display());
+        std::fs::create_dir_all(path.parent().expect("a task has a folder")).map_err(failed)?;
+        let mut options = std::fs::File::options();
+        options.create(true).truncate(false).write(true);
+        #[cfg(windows)]
+        std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 3);
+        let lock = options.open(&path).map_err(failed)?;
+        let deadline = Instant::now() + Duration::from_secs(if cfg!(test) { 1 } else { 60 });
+        loop {
+            match lock.try_lock() {
+                Ok(()) => return Ok(Some(lock)),
+                Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(error) => return Err(failed(error.into())),
+            }
         }
     }
 
-    pub fn launcher(&self) -> Result<Option<PathBuf>, String> {
-        if self.task.is_some() {
-            return self.task_launcher();
+    pub fn locked_task_at(&self, launcher: &Path) -> Result<TaskSnapshot, String> {
+        let Some(query) = &self.task else {
+            return Ok((None, None));
+        };
+        let lock = self.hold_task()?;
+        let live = query()?;
+        if let Some(task) = &live {
+            let program = self.checked_task(Some(&task.arguments))?.ok_or(MISMATCH)?;
+            check_launcher(launcher, &program)?;
+        }
+        Ok((lock, live))
+    }
+
+    pub fn launcher(
+        &self,
+        expected: impl FnOnce() -> Result<PathBuf, String>,
+    ) -> Result<Option<PathBuf>, String> {
+        if let Some(query) = &self.task {
+            return query()?.map_or(Ok(None), |live| self.checked_task(Some(&live.arguments)));
         }
         let Some(bytes) = self.read_service()? else {
             return Ok(None);
         };
         match self.decode(&bytes).and_then(|text| service_program(&text)) {
             Some(program) => Ok(Some(PathBuf::from(program))),
-            None => Err(format!(
-                "The login service file {} does not name its launcher, so nothing was changed.",
-                self.file.display()
-            )),
+            None => Err(self.missing_field("launcher", &expected()?)),
         }
+    }
+
+    fn missing_field(&self, field: &str, launcher: &Path) -> String {
+        let reason = format!(
+            "The login service file {} does not name its {field}, so nothing was changed.",
+            self.file.display()
+        );
+        let Some(check) = &self.active else {
+            return reason;
+        };
+        let Some(program) = launcher
+            .to_str()
+            .filter(|s| launcher.is_absolute() && !s.chars().any(char::is_control))
+        else {
+            return reason;
+        };
+        let program = program.replace('\'', r"'\''");
+        let (inspect, stop) = if check.program == "launchctl" {
+            let target = &check.args[1];
+            (
+                format!("launchctl print {target}"),
+                format!("launchctl bootout {target}"),
+            )
+        } else {
+            (
+                format!("systemctl --user show -p FragmentPath -p ExecStart {UNIT}"),
+                format!("systemctl --user stop {UNIT}"),
+            )
+        };
+        format!(
+            "{reason} Check `{inspect}`. Keep the file unless you can verify the installation \
+             and its original data folder. If the service is loaded, check it starts '{program}' \
+             before running `{stop}`. Once stopped or absent, move the file aside, export \
+             META_HARNESS_HOME with the original data folder and run `'{program}' service install`."
+        )
     }
 
     fn checked_task(&self, arguments: Option<&str>) -> Result<Option<PathBuf>, String> {
@@ -376,10 +441,11 @@ impl Manager {
         take_back: impl FnOnce() -> Result<(), String>,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<(), String> {
-        let existing = task_at(&plan.program, self.task_launcher()?)?;
+        let (_lock, registered) = self.locked_task_at(&plan.program)?;
+        let existing = registered.is_some();
         if meta_harness_launcher::home_in_use(&plan.home)? {
             let same = self
-                .recorded_home()?
+                .recorded_home(&plan.program)?
                 .is_some_and(|home| real_place(&home) == real_place(&plan.home));
             let replacing = same
                 && self
@@ -393,8 +459,8 @@ impl Manager {
                 ));
             }
         }
-        let first = usize::from(self.task.is_some() && !existing);
-        let start = &self.start[first..];
+        let fresh_task = self.task.is_some() && !existing;
+        let start = &self.start[usize::from(fresh_task)..];
         let mut data = std::fs::DirBuilder::new();
         #[cfg(target_os = "linux")]
         std::os::unix::fs::DirBuilderExt::mode(&mut data, 0o700);
@@ -413,6 +479,12 @@ impl Manager {
         let untouched = activated.is_err();
         let mut enabled = false;
         let started = activated.and_then(|()| {
+            if let Some(query) = &self.task {
+                verify_task(
+                    query,
+                    registered.as_ref().map(|task| task.arguments.as_str()),
+                )?;
+            }
             run_all(start, &mut |step| {
                 run(step)?;
                 enabled |= step.args == ENABLE_UNIT;
@@ -425,10 +497,27 @@ impl Manager {
             }
             return Ok(());
         };
-        if !untouched {
-            if self.task.is_some() {
-                let _ = run(&self.stop[0]);
+        if let Some(query) = &self.task {
+            if !untouched {
+                let new = task_arguments(plan);
+                let stopped = verify_task(query, Some(&new)).map(|()| {
+                    let _ = run(&self.stop[0]);
+                });
+                if let Err(kept) = take_back() {
+                    error = format!("{error}. {kept}");
+                }
+                if let Err(failure) = stopped
+                    .and_then(|()| self.restore_task(query, &new, registered.as_ref(), &mut run))
+                {
+                    return Err(format!(
+                        "{error}. Could not restore the previous login task: {failure}"
+                    ));
+                }
             }
+            let _ = self.settle_next();
+            return Err(error);
+        }
+        if !untouched {
             if enabled
                 && previous.is_none()
                 && let Err(failure) = run(&self.stop[0])
@@ -439,12 +528,11 @@ impl Manager {
                 error = format!("{error}. {kept}");
             }
         }
-        let restored = match (&self.next, &previous) {
-            (Some(_), _) => Ok(()),
-            (None, Some(bytes)) => write_record(&self.file, bytes),
-            (None, None) => ignore_missing(std::fs::remove_file(&self.file)),
+        let restored = match &previous {
+            Some(bytes) => write_record(&self.file, bytes),
+            None => ignore_missing(std::fs::remove_file(&self.file)),
         };
-        let failed = match restored {
+        Err(match restored {
             Ok(()) if untouched => error,
             Ok(()) => {
                 let mut message = error;
@@ -467,9 +555,33 @@ impl Manager {
                 "{error}. The previous service file could not be restored: {e} ({})",
                 self.file.display()
             ),
-        };
-        let _ = self.settle_next();
-        Err(failed)
+        })
+    }
+
+    fn restore_task(
+        &self,
+        query: &TaskQuery,
+        new: &str,
+        old: Option<&Task>,
+        run: &mut impl FnMut(&Step) -> Result<(), String>,
+    ) -> Result<(), String> {
+        verify_task(query, Some(new))?;
+        let deleted = run(&self.stop[1]);
+        if let Some(old) = old
+            && self.read_file(&self.file)? != Some(self.encode(&task_xml(&old.arguments)))
+        {
+            return Err("The saved login task changed.".to_owned());
+        }
+        verify_task(query, None).map_err(|why| match deleted {
+            Ok(()) => why,
+            Err(error) => format!("{error}. {why}"),
+        })?;
+        if let Some(old) = old {
+            run(&self.restart[0])?;
+            verify_task(query, Some(&old.arguments))?;
+            run(&self.restart[1])?;
+        }
+        Ok(())
     }
 
     fn settle_next(&self) -> Result<(), String> {
@@ -491,7 +603,7 @@ impl Manager {
         let Some(bytes) = self.read_file(next)? else {
             return Ok(None);
         };
-        let live = query()?.map(|live| self.encode(&task_xml(&live)));
+        let live = query()?.map(|live| self.encode(&task_xml(&live.arguments)));
         Ok((live.as_ref() == Some(&bytes)).then_some(bytes))
     }
 
@@ -510,33 +622,32 @@ impl Manager {
         }
     }
 
-    pub fn recorded_home(&self) -> Result<Option<PathBuf>, String> {
+    pub fn recorded_home(&self, launcher: &Path) -> Result<Option<PathBuf>, String> {
         let Some(bytes) = self.read_service()? else {
             return Ok(None);
         };
         match self.decode(&bytes).and_then(|text| (self.home_of)(&text)) {
             Some(home) => Ok(Some(PathBuf::from(home))),
-            None => Err(format!(
-                "The login service file {} does not name its data folder, so nothing was changed.",
-                self.file.display()
-            )),
+            None => Err(self.missing_field("data folder", launcher)),
         }
     }
 
     pub fn uninstall(
         &self,
-        launcher: impl FnOnce() -> Result<PathBuf, String>,
+        launcher: impl Fn() -> Result<PathBuf, String>,
         mut run: impl FnMut(&Step) -> Result<(), String>,
     ) -> Result<Vec<String>, String> {
+        let _lock = self.hold_task()?;
         self.settle_next()?;
         let live = self.task.as_ref().map(|query| query()).transpose()?;
         let program = match &live {
-            None => self.launcher()?,
-            Some(live) => self.checked_task(live.clone().or(self.saved_arguments()?).as_deref())?,
+            None => self.launcher(&launcher)?,
+            Some(Some(task)) => self.checked_task(Some(&task.arguments))?,
+            Some(None) => self.checked_task(self.saved_arguments()?.as_deref())?,
         };
         let no_file = program.is_none();
         match program {
-            Some(program) => drop(task_at(&launcher()?, Some(program))?),
+            Some(program) => check_launcher(&launcher()?, &program)?,
             None if live.is_some() => return Ok(Vec::new()),
             None => {}
         }
@@ -547,6 +658,9 @@ impl Manager {
         };
         let mut failures = Vec::new();
         for step in stop {
+            if let (Some(query), Some(Some(task))) = (&self.task, &live) {
+                verify_task(query, Some(&task.arguments))?;
+            }
             let Err(failure) = run(step) else { continue };
             if let Some(query) = &self.task
                 && step.args[0] == "/Delete"
@@ -696,25 +810,29 @@ fn plist_of(plan: &Plan) -> String {
     )
 }
 
-pub fn task_at(launcher: &Path, task: Option<PathBuf>) -> Result<bool, String> {
-    let Some(program) = task else {
-        return Ok(false);
-    };
-    if !starts(&program, launcher) {
+fn verify_task(query: &TaskQuery, expected: Option<&str>) -> Result<(), String> {
+    if query()?.as_ref().map(|task| task.arguments.as_str()) != expected {
+        return Err("The login task changed. It was left alone.".to_owned());
+    }
+    Ok(())
+}
+
+fn check_launcher(launcher: &Path, program: &Path) -> Result<(), String> {
+    if !starts(program, launcher) {
         return Err(format!(
             "The login service belongs to another installation, {}. Uninstall that one first, or \
              run this command there.",
             program.display()
         ));
     }
-    Ok(true)
+    Ok(())
 }
 
 pub fn starts(program: &Path, launcher: &Path) -> bool {
     program.is_absolute() && real_place(program) == real_place(launcher)
 }
 
-fn registered_task() -> Result<Option<String>, String> {
+fn registered_task() -> Result<Option<Task>, String> {
     let query = r#"
 $ErrorActionPreference = 'Stop'
 $scheduler = New-Object -ComObject Schedule.Service
@@ -731,7 +849,12 @@ catch {
 $actions = $task.Definition.Actions
 if ($actions.Count -ne 1 -or $actions.Item(1).Path -ne 'conhost.exe') { exit 1 }
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
-[Console]::Write((ConvertTo-Json -Compress -InputObject ([string]$actions.Item(1).Arguments)))
+$state = $task.State
+if ($state -notin 1,2,3,4) { exit 1 }
+[Console]::Write((ConvertTo-Json -Compress -InputObject @{
+    arguments = [string]$actions.Item(1).Arguments
+    active = $state -in 2,4
+}))
 "#;
     let mut command = std::process::Command::new("powershell.exe");
     command.args(["-NoProfile", "-NonInteractive", "-Command", query]);
@@ -740,7 +863,7 @@ if ($actions.Count -ne 1 -or $actions.Item(1).Path -ne 'conhost.exe') { exit 1 }
     task_reply(answer.success, &answer.stdout)
 }
 
-fn task_reply(success: bool, stdout: &str) -> Result<Option<String>, String> {
+fn task_reply(success: bool, stdout: &str) -> Result<Option<Task>, String> {
     if !success {
         return Err("Could not verify the registered login task.".to_owned());
     }

@@ -822,7 +822,12 @@ fn owned(setup: &TabSetup, table: &BlockId, columns: &[JoinedColumn]) -> TabSetu
             .filter_map(|total| {
                 Some(crate::FieldTotal {
                     field: field(&total.field)?,
-                    total: total.total.clone(),
+                    total: match &total.total {
+                        crate::Total::Formula(source) => {
+                            crate::Total::Formula(crate::formula::map_fields(source, field))
+                        }
+                        other => other.clone(),
+                    },
                 })
             })
             .collect(),

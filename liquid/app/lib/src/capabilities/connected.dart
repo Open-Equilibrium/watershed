@@ -144,7 +144,7 @@ class ConnectedCapabilities({
   int _changeCount(String id) {
     final server = _server(id);
     return unkept.value.where((review) => review.code == id).length +
-        (server != null && versions.updateOf(server) != null ? 1 : 0);
+        (server != null && versions.of(server)?.args != null ? 1 : 0);
   }
 
   Widget _editor(String code, String fileName) => switch (_server(code)) {

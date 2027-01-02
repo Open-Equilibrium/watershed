@@ -40,6 +40,31 @@ void _window(WidgetTester tester, double height) {
 }
 
 void main() {
+  testWidgets('typing a prefix marks the first matching menu action', (
+    tester,
+  ) async {
+    final taken = <String>[];
+    await pumpApp(
+      tester,
+      _own([
+        for (final name in [
+          'Customers',
+          'Other',
+          'Oranges',
+          'Orders',
+          'Orders archive',
+        ])
+          MenuRow(label: name, onTap: () => taken.add(name)),
+      ]),
+    );
+    await key(tester, .arrowDown);
+    await tester.sendKeyEvent(.keyO, character: 'o');
+    await tester.sendKeyEvent(.keyR, character: 'r');
+    await tester.sendKeyEvent(.keyD, character: 'd');
+    await key(tester, .enter);
+    expect(taken, ['Orders']);
+  });
+
   testWidgets('caret suggestions fit a window narrower than the menu', (
     tester,
   ) async {

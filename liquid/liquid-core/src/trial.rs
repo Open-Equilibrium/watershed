@@ -12,11 +12,14 @@ impl<S: Store> Workspace<S> {
         let heads = heads.map(|(document, loaded)| (document.clone(), loaded.doc.get_heads()));
         let heads: HashMap<_, _> = heads.collect();
         let (replica, waiting) = (self.replica.clone(), self.files_waiting.clone());
+        let written = self.writers.len();
         self.store.begin_trial()?;
         let tried = run(self);
         let keeps = matches!(tried, Ok((_, true)));
         let ended = self.store.end_trial(keeps);
         if !keeps || ended.is_err() {
+            self.writers.truncate(written);
+            self.checked = None;
             self.rollback();
             self.docs.retain(|document, loaded| {
                 heads

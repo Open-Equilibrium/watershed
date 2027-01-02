@@ -8,6 +8,7 @@ import '../theme/tokens.g.dart';
 import 'follow.dart';
 import 'page_views.dart';
 import 'stored_name.dart';
+import 'pending_values.dart';
 import 'workspace_state.dart';
 
 abstract class const PageBlock({
@@ -71,11 +72,29 @@ class const ViewTitle({
   @override
   Widget build(BuildContext context) => NameField(
     label: 'Title',
-    view: view.id,
+    target: views.state.pendingValues.editing(
+      draftAt(views.page, view: view.id),
+      view,
+    ),
+    restore: () async {
+      final at = views.indexOf(view.id);
+      if (at == null) return null;
+      final answer = await views.state.read(
+        query(.views, page: views.page, start: at, limit: 1),
+      );
+      final stored = answer.views.single;
+      return stored.id == view.id ? (stored.title, answer.revision) : null;
+    },
     owner: views.state,
     stored: view.title,
-    rename: (name) => views.write(
-      mutation(.renameView, page: views.page, view: view.id, text: name),
+    rename: (version, name) => views.write(
+      mutation(
+        .renameView,
+        page: views.page,
+        view: view.id,
+        text: name,
+        version: version,
+      ),
       [view.id],
     ),
     focusNode: focusNode,

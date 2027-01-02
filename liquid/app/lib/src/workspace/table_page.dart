@@ -18,6 +18,7 @@ import 'page_icon.dart';
 import 'page_delete.dart';
 import 'page_template.dart';
 import 'page_views.dart';
+import 'pending_values.dart';
 import 'stored_name.dart';
 import 'table_block.dart';
 import 'table_export_dialog.dart';
@@ -201,9 +202,20 @@ class _TablePageState() extends State<TablePage> with Owns {
                       field: const Key('table page name'),
                       owner: widget.state,
                       stored: table.name,
-                      rename: (name) => widget.state.apply(
+                      target: widget.state.pendingValues.editing(
+                        draftAt(widget.table, view: 'name'),
+                        table,
+                      ),
+                      restore: () async {
+                        final read = await widget.state.read(
+                          query(.database, block: widget.table),
+                        );
+                        return (read.database!.name, read.revision);
+                      },
+                      rename: (version, name) => widget.state.apply(
                         mutation(
                           .renameDatabase,
+                          version: version,
                           block: widget.table,
                           text: name,
                         ),

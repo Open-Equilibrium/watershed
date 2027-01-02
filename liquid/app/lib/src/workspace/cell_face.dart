@@ -64,7 +64,7 @@ Widget cellFace(
         gap: gap,
         onRemove:
             onUnassign ??
-            () => unawaited(data.setCell(row.id, field.id, emptyValue)),
+            () => unawaited(data.replace(row, field.id, emptyValue)),
         empty: blank ?? const SizedBox.shrink(),
       ),
     );

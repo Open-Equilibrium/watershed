@@ -41,18 +41,65 @@ abstract final class ExportPlatform() {
     BridgeExport export,
     Future<bool> Function()? replace,
   ) async {
-    if (replace != null) {
-      for (final file in export.files) {
-        if (await File('$target/${file.path}').exists()) {
-          if (!await replace()) return false;
-          break;
+    final files = <({File file, String text, bool exists})>[];
+    for (final item in export.files) {
+      final file = File('$target/${item.path}');
+      final type = await FileSystemEntity.type(file.path, followLinks: false);
+      if (type != FileSystemEntityType.file &&
+          type != FileSystemEntityType.notFound) {
+        throw FileSystemException('Cannot replace this path', file.path);
+      }
+      files.add((
+        file: file,
+        text: item.text,
+        exists: type == FileSystemEntityType.file,
+      ));
+    }
+    if (replace != null &&
+        files.any((item) => item.exists) &&
+        !await replace()) {
+      return false;
+    }
+    for (final parent in files.map((item) => item.file.parent.path).toSet()) {
+      await Directory(parent).create(recursive: true);
+    }
+    final staged = <Directory>[];
+    var written = 0;
+    try {
+      for (final (:file, :text, :exists) in files) {
+        final dir = await file.parent.createTemp('.liquid-');
+        staged.add(dir);
+        await File('${dir.path}/new').writeAsString(text, flush: true);
+        if (exists) await file.copy('${dir.path}/old');
+      }
+      for (final item in files) {
+        await File('${staged[written].path}/new').rename(item.file.path);
+        written++;
+      }
+      return true;
+    } catch (_) {
+      while (written > 0) {
+        final (:file, :exists, text: _) = files[--written];
+        try {
+          if (exists) {
+            await File('${staged[written].path}/old').rename(file.path);
+          } else {
+            await file.delete();
+          }
+        } on FileSystemException {
+          staged.removeAt(written);
+        }
+      }
+      rethrow;
+    } finally {
+      for (final dir in staged) {
+        try {
+          await dir.delete(recursive: true);
+        } on FileSystemException {
+          continue;
         }
       }
     }
-    for (final file in export.files) {
-      await write('$target/${file.path}', file.text);
-    }
-    return true;
   }
 
   static Future<void> Function(String path, String text) write =

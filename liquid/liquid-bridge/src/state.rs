@@ -45,26 +45,6 @@ fn cell_of(asked: &BridgeMutation) -> Result<(BlockId, RowId, FieldId), Error> {
     cell().map_err(Error::Refused)
 }
 
-pub(crate) fn check_cell(
-    workspace: &mut Workspace<Replica>,
-    table: &BlockId,
-    row: &liquid_core::RowId,
-    field: &liquid_core::FieldId,
-    from: &BridgeCell,
-) -> Result<(), Error> {
-    let found = workspace.one_row(table, row)?;
-    let row = found.rows.first().ok_or(Error::NotFound)?;
-    let held = row.cell(field).unwrap_or(&liquid_core::Cell::Empty);
-    let unchanged = match from.kind {
-        BridgeCellKind::Agent => held.clone().mirror() == *from,
-        _ => *held == from.to_core().map_err(Error::Refused)?,
-    };
-    if !unchanged {
-        return Err(Error::Refused("the field changed in the meantime".into()));
-    }
-    Ok(())
-}
-
 pub(crate) struct Charted {
     pub(crate) page: PageId,
     pub(crate) tables: Vec<BlockId>,
@@ -87,7 +67,6 @@ pub(crate) struct Inner {
     pub(crate) typing: Option<Waker>,
     pub(crate) closing: bool,
     pub(crate) life: Life,
-    pub(crate) revision: i64,
     pub(crate) lock: Option<SessionLock>,
 }
 
@@ -108,7 +87,6 @@ impl Inner {
             typing: None,
             closing: false,
             life: Life::new(),
-            revision: 0,
             lock,
         }
     }
@@ -193,7 +171,6 @@ impl Inner {
         let outcome = self.said(outcome);
         self.announce_typing();
         if let Ok(done) = &outcome {
-            self.revision += 1;
             self.notify(&done.changes());
         }
         self.release_unfollowed();
@@ -304,6 +281,7 @@ impl Drop for State<'_> {
         let Some(mut guard) = self.guard.take() else {
             return;
         };
+        guard.workspace.writing_from(0);
         let claimed = guard.claim_runner();
         drop(guard);
         if claimed {
@@ -342,6 +320,7 @@ impl LiquidWorkspace {
             return Err(Error::Refused(READ_ONLY.into()));
         }
         let mut state = open_state(&self.inner).map_err(Error::Storage)?;
+        state.workspace.writing_from(self.window);
         let _ = state.finish_typing();
         Ok(state)
     }
@@ -368,7 +347,7 @@ impl LiquidWorkspace {
         let owner = inner.owner();
         let outcome = change(&mut inner.workspace, &owner);
         let applied = inner.settle(outcome)?;
-        Ok((applied, inner.revision))
+        Ok((applied, inner.workspace.edit_revision()))
     }
 
     pub(crate) fn change_with<T>(
@@ -414,6 +393,7 @@ impl LiquidWorkspace {
         let link = given(&asked.link, "link").map_err(Error::Refused)?;
         let cell = cell_of(asked)?;
         self.change_at(|workspace, owner| {
+            workspace.check_cell_edit(asked.version, &cell.0, &cell.1, &cell.2)?;
             workspace.link_row(owner.clone(), Origin::Ui, cell, &link, asked.on)
         })
     }
@@ -483,7 +463,11 @@ impl LiquidWorkspace {
                 "the selection changed. Select the Blocks again".into(),
             ));
         }
+        inner.workspace.writing_from(self.window);
         if let Some(asked) = asked.filter(|m| m.version != 0) {
+            inner
+                .workspace
+                .check_edit(asked.version, &mut mutation, asked.field.as_deref())?;
             let stale = || Error::Refused(BLOCK_CHANGED.into());
             let target = match &mutation {
                 Mutation::EditSection { page, block, .. }
@@ -539,7 +523,7 @@ impl LiquidWorkspace {
             None => drop(inner.finish_typing()),
         }
         let applied = inner.settle(applied)?;
-        Ok((applied, inner.revision))
+        Ok((applied, inner.workspace.edit_revision()))
     }
 }
 

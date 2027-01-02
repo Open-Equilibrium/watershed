@@ -11,6 +11,7 @@ class const ValuePicker({
   super.key,
   required final TableData data,
   required final BridgeRow row,
+  required final int version,
   required final BridgeField field,
   required final BridgeAiMark? mark,
   required final TextEditingController text,
@@ -31,13 +32,23 @@ class const ValuePicker({
       };
 
   void _take(BridgeCell value) {
-    data.setCell(row.id, field.id, value).ignore();
+    data
+        .setCell(
+          row.id,
+          field.id,
+          value,
+          from: version,
+          typed: value.kind == .select
+              ? heldName(field, value, value.text!)
+              : null,
+        )
+        .ignore();
     onClose();
   }
 
   void _create(String name) {
     onClose();
-    data.chooseNew(row, field, name);
+    data.chooseNew(row, field, name, version);
   }
 
   @override
@@ -76,10 +87,14 @@ class const ValuePicker({
     ),
     _ => LinkMenu(
       key: ValueKey('link menu ${field.id}'),
+      version: version,
       data: data,
       field: field,
       row: row,
       done: onClose,
+      text: text,
+      onTab: onTab,
+      onKeys: onKeys,
     ),
   };
 }

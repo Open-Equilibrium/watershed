@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/rust/api/session.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -135,5 +136,41 @@ void main() {
     await key(tester, .escape);
     await tap(tester, find.text('Clear search history'));
     expect(find.text('login'), findsNothing);
+  });
+
+  testWidgets('a failed host is reported alongside partial search results', (
+    tester,
+  ) async {
+    final bench = await showThreads(tester);
+    final box = FakeAgentHost()..environment = 'box';
+    await bench.state.addHost('box', box);
+    await tester.pumpAndSettle();
+    bench.host.failures['searchThreads'] = StateError('offline');
+    await search(tester, 'missing');
+    expectNone(find.text('No threads found'));
+    expectOne(find.text('Not every host could be searched'));
+    bench.host.failures.clear();
+    box.failures['searchThreads'] = StateError('offline');
+    await search(tester, 'retry');
+    expectOne(_row('three'));
+    expectOne(find.text('Not every host could be searched'));
+  });
+
+  testWidgets('reconnecting retries a search started offline', (tester) async {
+    final bench = await showThreads(tester);
+    bench.state.failHost(null, 'offline');
+    await tester.pump();
+    await search(tester, 'retry');
+    expectNone(find.text('No threads found'));
+    await bench.state.addHost(
+      null,
+      FakeAgentHost()
+        ..environment = bench.host.environment
+        ..threadList = bench.host.threadList
+        ..matches = bench.host.matches,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expectOne(_row('three'));
   });
 }

@@ -343,6 +343,12 @@ class _LinkedHost(
     required bool mcpServer,
   }) async {
     links._on(address, environment);
+    if (file.endsWith('.json') && text == 'import sys\n') {
+      return const BridgeCheck(
+        checked: true,
+        diagnostics: [BridgeDiagnostic(line: 1, message: 'Expected JSON')],
+      );
+    }
     return mcpServer && _noCommand.hasMatch(text)
         ? const BridgeCheck(
             checked: true,
@@ -393,6 +399,9 @@ class _LinkedHost(
   @override
   Future<Map<String, int>> capabilitiesSetThreads() async {
     links._on(address, environment);
+    if (links.hosts[address]!.readSetsError case final error?) {
+      throw StateError(error);
+    }
     return links.threadsOn[address] ?? const {};
   }
 

@@ -1026,12 +1026,8 @@ impl<S: Store> Workspace<S> {
         Ok(items)
     }
 
-    pub fn block_markdown(&mut self, page: &PageId, block: &BlockId) -> Result<String, Error> {
-        let shown = self
-            .views(page, 0, usize::MAX)?
-            .into_iter()
-            .find(|view| &view.block == block)
-            .ok_or(Error::NotFound)?;
+    pub fn block_markdown(&mut self, page: &PageId, view: &ViewId) -> Result<String, Error> {
+        let shown = self.view(page, view)?.ok_or(Error::NotFound)?;
         let mut left_out = Vec::new();
         let items = self.view_items(page, &shown, (&Permission::Owner).into(), &mut left_out)?;
         if items.is_empty() {

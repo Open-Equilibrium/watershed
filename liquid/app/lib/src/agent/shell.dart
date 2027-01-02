@@ -1251,7 +1251,10 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   final _automations = ValueNotifier(false);
 
-  void _toggleCommandCenter() => _commandCenter.value = !_commandCenter.value;
+  void _toggleCommandCenter() {
+    _commandCenter.value = !_commandCenter.value;
+    if (_commandCenter.value) protectSearchOrigin();
+  }
 
   void _showCommandCenter() => _commandCenter.value = true;
 

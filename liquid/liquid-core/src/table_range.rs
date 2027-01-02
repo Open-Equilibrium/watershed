@@ -358,6 +358,7 @@ impl<S: Store> Workspace<S> {
     ) -> Result<Clipboard, Error> {
         range.check()?;
         let shown = self.copied_range(range)?;
+        let source = crate::joined::table_column();
         let columns: Vec<OwnColumn> = (0..range.width())
             .map(|at| {
                 let mut fields = range
@@ -390,6 +391,11 @@ impl<S: Store> Workspace<S> {
             let mut cells = Vec::with_capacity(range.width());
             let mut texts = Vec::with_capacity(range.width());
             for id in &range.tables[*table].fields {
+                if id.as_ref() == Some(&source) {
+                    cells.push(Given::text(database.name.clone()).into());
+                    texts.push((database.name.clone(), Exact::Text));
+                    continue;
+                }
                 let field = id.as_ref().and_then(|id| database.field(id).ok());
                 let Some(field) = field else {
                     cells.push(Given::default().into());
@@ -458,7 +464,7 @@ pub(crate) fn own_given(field: &Field, row: &Row, region: &Region) -> Given {
 #[derive(Clone, Copy)]
 pub(crate) enum Exact {
     Text,
-    Number(f64, &'static str),
+    Number(f64, f64, &'static str),
 }
 
 pub(crate) fn told(field: &Field, row: &Row, region: &Region) -> (String, Exact) {
@@ -469,7 +475,7 @@ pub(crate) fn told(field: &Field, row: &Row, region: &Region) -> (String, Exact)
         };
         (
             region.written(number, &field.format),
-            Exact::Number(number, style),
+            Exact::Number(number, number, style),
         )
     };
     if let Some((_, linked)) = row.links.iter().find(|(id, _)| *id == field.id) {
@@ -481,15 +487,18 @@ pub(crate) fn told(field: &Field, row: &Row, region: &Region) -> (String, Exact)
         Some(Cell::Date(day)) => {
             let plain = crate::zone::plain(day);
             let exact = serial(day).map(|date| {
+                let excel = crate::excel::excel_days(date);
                 if let Some(time) = plain.get(11..) {
                     let mins = time[..2].parse::<u32>().unwrap_or_default() * 60
                         + time[3..].parse::<u32>().unwrap_or_default();
+                    let fraction = f64::from(mins) / 1440.0;
                     Exact::Number(
-                        date as f64 + f64::from(mins) / 1440.0,
+                        date as f64 + fraction,
+                        excel + fraction,
                         "yyyy\\-mm\\-dd hh:mm",
                     )
                 } else {
-                    Exact::Number(date as f64, "yyyy\\-mm\\-dd")
+                    Exact::Number(date as f64, excel, "yyyy\\-mm\\-dd")
                 }
             });
             (plain, exact.unwrap_or(Exact::Text))
@@ -527,8 +536,8 @@ impl Written {
             }
             let open = match exact {
                 Exact::Text => "<td style=\"mso-number-format:'\\@'\">".to_owned(),
-                Exact::Number(number, style) => format!(
-                    "<td x:num=\"{number}\" data-sheets-value='{{\"1\":3,\"3\":{number}}}' \
+                Exact::Number(number, excel, style) => format!(
+                    "<td x:num=\"{excel}\" data-sheets-value='{{\"1\":3,\"3\":{number}}}' \
                      style=\"mso-number-format:'{style}'\">"
                 ),
             };

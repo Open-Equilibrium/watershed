@@ -30,6 +30,7 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
         "success",
         "fresh prefix",
         "lost start",
+        "lost delete",
         "concurrent install",
         "missing program",
     ] {
@@ -41,12 +42,12 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
             install_files(&old, &prefix, "win32-x64", &[]).unwrap();
         }
         let home = root.join("home");
-        let manager = if outcome == "fresh prefix" {
-            login::Manager::task_scheduler(&root, || Ok(None))
-        } else {
-            let plan = login::Plan::new(installation.launcher(), home.clone(), |_| None).unwrap();
-            login::Manager::existing_task(&root, &plan)
-        };
+        let plan = login::Plan::new(installation.launcher(), home.clone(), |name| {
+            std::env::var(name).ok()
+        })
+        .unwrap();
+        let (manager, register) =
+            login::Manager::simulated_task(&root, (outcome != "fresh prefix").then_some(&plan));
         let saved = std::fs::read(&manager.file).ok();
         let current = || installation.state().unwrap().unwrap_or_default().current;
         let bundle = download(&root, "2.0.0", "win32-x64");
@@ -57,7 +58,7 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
             "win32-x64",
             true,
             || Ok(vec![home.clone()]),
-            || manager.task_launcher(),
+            |launcher| manager.locked_task_at(launcher),
             |program, args, _| match args[0] {
                 "/End" if outcome != "fresh prefix" => Ok(true),
                 "service" => {
@@ -94,14 +95,26 @@ fn windows_publishes_the_staged_version_only_when_ready_to_change_the_task() {
                                 );
                             }
                             steps.push(step.args[0].clone());
+                            match step.args[0].as_str() {
+                                "/Create" => register(Some(&plan)),
+                                "/Delete" => {
+                                    register(None);
+                                    if outcome == "lost delete" {
+                                        return Err("delete reply lost".into());
+                                    }
+                                }
+                                _ => {}
+                            }
                             if step.args[0] == "/Run" {
                                 let launchers = ["meta", "liq"];
                                 let launchers =
                                     launchers.map(|name| read(super::program(&prefix, name)));
                                 started.push((current(), launchers));
-                            }
-                            if outcome == "lost start" && step.args[0] == "/Run" {
-                                return Err("lost reply".to_owned());
+                                if outcome == "lost start"
+                                    || (outcome == "lost delete" && started.len() == 1)
+                                {
+                                    return Err("lost reply".to_owned());
+                                }
                             }
                             Ok(())
                         },
@@ -177,7 +190,7 @@ fn windows_restores_both_launchers_before_restarting_after_selection_write_failu
             "win32-x64",
             service,
             || Ok(vec![]),
-            || Ok(Some(Installation::at(&prefix).launcher())),
+            running_task(),
             |path, args, _| match args[0] {
                 "/End" => Ok(true),
                 "service" => {
@@ -230,18 +243,21 @@ fn windows_never_stops_or_restarts_a_task_for_another_prefix() {
         let launcher = install_files(&old, &prefix, "win32-x64", &[]).unwrap();
         let foreign = install_files(&old, &other, "win32-x64", &[]).unwrap();
         let ended = std::cell::Cell::new(false);
+        let plan = |program| login::Plan::new(program, root.join("home"), |_| None).unwrap();
+        let own = login::Manager::existing_task(&prefix, &plan(launcher));
+        let other_task = login::Manager::existing_task(&other, &plan(foreign.clone()));
         let result = install_with(
             &download(&root, "2.0.0", "win32-x64"),
             &prefix,
             "win32-x64",
             service,
             || Ok(vec![]),
-            || {
-                Ok(Some(if changed && !ended.get() {
-                    launcher.clone()
+            |path| {
+                if changed && !ended.get() {
+                    own.locked_task_at(path)
                 } else {
-                    foreign.clone()
-                }))
+                    other_task.locked_task_at(path)
+                }
             },
             |_, args, _| match args[0] {
                 "/End" if changed => {
@@ -265,7 +281,7 @@ fn windows_recovers_a_publication_that_was_cut_before_the_selection() {
         let prefix = root.join("prefix");
         let installation = Installation::at(&prefix);
         let bundle = download(&root, "1.0.0", "win32-x64");
-        let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+        install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
         put_program(prefix.join("versions/launcher.new"), "meta-launcher 2.0.0");
         for name in &["liq", "meta"][..replaced] {
             put_program(program(&prefix, name), "meta-launcher 2.0.0");
@@ -277,7 +293,7 @@ fn windows_recovers_a_publication_that_was_cut_before_the_selection() {
             "win32-x64",
             service,
             || Ok(vec![]),
-            || Ok(Some(launcher.clone())),
+            running_task(),
             |_, args, _| {
                 ran.push(args[0].to_owned());
                 Ok(true)
@@ -316,7 +332,7 @@ fn windows_reinstalls_after_an_interrupted_uninstall_or_first_publication() {
             "win32-x64",
             service,
             || Ok(vec![]),
-            || Ok(registered.then(|| launcher.clone())),
+            |_| Ok((None, registered.then(|| task(true)))),
             |program, args, _| {
                 assert!(!registered);
                 assert_eq!(program, launcher);
@@ -356,7 +372,7 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
         let bundle = download(&root, "1.0.0", "win32-x64");
         for query in [
             Err("scheduler unavailable".to_owned()),
-            Ok(Some(installation.launcher())),
+            Ok(Some(task(true))),
         ] {
             let failed = install_with(
                 &bundle,
@@ -364,7 +380,7 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
                 "win32-x64",
                 service,
                 || Ok(vec![]),
-                || query.clone(),
+                |_| query.clone().map(|task| (None, task)),
                 |_, args, _| panic!("unverified task: {args:?}"),
             );
             let reason = if query.is_ok() {
@@ -376,7 +392,7 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
             assert!(installation.state().unwrap().is_none());
             assert!(!installation.launcher().exists());
         }
-        let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+        install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
         std::fs::remove_file(installation.versions().join("state.json")).unwrap();
         let failed = install_with(
             &bundle,
@@ -384,10 +400,69 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
             "win32-x64",
             service,
             || Ok(vec![]),
-            || Ok(Some(launcher.clone())),
+            running_task(),
             |_, args, _| panic!("incomplete installation: {args:?}"),
         );
         assert!(failed.unwrap_err().contains("incomplete"));
         assert!(installation.state().unwrap().is_none());
     }
+}
+
+#[test]
+fn windows_recovery_waits_for_another_prefix_to_finish_its_query() {
+    let root = Dir::new();
+    let prefix = root.join("first");
+    let bundle = download(&root, "1.0.0", "win32-x64");
+    let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+    let home = root.join("data");
+    let plan = login::Plan::new(launcher.clone(), home.clone(), |_| None).unwrap();
+    let manager = login::Manager::existing_task(&root, &plan);
+    let running = std::cell::Cell::new(true);
+    let mut restarted = false;
+    std::thread::scope(|scope| {
+        let failed = install_with(
+            &download(&root, "2.0.0", "win32-x64"),
+            &prefix,
+            "win32-x64",
+            true,
+            || Ok(vec![home.clone()]),
+            |path| {
+                let (lock, mut task) = manager.locked_task_at(path)?;
+                task.as_mut().unwrap().active = running.get();
+                Ok((lock, task))
+            },
+            |program, args, _| {
+                match args[0] {
+                    "/End" => running.set(false),
+                    "service" => {
+                        let other = Installation::at(root.join("second")).launcher();
+                        let mut stopped = manager.locked_task_at(&launcher).unwrap().1.unwrap();
+                        stopped.active = false;
+                        let (pause, paused) = std::sync::mpsc::sync_channel(0);
+                        let second = login::Manager::task_scheduler(&root, move || {
+                            pause.send(()).unwrap();
+                            pause.send(()).unwrap();
+                            std::thread::sleep(Duration::from_millis(50));
+                            Ok(Some(stopped.clone()))
+                        });
+                        scope.spawn(move || assert!(second.locked_task_at(&other).is_err()));
+                        paused.recv().unwrap();
+                        let result = install_service_at(
+                            program,
+                            Some(args[3]),
+                            home.clone(),
+                            &manager,
+                            |_| unreachable!(),
+                        );
+                        paused.recv().unwrap();
+                        return Err(std::io::Error::other(result.unwrap_err()));
+                    }
+                    "/Run" => restarted = true,
+                    _ => unreachable!(),
+                }
+                Ok(true)
+            },
+        );
+        assert!(failed.is_err() && restarted, "{failed:?}");
+    });
 }

@@ -431,3 +431,51 @@ fn row_moves_on_two_devices_cannot_make_deleting_a_row_delete_its_table() {
     assert_eq!(apply(&mut w, remove).unwrap_err(), Error::Nested);
     assert_eq!(w.rows(&b, &all()).unwrap().count, 1);
 }
+
+#[test]
+fn removing_the_home_view_keeps_the_current_tabs_each_time() {
+    use liquid_core::{Layout, Permission, TabSetup};
+    let (mut w, _, page) = private_page("Home");
+    let (id, mut view) = table(&mut w, &page, "Costs");
+    let opened = |w: &mut Workspace| w.table_view(&Permission::Owner, &id).unwrap().1.tabs;
+    let add = |target, layout| Mutation::AddTab {
+        target,
+        after: None,
+        setup: Box::new(TabSetup::of(layout)),
+    };
+    let mut own = None;
+    for layout in [Layout::Board, Layout::List, Layout::Table] {
+        let target = (page.clone(), view.clone()).into();
+        apply(&mut w, add(target, layout)).unwrap();
+        let before = opened(&mut w);
+        apply(
+            &mut w,
+            Mutation::RemoveView {
+                page: page.clone(),
+                view,
+            },
+        )
+        .unwrap();
+        let after = opened(&mut w);
+        assert_eq!(after, own.take().unwrap_or(before));
+        if layout == Layout::Table {
+            break;
+        }
+        if layout == Layout::List {
+            let target = liquid_core::TabTarget::Table { block: id.clone() };
+            apply(&mut w, add(target, Layout::Board)).unwrap();
+            own = Some(opened(&mut w));
+        }
+        view = block(
+            &mut w,
+            Mutation::AddTableView {
+                page: page.clone(),
+                after: None,
+                table: id.clone(),
+                title: "Costs".into(),
+                tabs: after.into_iter().map(|tab| tab.setup).collect(),
+            },
+        )
+        .1;
+    }
+}

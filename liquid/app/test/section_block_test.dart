@@ -650,6 +650,45 @@ void main() {
     },
   );
 
+  testWidgets('growth above the viewport keeps the visible Block in place', (
+    tester,
+  ) async {
+    await kit.show(tester, [
+      const TextPart('Before'),
+      const CodePart('read me'),
+      TextPart('more\n' * 70),
+    ]);
+    final code = keyed('code');
+    final scroll = Scrollable.of(tester.element(section(0))).position;
+    scroll.jumpTo(
+      tester.getTopLeft(code).dy -
+          tester.getTopLeft(find.byType(CustomScrollView).last).dy +
+          2,
+    );
+    await tester.pumpAndSettle();
+    final before = tester.getTopLeft(code);
+    elsewhere(edit(.insert, at: 1, text: 'extra words ' * 25));
+    await outlined(tester);
+    expect(tester.getTopLeft(code), before);
+  });
+
+  testWidgets('a tall Section growing below keeps the visible line in place', (
+    tester,
+  ) async {
+    final text = 'more\n' * 70;
+    await kit.show(tester, [TextPart(text)]);
+    final scroll = Scrollable.of(tester.element(section(0))).position;
+    scroll.jumpTo(500);
+    await tester.pumpAndSettle();
+    final editor = editorOf(tester, 0);
+    Rect? line() => editor.caretRect((para: 24, offset: 1));
+    final before = line();
+    expect(before, isNotNull);
+    elsewhere(edit(.insert, at: text.length - 2, text: 'extra words ' * 25));
+    await outlined(tester);
+    expect(line(), before);
+  });
+
   testWidgets('the Outline names the heading being read while scrolling', (
     tester,
   ) async {

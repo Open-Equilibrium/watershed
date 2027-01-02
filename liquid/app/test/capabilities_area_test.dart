@@ -16,6 +16,26 @@ String _titleText(WidgetTester tester) => tester
 void main() {
   final kit = CapsKit();
 
+  testWidgets('a refused description survives visiting another skill', (
+    tester,
+  ) async {
+    await kit.show(tester);
+    await tap(tester, inSidebar('budget-check'));
+    final field = find.byKey(const Key('skill description'));
+    kit.core.failures['capabilities_set_description'] = 'disk full';
+    await tester.enterText(field, 'Use the annual forecast.');
+    await key(tester, .tab);
+    expectOne(find.textContaining('disk full'));
+    expectOne(find.text('Use the annual forecast.'));
+    kit.core.failures.clear();
+    await tap(tester, inSidebar('release-notes'));
+    await tap(tester, inSidebar('budget-check'));
+    expectOne(find.text('Use the annual forecast.'));
+    await tap(tester, field);
+    await key(tester, .tab);
+    expect(kit.workspace.pendingValues.drafts, isEmpty);
+  });
+
   testWidgets('a skill folder expands to its files and its row opens '
       'SKILL.md', (tester) async {
     await kit.show(tester);

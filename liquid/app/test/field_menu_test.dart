@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
@@ -36,6 +38,136 @@ void main() {
     for (final rename in kit.applied(.renameField))
       (kit.nameOf(rename.field), rename.text),
   ];
+
+  final gross = TablePart(
+    [],
+    fields: [
+      expenseFields.first,
+      const BridgeField(
+        id: 'gross',
+        name: 'Gross',
+        kind: .formula,
+        options: [],
+        formula: '1+2',
+      ),
+    ],
+  );
+  for (final reopen in [false, true]) {
+    testWidgets(
+      'a held field formula keeps a newer expression, reopen=$reopen',
+      (tester) async {
+        await kit.show(tester, [gross]);
+        await open(tester, 'Gross');
+        await tester.enterText(inMenu(find.byType(TextField)).last, '=2+3');
+        final gate = kit.core.gate = Completer<void>();
+        await key(tester, .enter);
+        void other(String value) => kit.change(
+          mutation(
+            .setFieldFormula,
+            block: kit.blockAt(0),
+            field: kit.id('gross'),
+            text: value,
+          ),
+        );
+        other('6*7');
+        await letArrive(tester, gate);
+        expect(kit.core.database(kit.blockAt(0)).fields.last.formula, '6*7');
+        expect(await kit.workspace.mayClose(() {}), isFalse);
+        if (reopen) {
+          await tester.tapAt(const Offset(600, 180));
+          await tester.pumpAndSettle();
+          other('8*9');
+          await tester.pumpAndSettle();
+          await open(tester, 'Gross');
+          await key(tester, .enter);
+          expect(kit.core.database(kit.blockAt(0)).fields.last.formula, '8*9');
+          expect(await kit.workspace.mayClose(() {}), isFalse);
+        }
+        await key(tester, .enter);
+        expect(kit.core.database(kit.blockAt(0)).fields.last.formula, '2+3');
+        expect(await kit.workspace.mayClose(() {}), isTrue);
+      },
+    );
+  }
+
+  for (final leave in ['click', 'quit', 'enter']) {
+    testWidgets('second formula after Enter then $leave', (tester) async {
+      await kit.show(tester, [gross]);
+      await open(tester, 'Gross');
+      final editor = inMenu(find.byType(TextField)).last;
+      String stored() => kit.core.database(kit.blockAt(0)).fields.last.formula;
+      await tester.enterText(editor, '=2+3');
+      await key(tester, .enter);
+      expect(stored(), '2+3');
+      await tester.enterText(editor, '=4+5');
+      await tester.pumpAndSettle();
+      if (leave == 'click') {
+        await tester.tapAt(const Offset(600, 180));
+        await tester.pumpAndSettle();
+        expectNone(menu);
+      }
+      if (leave == 'enter') await key(tester, .enter);
+      final closed = await kit.workspace.mayClose(() {});
+      await tester.pumpAndSettle();
+      expect((stored(), closed), ('4+5', true));
+    });
+  }
+  for (final conflict in [true, false]) {
+    testWidgets('copied fields keep separate drafts, conflict=$conflict', (
+      tester,
+    ) async {
+      await kit.show(tester, [gross, gross]);
+      final tables = kit.views.map((v) => v.block).toList();
+      expect(tables.toSet().length, 2);
+      expect(
+        kit.core.database(tables.last).fields.last.id,
+        kit.core.database(tables.first).fields.last.id,
+      );
+      Finder arrow(int i) => inside(
+        find
+            .ancestor(of: header('Gross').at(i), matching: find.byType(Row))
+            .first,
+        find.byKey(const Key('column menu')),
+      ).first;
+      await tap(tester, arrow(0));
+      await tester.enterText(inMenu(find.byType(TextField)).last, '=2+3');
+      final gate = kit.core.gate = Completer<void>();
+      if (!conflict) kit.core.refuseNext = 1;
+      await key(tester, .enter);
+      if (conflict) {
+        kit.change(
+          mutation(
+            .setFieldFormula,
+            block: tables.first,
+            field: kit.id('gross'),
+            text: '6*7',
+          ),
+        );
+      }
+      await letArrive(tester, gate);
+      expect(
+        kit.core.database(tables.first).fields.last.formula,
+        conflict ? '6*7' : '1+2',
+      );
+      await tester.tapAt(const Offset(600, 180));
+      await tester.pumpAndSettle();
+      expectNone(menu);
+      await tap(tester, arrow(1));
+      final shown = tester
+          .widget<TextField>(inMenu(find.byType(TextField)).last)
+          .controller!
+          .text;
+      await key(tester, .enter);
+      expect(
+        (
+          shown,
+          kit.core.database(tables.last).fields.last.formula,
+          await kit.workspace.mayClose(() {}),
+        ),
+        ('=1+2', '1+2', false),
+      );
+    });
+  }
 
   testWidgets('Options adds the first Select option', (tester) async {
     await kit.show(tester, [
@@ -151,7 +283,8 @@ void main() {
         await open(tester, 'Category');
         await pressKeys(tester, [.arrowDown, .arrowDown, .enter]);
         if (escape) {
-          await pressKeys(tester, [.arrowDown, .enter]);
+          await tester.sendKeyEvent(.arrowDown);
+          await key(tester, .enter);
         } else {
           await tap(tester, inMenu(find.text('Home')));
         }

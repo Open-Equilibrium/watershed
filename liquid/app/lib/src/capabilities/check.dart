@@ -39,7 +39,7 @@ class CodeChecks({
   final _results = <String, BridgeCheck>{};
   final _revisions = <String, int>{};
   final _answered = <String, int>{};
-  final _texts = <String, String>{};
+  final _files = <String, CodeFile>{};
   bool _disposed = false;
 
   BridgeCheck? of(String item) => _results[item];
@@ -48,7 +48,7 @@ class CodeChecks({
       _results[item]?.diagnostics ?? const [];
 
   List<BridgeDiagnostic> errorsIn(String item, String text) =>
-      _texts[item] == text && !_pending(item) ? errorsOf(item) : const [];
+      _files[item]?.text == text && !_pending(item) ? errorsOf(item) : const [];
 
   bool _pending(String item) =>
       (_revisions[item] ?? 0) != (_answered[item] ?? 0);
@@ -85,7 +85,7 @@ class CodeChecks({
 
   void checkAll(Iterable<CodeFile> files, {bool retryUnchecked = false}) {
     for (final file in files) {
-      if (_texts[file.item] == file.text &&
+      if (_files[file.item] == file &&
           !(retryUnchecked && _unchecked(file.item))) {
         continue;
       }
@@ -103,7 +103,7 @@ class CodeChecks({
   }) async {
     final revision = (_revisions[item] ?? 0) + 1;
     _revisions[item] = revision;
-    _texts[item] = text;
+    _files[item] = (item: item, file: file, text: text, mcpServer: mcpServer);
     var result = noHost;
     for (final host in hosts()) {
       try {

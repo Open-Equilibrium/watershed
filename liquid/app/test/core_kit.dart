@@ -27,6 +27,7 @@ import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'core_library.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
 import 'page_kit.dart';
@@ -212,8 +213,14 @@ class CoreKit({final bool statusBar = false, final int weekBegins = 0}) {
   Future<void> appShows(WidgetTester tester, Finder shown) =>
       core.shows(tester, shown);
 
-  BridgeApplied change(BridgeMutation mutation) =>
-      core.now((bridge) => bridge.apply(mutation: mutation));
+  BridgeApplied change(BridgeMutation mutation) {
+    final other = CoreLibrary.instance.window(core.bridge);
+    try {
+      return core.now((_) => other.apply(mutation: mutation));
+    } finally {
+      other.dispose();
+    }
+  }
 
   void renameView(BridgeApplied added, String name) =>
       change(mutation(.renameView, page: page, view: added.view, text: name));

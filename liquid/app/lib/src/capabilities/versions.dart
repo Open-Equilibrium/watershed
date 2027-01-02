@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import '../agent_hosts/host_capabilities.dart';
 import '../rust/api/capabilities_area.dart';
 import '../rust/api/thread_tools.dart';
+import 'server_config.dart';
 import 'sync.dart';
 
 const _patience = Duration(seconds: 2);
@@ -82,27 +83,40 @@ class ServerVersions(final CapabilitiesSync sync) extends ChangeNotifier {
     super.dispose();
   }
 
-  BridgeServerVersion? of(BridgeCapabilityEntry server) {
+  ({BridgeServerVersion found, List<String>? args})? of(
+    BridgeCapabilityEntry server, [
+    ServerConfig? config,
+  ]) {
+    final name = serverName(server.name);
+    final CapabilityBlock block = (kind: .mcpServer, name: name);
+    final text = sync.desired[block];
+    config ??= text is String ? ServerConfig.read(text) : null;
+    if (config == null || config.url) return null;
     final fixed = server.fixedVersion;
     if (fixed == null) return null;
     BridgeServerVersion? newest;
+    List<String>? args;
     for (final found in _held.expand((versions) => versions.servers)) {
-      if (found.server == serverName(server.name) &&
+      if (found.server == name &&
           found.current == fixed &&
           (newest == null ||
               (found.checkedMs ?? 0) > (newest.checkedMs ?? 0))) {
+        final latest = found.latest;
+        final next = withVersion(
+          config.args,
+          found.package,
+          fixed,
+          latest ?? fixed,
+        );
+        if (next == null) continue;
         newest = found;
+        args = found.newer && latest != null && latest != server.skippedVersion
+            ? next
+            : null;
       }
     }
-    return newest;
+    return newest == null ? null : (found: newest, args: args);
   }
-
-  String? updateOf(BridgeCapabilityEntry server) => switch (of(server)) {
-    BridgeServerVersion(newer: true, :final latest?)
-        when latest != server.skippedVersion =>
-      latest,
-    _ => null,
-  };
 
   Future<List<String>?> fix(String server) async {
     for (final address in _online) {
@@ -125,7 +139,7 @@ class ServerVersions(final CapabilitiesSync sync) extends ChangeNotifier {
               onError: (Object _) => null,
             ),
     ]);
-    final known = counts.nonNulls;
-    return known.isEmpty ? null : known.reduce((a, b) => a + b);
+    if (counts.isEmpty || counts.contains(null)) return null;
+    return counts.nonNulls.reduce((a, b) => a + b);
   }
 }

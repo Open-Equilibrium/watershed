@@ -70,6 +70,7 @@ pub(crate) type Positions<'a> = &'a HashMap<RowId, usize>;
 
 pub(crate) struct Places<'a> {
     kind: FieldKind,
+    absent: Option<&'static Cell>,
     stride: Stride,
     linked: Vec<Positions<'a>>,
     values: Vec<Cell>,
@@ -96,9 +97,10 @@ impl<'a> Places<'a> {
         stride: Stride,
         linked: Vec<Positions<'a>>,
         empty: Option<bool>,
+        absent: Option<&'static Cell>,
     ) -> Result<Self, Error> {
         let values = match field.kind.value_kind() {
-            FieldKind::Checkbox => vec![Cell::Checkbox(false), Cell::Checkbox(true)],
+            FieldKind::Checkbox => vec![Cell::Empty, Cell::Checkbox(false), Cell::Checkbox(true)],
             FieldKind::Select => {
                 let options = field.options.iter();
                 let options = options.map(|option| Cell::Select(option.id.clone()));
@@ -112,6 +114,7 @@ impl<'a> Places<'a> {
         let options = field.options.iter().map(|option| option.id.to_string());
         Ok(Self {
             kind: field.kind.value_kind(),
+            absent,
             stride,
             values,
             known: options.zip(1..).collect(),
@@ -131,7 +134,11 @@ impl<'a> Places<'a> {
     fn hold(&mut self, cell: Option<&Cell>) -> Vec<usize> {
         let mut held = Vec::new();
         match self.kind {
-            FieldKind::Checkbox => held.push(usize::from(cell == Some(&Cell::Checkbox(true)))),
+            FieldKind::Checkbox => {
+                if let Some(Cell::Checkbox(checked)) = cell.or(self.absent) {
+                    held.push(1 + usize::from(*checked));
+                }
+            }
             FieldKind::Select => {
                 let ids = cell.map_or_else(Vec::new, values::ids);
                 held.extend(ids.iter().filter_map(|id| self.known.get(*id)));

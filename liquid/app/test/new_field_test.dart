@@ -250,6 +250,64 @@ void main() {
     }
   }, variant: const TargetPlatformVariant({.linux, .macOS}));
 
+  Future<void> startCount(WidgetTester tester) async {
+    await kit.show(tester, [
+      TablePart([], fields: [_customer]),
+    ]);
+    await add(tester, 'Count');
+  }
+
+  testWidgets('a second field takes typing before the header redraws', (
+    tester,
+  ) async {
+    await startCount(tester);
+    final held = kit.core.holds['add_found_field'] = Completer<void>();
+    await tester.tap(plus);
+    for (final letter in 'Note'.split('')) {
+      await tester.sendKeyEvent(.keyN, character: letter);
+      await tester.binding.delayed(const Duration(milliseconds: 25));
+    }
+    tester.testTextInput.enterText('日');
+    await tester.sendKeyEvent(.enter);
+    await letArrive(tester, held);
+    expect(fields().map((field) => field.name), ['Customer', 'Count', 'Note日']);
+    expect(kit.core.rowsOf(kit.blockAt(0)), isEmpty);
+  }, variant: TargetPlatformVariant.only(.linux));
+
+  testWidgets('a held row still recognizes the number in a new field', (
+    tester,
+  ) async {
+    await startCount(tester);
+    await add(tester, 'Note');
+    final held = kit.core.gate = Completer<void>();
+    await pressKeys(tester, [.keyA, .tab, .digit4, .tab, .keyB, .tab]);
+    await letArrive(tester, held);
+    expect(fields()[1].kind, FieldKind.number);
+    expect(last(), ['b']);
+  });
+
+  testWidgets('Enter continues with the kind chosen by the preceding entry', (
+    tester,
+  ) async {
+    await startCount(tester);
+    final held = kit.core.gate = Completer<void>();
+    await pressKeys(tester, [.keyA, .tab, .digit4, .enter, .digit5, .enter]);
+    await letArrive(tester, held);
+    expect(last(), [4, 5]);
+  });
+
+  testWidgets('a queued value cannot erase an earlier formula', (tester) async {
+    await startCount(tester);
+    final held = kit.core.gate = Completer<void>();
+    await pressKeys(tester, [.keyA, .tab, .enter]);
+    await tester.enterText(editor, '= 1 + 2');
+    await pressKeys(tester, [.enter, .arrowLeft, .keyB, .tab, .keyC, .enter]);
+    await letArrive(tester, held);
+    expect(fields().last.kind, FieldKind.formula);
+    expectOne(kit.inTable(find.text('c')));
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+  });
+
   testWidgets('a quick name and Enter survive a slow field write', (
     tester,
   ) async {
@@ -328,6 +386,41 @@ void main() {
     await tap(tester, find.text('Change…'));
     await tap(tester, inside(menu, find.byKey(const Key('kind number'))));
     expect(fields().last.kind, FieldKind.number);
+  });
+
+  testWidgets('a held edit in an inferred field keeps the newer cell', (
+    tester,
+  ) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    await type(tester, 'first');
+    await tapCell(tester, 0);
+    final held = kit.core.holds['type_found'] = Completer<void>();
+    await type(tester, 'mine');
+    final table = kit.blockAt(0);
+    kit.change(
+      mutation(
+        .setCell,
+        block: table,
+        row: kit.core.rowsOf(table).first.id,
+        field: fields().last.id,
+        cell: textValue(.text, 'theirs'),
+      ),
+    );
+    await letArrive(tester, held);
+    expect(last().first, 'theirs');
+    expect(await kit.workspace.mayClose(() {}), isFalse);
+  });
+
+  testWidgets('review saves two quick inferred numbers', (tester) async {
+    await show(tester);
+    await add(tester, 'Gross');
+    final gate = kit.core.holds['type_found'] = Completer<void>();
+    await type(tester, '21');
+    await tapCell(tester, 0);
+    await type(tester, '42');
+    await letArrive(tester, gate);
+    expect((last().first, await kit.workspace.mayClose(() {})), (42, true));
   });
 
   testWidgets('a late refusal leaves the next selection alone', (tester) async {

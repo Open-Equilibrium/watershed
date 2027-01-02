@@ -225,6 +225,9 @@ class _ThreadsPanelState() extends State<ThreadsPanel> with Owns {
   );
 
   Widget _results(BuildContext context) {
+    final failure = _messages.partly
+        ? 'Not every host could be searched'
+        : "Couldn't search thread messages";
     final found = _found;
     if (found.isEmpty) {
       return SliverToBoxAdapter(
@@ -232,7 +235,7 @@ class _ThreadsPanelState() extends State<ThreadsPanel> with Owns {
           _messages.pending
               ? 'Searching thread messages…'
               : _messages.failed
-              ? "Couldn't search thread messages"
+              ? failure
               : 'No threads found',
         ),
       );
@@ -243,7 +246,7 @@ class _ThreadsPanelState() extends State<ThreadsPanel> with Owns {
         : _keyOf(found.first.listed);
     final open = widget.workspace?.open.value == null;
     return SliverList.builder(
-      itemCount: found.length,
+      itemCount: found.length + (_messages.failed ? 1 : 0),
       findChildIndexCallback: (key) {
         final at = found.indexWhere(
           (one) => ValueKey(_keyOf(one.listed)) == key,
@@ -251,6 +254,7 @@ class _ThreadsPanelState() extends State<ThreadsPanel> with Owns {
         return at < 0 ? null : at;
       },
       itemBuilder: (context, index) {
+        if (index == found.length) return _Note(failure);
         final one = found[index];
         return ThreadCard(
           key: ValueKey(_keyOf(one.listed)),

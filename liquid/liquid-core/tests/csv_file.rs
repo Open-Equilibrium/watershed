@@ -48,7 +48,7 @@ fn an_amount_with_a_decimal_comma_does_not_split_a_file_with_semicolons() {
 
 #[test]
 fn a_file_of_one_column_and_uneven_lines_are_read_as_they_are() {
-    let one = read("Name\nAster\nNordwind\n");
+    let one = read("Name\n\nAster\r\n\r\nNordwind\n");
     assert_eq!(texts(&one), [["Name"], ["Aster"], ["Nordwind"]]);
     assert_eq!(one.separator, None);
     let names = read("Name\nLopez, Ana\nAster\nNordwind\n");

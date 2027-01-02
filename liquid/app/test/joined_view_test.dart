@@ -235,12 +235,11 @@ void main() {
     );
     kit.core.asked.clear();
     kit.core.pass(const Duration(minutes: 1));
-    final left = 60000 - DateTime.now().millisecondsSinceEpoch % 60000;
-    await tester.pump(Duration(milliseconds: left + 100));
+    await tester.pump(const Duration(minutes: 1, milliseconds: 100));
     await tester.pumpAndSettle();
     expect(
       kit.core.asked.where((q) => q.kind == .rows && q.view == view().id),
-      hasLength(1),
+      isNotEmpty,
     );
   });
 

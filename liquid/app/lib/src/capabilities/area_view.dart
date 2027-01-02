@@ -13,6 +13,7 @@ import '../session/agents_state.dart' show HostAgent;
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/page_view.dart';
+import '../workspace/pending_values.dart';
 import '../workspace/workspace_state.dart';
 import 'area_header.dart';
 import 'area_meta.dart';
@@ -169,6 +170,9 @@ class const _Description({
   Widget build(BuildContext context) {
     final ws = context.ws;
     final style = _propertyStyle(ws);
+    final pending = caps.workspace.pendingValues;
+    final place = draftAt(skill.id, field: 'description');
+    final draft = pending.drafts.where((d) => d.place == place).firstOrNull;
     return Padding(
       padding: const .only(top: WsMetrics.space3),
       child: Row(
@@ -183,7 +187,21 @@ class const _Description({
             child: BlurEdit(
               finishing: caps.workspace.finishing,
               value: skill.description,
-              save: (text) => caps.setDescription(skill.id, oneLine(text)),
+              draft: draft?.text,
+              save: (text) async {
+                final saved = await caps.setDescription(
+                  skill.id,
+                  oneLine(text),
+                );
+                pending.drafts.removeWhere((d) => d.place == place);
+                if (!saved) {
+                  pending.keep(
+                    UnsentText(place, text, from: skill.description)
+                      ..refusal = 'Liquid did not save the description.',
+                  );
+                }
+                return saved;
+              },
               builder: (text, focus) => WithoutKeys(
                 builder: (keys) => TextField(
                   key: const Key('skill description'),

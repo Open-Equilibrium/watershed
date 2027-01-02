@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../rust/api/session.dart';
 import '../rust/third_party/meta_harness_core.dart';
+import 'backend.dart';
 import 'projects.dart';
 import 'session_state.dart';
 
@@ -115,16 +116,18 @@ typedef MessageMatch = ({HostThread listed, BridgeThreadMatch match});
 
 class MessageSearch(final SessionState _state) extends ChangeNotifier {
   Timer? _timer;
-  Object? _asked;
-  var _open = 0;
-  var _failures = 0;
+  final _asked = <String?, ({HostBackend? host, Object token})>{};
   final _found = <String?, List<BridgeThreadMatch>>{};
+  final _failed = <String?>{};
 
   String query = '';
 
-  bool get pending => _timer != null || _open > 0;
+  bool get pending =>
+      _timer != null || _asked.length > _found.length + _failed.length;
 
-  bool get failed => !pending && _failures > 0 && _found.isEmpty;
+  bool get failed => !pending && _failed.isNotEmpty;
+
+  bool get partly => failed && _found.isNotEmpty;
 
   void search(String typed) {
     final trimmed = typed.trim();
@@ -135,41 +138,53 @@ class MessageSearch(final SessionState _state) extends ChangeNotifier {
     query = next;
     _timer?.cancel();
     _timer = null;
-    _asked = null;
-    _open = 0;
-    _failures = 0;
+    _state.recent.removeListener(_ask);
+    _asked.clear();
+    _failed.clear();
     _found.clear();
     if (searchWords(next).any((word) => word.length >= _messageWordLength)) {
-      _timer = Timer(_pause, _ask);
+      _timer = Timer(_pause, () {
+        _timer = null;
+        _state.recent.addListener(_ask);
+        _ask();
+      });
     }
     notifyListeners();
   }
 
   void _ask() {
-    _timer = null;
-    final asked = _asked = Object();
-    for (final address in _state.hostAddresses) {
+    final addresses = _state.hostAddresses.toSet();
+    for (final address in _asked.keys.toList()) {
+      if (addresses.contains(address) &&
+          identical(_asked[address]?.host, _state.hostOf(address))) {
+        continue;
+      }
+      _asked.remove(address);
+      _found.remove(address);
+      _failed.remove(address);
+    }
+    for (final address in addresses) {
+      if (_asked.containsKey(address)) continue;
       final host = _state.hostOf(address);
-      if (host == null) continue;
-      _open++;
-      unawaited(_askHost(address, host.searchThreads(query), asked));
+      final token = Object();
+      _asked[address] = (host: host, token: token);
+      if (host == null) {
+        _failed.add(address);
+      } else {
+        unawaited(_askHost(address, host, token));
+      }
     }
     notifyListeners();
   }
 
-  Future<void> _askHost(
-    String? address,
-    Future<List<BridgeThreadMatch>> answer,
-    Object asked,
-  ) async {
+  Future<void> _askHost(String? address, HostBackend host, Object token) async {
     List<BridgeThreadMatch>? matches;
     try {
-      matches = await answer;
+      matches = await host.searchThreads(query);
     } on Object catch (_) {}
-    if (!identical(asked, _asked)) return;
-    _open--;
+    if (_asked[address]?.token != token) return;
     if (matches == null) {
-      _failures++;
+      _failed.add(address);
     } else {
       _found[address] = matches;
     }
@@ -226,7 +241,8 @@ class MessageSearch(final SessionState _state) extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
-    _asked = null;
+    _asked.clear();
+    _state.recent.removeListener(_ask);
     super.dispose();
   }
 }
