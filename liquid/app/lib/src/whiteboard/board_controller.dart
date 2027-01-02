@@ -353,6 +353,13 @@ class BoardController(final PageViews views, final BridgeView view)
     }
   }
 
+  final _drawingWrites = <Future<BridgeApplied>>{};
+
+  Future<BridgeDrawing?> forExport() async {
+    await Future.wait(_drawingWrites);
+    return readDrawing(views, view, 0, maxDocPages);
+  }
+
   Future<void> edit({
     List<BridgeElement> add = const [],
     List<BridgeElementChange> change = const [],
@@ -412,23 +419,28 @@ class BoardController(final PageViews views, final BridgeView view)
     ]);
     selected = selected.difference(removed);
     notifyListeners();
-    try {
-      final applied = await views.write(
-        mutation(
-          .editDrawing,
-          page: views.page,
-          block: view.block,
-          drawing: BridgeDrawingEdit(
-            add: [for (final element in add) _onPage(element)],
-            change: [for (final changed in change) _changeOnPage(changed)],
-            remove: remove,
-          ),
+    final writing = views.write(
+      mutation(
+        .editDrawing,
+        page: views.page,
+        block: view.block,
+        drawing: BridgeDrawingEdit(
+          add: [for (final element in add) _onPage(element)],
+          change: [for (final changed in change) _changeOnPage(changed)],
+          remove: remove,
         ),
-        [view.block],
-        shownIn: paged ? null : _followed.seen,
-      );
+      ),
+      [view.block],
+      shownIn: paged ? null : _followed.seen,
+    );
+    _drawingWrites.add(writing);
+    try {
+      final applied = await writing;
       if (!_disposed) _stored(pending, applied.elements);
-    } on Object catch (_) {}
+    } on Object catch (_) {
+    } finally {
+      _drawingWrites.remove(writing);
+    }
   }
 
   void _trimCache() =>
