@@ -362,6 +362,7 @@ extension _TableBlockQuery on _TableBlockState {
       return .handled;
     },
     child: TapRegion(
+      groupId: _searchFocus,
       onTapOutside: (_) {
         if (_searchText.text.isEmpty) {
           _update(() => _searching = false);

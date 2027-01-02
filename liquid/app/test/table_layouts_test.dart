@@ -13,6 +13,7 @@ import 'package:liquid/src/workspace/table_cells.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart' show pasteInto;
 import 'mac_input.dart';
 
 void main() {
@@ -48,6 +49,30 @@ void main() {
   Finder card(String name) => around(find.text(name), keyed('board card'));
 
   List<BridgeMutation> cellsSet() => kit.applied(.setCell).toList();
+
+  testWidgets('Paste from the menu keeps an empty table search open', (
+    tester,
+  ) async {
+    await kit.show(tester, [TablePart(rows)]);
+    await tap(tester, keyed('table search'));
+    final field = keyed('table search field');
+    await pasteInto(tester, field, 'Rent', fromMenu: true);
+    expect(tester.widget<TextField>(field).controller!.text, 'Rent');
+  }, variant: TargetPlatformVariant.only(.macOS));
+
+  testWidgets('Paste from the menu fills the new row before submission', (
+    tester,
+  ) async {
+    await layout(.list, tester, []);
+    await tap(tester, keyed('list new'));
+    final field = keyed('new row title');
+    await pasteInto(tester, field, 'Lunch', fromMenu: true);
+    await key(tester, .enter);
+    expect(
+      kit.core.rowsOf(view().block).single.cells.single.value.text,
+      'Lunch',
+    );
+  }, variant: TargetPlatformVariant.only(.macOS));
 
   testWidgets('an inline Board sizes cards with numbers and formulas', (
     tester,

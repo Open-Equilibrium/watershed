@@ -140,6 +140,7 @@ class _BlurEditState() extends State<BlurEdit> with Owns {
 
   @override
   Widget build(BuildContext context) => TapRegion(
+    groupId: _focus,
     onTapOutside: (_) {
       if (_focus.hasFocus) _focus.unfocus();
     },
