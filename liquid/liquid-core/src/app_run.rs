@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use crate::agent::{Gate, scope_of};
 use crate::app::{AppBlock, AppCall, AppRuntime, Declaration, Hosted, app_error, validate_args};
 use crate::automation::starts_automations;
+use crate::calculation::Used;
 use crate::database::Database;
 use crate::database_query::{Filter, Match, RowQuery, Sort, check_filter, check_sort};
 use crate::proposal::Staged;
@@ -831,7 +832,8 @@ impl<S: Store> Access<'_, S> {
             .as_ref()
             .and_then(|growth| growth.originals.get(&(table.clone(), row.clone())))
             .unwrap_or(&row);
-        let mut shown = self.workspace.calculated_row(table, original)?;
+        let (mut shown, uses) = self.workspace.calculated_row_with_uses(table, original)?;
+        track_tables(self.reads, uses);
         shown.id = row;
         let hidden = self.hidden(table, &database)?;
         Ok(json!({"rows": [row_json_of(&database, &shown, &hidden)]}))
@@ -871,6 +873,7 @@ impl<S: Store> Access<'_, S> {
                 ..query.clone()
             };
             let page = self.workspace.rows_for(self.permission, table, &sample)?;
+            track_tables(self.reads, page.uses);
             let target = growth.target;
             let n = page.rows.len();
             if n > 0 && page.count < target {
@@ -911,6 +914,7 @@ impl<S: Store> Access<'_, S> {
             }
         }
         let page = self.workspace.rows_for(self.permission, table, &query)?;
+        track_tables(self.reads, page.uses);
         let rows: Vec<Value> = page
             .rows
             .iter()
@@ -1059,6 +1063,16 @@ impl<S: Store> Host for Access<'_, S> {
     fn request(&mut self, request: &Value) -> Result<Value, AppError> {
         self.handle(request)
             .map_err(|error| AppError::new(AppErrorKind::Run, refusal(error)))
+    }
+}
+
+fn track_tables(reads: &mut Vec<BlockId>, uses: Vec<Used>) {
+    for used in uses {
+        if let Used::Table(table) = used
+            && !reads.contains(&table)
+        {
+            reads.push(table);
+        }
     }
 }
 
