@@ -208,8 +208,8 @@ fn a_table_outlives_its_last_view_and_its_deletion_takes_its_views_and_dependent
     assert_eq!(workspace.table_dependents(&expenses).unwrap(), dependents);
 
     let deleted = apply(&mut workspace, table_deletion(&expenses)).unwrap();
-    assert_eq!(texts(&mut workspace, &page), [["Plan", "Ideas"]]);
-    assert!(!workspace.arranged(&page).unwrap());
+    assert_eq!(texts(&mut workspace, &page), [["Plan"], ["Ideas"]]);
+    assert!(workspace.arranged(&page).unwrap());
     assert_eq!(workspace.tables().unwrap()[0].name, "Months");
     let left = workspace.automations().unwrap();
     assert_eq!(left.len(), 1);

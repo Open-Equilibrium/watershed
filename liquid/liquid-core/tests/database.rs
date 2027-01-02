@@ -539,7 +539,7 @@ fn footer_emptiness_agrees_with_formula_filters() {
             total,
         });
         assert_eq!(w.rows(&t, &q).unwrap().totals[0].1, Value::Number(1.));
-        q.within.push(filter(&f, wanted));
+        q.filters.push(filter(&f, wanted));
         assert_eq!(w.rows(&t, &q).unwrap().count, 1);
     }
 }

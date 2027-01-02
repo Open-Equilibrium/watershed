@@ -255,11 +255,11 @@ pub(crate) fn fulfils(
 ) -> bool {
     if let Some(value) = row.computed(field) {
         if within {
-            return match wanted {
-                Match::Empty | Match::Is(Cell::Empty) => value_cell(value).is_none(),
-                Match::Is(cell) => value_cell(value).as_ref() == Some(cell),
-                _ => false,
-            };
+            match wanted {
+                Match::Empty | Match::Is(Cell::Empty) => return value_cell(value).is_none(),
+                Match::Is(cell) => return value_cell(value).as_ref() == Some(cell),
+                _ => {}
+            }
         }
         if matches!(value, crate::Value::Error(_)) {
             return false;
