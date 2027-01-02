@@ -7,6 +7,8 @@ use automerge::{AutoCommit, ObjId, ROOT, ScalarValue};
 use crate::app_files::stored_asset;
 use crate::model::{self, APPS, AREAS, NAME, PAGES, TABLES, TITLE, VIEWS};
 use crate::root_map;
+use crate::row_move;
+use crate::row_page::{GoneRows, page_of};
 use crate::source::SOURCES;
 use crate::store::{Store, Write};
 use crate::workspace::{Loaded, Recorded, header};
@@ -532,8 +534,8 @@ impl<S: Store> Workspace<S> {
         self.store.clear_log()
     }
 
-    fn rows_of_damaged_table(&mut self, table: &BlockId) -> Result<Vec<Document>, Error> {
-        let mut rows = Vec::new();
+    fn rows_of_damaged_table(&mut self, table: &BlockId) -> Result<GoneRows, Error> {
+        let mut rows = GoneRows::default();
         for page in self.store.stored_pages()? {
             let at = Document::Page(page.clone());
             let owner = self.visiting(at.clone(), |w| {
@@ -545,10 +547,10 @@ impl<S: Store> Workspace<S> {
             if !matches!(owner, Ok(Some((ref t, _))) if t == table) {
                 continue;
             }
-            rows.push(at);
+            rows.documents.push(at);
             let comments = Document::Comments(page);
             if self.is_stored(&comments)? {
-                rows.push(comments);
+                rows.documents.push(comments);
             }
         }
         Ok(rows)
@@ -557,11 +559,21 @@ impl<S: Store> Workspace<S> {
     fn unclaimed_rows(
         &mut self,
         table: &BlockId,
-        mut rows: Vec<Document>,
+        GoneRows {
+            documents: mut rows,
+            received,
+        }: GoneRows,
     ) -> Result<Vec<Document>, Error> {
         if rows.is_empty() {
             return Ok(rows);
         }
+        let pages: HashSet<_> = rows
+            .iter()
+            .filter_map(|doc| match doc {
+                Document::Page(page) | Document::Comments(page) => Some(page.clone()),
+                _ => None,
+            })
+            .collect();
         let mut claimed = HashSet::new();
         for (id, _) in model::children(self.doc(&Document::Workspace)?, TABLES) {
             let other = BlockId::stored(&id);
@@ -572,8 +584,25 @@ impl<S: Store> Workspace<S> {
                 Err(Error::Document(_) | Error::NotFound) => return Ok(Vec::new()),
                 doc => doc?,
             };
-            for row in crate::row_move::came_in(doc, &other) {
-                claimed.insert(crate::row_page::page_of(doc, &other, &row));
+            claimed.extend(
+                row_move::all_moved(doc, &other)
+                    .iter()
+                    .filter_map(|(row, _)| row_move::moved(doc, &other, row)?.closed),
+            );
+            for (row, entry) in crate::database::any_rows(doc, &other) {
+                let page = page_of(doc, &other, &row);
+                if !pages.contains(&page) || model::is_undone(doc, &entry) {
+                    continue;
+                }
+                let left = model::flag(doc, &entry, model::DELETED)
+                    && row_move::moved(doc, &other, &row).is_some();
+                if left
+                    && (row_move::kept(doc, &other, &row).is_none()
+                        || received.get(&(other.clone(), row)) == Some(&page))
+                {
+                    continue;
+                }
+                claimed.insert(page);
             }
         }
         rows.retain(|doc| match doc {
