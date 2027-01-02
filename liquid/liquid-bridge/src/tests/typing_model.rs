@@ -192,7 +192,7 @@ impl Model {
 
     fn joins(&self, step: &Step) -> bool {
         let last = self.stored.last().filter(|_| !self.sealed);
-        last.is_some_and(|last| last.on == step.on && step.on < TITLE)
+        last.is_some_and(|last| last.on == step.on && step.on <= TITLE)
     }
 
     fn store(&mut self, step: Step) {

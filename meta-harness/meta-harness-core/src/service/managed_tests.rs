@@ -743,3 +743,28 @@ async fn a_t3_that_stays_silent_ends_the_tasks_of_a_thread_and_not_the_list_of_t
     assert_eq!(ended.unwrap_err(), "T3 did not answer in time.");
     assert!(watch(None).await.is_err(), "the list has no limit");
 }
+
+#[tokio::test]
+async fn mention_replies_end_only_when_the_unlisted_thread_is_gone() {
+    let scene = scene(Permissions::FullAccess).await;
+    records::add_mention(
+        &scene.session.shared.store.db(),
+        &scene.agent,
+        "chat",
+        "m",
+        "Ready?",
+    )
+    .unwrap();
+    let replies = async || {
+        scene
+            .liquid::<Value>(AgentsCall::Mentions("chat".into()))
+            .await
+            .unwrap()
+    };
+    *crate::util::lock(&scene.there) = Some(json!({"thread-1": {}}));
+    assert_eq!(replies().await[0]["answered"], false);
+    *crate::util::lock(&scene.there) = Some(json!({}));
+    let ended = replies().await;
+    assert_eq!(ended[0]["answered"], true);
+    assert_eq!(ended[0]["outcome"], "deleted");
+}

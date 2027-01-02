@@ -132,6 +132,8 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
   Timer? _settle;
   Timer? _replaced;
   int _searches = 0;
+  int _local = 0;
+  final _areas = <String>{};
   MessageSearch? _messages;
 
   WorkspaceState get _state => widget.state;
@@ -141,6 +143,8 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
     super.initState();
     _text.addListener(_typed);
     listen(_state.rowPages, _redraw);
+    listen(_state.areas, _watchPages);
+    _watchPages();
     unawaited(
       _storedPage?.outline.read().then((_) {
         if (mounted) _redraw();
@@ -166,11 +170,25 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
 
   void _redraw() => setState(() {});
 
+  void _watchPages() {
+    for (final area in _state.areas.value) {
+      if (_areas.add(area.id)) listen(_state.pages(area.id), _refresh);
+    }
+    _refresh();
+  }
+
+  void _refresh() {
+    if (_searchable(_asked) && !(_settle?.isActive ?? false)) {
+      unawaited(_searchWorkspace(_asked));
+    }
+  }
+
   void _typed() {
     final typed = _text.text;
     if (typed == _asked) return;
     _asked = typed;
     _searches++;
+    _local++;
     setState(() {
       _chosen = null;
       _problem = null;
@@ -183,13 +201,13 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
     _settle = Timer(_pause, () => _search(typed));
   }
 
-  Future<void> _search(String typed) async {
-    final search = ++_searches;
+  Future<void> _searchWorkspace(String typed) async {
+    final search = ++_local;
     try {
       final hits = (await _state.read(
         query(.search, search: typed, limit: _shown),
       )).hits;
-      if (mounted && search == _searches) {
+      if (mounted && search == _local) {
         final byId = hits.any(
           (hit) => hit.found == .row && hit.shownId != null,
         );
@@ -205,13 +223,18 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
         );
       }
     } on Object catch (error) {
-      if (mounted && search == _searches) {
+      if (mounted && search == _local) {
         setState(() {
           _hits = (typed, const []);
           _problem = 'Could not search the Workspace: $error';
         });
       }
     }
+  }
+
+  Future<void> _search(String typed) async {
+    final search = _searches;
+    await _searchWorkspace(typed);
     bool current() => mounted && search == _searches;
     if (!current()) return;
     try {
@@ -262,6 +285,9 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
       };
 
   String _titleOf(String page) => titled(_state.titleOf(page));
+
+  bool _currentPage(BridgeHit hit) =>
+      _state.areaOfPage(hit.id) != null && _state.titleOf(hit.id) == hit.text;
 
   Future<void> _openPage(String page) => _state.openPageById(page);
 
@@ -758,7 +784,8 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
             },
           ),
         for (final hit in _hits.$1 == typed ? _hits.$2 : const <BridgeHit>[])
-          if (!(hit.found == .page && opened.contains(hit.id)))
+          if (hit.found != .page ||
+              !opened.contains(hit.id) && _currentPage(hit))
             switch (hit.found) {
               .page => CommandItem(
                 id: hit.id,
@@ -766,7 +793,9 @@ class _CommandCenterState() extends State<CommandCenter> with Owns {
                 icon: _state.iconOf(hit.id),
                 label: titled(hit.text),
                 detail: _nameOf(_state.areaOfPage(hit.id)),
-                run: () => _openPage(hit.id),
+                run: () async {
+                  if (_currentPage(hit)) await _openPage(hit.id);
+                },
               ),
               .table => CommandItem(
                 id: hit.id,

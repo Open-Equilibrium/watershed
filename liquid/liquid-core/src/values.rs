@@ -135,6 +135,17 @@ pub(crate) fn split_names(text: &str) -> Vec<String> {
     names
 }
 
+pub(crate) fn link_names<'a>(
+    several: bool,
+    mut names: impl ExactSizeIterator<Item = &'a str>,
+) -> String {
+    if !several && names.len() <= 1 {
+        names.next().unwrap_or_default().to_owned()
+    } else {
+        join_names(names)
+    }
+}
+
 pub(crate) fn join_names<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
     let quoted = |name: &str| {
         if name.contains(',') || name.starts_with('"') || name.trim() != name {

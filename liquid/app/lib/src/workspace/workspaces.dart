@@ -54,13 +54,13 @@ class Workspaces._(
   bool _switching = false;
   bool get switching => _switching;
 
-  int _shells = 0;
+  final _shells = <Future<bool> Function()>{};
   Completer<void>? _vacated;
 
-  void shellMounted() => _shells++;
+  void shellMounted(Future<bool> Function() mayClose) => _shells.add(mayClose);
 
-  void shellUnmounted() {
-    if (--_shells == 0) _vacated?.complete();
+  void shellUnmounted(Future<bool> Function() mayClose) {
+    if (_shells.remove(mayClose) && _shells.isEmpty) _vacated?.complete();
   }
 
   String? _problem;
@@ -131,7 +131,7 @@ class Workspaces._(
     final opened = json?['open'];
     final at = entries.indexWhere((entry) => entry.dir == opened);
     final workspaces = Workspaces._(root, file, open, entries);
-    workspaces._listed = known.keys.toSet();
+    workspaces._listed = known;
     if (drafts != null) workspaces._drafts = drafts;
     workspaces._trashed.addAll(
       deleted..sort((a, b) => b.deletedAt.compareTo(a.deletedAt)),
@@ -213,7 +213,7 @@ class Workspaces._(
   Future<bool> _deletedElsewhere(WorkspaceEntry entry) async {
     await _saving;
     final kept = await _file?.kept();
-    if (kept == null || !_listed.contains(entry.dir)) return false;
+    if (kept == null || !_listed.containsKey(entry.dir)) return false;
     final list = _listIn(kept);
     if (list.any((e) => e.dir == entry.dir)) return false;
     final at = _entries.indexOf(entry);
@@ -251,8 +251,15 @@ class Workspaces._(
         }
       }).whenComplete(() => _creating = null);
 
-  Future<bool> _mayClose(Future<void> Function() again) async =>
-      await _current?.mayClose(() => unawaited(again())) ?? true;
+  Future<bool> _mayClose(Future<void> Function() again) async {
+    if (!(await _current?.mayClose(() => unawaited(again())) ?? true)) {
+      return false;
+    }
+    for (final mayClose in [..._shells]) {
+      if (!await mayClose()) return false;
+    }
+    return true;
+  }
 
   Future<void> _queued(Future<void> Function() step) {
     final next = _work.then((_) => step());
@@ -283,9 +290,7 @@ class Workspaces._(
     if (_current case final state?) {
       state.unfolded.addAll(_expanded.remove(dir) ?? const {});
       state.commentDrafts = _drafts.of(dir);
-      state.finishing.add(
-        () => state.track(_drafts.keep().catchError(state.refused)),
-      );
+      state.finishing.add(() => state.track(state.saveDrafts(_drafts)));
     }
     _problem = opened.problem;
     _unopened = opened.unopened;
@@ -426,7 +431,7 @@ class Workspaces._(
     state?.named.removeListener(_named);
     _current = null;
     _switching = true;
-    _vacated = _shells == 0 ? null : Completer<void>();
+    _vacated = _shells.isEmpty ? null : Completer<void>();
     notifyListeners();
     await _vacated?.future;
     _vacated = null;
@@ -455,7 +460,7 @@ class Workspaces._(
     _save();
   }
 
-  Set<String> _listed = const {};
+  Map<String, WorkspaceEntry> _listed = const {};
 
   Future<bool> _saving = Future.value(true);
 
@@ -470,10 +475,17 @@ class Workspaces._(
     _saving = _saving
         .then((_) async {
           final kept = await file.kept();
+          final latest = {for (final entry in _listIn(kept)) entry.dir: entry};
           final list = mergedList(
-            entries,
-            kept == null ? null : _listIn(kept),
-            _listed,
+            [
+              for (final entry in entries)
+                if (entry == _listed[entry.dir])
+                  latest[entry.dir] ?? entry
+                else
+                  entry,
+            ],
+            kept == null ? null : latest.values,
+            _listed.keys.toSet(),
             (entry) => entry.dir,
           );
           await file.save({
@@ -483,7 +495,7 @@ class Workspaces._(
                 {'dir': dir, 'name': name, 'icon': icon},
             ],
           });
-          _listed = {for (final entry in entries) entry.dir};
+          _listed = {for (final entry in entries) entry.dir: entry};
         })
         .then(
           (_) => true,

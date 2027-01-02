@@ -335,6 +335,7 @@ pub enum BridgeDependentKind {
     OwnAutomation,
     WorkspaceAutomation,
     Unreadable,
+    App,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

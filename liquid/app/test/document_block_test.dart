@@ -400,4 +400,48 @@ void main() {
       expectOne(find.textContaining('what is drawn on it'));
     });
   }
+
+  for (final refused in [false, true]) {
+    testWidgets('Save as waits for pending ink, refused $refused', (t) async {
+      final saved = <Map<String, Object?>>[];
+      final chooser = MediaPlatform.saveLocation;
+      addTearDown(() => MediaPlatform.saveLocation = chooser);
+      MediaPlatform.saveLocation = (name) async => '/Copies/$name';
+      await showPdf(
+        t,
+        saved: (path, notes) => saved.addAll(notes),
+        ink: [
+          newElement(
+            .note,
+            frame: const .fromLTWH(300, 180, 90, 90),
+            color: InkName.yellow,
+            width: 1,
+            text: 'Sign',
+          ),
+        ],
+      );
+      await focusPdf(t);
+      final at = board(t).sheets.first.topLeft;
+      kit.core.gate = Completer<void>();
+      kit.core.gatedKinds = {.editDrawing};
+      await t.dragFrom(
+        screen(t, at + const Offset(100, 100)),
+        const Offset(120, 10),
+      );
+      await t.pumpAndSettle();
+      expect(board(t).elements, hasLength(2));
+      await hoverPdf(t);
+      await tap(t, find.byKey(const Key('document save')));
+      expect(saved, isEmpty);
+      if (refused) kit.core.refuseNext = 1;
+      await letArrive(t, kit.core.gate!);
+      if (refused) {
+        expect(saved, isEmpty);
+        return;
+      }
+      expect(lastEdit().add.single.kind, BridgeElementKind.stroke);
+      expect(saved.single['text'], hasLength(1));
+      expect(saved.single['ink'], isNotEmpty);
+    });
+  }
 }

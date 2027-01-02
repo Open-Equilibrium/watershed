@@ -10,7 +10,7 @@ Future<void> confirmRevert(
   ThreadSession thread,
   int turn,
 ) async {
-  if (thread.status.value != RunStatus.idle) return;
+  if (!thread.canStartRevert()) return;
   final shown = thread.turns.value
       .where((shown) => shown.number == turn)
       .firstOrNull;

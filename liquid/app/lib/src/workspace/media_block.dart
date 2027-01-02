@@ -9,6 +9,7 @@ import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../controls.dart';
+import '../save_location.dart';
 import '../drop_hint.dart';
 import '../media_type.dart';
 import '../menu.dart';
@@ -64,8 +65,7 @@ abstract final class MediaPlatform() {
     throw FileSystemException('There is no file here', path);
   };
 
-  static Future<String?> Function(String name) saveLocation = (name) async =>
-      (await getSaveLocation(suggestedName: name))?.path;
+  static var saveLocation = chooseSaveLocation;
 }
 
 const _shownImages = {...pictureTypes, 'image/bmp'};

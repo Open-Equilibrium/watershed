@@ -10,6 +10,8 @@ import 'package:liquid/src/workspace/pending_values.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
+import 'chat_kit.dart' show ChatBench, runIdleTasksAtOnce;
+import 'fake_backend.dart';
 import 'core_workspace.dart';
 import 'focus_kit.dart';
 import 'steps_kit.dart';
@@ -18,7 +20,7 @@ void main() {
   late Map<String, CoreWorkspace> opened;
   late Workspaces workspaces;
 
-  Future<Workspaces> show(WidgetTester tester) async {
+  Future<Workspaces> show(WidgetTester tester, [SessionState? session]) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     opened = {};
     workspaces = await Workspaces.load('/workspaces', (path) async {
@@ -26,11 +28,14 @@ void main() {
       if (core.bridge.isDisposed) core.reopen();
       final state = WorkspaceState(core.bridge);
       state.open.value = await state.start();
+      if (session != null) state.open.value = null;
       return (state: state, problem: null, unopened: null);
     });
     await tester.pumpWidget(
       LiquidApp(
-        launch: ValueNotifier(Launch(SessionState(null), problem: null)),
+        launch: ValueNotifier(
+          Launch(session ?? SessionState(null), problem: null),
+        ),
         workspaces: workspaces,
       ),
     );
@@ -49,6 +54,30 @@ void main() {
     await tester.tap(target);
     await settle(tester);
   }
+
+  testWidgets('a conflicting file keeps its Workspace open until discarded', (
+    tester,
+  ) async {
+    runIdleTasksAtOnce(tester);
+    final host = FakeAgentHost()..threadList = [threadOf('thread-1')];
+    final state = SessionState(host);
+    await state.loadStart();
+    final spaces = await show(tester, state);
+    await state.openThread('thread-1', root: acmeRoot);
+    await tester.pumpAndSettle();
+    final editor = await ChatBench(tester, host, state).conflictingFile();
+    unawaited(spaces.create('Second'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(spaces.at, 0);
+    expect(codeIn(tester, editor).text, 'mine');
+    unawaited(spaces.create('Second'));
+    await tester.pumpAndSettle();
+    await tap(tester, find.text(leaveUnsavedLabel));
+    expect(spaces.at, 1);
+    expect(host.session.files['a.dart'], 'outside');
+  });
 
   testWidgets('probe a stale Leave action cannot switch another Workspace', (
     tester,

@@ -10,7 +10,6 @@ import '../owns.dart';
 import '../pasted_keys/key_pastes.dart';
 import '../random_hex.dart';
 import '../rust/api/agents.dart';
-import '../rust/api/database.dart' show deviceZone;
 import '../rust/api/details.dart';
 import '../rust/api/scheduled_tasks.dart';
 import '../rust/third_party/meta_harness_core.dart';
@@ -19,7 +18,6 @@ import '../session/session_state.dart';
 import '../session/task_setup.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
-import '../workspace/cell_values.dart' show zonePlace;
 import 'card_automations.dart';
 import 'dialog_field.dart';
 import 'task_setup_fields.dart';
@@ -44,10 +42,7 @@ Future<void> showAddRoutine(
   builder: (_) => RoutineDialog(
     title: 'Add Automation · ${hosted.name}',
     action: 'Add Automation',
-    timeZone: state.scheduledTasks.hosts
-        .where((on) => identical(on.host, hosted.host))
-        .firstOrNull
-        ?.timeZone,
+    timeZone: state.scheduledTasks.zoneOf(hosted.host),
     save: (id, routine) => state.agents.addRoutine(
       hosted,
       id,
@@ -108,11 +103,6 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
   );
 
   String? get _zone => widget.timeZone ?? _setup?.on.timeZone;
-
-  String get _atLabel => switch (_zone) {
-    final zone? when zone != deviceZone() => 'At · ${zonePlace(zone)}',
-    _ => 'At',
-  };
 
   bool get _wasWebhook => widget.task?.automation.schedule.kind == .webhook;
 
@@ -405,7 +395,7 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
             ),
           ),
           Runs.atTime => DialogField(
-            'Time',
+            'Time${schedulePlace(_zone)}',
             child: Column(
               crossAxisAlignment: .start,
               spacing: WsMetrics.space2,
@@ -441,7 +431,7 @@ class _RoutineDialogState() extends State<RoutineDialog> with Owns {
             ),
           ),
           Runs.once => DialogField(
-            _atLabel,
+            'At${schedulePlace(_zone)}',
             child: TextField(
               controller: _once,
               decoration: const InputDecoration(

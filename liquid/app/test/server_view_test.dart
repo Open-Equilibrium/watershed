@@ -88,6 +88,26 @@ void main() {
 
   String connection() => session.browserViews.keys.last;
 
+  testWidgets('the browser outlasts host outages but stops on refusal', (
+    tester,
+  ) async {
+    view.show(box, 1);
+    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      final previous = connection();
+      session.browserViews[previous]!.addError(
+        'Meta-Harness closed the connection before it answered',
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 12));
+      expect(view.problem, isNull);
+      expect(connection(), isNot(previous));
+    }
+    session.browserViews[connection()]!.add(closed(4401));
+    await tester.pump();
+    expect(view.problem, isA<ServerRefused>());
+  });
+
   testWidgets('frames paint, control and the agent pointer follow T3', (
     tester,
   ) async {

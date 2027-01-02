@@ -68,11 +68,11 @@ pub(crate) fn review(
     all: bool,
     turn: Option<u64>,
 ) -> Result<Review, String> {
-    let body = |text: &str| agents::with_heading(text, "");
     let unreverted_text = pending.iter().any(|earlier| {
         let (kind, before, _) = &earlier.change;
         *kind == AgentChangeKind::Instructions
-            && body(before.as_deref().unwrap_or_default()) == body(&seen.instructions)
+            && agents::body(before.as_deref().unwrap_or_default())
+                == agents::body(&seen.instructions)
     });
     let mut review = Review::default();
     for change in agents::differences(seen, now) {

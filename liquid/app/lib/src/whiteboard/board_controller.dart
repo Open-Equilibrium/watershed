@@ -154,6 +154,9 @@ class BoardController(final PageViews views, final BridgeView view)
 
   List<BridgeElement> get elements => _shown;
 
+  BridgeElement? current(String id) =>
+      elements.where((element) => element.id == id).firstOrNull;
+
   set elements(List<BridgeElement> next) {
     final written = Map<BridgeElement, BridgeElement>.identity()
       ..addEntries([
@@ -353,6 +356,13 @@ class BoardController(final PageViews views, final BridgeView view)
     }
   }
 
+  final _drawingWrites = <Future<BridgeApplied>>{};
+
+  Future<BridgeDrawing?> forExport() async {
+    await Future.wait(_drawingWrites);
+    return readDrawing(views, view, 0, maxDocPages);
+  }
+
   Future<void> edit({
     List<BridgeElement> add = const [],
     List<BridgeElementChange> change = const [],
@@ -362,9 +372,7 @@ class BoardController(final PageViews views, final BridgeView view)
     if (paged) {
       final moved = <BridgeElementChange>[];
       for (final changed in change) {
-        final element = elements
-            .where((shown) => shown.id == changed.id)
-            .firstOrNull;
+        final element = current(changed.id);
         final center = Rect.fromLTWH(
           changed.x,
           changed.y,
@@ -394,6 +402,14 @@ class BoardController(final PageViews views, final BridgeView view)
     }
     final removed = remove.toSet();
     final changes = {for (final changed in change) changed.id: changed};
+    final keepFrames =
+        change.isNotEmpty &&
+        elements.every((e) {
+          final c = changes[e.id];
+          return c == null ||
+              (c.x, c.y, c.w, c.h, c.rotation, c.binding) ==
+                  (e.x, e.y, e.w, e.h, e.rotation, e.binding);
+        });
     final pending = [for (final _ in add) '$pendingPrefix${_pending++}'];
     final fresh = {
       for (final (at, element) in add.indexed)
@@ -412,23 +428,29 @@ class BoardController(final PageViews views, final BridgeView view)
     ]);
     selected = selected.difference(removed);
     notifyListeners();
-    try {
-      final applied = await views.write(
-        mutation(
-          .editDrawing,
-          page: views.page,
-          block: view.block,
-          drawing: BridgeDrawingEdit(
-            add: [for (final element in add) _onPage(element)],
-            change: [for (final changed in change) _changeOnPage(changed)],
-            remove: remove,
-          ),
+    final writing = views.write(
+      mutation(
+        .editDrawing,
+        on: keepFrames,
+        page: views.page,
+        block: view.block,
+        drawing: BridgeDrawingEdit(
+          add: [for (final element in add) _onPage(element)],
+          change: [for (final changed in change) _changeOnPage(changed)],
+          remove: remove,
         ),
-        [view.block],
-        shownIn: paged ? null : _followed.seen,
-      );
+      ),
+      [view.block],
+      shownIn: paged ? null : _followed.seen,
+    );
+    _drawingWrites.add(writing);
+    try {
+      final applied = await writing;
       if (!_disposed) _stored(pending, applied.elements);
-    } on Object catch (_) {}
+    } on Object catch (_) {
+    } finally {
+      _drawingWrites.remove(writing);
+    }
   }
 
   void _trimCache() =>
@@ -502,9 +524,7 @@ class BoardController(final PageViews views, final BridgeView view)
 
   BridgeElementChange _changeOnPage(BridgeElementChange change) {
     if (!paged) return change;
-    final element = elements
-        .where((shown) => shown.id == change.id)
-        .firstOrNull;
+    final element = current(change.id);
     final page = element?.docPage ?? 0;
     final at = page < sheets.length ? sheets[page].topLeft : Offset.zero;
     return BridgeElementChange(

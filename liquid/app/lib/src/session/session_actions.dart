@@ -59,15 +59,22 @@ extension SessionActions on SessionState {
 
   Future<void> removeProject(String root) async {
     for (final state in (main ?? this).together) {
-      if (state.startRoot.value == root) state.chooseStartRoot(null);
+      if (state.startAddress == null && state.startRoot.value == root) {
+        state.chooseStartRoot(null);
+      }
     }
     await act(() => projects.remove(root), 'remove the project');
   }
 
   void chooseStartRoot(String? root, {ThreadSession? of, String? environment}) {
     if (of != null && !of._picking) return;
-    final draft = of ?? _startDraft;
+    _setStartRoot(of ?? _startDraft, root, environment);
+    unawaited(loadStart());
+  }
+
+  void _setStartRoot(ThreadSession draft, String? root, String? environment) {
     final before = (draft.startHostAddress, draft.startEnvironment);
+    if (root == null) draft.startAddress = null;
     draft.startRoot.value = root;
     final at = draft.startHostAddress;
     draft.startEnvironment =
@@ -86,7 +93,6 @@ extension SessionActions on SessionState {
       rekeyDraft(draft, root == null ? null : draft.startEnvironment);
       if (identical(draft, thread)) _showStartCheckout();
     }
-    unawaited(loadStart());
   }
 
   Future<void> discardFolder(String root) async {
@@ -100,6 +106,12 @@ extension SessionActions on SessionState {
   ) async {
     final root = draft.startRoot.value;
     if (root != null) return (address: draft.startAddress, root: root);
+    if (draft.startAddress case final address?) {
+      throw StateError(
+        'Choose a project on ${hostNameOf(address)}, or No project to run on '
+        '${hostNameOf(null)}.',
+      );
+    }
     final folders = this.folders;
     if (folders == null) {
       throw StateError('Liquid has no folder for a thread without a project.');
@@ -124,12 +136,14 @@ extension SessionActions on SessionState {
   Future<bool> onlySessionInWorktree(HostThread listed) =>
       listed.host.onlySessionInWorktree(listed.root, listed.thread.id);
 
-  Future<bool> delete(HostThread listed, {required bool worktree}) =>
-      main?.delete(listed, worktree: worktree) ??
-      act(() async {
-        await _delete(listed, worktree: worktree);
-        await loadThreadsOf(listed.address);
-      }, 'delete the thread');
+  Future<bool> delete(HostThread listed, {required bool worktree}) async {
+    if (main case final main?) return main.delete(listed, worktree: worktree);
+    if (!await _mayDropFiles([listed])) return false;
+    return act(() async {
+      await _delete(listed, worktree: worktree);
+      await loadThreadsOf(listed.address);
+    }, 'delete the thread');
+  }
 
   Future<void> _delete(HostThread listed, {required bool worktree}) async {
     final key = _keyOn(listed.host, listed.thread.id);
@@ -157,8 +171,19 @@ extension SessionActions on SessionState {
     DateTime until,
   ) => _onEach(threads, 'snooze', (listed) => _snooze(listed, until));
 
-  Future<List<HostThread>> deleteThreads(List<HostThread> threads) =>
-      _onEach(threads, 'delete', (listed) => _delete(listed, worktree: false));
+  Future<bool> _mayDropFiles(List<HostThread> threads) async {
+    final keys = {for (final listed in threads) listed.key};
+    return await (main ?? this).mayCloseFiles?.call(keys.contains) ?? true;
+  }
+
+  Future<List<HostThread>> deleteThreads(List<HostThread> threads) async {
+    if (!await _mayDropFiles(threads)) return threads;
+    return _onEach(
+      threads,
+      'delete',
+      (listed) => _delete(listed, worktree: false),
+    );
+  }
 
   Future<List<HostThread>> _onEach(
     List<HostThread> threads,
@@ -366,24 +391,25 @@ extension SessionActions on SessionState {
     if (text != null) notify(.info, text);
   }
 
-  Future<bool> archive(HostThread listed, {required bool archived}) =>
-      main?.archive(listed, archived: archived) ??
-      act(() async {
-        final HostThread(:host, :root, thread: BridgeThreadSummary(:id)) =
-            listed;
-        final key = _keyOn(host, id);
-        await host.archive(root, id, archived: archived);
-        threadUndo.outdate(key, const {.archive});
-        if (archived) {
-          _moveKept(key, null);
-          threadUndo.offer(.archive, key, () async {
-            await host.archive(root, id, archived: false);
-            await loadThreadsOf(listed.address);
-            return null;
-          });
-        }
-        await loadThreadsOf(listed.address);
-      }, archived ? 'archive the thread' : 'restore the thread');
+  Future<bool> archive(HostThread listed, {required bool archived}) async {
+    if (main case final main?) return main.archive(listed, archived: archived);
+    if (archived && !await _mayDropFiles([listed])) return false;
+    return act(() async {
+      final HostThread(:host, :root, thread: BridgeThreadSummary(:id)) = listed;
+      final key = _keyOn(host, id);
+      await host.archive(root, id, archived: archived);
+      threadUndo.outdate(key, const {.archive});
+      if (archived) {
+        _moveKept(key, null);
+        threadUndo.offer(.archive, key, () async {
+          await host.archive(root, id, archived: false);
+          await loadThreadsOf(listed.address);
+          return null;
+        });
+      }
+      await loadThreadsOf(listed.address);
+    }, archived ? 'archive the thread' : 'restore the thread');
+  }
 
   HostThread? listedThread(String? id, HostBackend? host) => recent.value
       .where((listed) => listed.thread.id == id && identical(listed.host, host))
@@ -1019,6 +1045,12 @@ extension ThreadActions on ThreadSession {
     'Signed in to ${asked.server}',
     atMs: max(atMs, asked.atMs ?? 0),
   );
+
+  bool canStartRevert() {
+    if (status.value == .idle) return true;
+    _warn('Finish or stop the current turn before rewinding the chat.');
+    return false;
+  }
 
   Future<bool> revert(int turn, {required bool restoreFiles}) async =>
       await _state.attempt(() async {

@@ -55,10 +55,19 @@ void main() {
     await tap(tester, find.text('Create new ref “taken”'));
     expect(state.notice.value, isNotNull);
     git.refError = null;
+    expect(session.calls, ['branch fix worktree=null']);
+    await openPicker(tester);
+    await tester.enterText(find.byKey(const Key('branch-search')), 'fresh');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Create new ref “fresh”'));
 
     await openPicker(tester);
     await tap(tester, find.text('fix'));
-    expect(session.calls, ['branch fix worktree=/worktrees/fix']);
+    expect(session.calls, [
+      'branch fix worktree=null',
+      'branch fresh worktree=null',
+      'branch fix worktree=/worktrees/fix',
+    ]);
   });
 
   testWidgets('a switch with uncommitted changes asks first, and Cancel keeps '

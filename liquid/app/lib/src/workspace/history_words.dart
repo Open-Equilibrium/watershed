@@ -144,36 +144,26 @@ Widget changeRow(
   final ws = context.ws;
   final BridgeObjectChange(:before, :after, :valuesBefore, :valuesAfter) =
       change;
-  Widget told(
-    String told,
-    String text,
-    List<BridgeTextSpan> values, {
-    required bool short,
-  }) => Text.rich(
-    TextSpan(
-      children: [
-        TextSpan(text: told),
-        _told(context, text, values),
-      ],
-    ),
-    maxLines: short ? 3 : null,
-    overflow: short ? .ellipsis : null,
-    style: smallStyle(ws.textFaint),
-  );
-  final (then, thenValues, now, nowValues) = restored
-      ? (after, valuesAfter, before, valuesBefore)
-      : (before, valuesBefore, after, valuesAfter);
+  Widget told(String told, String text, List<BridgeTextSpan> values) =>
+      Text.rich(
+        TextSpan(
+          children: [
+            TextSpan(text: told),
+            _told(context, text, values),
+          ],
+        ),
+        style: smallStyle(ws.textFaint),
+      );
   return Padding(
     padding: const .only(bottom: WsMetrics.space2),
     child: Column(
       crossAxisAlignment: .start,
       children: [
         Text(changeLabel(change), style: smallStyle(ws.textMuted)),
-        if (restored)
-          then != null
-              ? told('Comes back: ', then, thenValues, short: true)
-              : told('Goes away: ', now ?? '', nowValues, short: true)
-        else if (before != null &&
+        if (restored) ...[
+          if (before != null) told('Goes away: ', before, valuesBefore),
+          if (after != null) told('Comes back: ', after, valuesAfter),
+        ] else if (before != null &&
             after != null &&
             valuesBefore.isEmpty &&
             valuesAfter.isEmpty &&
@@ -184,7 +174,7 @@ Widget changeRow(
           Text.rich(_told(context, after ?? 'Deleted', valuesAfter)),
           before == null
               ? Text('New', style: smallStyle(ws.textFaint))
-              : told('Was: ', before, valuesBefore, short: false),
+              : told('Was: ', before, valuesBefore),
         ],
       ],
     ),

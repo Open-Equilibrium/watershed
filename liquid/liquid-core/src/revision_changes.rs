@@ -375,6 +375,15 @@ fn summary(
                 "Text" => {
                     return shown(kind, Content::Paragraphs(model::section(doc, block)?));
                 }
+                "Whiteboard" => {
+                    let count =
+                        model::child(doc, &obj, crate::drawing::ELEMENTS).map_or(0, |elements| {
+                            doc.map_range(&elements, ..)
+                                .filter(|item| !model::deleted(doc, &item.id()))
+                                .count()
+                        });
+                    return shown(kind, Content::Drawing(count));
+                }
                 "Code" => model::code(doc, block)?.text,
                 "Math" => model::math(doc, block)?,
                 "Media" => model::media(doc, block)?.name,

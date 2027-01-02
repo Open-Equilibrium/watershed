@@ -1,3 +1,5 @@
+import 'package:liquid/src/rust/api/events.dart';
+
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
@@ -12,6 +14,7 @@ import 'package:liquid/src/agent/panel_tabs.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -39,6 +42,48 @@ void main() {
     await tap(tester, tab, buttons: kSecondaryButton);
     await tap(tester, find.text(entry));
   }
+
+  testWidgets('an open file follows completed edits and turns until typing', (
+    tester,
+  ) async {
+    final chat = await showChat(tester, turns: [runningTurn(1)]);
+    final lines = 'line\n' * 200;
+    final session = chat.session..files['a.dart'] = '${lines}old';
+    await chat.openPanel('Files');
+    await tap(tester, find.text('a.dart'));
+    final editor = find.byKey(const Key('file editor'));
+    ScrollController scroll() =>
+        linesIn(tester, editor).widget.scrollController!;
+    scroll().jumpTo(200);
+    await tester.pump();
+    const edit = BridgeToolUse(
+      action: .edit,
+      files: ['a.dart'],
+      operation: .edit,
+      integration: false,
+    );
+    session.files['a.dart'] = '${lines}edited';
+    session.tell(
+      BridgeEvent(
+        kind: .itemCompleted,
+        sequence: 1,
+        turns: const [],
+        item: item(4, .fileChange, used: edit, ended: true),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(codeIn(tester, editor).text, '${lines}edited');
+    expect(scroll().offset, 200);
+    session.files['a.dart'] = 'done';
+    session.tell(turnsChanged(2, [turnOf(1)]));
+    await tester.pumpAndSettle();
+    expect(codeIn(tester, editor).text, 'done');
+    await enterCode(tester, editor, 'mine');
+    session.files['a.dart'] = 'other';
+    session.tell(turnsChanged(3, [turnOf(2)]));
+    await tester.pumpAndSettle();
+    expect(codeIn(tester, editor).text, 'mine');
+  });
 
   testWidgets('⌘⌥B opens the launcher, whose letters and arrows open a '
       'surface, and hides and shows the panel with its tabs', (tester) async {
@@ -140,7 +185,12 @@ void main() {
     await typeInto(tester, field, 'ERROR');
     expectOne(find.text('2/2'));
     await tap(tester, find.byTooltip('Close find'));
+    chat.session.failures['terminal close'] = StateError('host away');
     await tap(tester, find.byTooltip('Close Terminal'));
+    expectOne(find.textContaining('host away'));
+    expectOne(find.byType(TerminalView));
+    await tap(tester, find.byTooltip('Close Terminal'));
+    expectNone(_panel);
     expect(chat.session.calls, contains('terminal close term-1'));
   });
 
@@ -160,6 +210,10 @@ void main() {
     expect(tabs(tester), ['[Terminal 1]']);
 
     await letArrive(tester, connects);
+    back.failures['terminal close'] = StateError('lost connection');
+    await menuOf(tester, chat.tab('Terminal 1'), 'Close');
+    await tap(tester, find.text('Close terminal'));
+    expect(tabs(tester), ['[Terminal 1]']);
     await menuOf(tester, chat.tab('Terminal 1'), 'Close');
     await tap(tester, find.text('Close terminal'));
     expect(back.calls, contains('terminal close term-1'));
@@ -267,12 +321,7 @@ void main() {
     tester,
   ) async {
     final chat = await showChat(tester);
-    final session = chat.session..files['a.dart'] = 'a';
-    await chat.openPanel('Files');
-    await tap(tester, find.text('a.dart'));
-    final editor = find.byKey(const Key('file editor'));
-    session.files['a.dart'] = 'outside';
-    await enterCode(tester, editor, 'mine');
+    final editor = await chat.conflictingFile();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     await menuOf(tester, chat.tab('a.dart'), 'Close');
@@ -281,6 +330,27 @@ void main() {
     await tap(tester, find.text('Open'));
     expect(codeIn(tester, editor).text, 'mine');
     expectOne(find.text('Compare'));
+  });
+
+  testWidgets('a hidden file draft can stop archiving or deleting its thread', (
+    tester,
+  ) async {
+    final chat = await showTwoThreads(tester);
+    final listed = chat.state.thread.listed!;
+    final session = chat.session;
+    final editor = await chat.conflictingFile();
+    await chat.open('thread-2');
+    for (final leave in [
+      () => chat.state.archive(listed, archived: true),
+      () => chat.state.delete(listed, worktree: false),
+    ]) {
+      final result = leave();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Cancel'));
+      expect(await result, isFalse);
+    }
+    await chat.open('thread-1', session);
+    expect(codeIn(tester, editor).text, 'mine');
   });
 
   testWidgets('each unsaved draft keeps Liquid open once across disk changes', (

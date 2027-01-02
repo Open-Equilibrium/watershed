@@ -76,6 +76,7 @@ pub struct BridgeMention {
     pub text: String,
     pub created_ms: i64,
     pub answered: bool,
+    pub outcome: Option<String>,
     pub answer: String,
 }
 

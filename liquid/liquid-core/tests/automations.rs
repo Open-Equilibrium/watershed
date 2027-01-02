@@ -818,3 +818,32 @@ fn a_move_that_brings_its_own_conditions_stays_on() {
     .unwrap();
     assert!(b.w.automations().unwrap()[0].on);
 }
+
+#[test]
+fn a_batch_or_paste_starts_a_rule_only_for_a_net_change() {
+    let mut b = Budget::new();
+    let row = b.row();
+    let setup = rule(b.changed(&b.amount), vec![], vec![notify("Changed")]);
+    create(&mut b.w, setup).unwrap();
+    for paste in [false, true] {
+        for (end, runs) in [(Number(1.), 1), (Number(1.), 0), (Cell::Empty, 1)] {
+            let cells = vec![(b.amount.clone(), Number(2.)), (b.amount.clone(), end)];
+            let edit = if paste {
+                let mut table = liquid_core::TableChange::of(b.t.clone());
+                table
+                    .rows
+                    .push(liquid_core::RowChange::of(row.clone(), cells));
+                ChangeTables {
+                    tables: vec![table],
+                }
+            } else {
+                SetRows {
+                    block: b.t.clone(),
+                    sets: vec![(vec![row.clone()], cells)],
+                    placed: None,
+                }
+            };
+            assert_eq!(b.edit(edit).ran.len(), runs);
+        }
+    }
+}

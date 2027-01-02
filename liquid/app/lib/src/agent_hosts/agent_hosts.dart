@@ -134,8 +134,15 @@ class const AgentHostsSettings([
   String? get activeAddress =>
       hosts.where((host) => host.active).firstOrNull?.address;
 
-  AgentHostsSettings added(SavedAgentHost host) =>
-      AgentHostsSettings([...hosts, host], areas, pinned, isolationShown);
+  AgentHostsSettings added(SavedAgentHost host) => AgentHostsSettings(
+    [
+      for (final saved in hosts) saved.address == host.address ? host : saved,
+      if (!hosts.any((saved) => saved.address == host.address)) host,
+    ],
+    areas,
+    pinned,
+    isolationShown,
+  );
 
   AgentHostsSettings without(String address) => AgentHostsSettings(
     [
@@ -251,6 +258,8 @@ abstract interface class AgentHostLinks() {
 
   bool online(String? address);
 
+  bool pairingRefused(String address);
+
   String? environmentOf(String? address);
 
   HostCapabilities host(String? address, [String? environment]);
@@ -334,12 +343,19 @@ class AgentHostsController({
 
   Future<SavedAgentHost> pair(String address, String code) async {
     const failed = 'Could not add the agent host; nothing changed in Liquid.';
+    final previous = value.hosts
+        .where((host) => host.address == address)
+        .firstOrNull;
+    if (previous != null && !links.pairingRefused(address)) {
+      throw AgentHostsError('$failed ${previous.name} is already listed.');
+    }
     final paired = await _step(failed, () => bridge.pair(address, code));
     final host = SavedAgentHost(
       name: paired.host,
       address: address,
       client: paired.client,
-      follows: workspaces().current,
+      active: previous?.active ?? false,
+      follows: previous?.follows ?? workspaces().current,
     );
     var registered = false;
     try {
@@ -352,6 +368,11 @@ class AgentHostsController({
     } on Object catch (error) {
       final kept =
           '${paired.host} keeps this device paired as ${paired.client}; run meta host revoke ${paired.client} there to remove it.';
+      if (previous != null) {
+        throw AgentHostsError(
+          'Could not finish pairing ${previous.name}. $kept ${messageOf(error)}',
+        );
+      }
       if (registered) {
         try {
           await _write((current) => current.without(address));

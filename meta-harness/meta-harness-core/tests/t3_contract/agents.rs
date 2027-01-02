@@ -1232,3 +1232,63 @@ async fn delete_task_in_t3(home: &Path, id: &str) {
     t3_call(home, "scheduledTasks.delete", json!({"id":id})).await;
     t3.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn undo_keeps_a_later_manual_name() {
+    let (_dir, repo, home, _service, host) = served_repo().await;
+    let (_, thread) = employed(&host, &repo).await;
+    let liquid = connected_liquid(&home).await;
+    tell(&thread, "rename").await;
+    wait(&thread, completed(2)).await;
+    let name = change_at(&liquid, &thread, "news-bot", 0).await;
+    assert_eq!(name.kind, AgentChangeKind::Name);
+    rename(&liquid, "Morning desk").await.unwrap();
+    assert!(liquid.agent_undo("news-bot", name.id).await.is_err());
+    assert_eq!(liquid.agents().await.unwrap()[0].title, "Morning desk");
+    assert!(!liquid.agent_changes("news-bot").await.unwrap()[0].undone);
+}
+
+async fn review_pair(accept_name: bool) {
+    let (_dir, repo, home, _service, host) = served_repo().await;
+    let (_, thread) = employed(&host, &repo).await;
+    let liquid = connected_liquid(&home).await;
+    let routine = routine_added(&liquid, "review", "Review", "rename").await;
+    run_live(&thread, &routine.id).await.unwrap();
+    wait(&thread, completed(2)).await;
+    let name = change_at(&liquid, &thread, "news-bot", 0).await;
+    let text = change_at(&liquid, &thread, "news-bot", 1).await;
+    assert_eq!(name.kind, AgentChangeKind::Name);
+    assert_eq!(text.kind, AgentChangeKind::Instructions);
+    assert!(name.held && text.held && name.applies && text.applies);
+    let expected = if accept_name {
+        liquid.agent_apply("news-bot", name.id).await.unwrap();
+        "news-desk"
+    } else {
+        liquid.agent_undo("news-bot", name.id).await.unwrap();
+        "news-bot"
+    };
+    liquid.agent_apply("news-bot", text.id).await.unwrap();
+    let instructions = liquid.agent_instructions("news-bot").await.unwrap();
+    assert!(instructions.contains("Read the feeds."));
+    assert_eq!(liquid.agents().await.unwrap()[0].title, expected);
+    assert!(instructions.starts_with(&format!("# {expected}\n")));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn instructions_apply_after_discarding_the_name() {
+    review_pair(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn instructions_apply_after_accepting_the_name() {
+    review_pair(true).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failed_rename_keeps_the_profile() {
+    let (_dir, repo, _home, _service, host) = served_repo().await;
+    let (agent, _) = employed(&host, &repo).await;
+    std::fs::write(agent.memory.join("instructions.md"), [0xff]).unwrap();
+    assert!(rename(&host, "Morning desk").await.is_err());
+    assert_eq!(host.agents().await.unwrap()[0].title, agent.title);
+}

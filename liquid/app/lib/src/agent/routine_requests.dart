@@ -40,8 +40,6 @@ const _untold = (
 extension RoutineRequestText on BridgeRoutineRequest {
   ThreadKey get key => (environment: host, thread: thread);
 
-  String get times => schedule == null ? '' : scheduleLabel(schedule!);
-
   bool get once => schedule?.kind == .once;
 
   bool get readable => !damaged && (!once || readsMoment(schedule?.runAt));
@@ -84,6 +82,13 @@ class RoutineRequests(
 
   BridgeRoutineOutcome? outcomeOf(BridgeRoutineRequest request) =>
       connected(request) && _live(request) ? _of(request).outcome : null;
+
+  String timesOf(BridgeRoutineRequest request) => request.schedule == null
+      ? ''
+      : scheduleLabel(
+          request.schedule!,
+          _state.scheduledTasks.zoneOf(_hostOf(request)),
+        );
 
   bool connected(BridgeRoutineRequest request) => _hostOf(request) != null;
 
@@ -234,7 +239,7 @@ class RoutineRequests(
     if (_closed || expired.isEmpty) return;
     for (final request in open) {
       if (expired.contains(request.id)) {
-        _settle(request, 'Expired · ${request.times}');
+        _settle(request, 'Expired · ${timesOf(request)}');
       }
     }
     await _reread();
@@ -342,7 +347,7 @@ class RoutineRequests(
       };
 
   bool _ended(BridgeRoutineRequest request, BridgeRoutineOutcome outcome) {
-    final times = request.times;
+    final times = timesOf(request);
     final gone = switch (_of(request).outcome) {
       .untraced || .removed => true,
       _ => !request.unsettled,

@@ -298,14 +298,35 @@ fn deleting_the_old_table_for_good_keeps_a_moved_row_whole() {
     let mut s = support();
     let row = named(&mut s.w, &s.tickets, "CSV export breaks");
     let page = s.w.row_page(&s.tickets, &row).unwrap();
+    let epics = table_in_area(&mut s.w, &s.area, "Epics");
+    let link = linking(&mut s.w, &epics, "Tickets", &s.tickets);
+    let epic = named(&mut s.w, &epics, "Export");
+    set_cell(
+        &mut s.w,
+        &epics,
+        &epic,
+        &link,
+        Cell::Links(vec![row.clone()]),
+    );
     section(&mut s.w, &page, None, "Steps");
     move_rows(&mut s.w, &s.tickets, &[row], &s.requests, Vec::new());
 
+    let mut filled = all();
+    filled.filters.push(filter(&link, Match::NotEmpty));
+    let check = |w: &mut Workspace, count| {
+        assert_eq!(w.rows(&epics, &filled).unwrap().count, count);
+        let back = w.linked_from(&Permission::Owner, &page, 0, 9).unwrap();
+        assert_eq!(back.count, count);
+        assert_eq!(back.links.len(), count);
+    };
+    check(&mut s.w, 1);
     let kept = liquid_core::Purge::Table(s.tickets.clone());
     s.w.purge(&owner(), &kept).unwrap();
     assert_eq!(texts(&mut s.w, &page), [["Steps"]]);
     apply(&mut s.w, table_deletion(&s.tickets)).unwrap();
+    check(&mut s.w, 0);
     s.w.purge(&owner(), &kept).unwrap();
+    check(&mut s.w, 0);
 
     let mut w = Workspace::open(s.w.into_store()).unwrap();
     assert_eq!(texts(&mut w, &page), [["Steps"]]);

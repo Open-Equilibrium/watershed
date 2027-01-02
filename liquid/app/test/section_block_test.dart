@@ -853,6 +853,20 @@ void main() {
     expect(shown(), 'Our Plan');
   });
 
+  testWidgets('the Code shortcut leaves marked text intact', (tester) async {
+    await showAt(tester, 'The plan', 0);
+    editorOf(tester, 0)
+      ..select((para: 0, offset: 4), (para: 0, offset: 8))
+      ..toggle(.bold)
+      ..select((para: 0, offset: 0));
+    await typeIn(tester, codeShortcut);
+    expect(sections().single.single, '${codeShortcut}The plan');
+    expect(
+      editorOf(tester, 0).model.paras.single.marks.single.mark.kind,
+      BridgeMarkKind.bold,
+    );
+  });
+
   testWidgets('letters typed while a formatting change is refused stay', (
     tester,
   ) async {

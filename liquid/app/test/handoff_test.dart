@@ -71,6 +71,42 @@ class _Target() extends FakeAgentHost {
 }
 
 void main() {
+  test(
+    'a move waits for the new host comparison before bringing changes',
+    () async {
+      final source = FakeAgentHost()
+        ..handoffOptionList = [
+          option('one', 'One'),
+          option('two', 'Two'),
+          option('three', 'Three'),
+        ];
+      final target = _Target();
+      final model = HandoffModel(
+        source: source,
+        root: acmeRoot,
+        threadId: 'thread-1',
+        sourceName: 'Mac',
+        targetHost: (id) async =>
+            id == 'three' ? throw StateError('unavailable') : target,
+      );
+      await model.load();
+      model.bringConfiguration = true;
+      final comparing = model.select(model.options[1]);
+      await model.start();
+      expect(
+        source.calls.where((call) => call.startsWith('handoff start')),
+        isEmpty,
+      );
+      await comparing;
+      await model.start();
+      expect(target.calls, contains('bring configuration'));
+      await model.select(model.options.last);
+      expect(model.configurationProblem, isNotNull);
+      await model.start();
+      expect(source.calls, contains('handoff start thread-1 three null'));
+    },
+  );
+
   test('starting a move freezes the confirmed destination', () async {
     const project = HandoffProject(id: 'a', title: 'A', workspaceRoot: '/a');
     final source = FakeAgentHost()

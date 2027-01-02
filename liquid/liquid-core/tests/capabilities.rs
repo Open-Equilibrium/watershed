@@ -140,11 +140,16 @@ fn code_cli(
     text: Option<&str>,
 ) -> Result<(Value, Vec<Changed>), Failure> {
     match text {
-        Some(text) => w.cli(
-            actor.clone(),
-            "code set",
-            json!({"code": code, "text": text}),
-        ),
+        Some(text) => {
+            let version = code_cli(w, actor, code, None)
+                .map(|(read, _)| read["version"].clone())
+                .unwrap_or(Value::Null);
+            w.cli(
+                actor.clone(),
+                "code set",
+                json!({"code": code, "text": text, "version": version}),
+            )
+        }
         None => w.cli(actor.clone(), "code read", json!({ "code": code })),
     }
 }
@@ -709,8 +714,9 @@ fn an_agents_code_set_is_a_review_change_the_person_keeps_or_reverts() {
     let reference = format!("liquid://code/{code}");
     for given in [code.as_str(), &reference] {
         let (read, _) = code_cli(&mut w, &tide, given, None).unwrap();
+        assert!(read["version"].is_string());
         let expected = json!({
-            "code": code.to_string(), "name": "budget_check.py", "text": ORIGINAL
+            "version": read["version"], "code": code.to_string(), "name": "budget_check.py", "text": ORIGINAL
         });
         assert_eq!(read, expected);
     }
@@ -738,4 +744,22 @@ fn an_agents_code_set_is_a_review_change_the_person_keeps_or_reverts() {
     }
     assert!(w.code_reviews().unwrap().is_empty());
     assert_eq!(w.code_text(&code).unwrap(), FIXED);
+}
+
+#[test]
+fn code_set_requires_the_version_and_refuses_stale_text() {
+    let (mut w, _, code) = script();
+    let actor = scribe(&mut w, Template::CanEdit);
+    let (read, _) = code_cli(&mut w, &actor, code.as_str(), None).unwrap();
+    apply(&mut w, set_text(&code, "personal edit")).unwrap();
+    let mut args = json!({"code":code.as_str(),"text":FIXED});
+    assert_eq!(
+        w.cli(actor.clone(), "code set", args.clone())
+            .unwrap_err()
+            .code,
+        "usage"
+    );
+    args["version"] = read["version"].clone();
+    assert_eq!(w.cli(actor, "code set", args).unwrap_err().code, "conflict");
+    assert_eq!(w.code_text(&code).unwrap(), "personal edit");
 }

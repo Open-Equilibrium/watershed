@@ -21,6 +21,7 @@ import 'package:liquid/src/workspace/workspace_state.dart' show query;
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart' show pasteInto;
 
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 
@@ -574,6 +575,17 @@ void main() {
       expect(stored('due'), how == 'Escape' ? null : '2026-11-15');
     });
   }
+
+  testWidgets('Paste from the menu fills a card date before commit', (
+    tester,
+  ) async {
+    await show(tester);
+    await tap(tester, pickIn('due'));
+    final date = inside(find.byType(DatePicker), find.byType(TextField));
+    await pasteInto(tester, date, '2026-11-15', fromMenu: true);
+    await key(tester, .enter);
+    expect(stored('due'), '2026-11-15');
+  }, variant: TargetPlatformVariant.only(.linux));
 
   for (final typed in [false, true]) {
     testWidgets('a time zone is chosen ${typed ? 'by typing' : 'by mouse'}', (

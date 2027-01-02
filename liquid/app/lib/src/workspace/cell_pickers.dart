@@ -488,6 +488,7 @@ class _DatePickerState() extends State<DatePicker> with Owns {
                 child: Semantics(
                   label: 'Date',
                   child: TextField(
+                    contextMenuBuilder: fieldToolbar,
                     controller: _text,
                     focusNode: _focus,
                     selectAllOnFocus: false,

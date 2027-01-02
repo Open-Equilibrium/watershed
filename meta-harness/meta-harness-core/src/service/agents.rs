@@ -681,7 +681,7 @@ pub(super) async fn call(
         AgentsCall::Instructions(name) => to(agents::instructions(&named(shared, &name)?)?),
         AgentsCall::SetInstructions { name, before, text } => {
             let agent = staying(shared, &name).await?;
-            set_instructions(shared, &agent, &before, &text).await?;
+            save(shared, &agent, &before, Edit::Instructions(&text)).await?;
             to(())
         }
         AgentsCall::Changes(name) => {
@@ -862,7 +862,8 @@ async fn update_agent(
     }
     let changed = rename.is_some() || icon.is_some() || model.is_some() || permissions.is_some();
     if let Some(rename) = rename {
-        rename_to(shared, &agent, &rename).await?;
+        let before = agents::instructions(&agent)?;
+        save(shared, &agent, &before, Edit::Rename(&rename)).await?;
     }
     if let Some(icon) = icon {
         agents::set_icon(&shared.store.db(), &agent.id, &icon)?;
@@ -1040,19 +1041,28 @@ async fn send_mention(
 
 async fn mentions(shared: &Shared, source: &str) -> Result<Value, String> {
     let mut mentions = agents::mentions(&shared.store.db(), source)?;
-    let mut threads: HashMap<String, Option<Thread>> = HashMap::new();
+    let mut threads = HashMap::new();
     for mention in &mut mentions {
         if !threads.contains_key(&mention.thread) {
             let opened = match shared.agents.followed(&mention.agent, &mention.thread) {
                 Some(thread) => Some(thread),
                 None => existing(shared, &mention.root, &mention.thread).await?,
             };
-            threads.insert(mention.thread.clone(), opened);
+            let deleted = match &opened {
+                Some(thread) => thread.deleted(),
+                None => !crate::host::thread_known(&shared.host.client, &mention.thread).await?,
+            };
+            threads.insert(mention.thread.clone(), (opened, deleted));
         }
-        if let Some(Some(agent)) = threads.get(&mention.thread)
-            && let Some((ended, text)) = agent.reply_to(&mention.message)
+        let (thread, deleted) = &threads[&mention.thread];
+        if *deleted {
+            mention.answered = true;
+            mention.outcome = Some("deleted".into());
+        } else if let Some((outcome, text)) =
+            thread.as_ref().and_then(|t| t.reply_to(&mention.message))
         {
-            mention.answered = ended;
+            mention.answered = outcome.is_some();
+            mention.outcome = outcome;
             mention.answer = text;
         }
     }
@@ -1236,43 +1246,69 @@ fn absorb_routines(
     Ok(())
 }
 
-async fn rename_to(shared: &Shared, agent: &Agent, name: &str) -> Result<(), String> {
-    agents::rename(&shared.store.db(), &agent.id, name)?;
-    let text = agents::with_heading(&agents::instructions(agent)?, name);
-    agents::write_instructions(agent, &text)?;
-    absorb(shared, agent, |seen| {
-        seen.instructions = agents::with_heading(&seen.instructions, name);
-    })?;
-    if let Some(thread) = existing(shared, &agent.root, &agent.thread).await? {
-        thread.set_title(name).await?;
-    }
-    Ok(())
+enum Edit<'a> {
+    Rename(&'a str),
+    Instructions(&'a str),
+    Review(&'a str),
 }
 
-async fn set_instructions(
-    shared: &Shared,
-    agent: &Agent,
-    before: &str,
-    text: &str,
-) -> Result<(), String> {
-    let unchanged = || match agents::instructions(agent)? == before {
-        true => Ok(()),
-        false => Err(CHANGED_INSTRUCTIONS.to_owned()),
+async fn save(shared: &Shared, agent: &Agent, before: &str, edit: Edit<'_>) -> Result<(), String> {
+    let rewritten;
+    let (text, name) = match edit {
+        Edit::Rename(name) => {
+            rewritten = agents::with_heading(before, name);
+            (rewritten.as_str(), Some(name))
+        }
+        Edit::Instructions(text) => (
+            text,
+            agents::heading(text).filter(|name| *name != agent.title),
+        ),
+        Edit::Review(text) => (text, None),
     };
-    unchanged()?;
-    let name = agents::heading(text).filter(|name| *name != agent.title);
+    let unchanged = || {
+        if agents::instructions(agent)? != before {
+            return Err(CHANGED_INSTRUCTIONS.to_owned());
+        }
+        Ok(())
+    };
+    let mut renamed = None;
     if let Some(name) = name
         && let Some(thread) = existing(shared, &agent.root, &agent.thread).await?
     {
-        thread.set_title(name).await?;
         unchanged()?;
+        let previous = thread.title();
+        thread.set_title(name).await?;
+        renamed = Some((thread, previous));
     }
-    if let Some(name) = name {
-        agents::rename(&shared.store.db(), &agent.id, name)?;
+    let result = (|| {
+        unchanged()?;
+        let mut db = shared.store.db();
+        let tx = db.transaction().map_err(crate::database::failed)?;
+        let mut seen = agents::seen(&tx, &agent.id)?;
+        if let Some(name) = name {
+            agents::rename(&tx, &agent.id, name)?;
+        }
+        seen.instructions = match edit {
+            Edit::Rename(name) => agents::with_heading(&seen.instructions, name),
+            _ => text.to_owned(),
+        };
+        agents::set_seen(&tx, &agent.id, &seen)?;
+        agents::write_instructions(agent, text)?;
+        if let Err(error) = tx.commit() {
+            agents::write_instructions(agent, before)?;
+            return Err(crate::database::failed(error));
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        if let Some((thread, previous)) = renamed {
+            thread.set_title(&previous).await?;
+        }
+        return Err(error);
     }
-    agents::write_instructions(agent, text)?;
-    absorb(shared, agent, |seen| seen.instructions = text.to_owned())?;
-    announce(shared);
+    if !matches!(edit, Edit::Rename(_)) {
+        announce(shared);
+    }
     Ok(())
 }
 
@@ -1367,8 +1403,13 @@ async fn undo(shared: &Shared, agent: &Agent, id: i64, liquid: bool) -> Result<(
         if liquid {
             liquid::check_edit(shared, &change)?;
         }
-        if change.kind == AgentChangeKind::Name && change.before.is_none() {
-            return Err("An agent's first name changes with Rename.".to_owned());
+        if change.kind == AgentChangeKind::Name {
+            if change.before.is_none() {
+                return Err("An agent's first name changes with Rename.".to_owned());
+            }
+            if change.after.as_deref() != Some(&agent.title) {
+                return Err(CHANGED_INSTRUCTIONS.into());
+            }
         }
         restore(
             shared,
@@ -1435,10 +1476,11 @@ fn still(agent: &Agent, change: &crate::AgentChange) -> Result<bool, String> {
         AgentChangeKind::Name => {
             let instructions = agents::instructions(agent)?;
             let current = agents::heading(&instructions);
-            change.before.as_deref() == current || change.after.as_deref() == current
+            change.before.as_deref() == current
         }
         AgentChangeKind::Instructions => {
-            agents::instructions(agent)? == change.before.clone().unwrap_or_default()
+            agents::body(&agents::instructions(agent)?)
+                == agents::body(change.before.as_deref().unwrap_or_default())
         }
         AgentChangeKind::RoutineAdded
         | AgentChangeKind::RoutineRemoved
@@ -1621,7 +1663,11 @@ pub(super) async fn restore(
     match kind {
         AgentChangeKind::Name => {
             if let Some(name) = to {
-                rename_to(shared, agent, name).await?;
+                let current = agents::instructions(agent)?;
+                if from.as_deref() != agents::heading(&current) {
+                    return Err(CHANGED_INSTRUCTIONS.into());
+                }
+                save(shared, agent, &current, Edit::Rename(name)).await?;
             }
         }
         AgentChangeKind::Instructions => {
@@ -1629,15 +1675,18 @@ pub(super) async fn restore(
             let mut text = to.clone().unwrap_or_default();
             if reviewed.is_none() {
                 let from = from.as_deref().unwrap_or_default();
-                if agents::with_heading(&current, "") != agents::with_heading(from, "") {
+                if agents::body(&current) != agents::body(from) {
                     return Err(CHANGED_INSTRUCTIONS.into());
                 }
-                let name = agents::heading(&current);
-                if let Some(name) = name.filter(|name| agents::heading(from) != Some(name)) {
-                    text = agents::with_heading(&text, name);
+                if let Some(name) = agents::heading(&current) {
+                    if agents::heading(&text).is_some() || agents::heading(from) != Some(name) {
+                        text = agents::with_heading(&text, name);
+                    }
+                } else if agents::heading(&text).is_some_and(|name| name != agent.title) {
+                    text = agents::body(&text).to_owned();
                 }
             }
-            set_instructions(shared, agent, &current, &text).await?;
+            save(shared, agent, &current, Edit::Review(&text)).await?;
         }
         AgentChangeKind::RoutineAdded
         | AgentChangeKind::RoutineRemoved

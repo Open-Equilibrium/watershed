@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use automerge::transaction::{CommitOptions, Transactable};
 use automerge::{AutoCommit, ChangeHash, ReadDoc};
 
@@ -10,7 +12,7 @@ use crate::store::{Commit, Store, Write};
 use crate::workspace::{Loaded, Recorded, Workspace, Written, header};
 use crate::{
     Action, ActionId, Actor, Applied, BlockId, Cell, Changed, Created, Document, Error, FieldId,
-    IndexWrite, Mutation, Operation, Origin, Permission, Request, RowId,
+    IndexWrite, Mutation, Operation, Origin, Permission, Request, RowId, Trigger,
 };
 
 pub(crate) struct Turn {
@@ -32,63 +34,112 @@ pub(crate) const COMPACT_AFTER: usize = 1_000;
 const COMPACT_CHANGE: usize = 10_000;
 pub const MAX_PAGE_BYTES: usize = 64 * 1024 * 1024;
 
-pub(crate) fn trigger(
-    mutation: &Mutation,
-    created: Option<&Created>,
-) -> Vec<(crate::Trigger, RowId)> {
-    let changed = |block: &BlockId, row: &RowId, cells: &[(FieldId, Cell)]| {
-        cells
-            .iter()
-            .map(|(field, _)| {
-                (
-                    crate::Trigger::FieldChanged(block.clone(), field.clone()),
-                    row.clone(),
-                )
-            })
-            .collect::<Vec<_>>()
-    };
-    let added = |block: &BlockId, row: &RowId, cells: &[(FieldId, Cell)]| {
-        let mut fired = vec![(crate::Trigger::RowAdded(block.clone()), row.clone())];
-        fired.extend(changed(block, row, cells));
-        fired
-    };
-    match (mutation, created) {
-        (
-            Mutation::AddRow { block, cells, .. } | Mutation::AddViewRow { block, cells, .. },
-            Some(Created::Row(row)),
-        ) => added(block, row, cells),
-        (Mutation::AddRows { block, rows }, Some(Created::Rows(made))) => made
-            .iter()
-            .zip(rows)
-            .flat_map(|(row, cells)| added(block, row, cells))
-            .collect(),
-        (Mutation::MoveRows { to, .. }, Some(Created::Rows(rows))) => rows
-            .iter()
-            .map(|row| (crate::Trigger::RowAdded(to.clone()), row.clone()))
-            .collect(),
-        (Mutation::ChangeTables { tables }, _) => {
-            let rows = |change: &crate::TableChange| {
-                let rows = change.rows.iter().filter(|row| !row.kept).flat_map(|row| {
-                    let added = (
-                        crate::Trigger::RowAdded(change.table.clone()),
-                        row.row.clone(),
-                    );
-                    let mut fired = changed(&change.table, &row.row, &row.cells);
-                    fired.splice(0..0, row.added.then_some(added));
-                    fired
-                });
-                rows.collect::<Vec<_>>()
-            };
-            tables.iter().flat_map(rows).collect()
+type Event = (Trigger, RowId);
+
+#[derive(Default)]
+pub(crate) struct Events {
+    order: Vec<Event>,
+    before: HashMap<Event, Cell>,
+}
+
+impl Events {
+    pub(crate) fn watch<S: Store>(
+        &mut self,
+        w: &mut Workspace<S>,
+        table: &BlockId,
+        row: &RowId,
+        field: &FieldId,
+    ) -> Result<(), Error> {
+        let event = (
+            Trigger::FieldChanged(table.clone(), field.clone()),
+            row.clone(),
+        );
+        if let std::collections::hash_map::Entry::Vacant(slot) = self.before.entry(event) {
+            let value = w.database_index(table)?.1.cell(row, field);
+            self.order.push(slot.key().clone());
+            slot.insert(value);
         }
-        _ => {
-            let mut fired = Vec::new();
+        Ok(())
+    }
+
+    pub(crate) fn before<S: Store>(
+        &mut self,
+        w: &mut Workspace<S>,
+        mutation: &Mutation,
+    ) -> Result<(), Error> {
+        if let Mutation::ChangeTables { tables } = mutation {
+            for change in tables {
+                for row in change.rows.iter().filter(|row| !row.kept) {
+                    if row.added {
+                        self.added(&change.table, &row.row, &row.cells);
+                    } else {
+                        for (field, _) in &row.cells {
+                            self.watch(w, &change.table, &row.row, field)?;
+                        }
+                    }
+                }
+            }
+        } else {
+            let mut result = Ok(());
             mutation.edited_cells(|table, row, field, _| {
-                let trigger = crate::Trigger::FieldChanged(table.clone(), field.clone());
-                fired.push((trigger, row.clone()));
+                if result.is_ok() {
+                    result = self.watch(w, table, row, field);
+                }
             });
-            fired
+            result?;
         }
+        Ok(())
+    }
+
+    fn added(&mut self, table: &BlockId, row: &RowId, cells: &[(FieldId, Cell)]) {
+        self.order
+            .push((Trigger::RowAdded(table.clone()), row.clone()));
+        for (field, _) in cells {
+            let event = (
+                Trigger::FieldChanged(table.clone(), field.clone()),
+                row.clone(),
+            );
+            if self.before.insert(event.clone(), Cell::Empty).is_none() {
+                self.order.push(event);
+            }
+        }
+    }
+
+    pub(crate) fn created(&mut self, mutation: &Mutation, created: Option<&Created>) {
+        match (mutation, created) {
+            (
+                Mutation::AddRow { block, cells, .. } | Mutation::AddViewRow { block, cells, .. },
+                Some(Created::Row(row)),
+            ) => self.added(block, row, cells),
+            (Mutation::AddRows { block, rows }, Some(Created::Rows(made))) => {
+                for (row, cells) in made.iter().zip(rows) {
+                    self.added(block, row, cells);
+                }
+            }
+            (Mutation::MoveRows { to, .. }, Some(Created::Rows(rows))) => {
+                for row in rows {
+                    self.added(to, row, &[]);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    pub(crate) fn finish<S: Store>(self, w: &mut Workspace<S>) -> Result<Vec<Event>, Error> {
+        let mut fired = Vec::new();
+        for event in self.order {
+            if let (Trigger::FieldChanged(table, field), row) = &event {
+                let index = w.database_index(table)?.1;
+                let Some(cells) = index.cells(row) else {
+                    continue;
+                };
+                if cells.get(field.as_str()).unwrap_or(&Cell::Empty) == &self.before[&event] {
+                    continue;
+                }
+            }
+            fired.push(event);
+        }
+        Ok(fired)
     }
 }
 
@@ -246,14 +297,14 @@ impl<S: Store> Workspace<S> {
     }
 
     pub(crate) fn commit(&mut self, turn: Turn) -> Result<Applied, Error> {
-        self.commit_with(turn, None, |_, _| Ok(()))
+        self.commit_with(turn, None, |_, _, _| Ok(()))
     }
 
     pub(crate) fn commit_with(
         &mut self,
         turn: Turn,
         stamp: Option<Stamp>,
-        settle: impl FnOnce(&mut Self, &mut Mutation) -> Result<(), Error>,
+        settle: impl FnOnce(&mut Self, &mut Mutation, &mut Events) -> Result<(), Error>,
     ) -> Result<Applied, Error> {
         self.on_one_day(|w| w.commit_now(turn, stamp, settle))
     }
@@ -262,7 +313,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         turn: Turn,
         stamp: Option<Stamp>,
-        settle: impl FnOnce(&mut Self, &mut Mutation) -> Result<(), Error>,
+        settle: impl FnOnce(&mut Self, &mut Mutation, &mut Events) -> Result<(), Error>,
     ) -> Result<Applied, Error> {
         let Turn {
             actor,
@@ -299,15 +350,19 @@ impl<S: Store> Workspace<S> {
         let (released, arming, stamp) = ready.inspect_err(|_| self.rollback())?;
         let Stamp { id, began, at } = stamp;
         let leaving = self.leaving(&mutation);
-        let written = self.write_for(&mutation, by_person, Some(&actor));
-        let mut written =
-            match written.and_then(|written| settle(self, &mut mutation).map(|()| written)) {
-                Ok(written) => written,
-                Err(error) => {
-                    self.rollback();
-                    return Err(error);
-                }
-            };
+        let mut events = Events::default();
+        let written = events
+            .before(self, &mutation)
+            .and_then(|()| self.write_for(&mutation, by_person, Some(&actor)));
+        let mut written = match written
+            .and_then(|written| settle(self, &mut mutation, &mut events).map(|()| written))
+        {
+            Ok(written) => written,
+            Err(error) => {
+                self.rollback();
+                return Err(error);
+            }
+        };
         written.absorb(prelude);
         if !written.changed.contains(&Changed::Capabilities)
             && self.touches_capabilities(&written.touched)
@@ -341,7 +396,8 @@ impl<S: Store> Workspace<S> {
             self.rollback();
             return Err(error);
         }
-        let mut fired = trigger(&mutation, written.created.as_ref());
+        events.created(&mutation, written.created.as_ref());
+        let mut fired = events.finish(self).inspect_err(|_| self.rollback())?;
         fired.extend(released);
         let unchanged = written.new.is_empty()
             && written.touched.iter().all(|document| {
