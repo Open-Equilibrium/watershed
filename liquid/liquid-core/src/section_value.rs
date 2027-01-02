@@ -127,6 +127,7 @@ pub(crate) struct Turned {
     views: HashSet<PageId>,
     structure: bool,
     restored: bool,
+    rebuilt: bool,
     brought: Results,
 }
 
@@ -538,7 +539,7 @@ impl<S: Store> Workspace<S> {
         self.follow_files(|w| {
             let turned = Turned {
                 own: w.known()?.into_iter().map(|known| known.section).collect(),
-                restored: true,
+                rebuilt: true,
                 ..Turned::default()
             };
             let mut touched = Vec::new();
@@ -714,6 +715,7 @@ impl<S: Store> Workspace<S> {
             let input = match value {
                 None => own,
                 Some(value) if own && turned.restored || turned.reaches(value) => true,
+                Some(value) if turned.rebuilt => !value.has_files(),
                 Some(value) if own && turned.brings_back(section, &value.formula) => true,
                 Some(_) if !turned.structure => false,
                 Some(value) => !value.has_files() || self.comes_or_goes(value, &section.0),

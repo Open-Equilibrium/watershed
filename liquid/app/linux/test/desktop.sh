@@ -34,6 +34,7 @@ check primary
 for source in sound media; do
   parec -d preview.monitor --raw --format=s16le --channels=1 > "$HOME/output" &
   audio=$!
+  timeout 20s sh -c 'until test -s "$1"; do sleep 0.1; done' - "$HOME/output"
   check "$source"
   kill "$audio"
   wait "$audio" || true
