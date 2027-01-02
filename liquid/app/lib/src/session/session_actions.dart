@@ -59,7 +59,9 @@ extension SessionActions on SessionState {
 
   Future<void> removeProject(String root) async {
     for (final state in (main ?? this).together) {
-      if (state.startRoot.value == root) state.chooseStartRoot(null);
+      if (state.startAddress == null && state.startRoot.value == root) {
+        state.chooseStartRoot(null);
+      }
     }
     await act(() => projects.remove(root), 'remove the project');
   }

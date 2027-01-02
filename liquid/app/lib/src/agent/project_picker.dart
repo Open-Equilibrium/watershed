@@ -22,8 +22,25 @@ Future<void> pickProject(
 }) async {
   final address = state.startAddress;
   final environment = state.environmentOf(address);
-  void chose(String? root) =>
+  List<String>? remote;
+  if (address != null) {
+    final projects = await state.attempt(
+      () => state.liveHost(address, environment).taskProjects(),
+      'list projects on ${state.hostNameOf(address)}',
+    );
+    if (!context.mounted || projects == null || state.startAddress != address) {
+      return;
+    }
+    remote = [for (final project in projects) project.root];
+  }
+  bool removable(String root) =>
+      address == null && state.projects.canRemove(root);
+  void chose(String? root) {
+    if (state.startAddress == address) {
       choose((address: address, environment: environment, root: root));
+    }
+  }
+
   final run = await searchDialog<VoidCallback>(context, (choose) {
     final current = state.startRoot.value;
     MenuRow row(String root) => .custom(
@@ -34,7 +51,7 @@ Future<void> pickProject(
       onTap: () => choose(() => chose(root)),
       child: RowMenu(
         actions: [
-          if (state.projects.canRemove(root))
+          if (removable(root))
             RowAction(
               'Remove project',
               () => unawaited(state.removeProject(root)),
@@ -43,7 +60,7 @@ Future<void> pickProject(
         builder: (context, menu, _) => Row(
           children: [
             Expanded(child: MenuLabel(projectName(root), detail: root)),
-            if (state.projects.canRemove(root)) menu,
+            if (removable(root)) menu,
           ],
         ),
       ),
@@ -58,7 +75,7 @@ Future<void> pickProject(
           final words = searchWords(typed);
           return Found(
             [
-              for (final root in state.projects.roots.value)
+              for (final root in remote ?? state.projects.roots.value)
                 if (holdsWords('${projectName(root)} $root', words)) row(root),
             ],
             heading: 'Projects',
@@ -72,13 +89,14 @@ Future<void> pickProject(
               ),
             ],
             last: [
-              MenuRow(
-                key: const Key('project add'),
-                icon: LucideIcons.plus,
-                label: 'Add project…',
-                onTap: () =>
-                    choose(() => unawaited(addProjectFolder(state, chose))),
-              ),
+              if (address == null)
+                MenuRow(
+                  key: const Key('project add'),
+                  icon: LucideIcons.plus,
+                  label: 'Add project…',
+                  onTap: () =>
+                      choose(() => unawaited(addProjectFolder(state, chose))),
+                ),
             ],
           );
         },

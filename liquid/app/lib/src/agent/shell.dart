@@ -968,13 +968,12 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   }
 
   void _addProject(SessionState state) {
-    final address = state.startAddress;
-    final environment = state.environmentOf(address);
+    final environment = state.environmentOf(null);
     unawaited(
       addProjectFolder(
         state,
         (root) => _startThread(state, (
-          address: address,
+          address: null,
           environment: environment,
           root: root,
         )),
