@@ -16,6 +16,7 @@ enum What {
     Source,
     Calculation,
     Page,
+    Field,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +39,11 @@ enum State {
 }
 
 impl ChartProblem {
+    pub(crate) const FIELD: Self = Self {
+        what: What::Field,
+        state: State::Deleted,
+    };
+
     pub(crate) const CALCULATION: Self = Self {
         what: What::Calculation,
         state: State::Deleted,
@@ -84,7 +90,7 @@ impl ChartProblem {
 
     pub fn deleted(self) -> Option<&'static str> {
         match (self.state, self.what) {
-            (State::Unread | State::Overflow { .. }, _) => None,
+            (State::Unread | State::Overflow { .. }, _) | (_, What::Field) => None,
             (_, What::Table) => Some("Deleted Table"),
             (_, What::Source) => Some("Deleted Source"),
             (_, What::Calculation | What::Page) => Some("Deleted Calculation"),
@@ -93,6 +99,7 @@ impl ChartProblem {
 
     pub fn says(self, may_change: bool) -> String {
         let what = match self.what {
+            What::Field => return "A field this Chart needs is missing.".into(),
             What::Table => "The Table this Chart shows",
             What::Source => "The Source this Chart shows",
             What::Calculation => "The Calculation this Chart shows",

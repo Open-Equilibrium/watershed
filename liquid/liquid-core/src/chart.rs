@@ -76,6 +76,12 @@ pub struct ChartSetup {
     pub even: bool,
 }
 
+impl ChartSetup {
+    fn fields(&self) -> impl Iterator<Item = &FieldId> {
+        self.value.field().into_iter().chain(&self.group)
+    }
+}
+
 fn is_default(unit: &GroupUnit) -> bool {
     *unit == GroupUnit::default()
 }
@@ -311,7 +317,23 @@ pub(crate) fn read<S: Store>(
                     uses.extend(moved.map(|(there, _)| Used::Table(there)));
                     uses.push(Used::Table(link));
                 }
-                let points = if setup.over_time {
+                let group = setup
+                    .group
+                    .as_ref()
+                    .map(|id| database.field(id))
+                    .transpose();
+                let dated = setup.over_time
+                    || matches!(group, Ok(Some(field)) if field.kind == FieldKind::Date);
+                let points = if group.is_err()
+                    || setup
+                        .value
+                        .field()
+                        .is_some_and(|id| database.field(id).is_err())
+                    || dated && !chart_axis::available(workspace, page, &setup, &mut uses)?
+                {
+                    problem = Some(ChartProblem::FIELD);
+                    Vec::new()
+                } else if setup.over_time {
                     broken = true;
                     Vec::new()
                 } else {
@@ -328,7 +350,15 @@ pub(crate) fn read<S: Store>(
             match workspace.source_table(source) {
                 Ok((name, table)) => {
                     comma = table.comma;
-                    let points = source_points(&name, &table, &setup);
+                    let points = if setup
+                        .fields()
+                        .all(|id| table.columns.iter().any(|c| c.id == *id))
+                    {
+                        source_points(&name, &table, &setup)
+                    } else {
+                        problem = Some(ChartProblem::FIELD);
+                        Vec::new()
+                    };
                     columns = table.columns.clone();
                     (Some(name), points)
                 }
@@ -571,11 +601,7 @@ fn table_points<S: Store>(
 ) -> Result<(Vec<ChartPoint>, Option<ChartAxis>), Error> {
     let shown = workspace.on_page(Some(page), table, every_row(setup))?;
     let value_field = setup.value.field();
-    let read: Vec<FieldId> = value_field
-        .into_iter()
-        .chain(&setup.group)
-        .cloned()
-        .collect();
+    let read: Vec<_> = setup.fields().cloned().collect();
     let (rows, used) =
         workspace.matching_columns(&Permission::Owner, table, database, &shown, &read)?;
     uses.extend(used);
@@ -702,13 +728,7 @@ impl<'a> Buckets<'a> {
 fn source_points(name: &str, table: &SourceTable, setup: &ChartSetup) -> Vec<ChartPoint> {
     let at = |id: &FieldId| table.columns.iter().position(|column| column.id == *id);
     let group = setup.group.as_ref().and_then(at);
-    let value = match setup.value.field() {
-        None => None,
-        Some(field) => match at(field) {
-            Some(at) => Some(at),
-            None => return Vec::new(),
-        },
-    };
+    let value = setup.value.field().and_then(at);
     let mut buckets = Buckets::new(&setup.value);
     for row in &table.rows {
         let label = group.map_or(name, |at| row[at].trim());

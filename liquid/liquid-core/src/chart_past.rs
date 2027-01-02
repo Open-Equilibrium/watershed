@@ -141,10 +141,12 @@ impl<S: Store> Workspace<S> {
                 return Ok(None);
             };
             chart.used_by = crate::chart::users(w, page, block)?;
-            Ok(Some(match chart.setup.over_time {
-                true => plan(w, page, chart)?,
-                false => ChartRead::Drawn(Box::new(chart)),
-            }))
+            Ok(Some(
+                match chart.setup.over_time && chart.problem.is_none() {
+                    true => plan(w, page, chart)?,
+                    false => ChartRead::Drawn(Box::new(chart)),
+                },
+            ))
         })
     }
 
