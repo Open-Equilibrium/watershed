@@ -460,7 +460,11 @@ pub(crate) fn in_force(database: &Database, filter: &Filter) -> Option<Filter> {
     let mut filter = trimmed(database, filter);
     numbered(database, std::slice::from_mut(&mut filter)).ok()?;
     whole_id(database, &mut filter);
-    check_filter(database, &filter).ok().map(|()| filter)
+    let gone = matches!(
+        check_filter(database, &filter),
+        Err(Error::WrongKind | Error::NotFound)
+    );
+    (!gone).then_some(filter)
 }
 
 pub(crate) fn check_new(
