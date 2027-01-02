@@ -5,9 +5,9 @@ import 'package:liquid/src/rust/api/automation.dart';
 import 'package:liquid/src/rust/api/comment.dart';
 import 'package:liquid/src/rust/api/replica.dart';
 import 'package:liquid/src/session/session_state.dart';
-import 'package:liquid/src/workspace/paste.dart' show writeClipboard;
 import 'package:liquid/src/workspace/section/section_model.dart' show agentName;
 
+import 'page_clipboard.dart';
 import 'comments_kit.dart';
 import 'core_kit.dart';
 import 'core_workspace.dart' show canView;
@@ -232,16 +232,12 @@ void main() {
     expect(kit.core.sectionsOf(kit.page).single.single, '\uFFFC');
     expect(tester.widget<TextField>(_box).controller!.text, isEmpty);
     expect(kit.sent, hasLength(1));
-    final prior = writeClipboard;
-    addTearDown(() => writeClipboard = prior);
     String? plain;
-    writeClipboard = (text) async {
-      plain = text;
-    };
+    pageClipboard((value) => plain = value.text);
     await place(tester, 0, (para: 0, offset: 1));
     await chord(tester, .metaLeft, .keyA);
     await chord(tester, .metaLeft, .keyC);
-    expect(plain, 'Builder of exports\n');
+    expect(plain, 'Builder of exports');
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('a name pasted beside its copy is a name of its own', (
@@ -251,15 +247,12 @@ void main() {
     await kit.writeName(tester, 'Ask ');
     await key(tester, .enter);
     await key(tester, .escape);
-    final prior = writeClipboard;
-    addTearDown(() => writeClipboard = prior);
-    late String copied;
-    writeClipboard = (text) async => copied = text;
+    pageClipboard((_) {});
     final editor = editorOf(tester, 0);
     editor.select((para: 0, offset: 4), (para: 0, offset: 5));
     await chord(tester, .metaLeft, .keyC);
     editor.place((para: 0, offset: 5));
-    editor.paste(copied);
+    await chord(tester, .metaLeft, .keyV);
     await tester.pumpAndSettle();
     final names = [
       for (final span in editor.model.paras.single.marks)

@@ -23,6 +23,7 @@ import 'package:liquid/src/workspace/section/section_model.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section_block.dart';
 
+import 'page_clipboard.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 import 'mac_input.dart';
@@ -381,13 +382,8 @@ void main() {
       await showAt(tester, 'red blue', 0);
       final editor = editorOf(tester, 0);
       editor.select((para: 0, offset: 0), (para: 0, offset: 3));
-      final (read, write) = (readClipboard, writeClipboard);
-      addTearDown(() {
-        readClipboard = read;
-        writeClipboard = write;
-      });
       final gate = Completer<void>();
-      writeClipboard = (_) => gate.future;
+      pageClipboard((_) {});
       readClipboard = () => gate.future.then((_) => Pasted(text: 'X'));
       await chord(tester, .meta, cut ? .keyX : .keyV);
       if (cut) {
@@ -433,14 +429,8 @@ void main() {
   });
 
   Future<String> transfer(WidgetTester tester, {bool blocks = false}) async {
-    final (read, write) = (readClipboard, writeClipboard);
-    addTearDown(() {
-      readClipboard = read;
-      writeClipboard = write;
-    });
     var clip = '';
-    writeClipboard = (text) async => clip = text;
-    readClipboard = () async => Pasted(text: clip);
+    pageClipboard((value) => clip = value.text!);
     await chord(tester, .meta, blocks ? .keyC : .keyX);
     return clip;
   }
@@ -1423,14 +1413,8 @@ void main() {
       'inline formulas let submitted text be ${cut ? 'cut' : 'copied'}',
       (t) async {
         await submit(t, '=1+2');
-        final (read, write) = (readClipboard, writeClipboard);
-        addTearDown(() {
-          readClipboard = read;
-          writeClipboard = write;
-        });
         var clip = '';
-        writeClipboard = (text) async => clip = text;
-        readClipboard = () async => Pasted(text: clip);
+        pageClipboard((value) => clip = value.text!);
         editorOf(t, 0).select((para: 0, offset: 4), (para: 0, offset: 8));
         await chord(t, .meta, cut ? .keyX : .keyC);
         kit.core.resumeReads();

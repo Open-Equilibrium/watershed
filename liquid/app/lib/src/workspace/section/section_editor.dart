@@ -26,7 +26,8 @@ import '../page_find.dart';
 import '../comments.dart';
 import '../host_names.dart';
 import '../writing_mentions.dart';
-import '../paste.dart' show Pasted, readClipboard, writeClipboard;
+import '../paste.dart'
+    show PageCopy, Pasted, readClipboard, writeClipboard, writePageCopy;
 import '../workspace_state.dart';
 import '../slash_commands.dart' show SlashCommand;
 import '../turn_into.dart';
@@ -57,12 +58,7 @@ const mathShortcut = r'$$';
 
 typedef _Anchor = ({Para from, int fromAt, Para to, int toAt, String text});
 
-typedef SectionCopy = ({
-  String text,
-  String own,
-  List<BridgeRun>? part,
-  Future<int?> change,
-});
+typedef SectionCopy = ({PageCopy copy, String own, List<BridgeRun>? part});
 
 abstract final class SectionMarkdown() {
   static (String, String) Function(List<BridgeParagraph> paragraphs) write = (
@@ -88,12 +84,9 @@ abstract final class SectionMarkdown() {
     return writeClipboard(text);
   }
 
-  static Future<void> check(Pasted pasted) async {
-    final copy = _last;
-    if (copy == null) return;
-    if (copy.text != pasted.text || await copy.change != pasted.change) {
-      if (_last == copy) _last = null;
-    }
+  static SectionCopy? checked(Pasted pasted) {
+    if (_last?.copy != pasted.pageCopy) _last = null;
+    return _last;
   }
 
   static Future<void> copy(
@@ -107,20 +100,9 @@ abstract final class SectionMarkdown() {
       return trimmed.isEmpty ? part.map((run) => run.text).join() : trimmed;
     }
 
-    final text = plain ?? pair.$1;
-    await copyText(text);
-    final change = readClipboard().then(
-      (c) => c.change,
-      onError: (Object _) => null,
-    );
-    _last = (text: text, own: line(pair.$2), part: part, change: change);
-  }
-
-  static SectionCopy? copied(String text) => _last?.text == text ? _last : null;
-
-  static List<BridgePasted> pasted(String text) {
-    final copy = copied(text);
-    return read(copy?.own ?? text, copy != null);
+    _last = null;
+    final copy = await writePageCopy(plain ?? pair.$1);
+    if (copy != null) _last = (copy: copy, own: line(pair.$2), part: part);
   }
 }
 
@@ -907,10 +889,14 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
     }
   }
 
-  void paste(String text, {String? linkTitle, List<BridgePasted>? parsed}) {
+  void paste(
+    String text, {
+    String? linkTitle,
+    List<BridgePasted>? parsed,
+    SectionCopy? copy,
+  }) {
     final plain = text.replaceAll('\r\n', '\n');
-    final copy = SectionMarkdown.copied(plain);
-    if (pastedAddress(text) case final url? when copy == null) {
+    if (pastedAddress(text) case final url? when !collapsed || copy == null) {
       return _pasteLink(url, title: linkTitle);
     }
     final (a, b) = ordered;
@@ -919,7 +905,8 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       return select(model.change(() => _insertRuns(model.delete(a, b), runs)));
     }
     final Para(:style, :callout) = model.paras[caret.para];
-    final items = parsed ?? SectionMarkdown.pasted(plain);
+    final items =
+        parsed ?? SectionMarkdown.read(copy?.own ?? plain, copy != null);
     select(
       model.change(() {
         var at = _insertPasted(model.delete(a, b), items);
@@ -1014,9 +1001,25 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
       else
         ...lines,
     ]);
+    String shown(int i, BridgeParagraph line) {
+      final index = a.para + i;
+      final text = Para.shownRuns(line.runs);
+      if (index == a.para && a.offset != 0 ||
+          index == b.para && b.offset != model.paras[index].text.length) {
+        return text;
+      }
+      return switch (line.style) {
+        .done => '- [x] $text',
+        .todo => '- [ ] $text',
+        .bullet => '• $text',
+        .numbered => '${model.numbers[index]}. $text',
+        _ => text,
+      };
+    }
+
     await SectionMarkdown.copy(
       markdown,
-      plain: lines.map((line) => Para.shownRuns(line.runs)).join('\n'),
+      plain: [for (final (i, line) in lines.indexed) shown(i, line)].join('\n'),
       part: part,
     );
     if (cut && mounted && _text.value == at) typeText('');
@@ -1024,10 +1027,11 @@ class SectionEditorState() extends State<SectionEditor> with Owns {
 
   Future<void> _pastePlain() async {
     final at = _text.value;
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
+    final data = await readClipboard();
+    final copy = SectionMarkdown.checked(data);
+    final text = data.text;
     if (text != null && text.isNotEmpty && mounted && _text.value == at) {
-      paste(text);
+      paste(text, copy: copy);
     }
   }
 

@@ -19,6 +19,7 @@ import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
 
+import 'page_clipboard.dart';
 import 'core_kit.dart';
 import 'focus_kit.dart';
 
@@ -260,13 +261,10 @@ void main() {
       1,
       const BridgeCallout(kind: .tip, id: 'abababababababababababababababab'),
     );
-    final original = writeClipboard;
-    addTearDown(() => writeClipboard = original);
-    var clip = '';
-    writeClipboard = (text) async => clip = text;
+    pageClipboard((_) {});
     editor.select((para: 0, offset: 0), (para: 1, offset: 3));
     await chord(tester, .meta, .keyX);
-    editor.paste(clip);
+    await chord(tester, .meta, .keyV);
     await settle(tester);
     final lines = kit.core
         .ask(.section, page: kit.page, block: kit.blockAt(0))

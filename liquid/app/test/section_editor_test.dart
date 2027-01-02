@@ -11,6 +11,7 @@ import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/section/section_editor.dart';
 import 'package:liquid/src/workspace/section/section_model.dart';
 
+import 'page_clipboard.dart';
 import 'focus_kit.dart';
 import 'line_kit.dart';
 import 'mac_input.dart';
@@ -147,7 +148,7 @@ void main() {
       return ('markdown', 'markdown');
     };
     final written = <String>[];
-    writeClipboard = (text) async => written.add(text);
+    pageClipboard((value) => written.add(value.text!));
     editor.select((para: 0, offset: 0), (para: 0, offset: 4));
     await tester.sendKeyDownEvent(.meta);
     await tester.sendKeyEvent(.keyB);
@@ -157,18 +158,20 @@ void main() {
     expect(written, ['bold']);
     final run = copied.single.single.runs.single;
     expect((run.text, run.marks.single.kind), ('bold', BridgeMarkKind.bold));
+    expect(SectionMarkdown.checked(await readClipboard())?.own, 'markdown');
+    expect(SectionMarkdown.checked(const Pasted(text: 'bold')), isNull);
+    await tester.sendKeyDownEvent(.shiftLeft);
+    await chord(tester, .meta, .keyX);
+    await tester.sendKeyUpEvent(.shiftLeft);
+    expect(section.texts, ['bold text']);
     final read = <(String, bool)>[];
     SectionMarkdown.read = (text, ours) {
       read.add((text, ours));
       return const [];
     };
-    SectionMarkdown.pasted('bold');
-    SectionMarkdown.pasted(r'C:\Users');
-    expect(read, [('markdown', true), (r'C:\Users', false)]);
-    await tester.sendKeyDownEvent(.shiftLeft);
-    await chord(tester, .meta, .keyX);
-    await tester.sendKeyUpEvent(.shiftLeft);
-    expect(section.texts, ['bold text']);
+    editor.place(section.model.end(0));
+    editor.paste(r'C:\Users');
+    expect(read, [(r'C:\Users', false)]);
   });
 
   testWidgets('a click on a checkbox while text is composed stores that text '
@@ -307,7 +310,7 @@ void main() {
           closed: true,
         ),
     ];
-    writeClipboard = (_) async {};
+    pageClipboard((_) {});
     Future<void> copy(Pos from, Pos to) async {
       editor.select(from, to);
       await chord(tester, .meta, .keyC);
@@ -318,9 +321,8 @@ void main() {
     expect(copied.map((paragraph) => paragraph.callout), [null, null]);
     await copy((para: 0, offset: 0), (para: 1, offset: 3));
     expect(copied.map((paragraph) => paragraph.callout), [note, note]);
-    editor
-      ..select((para: 2, offset: 0))
-      ..paste('One\nTwo');
+    editor.select((para: 2, offset: 0));
+    await chord(tester, .meta, .keyV);
     final [_, _, third, fourth] = section.model.paras;
     expect((third.text, fourth.text), ('One', 'Two'));
     expect(third.callout?.kind, CalloutKind.note);

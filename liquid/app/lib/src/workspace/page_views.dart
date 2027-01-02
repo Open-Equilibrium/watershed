@@ -704,14 +704,9 @@ class PageViews(final WorkspaceState state, final String page)
         query(.blockMarkdown, page: page, block: view.block),
       );
       final text = answer.text ?? '';
-      await writeClipboard(text);
-      final written = await readClipboard();
-      state.copiedBlock = (
-        text: text,
-        change: written.change,
-        page: page,
-        view: view.id,
-      );
+      final copy = await writePageCopy(text);
+      if (copy == null) return;
+      state.copiedBlock = (copy: copy, page: page, view: view.id);
     } on Object catch (error) {
       state.report('Liquid could not copy the Block: $error');
     }
@@ -743,7 +738,7 @@ class PageViews(final WorkspaceState state, final String page)
           page: page,
           after: after,
           block: copied.table,
-          text: '${copied.text} copy',
+          text: '${copied.copy.text} copy',
           tabs: copied.tabs,
         ),
         const [],
