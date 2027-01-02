@@ -1205,6 +1205,20 @@ void main() {
     expect(editorOf(t, 0).focus.hasFocus, isFalse);
   });
 
+  testWidgets('opening parenthesis survives inline function completion', (
+    t,
+  ) async {
+    await showAt(t, 'Sum end', 4);
+    await typeIn(t, '=1+SU(3)+2');
+    for (var i = 0; i < 5; i++) {
+      await key(t, .arrowLeft);
+    }
+    await key(t, .tab);
+    await typeIn(t, '2+');
+    await key(t, .enter);
+    expect(sections().single.single, 'Sum 8end');
+  });
+
   testWidgets('inline formulas complete at a click and preserve the rest', (
     t,
   ) async {

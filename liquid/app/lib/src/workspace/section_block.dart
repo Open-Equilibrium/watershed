@@ -1187,7 +1187,15 @@ class SectionBlockState()
 
   void _takeName(int index) {
     final Suggestion(:name, :reference) = _suggestions[index];
-    editor?.typeText(reference == null ? '$name(' : name, _word);
+    final function = reference == null;
+    final reuse =
+        function &&
+        _word.end < _expression!.end &&
+        model.field.text.startsWith('(', _word.end);
+    editor?.typeText(
+      function ? '$name(' : name,
+      reuse ? TextRange(start: _word.start, end: _word.end + 1) : _word,
+    );
   }
 
   Picker get _picker => Picker(
