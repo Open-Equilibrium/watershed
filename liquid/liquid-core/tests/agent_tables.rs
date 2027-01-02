@@ -896,3 +896,31 @@ fn view_rows_uses_the_only_tab_and_requires_a_choice_for_several() {
         "usage"
     );
 }
+
+#[test]
+fn duplicate_names_keep_both_values_in_rows() {
+    let mut d = Desk::new(Template::CanEdit);
+    let (table, view) = table(&mut d.w, &d.page, "Jobs");
+    let a = field(&mut d.w, &table, "Cost", FieldKind::Number);
+    let b = field(&mut d.w, &table, "Cost", FieldKind::Number);
+    let read = d.liq("table read", json!({"table":"Jobs"})).unwrap();
+    for field in read["fields"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|field| field["name"] == "Cost")
+    {
+        assert_eq!(field["cell_key"], field["id"]);
+    }
+    let row = filled_row(&mut d.w, &table, &a, Cell::Number(1.));
+    set_cell(&mut d.w, &table, &row, &b, Cell::Number(2.));
+    for (command, args) in [
+        ("table rows", json!({"table":"Jobs"})),
+        ("view rows", json!({"view":view.to_string()})),
+    ] {
+        let read = d.liq(command, args).unwrap();
+        let cells = &read["rows"][0]["cells"];
+        assert_eq!(cells[a.as_str()], 1.);
+        assert_eq!(cells[b.as_str()], 2.);
+    }
+}

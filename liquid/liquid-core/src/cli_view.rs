@@ -2,7 +2,7 @@ use liquid_channel::{Failure, ROWS_DEFAULT, ROWS_MAX};
 use serde_json::{Map, Value, json};
 
 use crate::cli::{Answer, Call, missing, pick, sorting, usage};
-use crate::cli_table::{Asked, any_of, cell_of, fitting, moving, sorted_by, tell_days};
+use crate::cli_table::{Asked, any_of, cell_keys, cell_of, fitting, moving, sorted_by, tell_days};
 use crate::database_query::{Filter, Match, RowQuery, usable};
 use crate::joined::table_column;
 use crate::joined_query::{Plan, Source};
@@ -75,6 +75,7 @@ fn row_listed(
     member: &Source,
     groups: [Option<&FieldId>; 2],
     row: &JoinedRow,
+    key: &impl Fn(&crate::Field) -> String,
 ) -> Value {
     let mut cells = Map::new();
     let mut hidden = Vec::new();
@@ -82,7 +83,7 @@ fn row_listed(
         let Some(native) = member.native(&column.field.id) else {
             continue;
         };
-        let name = column.field.name.clone();
+        let name = key(&column.field);
         if row.hidden.contains(native) {
             hidden.push(name.clone());
             cells.insert(name, Value::Null);
@@ -305,9 +306,10 @@ impl<S: Store> Workspace<S> {
             let group = group.as_ref();
             group.filter(|group| **group != table_column())
         });
+        let key = cell_keys(&plan.database.fields);
         let rows = read.rows.iter().filter_map(|row| {
             let member = plan.members.iter().find(|member| member.id == row.table)?;
-            Some(row_listed(&plan, member, groups, row))
+            Some(row_listed(&plan, member, groups, row, &key))
         });
         let mut listed = json!({
             "rows": rows.collect::<Vec<_>>(),
