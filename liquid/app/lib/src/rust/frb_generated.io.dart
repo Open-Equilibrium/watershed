@@ -574,6 +574,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LiquidPrivateText
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiquidPrivateText(
+    dynamic raw,
+  );
+
+  @protected
   AddressKind dco_decode_box_autoadd_address_kind(dynamic raw);
 
   @protected
@@ -694,6 +700,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChatEvent dco_decode_box_autoadd_bridge_chat_event(dynamic raw);
+
+  @protected
+  BridgeCleanup dco_decode_box_autoadd_bridge_cleanup(dynamic raw);
 
   @protected
   BridgeClipboard dco_decode_box_autoadd_bridge_clipboard(dynamic raw);
@@ -1505,6 +1514,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCheckedOut dco_decode_bridge_checked_out(dynamic raw);
+
+  @protected
+  BridgeCleanup dco_decode_bridge_cleanup(dynamic raw);
 
   @protected
   BridgeCliEntry dco_decode_bridge_cli_entry(dynamic raw);
@@ -4107,6 +4119,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LiquidPrivateText?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiquidPrivateText(
+    dynamic raw,
+  );
+
+  @protected
   AddressKind? dco_decode_opt_box_autoadd_address_kind(dynamic raw);
 
   @protected
@@ -4220,6 +4238,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChatEvent? dco_decode_opt_box_autoadd_bridge_chat_event(dynamic raw);
+
+  @protected
+  BridgeCleanup? dco_decode_opt_box_autoadd_bridge_cleanup(dynamic raw);
 
   @protected
   BridgeColumnMisfit? dco_decode_opt_box_autoadd_bridge_column_misfit(
@@ -5592,6 +5613,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LiquidPrivateText
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiquidPrivateText(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AddressKind sse_decode_box_autoadd_address_kind(SseDeserializer deserializer);
 
   @protected
@@ -5762,6 +5789,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChatEvent sse_decode_box_autoadd_bridge_chat_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeCleanup sse_decode_box_autoadd_bridge_cleanup(
     SseDeserializer deserializer,
   );
 
@@ -6873,6 +6905,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeCheckedOut sse_decode_bridge_checked_out(SseDeserializer deserializer);
+
+  @protected
+  BridgeCleanup sse_decode_bridge_cleanup(SseDeserializer deserializer);
 
   @protected
   BridgeCliEntry sse_decode_bridge_cli_entry(SseDeserializer deserializer);
@@ -10251,6 +10286,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  LiquidPrivateText?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiquidPrivateText(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   AddressKind? sse_decode_opt_box_autoadd_address_kind(
     SseDeserializer deserializer,
   );
@@ -10410,6 +10451,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BridgeChatEvent? sse_decode_opt_box_autoadd_bridge_chat_event(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  BridgeCleanup? sse_decode_opt_box_autoadd_bridge_cleanup(
     SseDeserializer deserializer,
   );
 
@@ -12154,6 +12200,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiquidPrivateText(
+    LiquidPrivateText self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_address_kind(
     AddressKind self,
     SseSerializer serializer,
@@ -12375,6 +12428,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_box_autoadd_bridge_chat_event(
     BridgeChatEvent self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_bridge_cleanup(
+    BridgeCleanup self,
     SseSerializer serializer,
   );
 
@@ -13841,6 +13900,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     BridgeCheckedOut self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_bridge_cleanup(BridgeCleanup self, SseSerializer serializer);
 
   @protected
   void sse_encode_bridge_cli_entry(
@@ -18341,6 +18403,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLiquidPrivateText(
+    LiquidPrivateText? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_address_kind(
     AddressKind? self,
     SseSerializer serializer,
@@ -18532,6 +18601,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_opt_box_autoadd_bridge_chat_event(
     BridgeChatEvent? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_bridge_cleanup(
+    BridgeCleanup? self,
     SseSerializer serializer,
   );
 

@@ -293,7 +293,7 @@ class _TrashDialogState() extends State<TrashDialog> {
     if (!mounted) return;
     final lines = space != null
         ? [
-            'Its files on this device are deleted, and so is its key in the keychain, unless another Workspace may still need the key. A copy kept elsewhere may never open again.',
+            'Its files on this device are deleted, and so is its key in the keychain, unless another Workspace may still need the key. Website sign-ins may remain if ownership is unclear. A copy kept elsewhere may never open again.',
           ]
         : [
             '${entry == null ? "${targets.length} item${targets.length == 1 ? "" : "s"}" : "The ${entry.item.kindName}"}${below.isEmpty ? "" : " with $below"} will be permanently deleted from this Workspace.',

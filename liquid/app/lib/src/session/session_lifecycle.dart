@@ -270,12 +270,14 @@ extension SessionLifecycle on SessionState {
   }
 
   void _restoreUnsent(List<SavedDraft> saved) {
+    final current = composerDrafts.unsent;
     for (final entry in saved) {
       var key = (
         environment: entry['environment'] as String?,
         thread: entry['thread'] as String?,
         newAgent: entry['newAgent'] == true,
       );
+      if (current.containsKey(key)) continue;
       if ((key.thread, entry['start']) case (
         final thread?,
         final Map<String, Object?> start,
@@ -294,6 +296,7 @@ extension SessionLifecycle on SessionState {
           blockDrafts[at] = key;
         } else {
           key = draftOfThread(shown.thread.key);
+          if (current.containsKey(key)) continue;
         }
       }
       final text = entry['text'] as String? ?? '';

@@ -13,7 +13,10 @@ class CommentDraft(var String _text) extends ChangeNotifier {
   }
 }
 
-class PageDrafts([final Future<void> Function()? _write]) {
+class PageDrafts(
+  final Future<void> Function() _ready,
+  final Future<void> Function() _write,
+) {
   final _drafts = <String, Map<String, CommentDraft>>{};
   var _stored = false;
   Future<void> _writing = Future.value();
@@ -27,7 +30,16 @@ class PageDrafts([final Future<void> Function()? _write]) {
         (workspace.key, draft.key, draft.value, draft.value.revision),
   ];
 
-  void forget(String workspace) => _drafts.remove(workspace);
+  Future<void> forget(String workspace) => _queue(() async {
+    final deleted = _drafts.remove(workspace);
+    if (deleted == null || deleted.isEmpty) return;
+    try {
+      await _write();
+    } on Object {
+      _drafts[workspace] = deleted;
+      rethrow;
+    }
+  });
 
   Map<String, Object?> toJson() => {
     'drafts': [
@@ -53,13 +65,19 @@ class PageDrafts([final Future<void> Function()? _write]) {
   }
 
   Future<void> keep() {
-    final write = _write;
-    final empty = _drafts.values.every((drafts) => drafts.isEmpty);
-    if (write == null || empty && !_stored) return Future.value();
+    if (!_stored && _drafts.values.every((drafts) => drafts.isEmpty)) {
+      return Future.value();
+    }
     _stored = true;
-    return _writing = _writing.then(
-      (_) => write(),
-      onError: (Object _) => write(),
-    );
+    return _queue(_write);
+  }
+
+  Future<void> _queue(Future<void> Function() save) {
+    Future<void> run() async {
+      await _ready();
+      await save();
+    }
+
+    return _writing = _writing.then((_) => run(), onError: (Object _) => run());
   }
 }

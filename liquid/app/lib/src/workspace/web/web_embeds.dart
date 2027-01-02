@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import '../../random_hex.dart';
 import '../../text.dart';
 import '../../rust/third_party/liquid_core.dart';
 import '../../rust/api/workspace.dart';
@@ -17,7 +16,6 @@ import 'web_questions.dart';
 import 'web_reach.dart';
 
 const _most = 3;
-const _storePrefix = '6C697175-6964-7765';
 
 class WebEmbed(
   final String page,
@@ -133,15 +131,6 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     return embed;
   }
 
-  Future<String> _newStore() async {
-    final hex = randomHex(8);
-    final store =
-        await _state.workspace.remembered(key: 'web store') ??
-        '$_storePrefix-${hex.substring(0, 4)}-${hex.substring(4)}';
-    await _state.workspace.remember(key: 'web store', value: store);
-    return store;
-  }
-
   Future<void> load(WebEmbed embed) async {
     if (embed.id != null) return;
     _offline.remove(embed);
@@ -167,7 +156,8 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
       if (asked != null) {
         await _state.workspace.remember(key: _loads(asked), value: 'yes');
       }
-      final store = await (_store ??= _newStore());
+      final store = await (_store ??= _state.workspace.webStore());
+      if (embed.id != id) return;
       await WebEngine.call('open', {'id': id, 'store': store});
       if (embed.id == id) embed._tell(() => embed.open = true);
       await WebEngine.call(embed.id == id ? 'load' : 'close', {
@@ -269,7 +259,9 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
     var note = 'Cookies and all other website data are cleared.';
     try {
       await Future.wait(ended.map(end));
-      await WebEngine.call('clear', {'store': await (_store ??= _newStore())});
+      await WebEngine.call('clear', {
+        'store': await (_store ??= _state.workspace.webStore()),
+      });
     } on Object catch (error) {
       note = 'Liquid could not clear the cookies: $error';
     }

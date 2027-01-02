@@ -45,6 +45,8 @@ ${[for (final AppAction(:name, :description) in actions) '    $name: action({ de
 class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   this {
     CoreLibrary.instance.startClock();
+    final dir = Directory('${_folder.path}/workspace')..createSync();
+    File('${dir.path}/replica.keyname').writeAsStringSync('0a' * 16);
     open();
     addTearDown(dispose);
   }
@@ -57,7 +59,7 @@ class CoreWorkspace({var Map<String, Object?>? model}) implements CoreCalls {
   late LiquidWorkspace bridge;
 
   void open() => bridge = CoreLibrary.instance.open(
-    (Directory('${_folder.path}/workspace')..createSync()).path,
+    '${_folder.path}/workspace',
     _key,
     calls: this,
     model: model,

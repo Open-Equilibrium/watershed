@@ -7,7 +7,7 @@ use liquid_storage::Sqlite;
 
 use super::space::{mutation, query};
 use super::workspace::Folder;
-use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
+use crate::api::replica::{BridgeCleanup, BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
 use crate::keys::{KEY_NAME_FILE, Keys, replica_key};
 
 #[derive(Default)]
@@ -66,6 +66,15 @@ impl Keys for Memory {
         self.0.lock().unwrap().remove(name);
         Ok(())
     }
+}
+
+fn finish(
+    step: impl Fn(Option<&BridgeCleanup>) -> Result<Option<BridgeCleanup>, String>,
+) -> Result<(), String> {
+    if let Some(todo) = step(None)? {
+        assert!(step(Some(&todo))?.is_none());
+    }
+    Ok(())
 }
 
 fn reopen(folder: &Folder, keys: &dyn Keys) -> Result<i64, BridgeUnopened> {
@@ -180,7 +189,12 @@ fn a_creation_cut_off_before_the_workspace_file_existed_is_finished_by_the_next_
         refuse_write: true,
         ..Scripted::default()
     };
-    assert!(replica_key(&folder.0, &refusing, false).is_err());
+    assert!(LiquidWorkspace::open_local(&folder.0, &refusing, true).is_err());
+    let refused = LiquidWorkspace::open_local(&folder.0, &keys, false)
+        .err()
+        .unwrap();
+    assert_eq!(refused.why, BridgeUnopenedWhy::Missing);
+    assert!(!folder.0.join("replica.db").exists());
     let made = replica_key(&folder.0, &keys, false).unwrap();
     assert!(!is_missing(&folder, &keys), "nothing was in it yet");
     assert_eq!(reopen(&folder, &keys), Ok(0));
@@ -295,12 +309,12 @@ fn an_older_workspace_is_deleted_with_its_key_and_a_deletion_cut_off_is_finished
         refuse_write: true,
         ..Scripted::default()
     };
-    assert!(LiquidWorkspace::delete_older_with(&dir, &locked).is_err());
+    assert!(finish(|done| LiquidWorkspace::delete_older_with(&dir, &locked, done)).is_err());
     let why = |dir: &Path| LiquidWorkspace::open_with(dir, &keys).err().unwrap().why;
     assert_eq!(why(&dir), BridgeUnopenedWhy::Deleting);
 
     for _ in 0..2 {
-        LiquidWorkspace::delete_older_with(&dir, &keys).unwrap();
+        finish(|done| LiquidWorkspace::delete_older_with(&dir, &keys, done)).unwrap();
         assert_eq!(names(&dir), ["replica.deleting", "replica.lock"]);
         assert_eq!(why(&dir), BridgeUnopenedWhy::Deleting);
     }
@@ -332,7 +346,7 @@ fn a_deletion_cut_off_after_any_step_is_finished_and_what_a_person_put_there_sta
         assert_eq!(refused.why == BridgeUnopenedWhy::Deleting, deleting);
         assert_eq!(refused.why == BridgeUnopenedWhy::Older, !deleting);
         assert_eq!(refused.untouched, !deleting);
-        LiquidWorkspace::delete_older_with(&dir, &keys).unwrap();
+        finish(|done| LiquidWorkspace::delete_older_with(&dir, &keys, done)).unwrap();
         assert!(keys.0.lock().unwrap().is_empty());
         assert_eq!(
             names(&dir),
@@ -351,7 +365,7 @@ fn a_mark_in_a_workspace_this_liquid_can_open_deletes_nothing_and_goes() {
     let away = dir.join("away");
     for name in ["", "0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a0a", &own] {
         std::fs::write(&mark, name).unwrap();
-        let told = LiquidWorkspace::delete_older_with(dir, &keys).unwrap_err();
+        let told = LiquidWorkspace::delete_older_with(dir, &keys, None).unwrap_err();
         assert!(told.contains("can open it"), "{told}");
         assert_eq!(reopen(&folder, &keys), Ok(1));
         assert!(!mark.exists());
@@ -359,7 +373,7 @@ fn a_mark_in_a_workspace_this_liquid_can_open_deletes_nothing_and_goes() {
         if name != own {
             std::fs::write(&mark, name).unwrap();
         }
-        assert!(LiquidWorkspace::delete_older_with(dir, &keys).is_err());
+        assert!(finish(|done| LiquidWorkspace::delete_older_with(dir, &keys, done)).is_err());
         assert!(is_missing(&folder, &keys) && keys.only().is_some());
         std::fs::rename(&away, &file).unwrap();
     }
@@ -402,7 +416,7 @@ fn a_folder_replaced_by_a_link_while_it_is_deleted_leaves_the_other_whole() {
         dir: &dir,
         other: &other,
     };
-    let told = LiquidWorkspace::delete_older_with(&dir, &swapping);
+    let told = finish(|done| LiquidWorkspace::delete_older_with(&dir, &swapping, done));
     assert_eq!(names(&other), before);
     assert!(told.unwrap_err().contains("was replaced"));
 }
@@ -415,9 +429,9 @@ fn a_key_that_a_copied_workspace_still_needs_is_kept() {
     for name in ["replica.db", KEY_NAME_FILE] {
         std::fs::copy(dir.join(name), copy.join(name)).unwrap();
     }
-    LiquidWorkspace::delete_older_with(&dir, &keys).unwrap();
+    finish(|done| LiquidWorkspace::delete_older_with(&dir, &keys, done)).unwrap();
     assert!(keys.only().is_some());
-    LiquidWorkspace::delete_older_with(&copy, &keys).unwrap();
+    finish(|done| LiquidWorkspace::delete_older_with(&copy, &keys, done)).unwrap();
     assert_eq!(keys.only(), None);
 }
 
@@ -427,7 +441,7 @@ fn a_key_is_kept_while_a_linked_folder_cannot_be_reached() {
     let Older { root, dir, keys } = older("delete-unreachable");
     let gone = root.0.join("unplugged/Workspace");
     std::os::unix::fs::symlink(gone, root.0.join("Workspace-linked")).unwrap();
-    LiquidWorkspace::delete_older_with(&dir, &keys).unwrap();
+    finish(|done| LiquidWorkspace::delete_older_with(&dir, &keys, done)).unwrap();
     assert!(keys.only().is_some());
 }
 
@@ -438,7 +452,7 @@ fn only_a_closed_workspace_of_an_older_liquid_in_its_own_folder_is_deleted() {
     let file = dir.join("replica.db");
     let refused = |dir: &Path, by: &dyn Keys, why: &str| {
         let before = (names(dir), std::fs::read(&file).unwrap());
-        let told = LiquidWorkspace::delete_older_with(dir, by).unwrap_err();
+        let told = LiquidWorkspace::delete_older_with(dir, by, None).unwrap_err();
         assert!(told.contains(why), "{told}");
         assert_eq!((names(dir), std::fs::read(&file).unwrap()), before);
         assert!(keys.only().is_some());
@@ -472,7 +486,7 @@ fn only_a_closed_workspace_of_an_older_liquid_in_its_own_folder_is_deleted() {
     let own = Memory::default();
     let session = LiquidWorkspace::open_with(&current, &own).unwrap();
     let refused = |why: &str| {
-        let told = LiquidWorkspace::delete_older_with(&current, &own).unwrap_err();
+        let told = LiquidWorkspace::delete_older_with(&current, &own, None).unwrap_err();
         assert!(told.contains(why), "{told}");
         assert!(own.only().is_some() && current.join("replica.db").exists());
     };
@@ -605,8 +619,8 @@ fn the_keychain_keeps_a_replica_key() {
 
     let folder = Folder::new("keychain");
     let dir = folder.0.display().to_string();
-    drop(LiquidWorkspace::open(dir.clone(), 0).unwrap());
-    LiquidWorkspace::open(dir, 0).unwrap();
+    drop(LiquidWorkspace::open(dir.clone(), 0, true).unwrap());
+    LiquidWorkspace::open(dir, 0, true).unwrap();
     let key_name = std::fs::read_to_string(folder.0.join(KEY_NAME_FILE)).unwrap();
     keychain.delete(&key_name).unwrap();
 }
@@ -655,7 +669,7 @@ fn trash_moves_only_closed_workspaces_and_never_replaces_a_folder() {
     drop(restored);
     let extra = bin.join("replica.notes");
     std::fs::write(&extra, "keep").unwrap();
-    assert!(LiquidWorkspace::empty_trashed(&bin, &keys, false).is_err());
+    assert!(finish(|done| LiquidWorkspace::empty_trashed(&bin, &keys, false, done)).is_err());
     assert_eq!(std::fs::read_to_string(&extra).unwrap(), "keep");
     std::fs::remove_file(extra).unwrap();
     let wrong = Scripted {
@@ -670,23 +684,25 @@ fn trash_moves_only_closed_workspaces_and_never_replaces_a_folder() {
         },
     ] {
         assert!(LiquidWorkspace::trash_key_unavailable(&bin, &unavailable));
-        assert!(LiquidWorkspace::empty_trashed(&bin, &unavailable, false).is_err());
+        assert!(
+            finish(|done| LiquidWorkspace::empty_trashed(&bin, &unavailable, false, done)).is_err()
+        );
         assert!(!bin.join(crate::keys::DELETING_FILE).exists());
     }
     assert!(!LiquidWorkspace::trash_key_unavailable(&bin, &keys));
     assert!(!LiquidWorkspace::trash_key_unavailable(&bin, &wrong));
-    assert!(LiquidWorkspace::empty_trashed(&bin, &wrong, false).is_err());
+    assert!(finish(|done| LiquidWorkspace::empty_trashed(&bin, &wrong, false, done)).is_err());
     assert!(bin.join(crate::keys::DATABASE_FILE).exists());
     let locked = Scripted {
         inner: Some(&keys),
         refuse_write: true,
         ..Scripted::default()
     };
-    assert!(LiquidWorkspace::empty_trashed(&bin, &locked, false).is_err());
+    assert!(finish(|done| LiquidWorkspace::empty_trashed(&bin, &locked, false, done)).is_err());
     assert!(!bin.join(crate::keys::DATABASE_FILE).exists());
     assert!(keys.only().is_some());
     assert!(LiquidWorkspace::restore_folder(&bin, &dir).is_err());
-    LiquidWorkspace::empty_trashed(&bin, &keys, true).unwrap();
+    finish(|done| LiquidWorkspace::empty_trashed(&bin, &keys, true, done)).unwrap();
     assert!(!bin.exists());
     assert!(keys.only().is_none());
 }
@@ -702,6 +718,62 @@ fn binned(name: &str, keys: &Memory) -> (Folder, std::path::PathBuf, std::path::
 }
 
 #[test]
+fn web_sign_ins_follow_a_workspace_even_after_the_database_is_gone() {
+    let keys = Memory::default();
+    let (_home, dir, bin) = binned("web-trash", &keys);
+    LiquidWorkspace::restore_folder(&bin, &dir).unwrap();
+    let workspace = LiquidWorkspace::open_with(&dir, &keys).unwrap();
+    let cleanup = BridgeCleanup {
+        workspace: workspace.local_id().unwrap(),
+        store: Some(workspace.web_store().unwrap()),
+    };
+    workspace.move_open(&dir, &bin).unwrap();
+    drop(workspace);
+    for resume in [false, true] {
+        assert_eq!(
+            LiquidWorkspace::empty_trashed(&bin, &keys, resume, None).unwrap(),
+            Some(cleanup.clone())
+        );
+        assert!(!bin.join("replica.db").exists());
+    }
+    assert!(
+        LiquidWorkspace::empty_trashed(&bin, &keys, true, Some(&cleanup))
+            .unwrap()
+            .is_none()
+    );
+    assert!(!bin.exists());
+}
+
+#[test]
+fn an_older_workspace_keeps_its_store_name_until_webkit_finishes() {
+    let folder = Folder::new("old-web");
+    let keys = Memory::default();
+    let dir = &folder.0.join("Workspace");
+    let workspace = LiquidWorkspace::open_with(dir, &keys).unwrap();
+    let id = workspace.web_store().unwrap();
+    assert_eq!(workspace.web_store().unwrap(), id);
+    drop(workspace);
+    save_by_another(dir, &keys, false);
+    let cleanup = BridgeCleanup {
+        workspace: crate::opening::local_id(dir).unwrap(),
+        store: Some(id),
+    };
+    for _ in 0..2 {
+        assert_eq!(
+            LiquidWorkspace::delete_older_with(dir, &keys, None).unwrap(),
+            Some(cleanup.clone())
+        );
+        assert!(!dir.join("replica.db").exists());
+    }
+    assert!(
+        LiquidWorkspace::delete_older_with(dir, &keys, Some(&cleanup))
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(names(dir), ["replica.deleting", "replica.lock"]);
+}
+
+#[test]
 fn trash_can_restore_after_the_mark_and_remove_the_last_empty_folder() {
     let keys = Memory::default();
     let (_home, dir, bin) = binned("trash-interrupted", &keys);
@@ -710,14 +782,14 @@ fn trash_can_restore_after_the_mark_and_remove_the_last_empty_folder() {
         bin.join(crate::keys::DELETING_FILE),
     )
     .unwrap();
-    assert!(LiquidWorkspace::empty_trashed(&bin, &keys, true).is_err());
+    assert!(finish(|done| LiquidWorkspace::empty_trashed(&bin, &keys, true, done)).is_err());
     LiquidWorkspace::restore_folder(&bin, &dir).unwrap();
     let workspace = LiquidWorkspace::open_with(&dir, &keys).unwrap();
     workspace.move_open(&dir, &bin).unwrap();
     drop(workspace);
-    LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap();
+    finish(|done| LiquidWorkspace::empty_trashed(&bin, &keys, false, done)).unwrap();
     std::fs::create_dir(&bin).unwrap();
-    LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap();
+    finish(|done| LiquidWorkspace::empty_trashed(&bin, &keys, false, done)).unwrap();
     assert!(!bin.exists());
 }
 
@@ -735,7 +807,7 @@ fn trash_removes_set_aside_logs_but_keeps_the_key_for_a_copy() {
     std::fs::create_dir(&aside).unwrap();
     std::fs::write(aside.join("replica.db-wal"), "old").unwrap();
     std::fs::write(bin.join(".DS_Store"), "metadata").unwrap();
-    LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap();
+    finish(|done| LiquidWorkspace::empty_trashed(&bin, &keys, false, done)).unwrap();
     assert!(!bin.exists());
     assert!(LiquidWorkspace::open_with(&copy, &keys).is_ok());
 }
@@ -748,7 +820,7 @@ fn trash_names_and_preserves_foreign_files_even_inside_a_sidecar_folder() {
     std::fs::create_dir(&aside).unwrap();
     for file in [bin.join("sidebar.json.notes"), aside.join("notes")] {
         std::fs::write(&file, "keep").unwrap();
-        let problem = LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap_err();
+        let problem = LiquidWorkspace::empty_trashed(&bin, &keys, false, None).unwrap_err();
         assert!(problem.contains("notes"));
         assert_eq!(std::fs::read_to_string(&file).unwrap(), "keep");
         assert!(bin.join(crate::keys::DATABASE_FILE).exists());
@@ -776,7 +848,7 @@ fn a_workspace_moved_to_trash_during_an_upload_can_be_deleted_for_good() {
         });
     assert!(moved && sent.is_err());
     drop(workspace);
-    LiquidWorkspace::empty_trashed(&bin, &keys, false).unwrap();
+    finish(|done| LiquidWorkspace::empty_trashed(&bin, &keys, false, done)).unwrap();
     assert!(!bin.exists());
 }
 
@@ -798,7 +870,106 @@ fn trash_cleanup_keeps_the_key_for_a_copy_still_arriving() {
     std::fs::rename(bin.join(db), live.join(db)).unwrap();
     std::fs::copy(bin.join(KEY_NAME_FILE), &pending).unwrap();
     std::fs::copy(&pending, bin.join(crate::keys::DELETING_FILE)).unwrap();
-    LiquidWorkspace::empty_trashed(&bin, &keys, true).unwrap();
+    finish(|done| LiquidWorkspace::empty_trashed(&bin, &keys, true, done)).unwrap();
     std::fs::rename(pending, live.join(KEY_NAME_FILE)).unwrap();
     LiquidWorkspace::open_with(&live, &keys).unwrap();
+}
+
+#[test]
+fn deleting_a_copy_does_not_remove_the_live_website_store() {
+    let keys = Memory::default();
+    let (home, dir, bin) = binned("review-web-copy", &keys);
+    LiquidWorkspace::restore_folder(&bin, &dir).unwrap();
+    let live = LiquidWorkspace::open_with(&dir, &keys).unwrap();
+    let remembered = "6C697175-6964-7765-abcd-0123456789ab";
+    live.remember("web store".into(), Some(remembered.into()))
+        .unwrap();
+    drop(live);
+    let copy = home.0.join("Workspace-0123456789abcdef0123456789abcdef");
+    let trash = home
+        .0
+        .join("Trash-456-Workspace-0123456789abcdef0123456789abcdef");
+    for (bound, use_web) in [(false, false), (true, false), (true, true)] {
+        assert_eq!(dir.join("replica.web").exists(), bound);
+        std::fs::create_dir(&copy).unwrap();
+        for file in std::fs::read_dir(&dir).unwrap() {
+            let file = file.unwrap();
+            std::fs::copy(file.path(), copy.join(file.file_name())).unwrap();
+        }
+        let live = LiquidWorkspace::open_with(&dir, &keys).unwrap();
+        let store = live.web_store().unwrap();
+        assert_ne!(store, remembered);
+        assert_eq!(
+            live.remembered("web store".into()).unwrap().as_deref(),
+            Some(remembered)
+        );
+        let other = LiquidWorkspace::open_with(&copy, &keys).unwrap();
+        let own = use_web.then(|| other.web_store().unwrap());
+        assert_ne!(own.as_ref(), Some(&store));
+        other.move_open(&copy, &trash).unwrap();
+        drop(other);
+        let step = |done: Option<&BridgeCleanup>| {
+            LiquidWorkspace::empty_trashed(&trash, &keys, false, done).unwrap()
+        };
+        let requested = step(None).unwrap();
+        assert_eq!(live.web_store().unwrap(), store);
+        assert_eq!(requested.store, own);
+        assert!(step(Some(&requested)).is_none());
+    }
+}
+
+#[test]
+fn a_listed_workspace_never_initializes_an_empty_mount_or_missing_folder() {
+    let home = Folder::new("must-exist");
+    let keys = Memory::default();
+    let dir = home.0.join("Workspace");
+    for present in [false, true] {
+        if present {
+            std::fs::create_dir_all(&dir).unwrap();
+        }
+        let refused = LiquidWorkspace::open_local(&dir, &keys, false)
+            .err()
+            .unwrap();
+        assert_eq!(refused.why, BridgeUnopenedWhy::Missing);
+        assert_eq!(dir.exists(), present);
+        if present {
+            assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        }
+        assert!(keys.only().is_none());
+    }
+}
+
+#[test]
+fn an_invalid_website_record_does_not_hide_the_workspace() {
+    let folder = Folder::new("web-damaged");
+    let dir = folder.0.join("Workspace");
+    let keys = Memory::default();
+    let open = || LiquidWorkspace::open_with(&dir, &keys).unwrap();
+    let store = open().web_store().unwrap();
+    let record = dir.join("replica.web");
+    std::fs::write(&record, [0xff]).unwrap();
+    assert_ne!(open().web_store().unwrap(), store);
+    std::fs::remove_file(&record).unwrap();
+    std::fs::create_dir(&record).unwrap();
+    drop(open());
+}
+
+#[test]
+fn deletion_leaves_a_store_that_another_workspace_still_records() {
+    let keys = Memory::default();
+    let (home, dir, bin) = binned("shared-web", &keys);
+    LiquidWorkspace::restore_folder(&bin, &dir).unwrap();
+    let workspace = LiquidWorkspace::open_with(&dir, &keys).unwrap();
+    workspace.web_store().unwrap();
+    let other = home.0.join("Workspace-other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::copy(dir.join("replica.web"), other.join("replica.web")).unwrap();
+    workspace.move_open(&dir, &bin).unwrap();
+    drop(workspace);
+    for resume in [false, true] {
+        let task = LiquidWorkspace::empty_trashed(&bin, &keys, resume, None)
+            .unwrap()
+            .unwrap();
+        assert!(task.store.is_none());
+    }
 }

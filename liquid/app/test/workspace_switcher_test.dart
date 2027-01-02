@@ -23,7 +23,7 @@ void main() {
   Future<Workspaces> show(WidgetTester tester, [SessionState? session]) async {
     await tester.binding.setSurfaceSize(const Size(1400, 900));
     opened = {};
-    workspaces = await Workspaces.load('/workspaces', (path) async {
+    workspaces = await Workspaces.load('/workspaces', (path, _) async {
       final core = opened.putIfAbsent(path.split('/').last, CoreWorkspace.new);
       if (core.bridge.isDisposed) core.reopen();
       final state = WorkspaceState(core.bridge);

@@ -9,6 +9,7 @@ import '../comment_draft.dart';
 import '../reveal_file.dart';
 import '../rust/api/replica.dart';
 import '../settings_file.dart';
+import 'web/web_engine.dart';
 import 'workspace_state.dart';
 
 typedef WorkspaceEntry = ({String dir, String name, String icon});
@@ -19,7 +20,10 @@ typedef WorkspaceOpened = ({
   BridgeUnopened? unopened,
 });
 
-typedef WorkspaceOpener = Future<WorkspaceOpened> Function(String dir);
+typedef WorkspaceOpener = Future<WorkspaceOpened> Function(
+  String dir,
+  bool create,
+);
 
 const newWorkspaceName = 'New Workspace';
 
@@ -47,7 +51,7 @@ class Workspaces._(
   int _at = 0;
   int get at => _at;
 
-  var _drafts = PageDrafts();
+  PageDrafts? _drafts;
   WorkspaceState? _current;
   WorkspaceState? get current => _current;
 
@@ -101,9 +105,6 @@ class Workspaces._(
       final match = _trash.firstMatch(dir)!;
       final time = int.tryParse(match[1]!);
       if (time == null || time > 8640000000000000) continue;
-      if (known.containsKey(dir) && await _finishDeletion('$root/$dir')) {
-        continue;
-      }
       final entry = known[dir] ?? known[match[2]];
       deleted.add((dir: dir, name: entry?.name ?? '', icon: entry?.icon ?? ''));
     }
@@ -125,17 +126,26 @@ class Workspaces._(
         entries.add((dir: dir, name: '', icon: ''));
       }
     }
-    if (entries.isEmpty && deleted.isEmpty && json?['list'] == null) {
+    final first = entries.isEmpty && deleted.isEmpty && json?['list'] == null;
+    if (first) {
       entries.add((dir: 'Workspace', name: '', icon: ''));
     }
     final opened = json?['open'];
     final at = entries.indexWhere((entry) => entry.dir == opened);
     final workspaces = Workspaces._(root, file, open, entries);
     workspaces._listed = known;
-    if (drafts != null) workspaces._drafts = drafts;
+    workspaces._drafts = drafts;
     workspaces._trashed.addAll(
       deleted..sort((a, b) => b.deletedAt.compareTo(a.deletedAt)),
     );
+    if (first &&
+        json == null &&
+        file?.unread != true &&
+        (!found.contains('Workspace') ||
+            !await File('$root/Workspace/replica.db').exists() ||
+            await File('$root/Workspace/replica.creating').exists())) {
+      workspaces._new.add('Workspace');
+    }
     await workspaces._openAt(at < 0 ? 0 : at, save: json == null);
     return workspaces;
   }
@@ -175,18 +185,55 @@ class Workspaces._(
     }
   }
 
-  static Future<bool> _finishDeletion(String path) async {
+  Future<void> _delete(
+    String path, {
+    bool older = false,
+    bool resume = false,
+  }) async {
+    Future<BridgeCleanup?> step(BridgeCleanup? removed) => older
+        ? LiquidWorkspace.deleteOlder(dir: path, removed: removed)
+        : LiquidWorkspace.deleteTrashedWorkspace(
+            dir: path,
+            resume: resume,
+            removed: removed,
+          );
+    if (await step(null) case final pending?) {
+      if (pending.store case final store?) {
+        await WebEngine.call('remove', {'store': store});
+      }
+      await _drafts?.forget(pending.workspace);
+      if (await step(pending) != null) {
+        throw StateError('The Workspace changed.');
+      }
+    }
+  }
+
+  Future<void>? _recovery;
+
+  Future<void> recover() => _recovery ??= _recover();
+
+  Future<void> _recover() async {
+    for (final entry in [..._trashed]) {
+      if (await _finishDeletion(entry) && _trashed.remove(entry)) {
+        notifyListeners();
+        _save();
+      }
+    }
+  }
+
+  Future<bool> _finishDeletion(WorkspaceEntry entry) async {
+    final path = '$root/${entry.dir}';
     try {
       final folder = Directory(path);
       final names = await folder
           .list(followLinks: false)
           .map((file) => file.path)
           .toSet();
-      if (names.isEmpty) {
+      if (names.isEmpty && _listed.containsKey(entry.dir)) {
         await folder.delete();
       } else if (names.contains('$path/replica.deleting') &&
           !names.contains('$path/replica.db')) {
-        await LiquidWorkspace.deleteTrashedWorkspace(dir: path, resume: true);
+        await _delete(path, resume: true);
       } else {
         return false;
       }
@@ -213,10 +260,18 @@ class Workspaces._(
   Future<bool> _deletedElsewhere(WorkspaceEntry entry) async {
     await _saving;
     final kept = await _file?.kept();
-    if (kept == null || !_listed.containsKey(entry.dir)) return false;
+    if (kept == null) return false;
     final list = _listIn(kept);
-    if (list.any((e) => e.dir == entry.dir)) return false;
     final at = _entries.indexOf(entry);
+    for (final saved in list) {
+      if (saved.dir != entry.dir) continue;
+      if (_new.remove(entry.dir)) {
+        _entries[at] = saved;
+        _listed[entry.dir] = saved;
+      }
+      return false;
+    }
+    if (!_listed.containsKey(entry.dir)) return false;
     _removeEntry(at);
     _at = max(0, min(at < _at ? _at - 1 : _at, _entries.length - 1));
     _trashed.insertAll(
@@ -234,21 +289,21 @@ class Workspaces._(
     await _openAt(_at);
   }
 
+  final _new = <String>{};
   Future<void>? _creating;
+
+  void _addNew(String name) {
+    final dir = 'Workspace-${newId()}';
+    _new.add(dir);
+    _entries = [..._entries, (dir: dir, name: name, icon: '')];
+  }
 
   Future<void> create([String name = newWorkspaceName]) =>
       _creating ??= _queued(() async {
         if (!await _mayClose(() => create(name))) return;
-        final dir = 'Workspace-${newId()}';
-        _entries = [..._entries, (dir: dir, name: name, icon: '')];
+        _addNew(name);
         await _close();
         await _openAt(_entries.length - 1);
-        final state = _current;
-        if (state != null) {
-          try {
-            await state.renameWorkspace(name);
-          } on Object catch (_) {}
-        }
       }).whenComplete(() => _creating = null);
 
   Future<bool> _mayClose(Future<void> Function() again) async {
@@ -284,13 +339,26 @@ class Workspaces._(
       return;
     }
     final dir = _entries[index].dir;
-    final opened = await _open('$root/$dir');
+    final path = '$root/$dir';
+    final opened = await _open(path, _new.contains(dir));
     _at = index;
     _current = opened.state;
     if (_current case final state?) {
+      final name = _entries[index].name;
+      if (_new.remove(dir) && name.isNotEmpty) {
+        if (state.workspace.wasCreated()) {
+          try {
+            await state.renameWorkspace(name);
+          } on Object catch (_) {}
+        } else {
+          _entries[index] = (dir: dir, name: '', icon: '');
+        }
+      }
       state.unfolded.addAll(_expanded.remove(dir) ?? const {});
-      state.commentDrafts = _drafts.of(dir);
-      state.finishing.add(() => state.track(state.saveDrafts(_drafts)));
+      if (_drafts case final drafts?) {
+        state.commentDrafts = drafts.of(await state.workspace.localId());
+        state.finishing.add(() => state.track(state.saveDrafts(drafts)));
+      }
     }
     _problem = opened.problem;
     _unopened = opened.unopened;
@@ -379,28 +447,17 @@ class Workspaces._(
 
   Future<void> deleteForGood(WorkspaceEntry entry) => _queued(() async {
     if (!_trashed.contains(entry)) return;
-    await LiquidWorkspace.deleteTrashedWorkspace(
-      dir: '$root/${entry.dir}',
-      resume: false,
-    );
+    await _delete('$root/${entry.dir}');
     _trashed.remove(entry);
-    await _forgetDrafts(entry.original);
     notifyListeners();
     _save();
   });
-
-  Future<void> _forgetDrafts(String dir) {
-    _drafts.forget(dir);
-    return _drafts.keep().catchError((Object error) {
-      _current?.refused(error);
-    });
-  }
 
   Future<void> deleteOlder(String dir) => _queued(() async {
     final why = _unopened?.why;
     if (_entries[_at].dir != dir || why != .older && why != .deleting) return;
     try {
-      await LiquidWorkspace.deleteOlder(dir: '$root/$dir');
+      await _delete('$root/$dir', older: true);
     } on Object catch (error) {
       await _openAt(_at);
       _problem = 'Could not delete this Workspace: $error';
@@ -408,11 +465,8 @@ class Workspaces._(
       return;
     }
     await _close();
-    await _forgetDrafts(dir);
     _removeEntry(_at);
-    if (_entries.isEmpty) {
-      _entries = [(dir: 'Workspace-${newId()}', name: '', icon: '')];
-    }
+    if (_entries.isEmpty) _addNew('');
     await _openNear();
     if (!await _saving) return;
     try {
@@ -470,8 +524,13 @@ class Workspaces._(
   void _save() {
     final file = _file;
     if (file == null) return;
-    final entries = [..._entries, ..._trashed];
-    final open = selected?.dir;
+    final entries = [
+      for (final entry in _entries)
+        if (!_new.contains(entry.dir)) entry,
+      ..._trashed,
+    ];
+    if (_new.isNotEmpty && entries.isEmpty && _listed.isEmpty) return;
+    final open = _new.contains(selected?.dir) ? null : selected?.dir;
     _saving = _saving
         .then((_) async {
           final kept = await file.kept();

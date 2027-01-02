@@ -928,7 +928,7 @@ void main() {
   test('a Workspace with a known Area is followed by that Area', () async {
     final workspaces = await Workspaces.load(
       '/workspaces',
-      (dir) async => (state: null, problem: null, unopened: null),
+      (dir, _) async => (state: null, problem: null, unopened: null),
     );
     final listed = followable(workspaces, const {'Workspace': 'area-1'});
     expect(listed.current!.workspace, 'area-1');

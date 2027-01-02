@@ -8,7 +8,7 @@ typedef SavedPanel = Map<String, Object?>;
 
 class PanelMemory() extends ChangeNotifier {
   final _panels = <ThreadKey, SavedPanel>{};
-  final _unread = <ThreadKey>{};
+  final _unread = <ThreadKey, SavedPanel>{};
   final _listed = <String, Set<String>>{};
   final _forgotten = <String>{};
   final _addresses = <String, String>{};
@@ -17,8 +17,8 @@ class PanelMemory() extends ChangeNotifier {
   bool get isEmpty => _panels.isEmpty;
 
   SavedPanel? of(ThreadKey thread, {bool unreadOnly = false}) {
-    if (!_unread.remove(thread) && unreadOnly) return null;
-    return _panels[thread];
+    final arriving = _unread.remove(thread);
+    return unreadOnly ? arriving : _panels[thread];
   }
 
   void keep(ThreadKey thread, SavedPanel? panel) {
@@ -39,7 +39,7 @@ class PanelMemory() extends ChangeNotifier {
   void forget(String environment) {
     _forgotten.add(environment);
     _listed.remove(environment);
-    _unread.removeWhere((key) => key.environment == environment);
+    _unread.removeWhere((key, _) => key.environment == environment);
     final before = _panels.length;
     _panels.removeWhere((key, _) => key.environment == environment);
     if (_panels.length < before) save();
@@ -98,8 +98,8 @@ class PanelMemory() extends ChangeNotifier {
         final kept = _withoutOwnBrowser(panel);
         if (!identical(kept, panel)) dropped = true;
         if (kept == null) continue;
-        _panels[key] = kept;
-        _unread.add(key);
+        _panels.putIfAbsent(key, () => kept);
+        _unread[key] = kept;
       }
     }
     if (dropped) save();
@@ -107,10 +107,10 @@ class PanelMemory() extends ChangeNotifier {
   }
 
   void prune() {
-    final gone = _unread.where(_isGone).toList();
+    final gone = _unread.keys.where(_isGone).toList();
     if (gone.isEmpty) return;
     gone.forEach(_panels.remove);
-    _unread.removeAll(gone);
+    gone.forEach(_unread.remove);
     save();
   }
 

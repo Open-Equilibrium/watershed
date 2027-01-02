@@ -76,16 +76,50 @@ pub(crate) fn replica_key(
     Ok(key)
 }
 
-pub(crate) fn private_text_key(keys: &dyn Keys) -> Result<[u8; 32], String> {
-    const NAME: &str = "private-text";
-    if let Some(key) = keys.read(NAME)? {
-        return Ok(key);
+pub(crate) fn private_text_store(
+    dir: &Path,
+    keys: &dyn Keys,
+    start_empty: bool,
+) -> Result<Option<liquid_core::PrivateTextStore>, String> {
+    use liquid_core::PrivateTextStore;
+    const ACTIVE: &str = "private-text.active";
+    let failed = |error: std::io::Error| error.to_string();
+    let active = read_name_with(&dir.join(ACTIVE), Link::Refuse)?;
+    let name = active.as_deref().unwrap_or("private-text");
+    let folder = active
+        .as_ref()
+        .map_or_else(|| dir.to_owned(), |id| dir.join(id));
+    let open = |folder: &Path, key: &[u8; 32]| PrivateTextStore::open(folder, key).map_err(failed);
+    if let Some(key) = keys.read(name)? {
+        return open(&folder, &key).map(Some);
     }
+    if !start_empty && (active.is_some() || PrivateTextStore::has_texts(dir).map_err(failed)?) {
+        return Ok(None);
+    }
+    let fresh = random_hex()?;
     let mut key = [0u8; 32];
     getrandom::fill(&mut key).map_err(|error| error.to_string())?;
-    keys.write(NAME, &key)?;
-    keys.read(NAME)?
-        .ok_or_else(|| format!("the {KEY_STORE} did not keep the key"))
+    if start_empty && let Some(back) = keys.read(name)? {
+        return open(&folder, &back).map(Some);
+    }
+    keys.write(&fresh, &key)?;
+    if keys.read(&fresh)? != Some(key) {
+        return Err(format!("the {KEY_STORE} did not keep the key"));
+    }
+    let folder = dir.join(&fresh);
+    std::fs::create_dir(&folder).map_err(failed)?;
+    let store = open(&folder, &key)?;
+    plain_files::sync_folder(dir).map_err(failed)?;
+    if let Err(error) = write_whole(dir, ACTIVE, &fresh) {
+        return Err(match read_name_with(&dir.join(ACTIVE), Link::Refuse) {
+            Ok(Some(now)) if now == fresh => format!(
+                "The new private text folder is active, but the switch could not be synced. {error}"
+            ),
+            Ok(_) => error,
+            Err(_) => format!("Could not verify which private text folder is active. {error}"),
+        });
+    }
+    Ok(Some(store))
 }
 
 pub(crate) fn is_creating(dir: &Path) -> Result<bool, String> {
@@ -112,22 +146,27 @@ pub(crate) fn held_key(dir: &Path, keys: &dyn Keys) -> Result<Option<[u8; 32]>, 
 }
 
 pub(crate) fn forget_key(dir: &Path, name: &str, keys: &dyn Keys) -> Result<(), String> {
+    if sibling(dir, |other| match read_key_name(other) {
+        Ok(Some(held)) => held == name,
+        Ok(None) => other.join(DATABASE_FILE).try_exists().unwrap_or(true),
+        Err(_) => true,
+    })? {
+        return Ok(());
+    }
+    keys.delete(name)
+}
+
+pub(crate) fn sibling(dir: &Path, holds: impl Fn(&Path) -> bool) -> Result<bool, String> {
     let root = dir.parent().ok_or("a Workspace folder has a parent")?;
     for entry in std::fs::read_dir(root).map_err(|error| error.to_string())? {
         let other = entry.map_err(|error| error.to_string())?.path();
-        let may_need_it = || match std::fs::metadata(&other) {
-            Ok(found) if found.is_dir() => match read_key_name(&other) {
-                Ok(Some(held)) => held == name,
-                Ok(None) => other.join(DATABASE_FILE).try_exists().unwrap_or(true),
-                Err(_) => true,
-            },
-            found => found.is_err(),
-        };
-        if other != dir && may_need_it() {
-            return Ok(());
+        if other != dir
+            && std::fs::metadata(&other).map_or(true, |found| found.is_dir() && holds(&other))
+        {
+            return Ok(true);
         }
     }
-    keys.delete(name)
+    Ok(false)
 }
 
 pub(crate) fn read_key_name(dir: &Path) -> Result<Option<String>, String> {

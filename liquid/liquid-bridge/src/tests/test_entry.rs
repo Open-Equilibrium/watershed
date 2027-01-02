@@ -33,7 +33,7 @@ fn asked(port: i64, asked: Value) -> Value {
 
 fn open(port: i64, folder: &Path, key: [u8; 32]) -> Result<LiquidWorkspace, BridgeUnopened> {
     let folder = folder.to_str().unwrap();
-    let opened = unsafe { liquid_test_open(port, folder.as_ptr(), folder.len(), &key) };
+    let opened = unsafe { liquid_test_open(port, folder.as_ptr(), folder.len(), &key, true) };
     if opened == 0 {
         let (ptr, len) = into_leak_vec_ptr(answer(port));
         let message = unsafe { Dart2RustMessageSse::from_wire(ptr, len, len) };
