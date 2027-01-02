@@ -260,7 +260,7 @@ class _SessionCardState() extends State<SessionCard> {
           divided: divided,
           onAdd: agent == null || state.agents.earlier
               ? null
-              : () => unawaited(showAddRoutine(context, state.agents, agent)),
+              : () => unawaited(showAddRoutine(context, state, agent)),
         ),
       if (shown.shows(.lineage) && lineage != null && showsLineage(lineage))
         'lineage': (divided) =>

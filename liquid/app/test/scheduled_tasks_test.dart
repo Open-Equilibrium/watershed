@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/routine_dialog.dart';
+import 'package:liquid/src/rust/api/database.dart' show deviceZone;
 import 'package:liquid/src/rust/api/details.dart';
 import 'package:liquid/src/rust/api/scheduled_tasks.dart';
 import 'package:liquid/src/rust/api/session.dart';
@@ -87,6 +88,7 @@ void main() {
     if (onMini != null) {
       mini = FakeAgentHost()
         ..environment = 'mini'
+        ..taskTimeZone = 'America/New_York'
         ..scheduledTaskList = onMini
         ..taskProjectList = [_site];
       await state.addHost('mini.local', mini);
@@ -141,6 +143,45 @@ void main() {
     mac.taskNews.addError('T3 is gone.');
     await tester.pumpAndSettle();
     expect(state.scheduledTasks.hosts.first.mayMiss, isEmpty);
+  });
+
+  testWidgets('a one-time edit follows the host from winter to summer', (
+    tester,
+  ) async {
+    await show(tester, [], [
+      scheduledTaskOf(
+        'a',
+        'Morning',
+        schedule: BridgeSchedule(
+          kind: .once,
+          runAt: '2027-01-15T14:00:00Z',
+          weekdays: const [],
+        ),
+        delivery: null,
+      ),
+    ]);
+    await actOn(tester, 'Morning', 'Open');
+    final at = find.widgetWithText(TextField, '2027-01-15 09:00');
+    expectOne(at);
+    expect(
+      find.textContaining('New York'),
+      deviceZone() == 'America/New_York' ? findsNothing : findsOneWidget,
+    );
+    final controller = tester.widget<TextField>(at).controller;
+    final field = find.byWidgetPredicate(
+      (w) => w is TextField && w.controller == controller,
+    );
+    for (final time in ['2027-03-14 02:30', '2027-11-07 01:30']) {
+      await tester.enterText(field, time);
+      await tap(tester, find.text('Save'));
+      expect(mini.taskEdits, isEmpty);
+    }
+    await tester.enterText(field, '2027-07-15 09:00');
+    await tap(tester, find.text('Save'));
+    expect(
+      DateTime.parse(mini.taskEdits.single.schedule!.runAt!),
+      DateTime.utc(2027, 7, 15, 13),
+    );
   });
 
   testWidgets('editing starts from what the task holds and sends only what the '

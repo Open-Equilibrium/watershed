@@ -149,6 +149,7 @@ pub(super) async fn watch(
         let tasks = each(&list["tasks"]);
         let waiting = super::arrived::waiting(shared, every)?;
         to(ScheduledTasks {
+            time_zone: scheduled_tasks::task_zone(every),
             tasks: tasks.filter_map(scheduled_tasks::scheduled_task).collect(),
             may_miss: missing.routines(&list)?,
             outside: count_outside(shared, every, &waiting)?,

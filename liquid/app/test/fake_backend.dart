@@ -985,6 +985,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
   @override
   Stream<BridgeHostNotices> notices() => noticeNews.stream;
 
+  String? taskTimeZone;
   List<BridgeScheduledTask>? scheduledTaskList;
   final taskNews = StreamController<List<BridgeScheduledTask>>.broadcast(
     sync: true,
@@ -996,6 +997,7 @@ class FakeAgentHost({FakeSession? session, FakeGit? git})
 
   BridgeScheduledTasks _listed(List<BridgeScheduledTask> tasks) =>
       BridgeScheduledTasks(
+        timeZone: taskTimeZone,
         tasks: tasks,
         mayMiss: mayMiss,
         waiting: waiting,

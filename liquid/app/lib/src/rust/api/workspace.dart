@@ -816,6 +816,7 @@ class BridgeHeading {
 }
 
 class BridgeHit {
+  final List<int> dates;
   final BridgeFound found;
   final String id;
   final String? page;
@@ -825,6 +826,7 @@ class BridgeHit {
   final String? shownId;
 
   const BridgeHit({
+    required this.dates,
     required this.found,
     required this.id,
     this.page,
@@ -836,6 +838,7 @@ class BridgeHit {
 
   @override
   int get hashCode =>
+      dates.hashCode ^
       found.hashCode ^
       id.hashCode ^
       page.hashCode ^
@@ -849,6 +852,7 @@ class BridgeHit {
       identical(this, other) ||
       other is BridgeHit &&
           runtimeType == other.runtimeType &&
+          dates == other.dates &&
           found == other.found &&
           id == other.id &&
           page == other.page &&

@@ -125,7 +125,7 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => 1043905915;
+  int get rustContentHash => 1701232111;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
@@ -3255,6 +3255,12 @@ abstract class RustLibApi extends BaseApi {
 
   Future<bool> crateApiReplicaWorkspaceTrashKeyUnavailable({
     required String dir,
+  });
+
+  String? crateApiScheduledTasksZonedTaskTime({
+    required String zone,
+    required String value,
+    required bool toHost,
   });
 
   RustArcIncrementStrongCountFnType
@@ -26084,6 +26090,42 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         argNames: ["dir"],
       );
 
+  @override
+  String? crateApiScheduledTasksZonedTaskTime({
+    required String zone,
+    required String value,
+    required bool toHost,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(zone, serializer);
+          sse_encode_String(value, serializer);
+          sse_encode_bool(toHost, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 586,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiScheduledTasksZonedTaskTimeConstMeta,
+        argValues: [zone, value, toHost],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiScheduledTasksZonedTaskTimeConstMeta =>
+      const TaskConstMeta(
+        debugName: "zoned_task_time",
+        argNames: ["zone", "value", "toHost"],
+      );
+
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_AgentHost => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAgentHost;
@@ -30745,16 +30787,17 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeHit dco_decode_bridge_hit(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 7)
-      throw Exception('unexpected arr length: expect 7 but see ${arr.length}');
+    if (arr.length != 8)
+      throw Exception('unexpected arr length: expect 8 but see ${arr.length}');
     return BridgeHit(
-      found: dco_decode_bridge_found(arr[0]),
-      id: dco_decode_String(arr[1]),
-      page: dco_decode_opt_String(arr[2]),
-      rowPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[3]),
-      author: dco_decode_opt_box_autoadd_bridge_actor(arr[4]),
-      text: dco_decode_String(arr[5]),
-      shownId: dco_decode_opt_String(arr[6]),
+      dates: dco_decode_list_CastedPrimitive_i_64(arr[0]),
+      found: dco_decode_bridge_found(arr[1]),
+      id: dco_decode_String(arr[2]),
+      page: dco_decode_opt_String(arr[3]),
+      rowPage: dco_decode_opt_box_autoadd_bridge_row_page(arr[4]),
+      author: dco_decode_opt_box_autoadd_bridge_actor(arr[5]),
+      text: dco_decode_String(arr[6]),
+      shownId: dco_decode_opt_String(arr[7]),
     );
   }
 
@@ -33709,13 +33752,14 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   BridgeScheduledTasks dco_decode_bridge_scheduled_tasks(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     final arr = raw as List<dynamic>;
-    if (arr.length != 4)
-      throw Exception('unexpected arr length: expect 4 but see ${arr.length}');
+    if (arr.length != 5)
+      throw Exception('unexpected arr length: expect 5 but see ${arr.length}');
     return BridgeScheduledTasks(
-      tasks: dco_decode_list_bridge_scheduled_task(arr[0]),
-      mayMiss: dco_decode_list_missing_routines(arr[1]),
-      waiting: dco_decode_list_bridge_waiting_routine(arr[2]),
-      outside: dco_decode_CastedPrimitive_i_64(arr[3]),
+      timeZone: dco_decode_opt_String(arr[0]),
+      tasks: dco_decode_list_bridge_scheduled_task(arr[1]),
+      mayMiss: dco_decode_list_missing_routines(arr[2]),
+      waiting: dco_decode_list_bridge_waiting_routine(arr[3]),
+      outside: dco_decode_CastedPrimitive_i_64(arr[4]),
     );
   }
 
@@ -47164,6 +47208,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   BridgeHit sse_decode_bridge_hit(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_dates = sse_decode_list_CastedPrimitive_i_64(deserializer);
     var var_found = sse_decode_bridge_found(deserializer);
     var var_id = sse_decode_String(deserializer);
     var var_page = sse_decode_opt_String(deserializer);
@@ -47172,6 +47217,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     var var_text = sse_decode_String(deserializer);
     var var_shownId = sse_decode_opt_String(deserializer);
     return BridgeHit(
+      dates: var_dates,
       found: var_found,
       id: var_id,
       page: var_page,
@@ -50701,11 +50747,13 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    var var_timeZone = sse_decode_opt_String(deserializer);
     var var_tasks = sse_decode_list_bridge_scheduled_task(deserializer);
     var var_mayMiss = sse_decode_list_missing_routines(deserializer);
     var var_waiting = sse_decode_list_bridge_waiting_routine(deserializer);
     var var_outside = sse_decode_CastedPrimitive_i_64(deserializer);
     return BridgeScheduledTasks(
+      timeZone: var_timeZone,
       tasks: var_tasks,
       mayMiss: var_mayMiss,
       waiting: var_waiting,
@@ -67870,6 +67918,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   @protected
   void sse_encode_bridge_hit(BridgeHit self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_list_CastedPrimitive_i_64(self.dates, serializer);
     sse_encode_bridge_found(self.found, serializer);
     sse_encode_String(self.id, serializer);
     sse_encode_opt_String(self.page, serializer);
@@ -70470,6 +70519,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_opt_String(self.timeZone, serializer);
     sse_encode_list_bridge_scheduled_task(self.tasks, serializer);
     sse_encode_list_missing_routines(self.mayMiss, serializer);
     sse_encode_list_bridge_waiting_routine(self.waiting, serializer);

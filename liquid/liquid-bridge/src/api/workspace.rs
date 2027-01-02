@@ -609,6 +609,7 @@ pub enum BridgeFound {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BridgeHit {
+    pub dates: Vec<i64>,
     pub found: BridgeFound,
     pub id: String,
     pub page: Option<String>,

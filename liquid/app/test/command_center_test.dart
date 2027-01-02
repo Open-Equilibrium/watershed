@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/menu.dart' show Menu;
 import 'package:liquid/src/session/session_state.dart';
+import 'package:liquid/src/workspace/cell_values.dart';
+import 'package:liquid/src/workspace/table_cells.dart';
 import 'package:liquid/src/workspace/command_center.dart';
 import 'package:liquid/src/workspace/document_find.dart';
 import 'package:liquid/src/workspace/math_block.dart';
@@ -560,6 +562,20 @@ void _search() {
     kit.core.deferredKinds = {};
     await tester.pumpAndSettle();
   }
+
+  testWidgets('row search formats Date fields and leaves matching text alone', (
+    tester,
+  ) async {
+    const day = '2026-10-30';
+    const title = 'Meter 🧮 $day 2026\u2063-10-30';
+    await kit.show(tester, [
+      TablePart([expenseRow('r1', title, day, 'home', 96, false)]),
+    ]);
+    await open(tester);
+    await type(tester, 'meter');
+    final shown = shownDay(day, daysLocale(tester.element(bar())));
+    expectOne(inside(bar(), find.textContaining('$title, $shown')));
+  });
 
   testWidgets(
     'a Table row is found as a Row in its Table; ⏎ opens the Table on it',
