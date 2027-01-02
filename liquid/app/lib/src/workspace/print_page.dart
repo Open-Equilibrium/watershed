@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../media_type.dart';
 import '../rust/api/section.dart';
 import '../rust/api/workspace.dart';
+import 'calculation_block.dart' show calculationText;
 import 'kept_read.dart';
 import 'lookup.dart';
 import 'page_views.dart';
@@ -168,7 +169,7 @@ class PrintPage(
         if (lines.isEmpty) html.box('Empty calculation');
         for (final line in lines) {
           out.write(
-            '<p><b>${escaped(line.label)}</b>  ${escaped(line.value)}</p>',
+            '<p><b>${escaped(line.label)}</b>  ${escaped(calculationText(line, numbers))}</p>',
           );
         }
       case .media:

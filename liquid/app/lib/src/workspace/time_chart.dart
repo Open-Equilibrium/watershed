@@ -11,6 +11,7 @@ import '../rust/api/database.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
+import 'chart_painter.dart' show chartNumber;
 import 'chart_tip.dart';
 
 const _tickCount = 4;
@@ -44,9 +45,10 @@ class TimeScale(
     return start * (1 - (step - first + 1) / (values.length - first));
   }
 
-  String get end => overTime && axis.even != null
-      ? '${numbers.format(values[last])} left'
-      : numbers.format(values[last]);
+  String number(double value) => chartNumber(numbers, value);
+
+  String get end =>
+      overTime && axis.even != null ? '${said(last)} left' : said(last);
 
   String short(int step) => switch (axis.unit) {
     .month when step == 0 || days[step].month == 1 => DateFormat.yMMM(
@@ -63,7 +65,7 @@ class TimeScale(
   };
 
   String said(int step) => switch (values[step]) {
-    final value? => numbers.format(value),
+    final value? => number(value),
     null when step > last && overTime => 'not reached yet',
     null when overTime => 'not known',
     null => 'no value',
@@ -73,7 +75,7 @@ class TimeScale(
     final from = '${long(first)}: ${said(first)}';
     final until = '${long(last)}: ${said(last)}';
     final pace = switch (even(last)) {
-      final even? => '. The even pace would be ${numbers.format(even)}',
+      final even? => '. The even pace would be ${number(even)}',
       null => '',
     };
     return first == last ? '$from$pace' : '$from, to $until$pace';
@@ -260,7 +262,7 @@ class TimePlot(final TimeScale scale, final Size size, final TextStyle style) {
   )..layout();
 
   late final double left =
-      [for (final tick in ticks) text(scale.numbers.format(tick)).width]
+      [for (final tick in ticks) text(scale.number(tick)).width]
           .fold(0.0, math.max) +
       WsMetrics.space3;
 
@@ -312,7 +314,7 @@ class TimeChartPainter({
         Offset(plot.left + plot.width, y),
         Paint()..color = grid,
       );
-      final label = plot.text(_scale.numbers.format(tick));
+      final label = plot.text(_scale.number(tick));
       label.paint(
         canvas,
         Offset(

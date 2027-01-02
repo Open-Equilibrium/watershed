@@ -29,7 +29,7 @@ import 'workspace_state.dart';
 const chartHeight = 180.0;
 
 String chartSummary(BridgeChart chart, NumberFormat numbers) =>
-    '${chartKindName(chart.setup.kind)} chart: ${[for (final point in chart.points) '${point.label} ${numbers.format(point.value)}'].join('; ')}';
+    '${chartKindName(chart.setup.kind)} chart: ${[for (final point in chart.points) '${point.label} ${chartNumber(numbers, point.value)}'].join('; ')}';
 
 class const ChartBlock({super.key, required super.views, required super.view})
     extends PageBlock {
@@ -286,8 +286,7 @@ class _ChartBlockState() extends State<ChartBlock> {
   Widget build(BuildContext context) {
     final ws = context.ws;
     final chart = _chart;
-    final numbers = NumberFormat.decimalPattern(numbersLocale(context))
-      ..maximumFractionDigits = 2;
+    final numbers = NumberFormat.decimalPattern(numbersLocale(context));
     final days = daysLocale(context);
     final faint = smallStyle(ws.textFaint);
     Widget data(Widget button) => AnchoredMenu(
