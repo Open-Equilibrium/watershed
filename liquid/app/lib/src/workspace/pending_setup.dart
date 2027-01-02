@@ -58,18 +58,18 @@ class SetupQueue(var Object? seen) {
 
 class PendingSetup<T>(
   final WorkspaceState _state,
-  final String _id,
+  final String id,
   final T _accepted,
   final Object? _seen, [
   final Future<T> Function()? _read,
 ]) {
   T get value {
-    final queue = _state.setups[_id];
+    final queue = _state.setups[id];
     if (queue == null) return _accepted;
     if (!identical(queue.seen, _seen)) {
       queue.seen = _seen;
       if (queue.waiting == 0) {
-        _state.setups.remove(_id);
+        _state.setups.remove(id);
         return _accepted;
       }
     }
@@ -83,7 +83,7 @@ class PendingSetup<T>(
     final base = value;
     final next = change(base);
     if (sameContent(next, base)) return Future.value();
-    final queue = _state.setups.putIfAbsent(_id, () => SetupQueue(_seen));
+    final queue = _state.setups.putIfAbsent(id, () => SetupQueue(_seen));
     final refusals = queue.refusals;
     final saving = write(next);
     Future<void> save() async {

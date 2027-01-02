@@ -98,7 +98,7 @@ class _CalculationBlockState() extends State<CalculationBlock> {
     final (state, page, block, id) = (_state, _page, _block, line.id);
     return PendingSetup(
       state,
-      'line/$block/$id',
+      'line/$page/$block/$id',
       _setupOf(line),
       line,
       () async {
@@ -430,7 +430,7 @@ class _LineState() extends State<_Line> with Owns {
                   child: FormulaField(
                     finishing: widget.state.finishing,
                     line: (
-                      id: _line.id,
+                      id: widget.pending.id,
                       drafts: widget.state.pendingValues.drafts,
                     ),
                     input: _typing ? _takeInput : null,

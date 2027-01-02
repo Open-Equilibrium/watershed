@@ -388,6 +388,23 @@ void main() {
     expect(linesOf(0).single.formula, '45');
   }, variant: TargetPlatformVariant.only(.linux));
 
+  testWidgets('a rejected draft stays with the original Calculation', (
+    t,
+  ) async {
+    await kit.show(t, [
+      CalculationPart([setup('Rate', '7')]),
+    ]);
+    await kit.workspace.currentPage.value!.duplicateBlock(kit.views.first);
+    await t.pumpAndSettle();
+    final values = find.byKey(ValueKey('value ${linesOf(0).single.id}'));
+    await tap(t, values.first);
+    await type(t, '=1 +');
+    await key(t, .enter);
+    expect(linesOf(0).single.value, '7');
+    await tap(t, values.last);
+    expect(textIn(t, value().last).controller.text, '7');
+  });
+
   testWidgets('/calc adds a Calculation Block whose line takes a label and a '
       'value', (tester) async {
     await kit.show(tester, [const TextPart('Trip'), const TextPart('')]);
