@@ -646,6 +646,8 @@ class _WorkspacePageState() extends State<WorkspacePage> with Owns {
           }
           _comments?.attend(pressed: true);
         },
+        onPointerSignal: (_) => _views.find.cancelPlacement(),
+        onPointerPanZoomStart: (_) => _views.find.cancelPlacement(),
         onPointerUp: (_) => _comments?.attend(pressed: false),
         onPointerCancel: (_) => _comments?.attend(pressed: false),
         child: Stack(
