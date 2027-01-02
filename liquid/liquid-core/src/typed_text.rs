@@ -150,6 +150,15 @@ impl Order {
     }
 }
 
+pub fn rounded_number(number: f64, decimals: u8) -> f64 {
+    let scale = 10_f64.powi(i32::from(decimals));
+    let scaled = crate::formula::round15(number * scale);
+    if !scaled.is_finite() {
+        return number;
+    }
+    crate::formula::round15(scaled.round() / scale) + 0.0
+}
+
 impl Region {
     pub(crate) fn number_orders(&self) -> [Order; 2] {
         self.order().numbers()
@@ -219,12 +228,16 @@ impl Region {
 
     pub(crate) fn written(&self, number: f64, format: &NumberFormat) -> String {
         let percent = format.style == NumberStyle::Percent;
+        let currency = matches!(format.style, NumberStyle::Currency(_)).then_some(2);
+        let decimals = format.decimals.or(currency);
+        let number = decimals.map_or(number, |places| {
+            rounded_number(number, places + if percent { 2 } else { 0 })
+        });
         let shown = match percent {
             true => format!("{number}e2").parse().unwrap_or(number),
             false => number,
         };
-        let currency = matches!(format.style, NumberStyle::Currency(_)).then_some(2);
-        let text = match format.decimals.or(currency) {
+        let text = match decimals {
             Some(decimals) => format!("{shown:.*}", usize::from(decimals)),
             None => format!("{shown}"),
         };
@@ -277,6 +290,20 @@ impl Region {
         let mut signs = SYMBOLS.iter().map(|(sign, _)| *sign).chain(["$"]);
         let sign = signs.find(|sign| self.currency(sign).as_deref() == Some(code));
         sign.map_or_else(|| format!("{code} "), str::to_owned)
+    }
+
+    pub(crate) fn percent_input(
+        &self,
+        field: &crate::Field,
+        given: &Given,
+        order: Order,
+    ) -> Option<Given> {
+        (field.kind == crate::FieldKind::Number
+            && field.format.style == NumberStyle::Percent
+            && given.own.is_none()
+            && given.exact.is_none()
+            && self.number(given, order)?.style == NumberStyle::Plain)
+            .then(|| Given::text(format!("{}%", given.text.trim())))
     }
 
     pub(crate) fn number(&self, given: &Given, order: Order) -> Option<TypedNumber> {

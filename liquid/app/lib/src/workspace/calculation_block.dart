@@ -26,6 +26,11 @@ import 'table_view_parts.dart' show MoreMenu, touchFirst;
 import 'workspace_state.dart';
 import '../owns.dart';
 
+String calculationText(BridgeLine line, NumberFormat numbers) =>
+    line.kind == .number
+    ? fieldNumberText(null, numbers, double.parse(line.value), computed: true)
+    : line.value;
+
 const lineHeight = 30.0;
 const valueWidth = 120.0;
 
@@ -477,12 +482,10 @@ class _LineState() extends State<_Line> with Owns {
           : null,
       fontFeatures: const [.tabularFigures()],
     );
-    final value = _line.kind == .number
-        ? numberText(
-            NumberFormat.decimalPattern(numbersLocale(context)),
-            double.parse(_line.value),
-          )
-        : _line.value;
+    final value = calculationText(
+      _line,
+      NumberFormat.decimalPattern(numbersLocale(context)),
+    );
     Widget child = Text(
       empty && _hovered ? 'Value' : value,
       textAlign: .right,

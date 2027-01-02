@@ -118,7 +118,7 @@ fn summary<R: QueryRow>(rows: &[R], field: Option<&Field>, total: &Total) -> Val
             rows.iter()
                 .filter(|row| {
                     field.map_or(*total == Total::Empty, |field| {
-                        fulfils(*row, &field.id, &wanted, None)
+                        fulfils(*row, &field.id, &wanted, None, false)
                     })
                 })
                 .count() as f64

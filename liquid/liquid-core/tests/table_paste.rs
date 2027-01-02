@@ -1132,3 +1132,48 @@ fn a_copied_number_with_a_decimal_comma_is_one_option() {
         .unwrap();
     assert_eq!(s.texts(), [["", "3.46", "3,46"].map(String::from)]);
 }
+
+#[test]
+fn copied_text_rounds_half_cents_away_from_zero() {
+    let mut s = sheet(&[("Amount", FieldKind::Number)], 2);
+    let format = Mutation::SetFieldFormat {
+        block: s.table.clone(),
+        field: s.fields[1].clone(),
+        format: NumberFormat {
+            style: NumberStyle::Currency("EUR".into()),
+            ..NumberFormat::default()
+        },
+    };
+    apply(&mut s.w, format).unwrap();
+    s.set(0, 1, Cell::Number(4.50 * 0.19));
+    s.set(1, 1, Cell::Number(-1.005));
+    let copied =
+        s.w.copy_cells(&s.target(0, 1).range, None, &region())
+            .unwrap();
+    assert_eq!(
+        copied.text.unwrap().lines().collect::<Vec<_>>(),
+        ["0.86", "-1.01"]
+    );
+}
+
+#[test]
+fn percent_paste_scales_only_plain_text() {
+    let mut s = sheet(&[("Rate", FieldKind::Number)], 3);
+    let format = Mutation::SetFieldFormat {
+        block: s.table.clone(),
+        field: s.fields[1].clone(),
+        format: NumberFormat {
+            style: NumberStyle::Percent,
+            ..NumberFormat::default()
+        },
+    };
+    apply(&mut s.w, format).unwrap();
+    s.written(s.target(0, 1), "12\n12%");
+    assert_eq!(s.texts()[..2], [["", "0.12"]; 2]);
+    s.set(2, 1, Cell::Number(1.0 / 3.0));
+    let copy =
+        s.w.copy_cells(&s.target(2, 1).range, None, &region())
+            .unwrap();
+    s.paste(s.target(0, 1), copy, None);
+    assert_eq!(s.texts()[0][1], (1.0 / 3.0).to_string());
+}

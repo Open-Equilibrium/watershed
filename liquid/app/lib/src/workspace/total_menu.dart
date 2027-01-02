@@ -32,11 +32,17 @@ String totalText(
   required bool mixesCurrencies,
 }) => switch (value) {
   null || BridgeComputed(kind: .blank)
-      when mixesCurrencies && total != .empty && total != .filled =>
+      when mixesCurrencies &&
+          (total == .sum ||
+              total == .average ||
+              total == .min ||
+              total == .max) =>
     'Several currencies',
   null => '',
   BridgeComputed(kind: .number) => fieldNumberText(
-    field.format,
+    total == .count || total == .empty || total == .filled
+        ? null
+        : field.format,
     numbers,
     value.number,
     computed: true,

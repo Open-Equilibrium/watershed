@@ -964,3 +964,20 @@ fn joined_footers_exclude_formula_errors_from_empty_and_filled() {
         assert_eq!(rows.totals[0].1, liquid_core::Value::Number(0.));
     }
 }
+
+#[test]
+fn joined_formula_errors_load_only_through_the_empty_group() {
+    let mut desk = Desk::new();
+    for table in [&desk.tickets.id, &desk.requests.id] {
+        let rate = field(&mut desk.w, table, "Rate", FieldKind::Formula);
+        set_formula(&mut desk.w, table, &rate, "1/0");
+    }
+    let rate = desk.column("Rate").field.id;
+    let owner = Permission::Owner;
+    let groups = desk.groups(&owner, &all(), &rate);
+    let mut query = all();
+    query.within.push(filter(&rate, Match::Empty));
+    assert_eq!(desk.rows(&owner, &query).count, groups[0].group.count);
+    query.filters = std::mem::take(&mut query.within);
+    assert_eq!(desk.rows(&owner, &query).count, 0);
+}

@@ -40,6 +40,13 @@ impl RowQuery {
         }
     }
 
+    pub(crate) fn conditions(&self) -> impl Iterator<Item = (&Filter, bool)> {
+        self.filters
+            .iter()
+            .map(|filter| (filter, false))
+            .chain(self.within.iter().map(|filter| (filter, true)))
+    }
+
     pub(crate) fn asked(&self) -> impl Iterator<Item = &Filter> {
         self.filters.iter().chain(&self.within)
     }
@@ -244,9 +251,19 @@ pub(crate) fn fulfils(
     field: &FieldId,
     wanted: &Match,
     gone: Option<&HashSet<RowId>>,
+    within: bool,
 ) -> bool {
-    if matches!(row.computed(field), Some(crate::Value::Error(_))) {
-        return false;
+    if let Some(value) = row.computed(field) {
+        if within {
+            return match wanted {
+                Match::Empty | Match::Is(Cell::Empty) => value_cell(value).is_none(),
+                Match::Is(cell) => value_cell(value).as_ref() == Some(cell),
+                _ => false,
+            };
+        }
+        if matches!(value, crate::Value::Error(_)) {
+            return false;
+        }
     }
     let cell = row.value(field);
     if let (Some(gone), Some(Cell::Links(linked))) = (gone, cell.as_deref())
@@ -490,9 +507,9 @@ pub(crate) fn matching<R: QueryRow>(
             .any(|f| f.id == *field && (f.kind == FieldKind::Formula) == R::COMPUTED)
     };
     let filters: Vec<_> = query
-        .asked()
-        .filter(|filter| applies(&filter.field))
-        .map(|filter| (filter, gone.of(database, filter)))
+        .conditions()
+        .filter(|(filter, _)| applies(&filter.field))
+        .map(|(filter, within)| (filter, gone.of(database, filter), within))
         .collect();
     let sorts: Vec<_> = query
         .sorts
@@ -502,9 +519,9 @@ pub(crate) fn matching<R: QueryRow>(
     let mut rows: Vec<_> = rows
         .enumerate()
         .filter(|(_, row)| {
-            filters
-                .iter()
-                .all(|(filter, gone)| fulfils(row, &filter.field, &filter.matches, *gone))
+            filters.iter().all(|(filter, gone, within)| {
+                fulfils(row, &filter.field, &filter.matches, *gone, *within)
+            })
         })
         .collect();
     if !R::COMPUTED
