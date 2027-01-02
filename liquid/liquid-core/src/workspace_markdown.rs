@@ -58,10 +58,7 @@ fn file_name(title: &str) -> String {
 }
 
 #[derive(Default)]
-struct Names {
-    files: HashSet<String>,
-    folders: HashSet<String>,
-}
+struct Names(HashSet<String>);
 
 struct TableText {
     names: Vec<String>,
@@ -76,32 +73,21 @@ impl TableText {
 }
 
 impl Names {
-    fn free(base: String, taken: impl Fn(&str) -> bool) -> String {
+    fn free(&mut self, folder: &str, title: &str, page: bool) -> String {
+        let base = format!("{folder}{}", file_name(title));
         let mut path = base.clone();
         let mut count = 1;
-        while taken(&path.to_lowercase()) {
+        loop {
+            let key = icu_normalizer::ComposingNormalizer::new_nfc()
+                .normalize(&path)
+                .to_lowercase();
+            if !self.0.contains(&key) && (!page || self.0.insert(format!("{key}.md"))) {
+                self.0.insert(key);
+                return path;
+            }
             count += 1;
             path = format!("{base} {count}");
         }
-        path
-    }
-
-    fn file(&mut self, folder: &str, title: &str) -> String {
-        let path = Self::free(format!("{folder}{}", file_name(title)), |path| {
-            let file = format!("{path}.md");
-            self.files.contains(&file) || self.folders.contains(&file) || self.files.contains(path)
-        });
-        self.files.insert(format!("{}.md", path.to_lowercase()));
-        self.folders.insert(path.to_lowercase());
-        path
-    }
-
-    fn folder(&mut self, folder: &str, name: &str) -> String {
-        let path = Self::free(format!("{folder}{}", file_name(name)), |path| {
-            self.files.contains(path)
-        });
-        self.folders.insert(path.to_lowercase());
-        format!("{path}/")
     }
 }
 
@@ -698,7 +684,7 @@ impl<S: Store> Workspace<S> {
             None => self.row_page_title(page)?.ok_or(Error::NotFound)?,
         };
         let mut names = Names::default();
-        let root = names.file("", &title);
+        let root = names.free("", &title, true);
         let mut paths = vec![(page.clone(), title, root)];
         let mut scheduled = HashSet::from([page.clone()]);
         let mut expanded: HashSet<BlockId> = HashSet::new();
@@ -714,7 +700,7 @@ impl<S: Store> Workspace<S> {
             let folder = format!("{path}/");
             for child in children.get(&parent).into_iter().flatten() {
                 if scheduled.insert(child.id.clone()) {
-                    let path = names.file(&folder, &child.title);
+                    let path = names.free(&folder, &child.title, true);
                     paths.push((child.id.clone(), child.title.clone(), path));
                 }
             }
@@ -723,10 +709,10 @@ impl<S: Store> Workspace<S> {
                 if !expanded.insert(table.clone()) {
                     continue;
                 }
-                let folder = names.folder(&folder, &name);
+                let folder = format!("{}/", names.free(&folder, &name, false));
                 for (row_page, title) in self.titled_row_pages(&table)? {
                     if scheduled.insert(row_page.clone()) {
-                        let path = names.file(&folder, &title);
+                        let path = names.free(&folder, &title, true);
                         paths.push((row_page, title, path));
                     }
                 }

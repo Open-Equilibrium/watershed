@@ -658,3 +658,21 @@ fn markdown_shows_the_same_calculation_error_as_the_table() {
     assert_eq!(table[1][2], "50");
     assert_eq!(table[2][2], error.to_string());
 }
+
+#[test]
+fn equivalent_file_names_get_distinct_export_paths() {
+    let mut w = workspace();
+    let home = area(&mut w, "Private");
+    let root = import(
+        &mut w,
+        &home,
+        &[
+            ("Trip.md", ""),
+            ("Trip/a.md", "# Café\n\nOne"),
+            ("Trip/b.md", "# CAFE\u{301}\n\nTwo"),
+        ],
+    );
+    let files = w.export_markdown(&root, true).unwrap().files;
+    assert_eq!(files[1].path, "Trip/Café.md");
+    assert_eq!(files[2].path, "Trip/CAFE\u{301} 2.md");
+}
