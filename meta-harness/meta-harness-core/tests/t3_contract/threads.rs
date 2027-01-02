@@ -72,11 +72,14 @@ async fn reverting_a_turn_restores_its_files_and_deleting_a_thread_removes_its_w
         thread.set_branch("main", Some(not_utf8)).await,
         "invalid UTF-8",
     );
-    thread.set_branch("main", Some(repo)).await.unwrap();
-    assert_eq!(
-        thread.worktree().await.unwrap().as_deref(),
-        Some(repo.as_path())
-    );
+    let refs = thread.git().refs("main", 0, 50).await.unwrap();
+    let main = refs.refs.iter().find(|r| r.name == "main").unwrap();
+    assert_eq!(main.worktree.as_deref(), Some(repo.as_path()));
+    thread
+        .set_branch("main", main.worktree.as_deref())
+        .await
+        .unwrap();
+    assert_eq!(thread.worktree().await.unwrap(), None);
 
     let owned = ran_with_full_access(&project, "append one", worktree()).await;
     let listed = project.threads().await.unwrap();

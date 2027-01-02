@@ -357,7 +357,9 @@ impl Thread {
         branch: &str,
         worktree: Option<&std::path::Path>,
     ) -> Result<(), String> {
-        let worktree = worktree.map(|p| p.to_string_lossy().into_owned());
+        let worktree = worktree
+            .filter(|path| *path != std::path::Path::new(&self.root))
+            .map(|p| p.to_string_lossy().into_owned());
         let asked = {
             let mut state = self.state();
             state.metadata += 1;
