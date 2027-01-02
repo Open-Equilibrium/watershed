@@ -407,3 +407,62 @@ fn windows_requires_a_successful_task_query_even_without_a_previous_selection() 
         assert!(installation.state().unwrap().is_none());
     }
 }
+
+#[test]
+fn windows_recovery_waits_for_another_prefix_to_finish_its_query() {
+    let root = Dir::new();
+    let prefix = root.join("first");
+    let bundle = download(&root, "1.0.0", "win32-x64");
+    let launcher = install_files(&bundle, &prefix, "win32-x64", &[]).unwrap();
+    let home = root.join("data");
+    let plan = login::Plan::new(launcher.clone(), home.clone(), |_| None).unwrap();
+    let manager = login::Manager::existing_task(&root, &plan);
+    let running = std::cell::Cell::new(true);
+    let mut restarted = false;
+    std::thread::scope(|scope| {
+        let failed = install_with(
+            &download(&root, "2.0.0", "win32-x64"),
+            &prefix,
+            "win32-x64",
+            true,
+            || Ok(vec![home.clone()]),
+            |path| {
+                let (lock, mut task) = manager.locked_task_at(path)?;
+                task.as_mut().unwrap().active = running.get();
+                Ok((lock, task))
+            },
+            |program, args, _| {
+                match args[0] {
+                    "/End" => running.set(false),
+                    "service" => {
+                        let other = Installation::at(root.join("second")).launcher();
+                        let mut stopped = manager.locked_task_at(&launcher).unwrap().1.unwrap();
+                        stopped.active = false;
+                        let (pause, paused) = std::sync::mpsc::sync_channel(0);
+                        let second = login::Manager::task_scheduler(&root, move || {
+                            pause.send(()).unwrap();
+                            pause.send(()).unwrap();
+                            std::thread::sleep(Duration::from_millis(50));
+                            Ok(Some(stopped.clone()))
+                        });
+                        scope.spawn(move || assert!(second.locked_task_at(&other).is_err()));
+                        paused.recv().unwrap();
+                        let result = install_service_at(
+                            program,
+                            Some(args[3]),
+                            home.clone(),
+                            &manager,
+                            |_| unreachable!(),
+                        );
+                        paused.recv().unwrap();
+                        return Err(std::io::Error::other(result.unwrap_err()));
+                    }
+                    "/Run" => restarted = true,
+                    _ => unreachable!(),
+                }
+                Ok(true)
+            },
+        );
+        assert!(failed.is_err() && restarted, "{failed:?}");
+    });
+}

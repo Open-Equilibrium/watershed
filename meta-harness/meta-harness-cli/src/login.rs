@@ -1,5 +1,5 @@
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use meta_harness_core::TOO_SLOW;
 use meta_harness_launcher::{LAUNCH, real_place, rename_durably, write_record};
@@ -273,8 +273,16 @@ impl Manager {
         #[cfg(windows)]
         std::os::windows::fs::OpenOptionsExt::share_mode(&mut options, 3);
         let lock = options.open(&path).map_err(failed)?;
-        lock.try_lock().map_err(|e| failed(e.into()))?;
-        Ok(Some(lock))
+        let deadline = Instant::now() + Duration::from_secs(if cfg!(test) { 1 } else { 60 });
+        loop {
+            match lock.try_lock() {
+                Ok(()) => return Ok(Some(lock)),
+                Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(error) => return Err(failed(error.into())),
+            }
+        }
     }
 
     pub fn locked_task_at(&self, launcher: &Path) -> Result<TaskSnapshot, String> {

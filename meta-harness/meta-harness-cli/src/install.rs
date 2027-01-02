@@ -286,24 +286,24 @@ fn install_with(
     if previous.is_some() {
         prepared.check_task_programs()?;
     }
-    let restart = |old: &login::Task, run: &mut _| {
+    let restart = |old: &login::Task, recovering: bool, run: &mut _| {
         let (_lock, current) = query()?;
         let current = current.ok_or("The previous login task is missing.")?;
         if old.arguments != current.arguments {
             return Err("The previous login task changed.".to_owned());
+        }
+        if recovering {
+            if installation.state()? != before {
+                return Err("The previous installation changed.".to_owned());
+            }
+            installation.check_task_programs()?;
+            check_homes(prefix, &homes()?)?;
         }
         if current.active {
             Ok(())
         } else {
             restart_task(run)
         }
-    };
-    let check_previous = || {
-        if installation.state()? != before {
-            return Err("The previous installation changed.".to_owned());
-        }
-        installation.check_task_programs()?;
-        check_homes(prefix, &homes()?)
     };
     let schtasks = Path::new("schtasks");
     let ended = previous.as_ref().filter(|task| {
@@ -319,19 +319,13 @@ fn install_with(
     };
     if let Some(old) = ended
         && (installed.is_err() || !service)
+        && let Err(error) = restart(old, installed.is_err(), &mut run)
     {
-        let checked = if installed.is_err() {
-            check_previous()
-        } else {
-            Ok(())
-        };
-        if let Err(error) = checked.and_then(|()| restart(old, &mut run)) {
-            let failure = format!("Could not restart the previous task: {error}");
-            return Err(match installed {
-                Err(reason) => format!("{reason}. {failure}"),
-                Ok(_) => failure,
-            });
-        }
+        let failure = format!("Could not restart the previous task: {error}");
+        return Err(match installed {
+            Err(reason) => format!("{reason}. {failure}"),
+            Ok(_) => failure,
+        });
     }
     let (program, lock) = installed?;
     if service {
@@ -347,12 +341,7 @@ fn install_with(
             {
                 lock.discard(version);
             }
-            let recovery = ended.map(|old| {
-                held.and_then(|_lock| {
-                    check_previous()?;
-                    restart(old, &mut run)
-                })
-            });
+            let recovery = ended.map(|old| held.and_then(|_lock| restart(old, true, &mut run)));
             let reason = match started {
                 Err(error) => format!("Could not run {}: {error}", program.display()),
                 _ if staged.is_some() && installation.state()? == before => format!(
