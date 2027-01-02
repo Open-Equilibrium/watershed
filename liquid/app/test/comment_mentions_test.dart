@@ -101,6 +101,19 @@ Finder _asked(String agent) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('a comment opens the linked Block', (tester) async {
+    final kit = _Asking();
+    await kit.open(tester);
+    final state = kit.workspace;
+    final target = kit.tickets;
+    await kit.openRow(tester, 't1');
+    await openComments(tester);
+    await kit.say(tester, '[Visit report](liquid://page/${kit.page}/$target)');
+    await tap(tester, find.text('Visit report'));
+    expect(state.open.value?.page, kit.page);
+    expect(state.currentPage.value!.selected.value, kit.views.first.id);
+  });
+
   testWidgets('a quoted Page follows its title and deletion', (tester) async {
     final kit = _Asking();
     await kit.writeName(tester, 'Check ');
