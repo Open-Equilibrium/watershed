@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -69,6 +70,7 @@ class SectionBlockState()
 
   String? _block;
   Caret? _wanted;
+  Offset? _loadingClick;
   String? _view;
   late bool _loaded = widget.view == null;
   late final _views = widget.views;
@@ -383,6 +385,10 @@ class SectionBlockState()
         }
       }
       _takeCaret();
+      if (_loadingClick case final point?) {
+        _loadingClick = null;
+        editor?.placeAt(point);
+      }
     });
   }
 
@@ -1196,6 +1202,7 @@ class SectionBlockState()
   Object? _formulaOpening;
 
   void _forgetPending() {
+    _loadingClick = null;
     _formulaOpening = null;
     _valueAt = null;
   }
@@ -1295,7 +1302,20 @@ class SectionBlockState()
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    if (!_loaded) return const SizedBox(height: WsMetrics.lhProse);
+    if (!_loaded) {
+      return Listener(
+        behavior: HitTestBehavior.opaque,
+        onPointerDown: (event) {
+          if (event.buttons == kPrimaryButton) {
+            scheduleMicrotask(() => _loadingClick = event.position);
+          }
+        },
+        child: const SizedBox(
+          width: double.infinity,
+          height: WsMetrics.lhProse,
+        ),
+      );
+    }
     Widget editor = SectionEditor(
       key: _editor,
       workspace: _state,
