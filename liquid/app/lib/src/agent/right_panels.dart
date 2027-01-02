@@ -69,6 +69,7 @@ class _ThreadPanel() {
   final tabs = PanelTabs();
   final files = FilesController();
   final keptTerminals = <String>{};
+  String? _shownTerminal;
   SessionBackend? _asked;
   Future<Set<String>?>? _running;
 
@@ -285,8 +286,20 @@ class RightPanels({
         files.browse();
       default:
     }
-    if (panel.tabs.shown && identical(panel, _threads[state.thread.key])) {
-      _dock(panel.tabs.active);
+    final current = identical(panel, _threads[state.thread.key]);
+    if (panel.tabs.shown && current) _dock(panel.tabs.active);
+    final ended = panel._shownTerminal;
+    panel._shownTerminal = switch (panel.tabs.active) {
+      TerminalPanelTab(:final active) => active,
+      _ => null,
+    };
+    if (ended != null &&
+        current &&
+        focus.hasFocus &&
+        !panel.tabs.all.whereType<TerminalPanelTab>().any(
+          (tab) => tab.terminals.contains(ended),
+        )) {
+      takeFocus();
     }
     final ids = {for (final tab in panel.tabs.all) tab.id};
     if (!picked.value.every(ids.contains)) picked.value = const {};
@@ -660,9 +673,7 @@ class RightPanels({
     }
     if (!_threads.containsValue(panel)) return false;
     _dropTerminal(panel, id);
-    if (!identical(panel, _panel)) return false;
-    if (focus.hasFocus) takeFocus();
-    return true;
+    return identical(panel, _panel);
   }
 
   void runCommand(String command) {
