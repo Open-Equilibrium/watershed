@@ -317,12 +317,14 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
           embed,
           url,
           main: said['main'] == true,
-          pressed: said['pressed'] == true,
+          pressed: said['pressed'] == true || said['reload'] == true,
         );
         return may && embed.id == id;
       case 'at':
         embed._tell(() {
-          if (embed.at != url) embed.note = embed.elsewhere = null;
+          if (embed.at != url || said['committed'] == true) {
+            embed.note = embed.elsewhere = null;
+          }
           embed
             ..at = url
             ..back = said['back'] == true;
@@ -350,7 +352,11 @@ class WebEmbeds(final WorkspaceState _state) extends ChangeNotifier {
         final stopped = webStopped(why);
         stopped != null || embed.at == null
             ? await embeds.end(embed, stopped ?? '$why')
-            : embed._tell(() => embed.note = '$why');
+            : embed._tell(() {
+                embed
+                  ..note = '$why'
+                  ..elsewhere = null;
+              });
       case 'left':
         embeds.fill(embed, full: false);
       case 'entered':

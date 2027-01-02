@@ -61,6 +61,8 @@ static void tell(const Event& e, Answer answer) {
   auto event = e.what + " " + e.url + e.file + e.why;
   g_print("%ld %s%s\n", e.id, e.main ? "main " : "", event.c_str());
   events.push_back(event);
+  if (e.reload) events.push_back("reload " + e.url);
+  if (e.committed) events.push_back("commit " + e.url);
   if (!answer) return;
   if (e.id == 1) g_assert(e.main == (e.url != base + "frame" && e.url != base + "blocked"));
   if (e.url == base + "late")
@@ -204,6 +206,10 @@ int main(int argc, char** argv) {
   }
   if (test == "windows") {
     auto page = open(web, 4, store, "cleared");
+    events.clear();
+    webkit_web_view_reload(page);
+    WAIT(saw("reload " + base + "cleared") && saw("commit " + base + "cleared") &&
+         !webkit_web_view_is_loading(page));
     script(page,
            "let file=document.createElement('input'); file.type='file'; document.body.append(file); "
            "file.click();0");

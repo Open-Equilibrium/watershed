@@ -307,7 +307,9 @@ final class WebEmbed: WKWebView {
       if url.host != nil { popup.title = name }
       popup.subtitle = title ?? ""
     } else {
-      owner?.tell("at", self, ["url": url.absoluteString, "back": canGoBack])
+      owner?.tell("at", self, [
+        "url": url.absoluteString, "back": canGoBack, "committed": committed != nil,
+      ])
     }
   }
 

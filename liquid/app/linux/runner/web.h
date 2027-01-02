@@ -13,7 +13,7 @@ using Done = std::function<void(const char*)>;
 struct Event {
   int64_t id;
   std::string what, url = "", why = "", file = "";
-  bool main = false, pressed = false, back = false;
+  bool main = false, pressed = false, back = false, committed = false, reload = false;
 };
 
 using Tell = std::function<void(const Event&, Answer)>;

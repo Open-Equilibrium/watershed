@@ -86,10 +86,14 @@ struct Areas {
     if (!e.file.empty()) fl_value_set_string_take(map, "file", fl_value_new_string(e.file.c_str()));
     if (!e.why.empty()) fl_value_set_string_take(map, "why", fl_value_new_string(e.why.c_str()));
     if (e.what == "may") {
+      fl_value_set_string_take(map, "reload", fl_value_new_bool(e.reload));
       fl_value_set_string_take(map, "main", fl_value_new_bool(e.main));
       fl_value_set_string_take(map, "pressed", fl_value_new_bool(e.pressed));
     }
-    if (e.what == "at") fl_value_set_string_take(map, "back", fl_value_new_bool(e.back));
+    if (e.what == "at") {
+      fl_value_set_string_take(map, "back", fl_value_new_bool(e.back));
+      fl_value_set_string_take(map, "committed", fl_value_new_bool(e.committed));
+    }
     GAsyncReadyCallback reply = [](GObject* object, GAsyncResult* result, gpointer data) {
       std::unique_ptr<Answer> answer(static_cast<Answer*>(data));
       g_autoptr(FlMethodResponse) response =

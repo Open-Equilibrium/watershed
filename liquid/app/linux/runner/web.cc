@@ -107,7 +107,7 @@ struct Page {
     webkit_policy_decision_ignore(decision);
     if (*alive && window && (shown.empty() || shown == "about:blank")) end();
   }
-  void at(const char* uri);
+  void at(const char* uri, bool committed = false);
   void moved();
   void out(const char* url, const char* file = "") {
     if (url && *file && (g_str_has_prefix(url, "blob:") || g_str_has_prefix(url, "data:")))
@@ -152,10 +152,11 @@ void Page::moved() {
   if (uri && !shown.empty() && host_of(uri) == host_of(shown.c_str())) at(uri);
 }
 
-void Page::at(const char* uri) {
+void Page::at(const char* uri, bool committed) {
   shown = uri;
   if (!window) {
     Event e{id, "at", shown};
+    e.committed = committed;
     e.back = webkit_web_view_can_go_back(view);
     return web.tell(e, {});
   }
@@ -200,6 +201,8 @@ gboolean Page::decide(WebKitWebView*, WebKitPolicyDecision* decision, WebKitPoli
       Event e{page->id, "may", url};
       e.main = !page->window && page->fresh;
       e.pressed = pressed;
+      e.reload = !page->window && page->shown == url &&
+                 webkit_navigation_action_get_navigation_type(action) == WEBKIT_NAVIGATION_TYPE_RELOAD;
       g_object_ref(decision);
       page->web.tell(e, [decision, page, live = page->live](bool yes) {
         if (!*live)
@@ -265,7 +268,7 @@ Page::Page(Web& web, int64_t id, WebKitWebView* view, Page* opener)
   g_signal_connect(view, "load-changed", G_CALLBACK(+[](WebKitWebView* v, WebKitLoadEvent e, Page* p) {
                      if (e == WEBKIT_LOAD_COMMITTED) {
                        p->fresh = false;
-                       if (!p->sealed()) p->at(webkit_web_view_get_uri(v));
+                       if (!p->sealed()) p->at(webkit_web_view_get_uri(v), true);
                      } else if (p->sealed() && e == WEBKIT_LOAD_FINISHED) {
                        p->web.tell({p->id, "loaded"}, {});
                      }

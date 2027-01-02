@@ -304,6 +304,22 @@ void main() {
     expect(calls('load', 'url'), [url, url, url]);
   });
 
+  testWidgets('a reload reports failed lookup and clears it on commit', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Sales')]);
+    const url = 'https://gone.example/';
+    final id = await open(tester, url);
+    await say(tester, 'at', id, {'url': url});
+    expect(await say(tester, 'may', id, {'url': url, 'reload': true}), false);
+    expect(embed().note, contains('gone.example'));
+    await say(tester, 'at', id, {'url': url});
+    expect(embed().note, isNotNull);
+    await say(tester, 'at', id, {'url': url, 'committed': true});
+    expect(embed().note, isNull);
+    expect(embed().elsewhere, isNull);
+  });
+
   testWidgets('only encrypted websites of the internet are loaded', (
     tester,
   ) async {
