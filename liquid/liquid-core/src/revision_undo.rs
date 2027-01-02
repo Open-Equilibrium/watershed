@@ -1884,12 +1884,6 @@ impl<S: Store> Workspace<S> {
                 return Ok(None);
             }
             match self.revert_actions(actor, &group, *kind, &mut past) {
-                Err(error) if group.iter().any(|a| run_of(a).is_some()) => {
-                    return Err(match error {
-                        Error::NoChange => Error::Conflict,
-                        other => other,
-                    });
-                }
                 Err(error) => self.pass(error, &group, &mut past)?,
                 Ok(mut applied) => {
                     applied.left.notices.extend(past.stood);
@@ -1988,9 +1982,6 @@ impl<S: Store> Workspace<S> {
                 };
             let counts = undoes
                 && match self.kept(&action) {
-                    Ok(false) if group.is_empty() && run_of(&action).is_some() => {
-                        return Err(Error::Purged);
-                    }
                     Err(_) if !group.is_empty() => false,
                     kept => kept?,
                 };
