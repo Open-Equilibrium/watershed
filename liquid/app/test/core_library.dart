@@ -39,7 +39,7 @@ external int _arrived();
 )
 external void _free(Pointer<Uint8> parcel);
 
-@Native<Size Function(Int64, Pointer<Uint8>, Size, Pointer<Uint8>)>(
+@Native<Size Function(Int64, Pointer<Uint8>, Size, Pointer<Uint8>, Bool)>(
   symbol: 'liquid_test_open',
   assetId: _asset,
   isLeaf: true,
@@ -49,6 +49,7 @@ external int _open(
   Pointer<Uint8> folder,
   int length,
   Pointer<Uint8> key,
+  bool create,
 );
 
 @Native<Void Function(Pointer<Uint8>, Size, Pointer<Uint8>, Bool)>(
@@ -155,19 +156,32 @@ class CoreLibrary._() {
     _savedByAnother(path.address, path.length, keychain.address, newer);
   }
 
-  void deleteOlder(String folder) =>
-      _askOn(_newPort(), {'delete': folder, 'key': keychain});
+  BridgeCleanup? deleteOlder(String folder, [BridgeCleanup? removed]) {
+    final reply = _askOn(_newPort(), {
+      'delete': folder,
+      'key': keychain,
+      'removed': removed?.workspace,
+      'store': removed?.store,
+    });
+    if (reply == null) return null;
+    final [workspace, store] = reply as List;
+    return BridgeCleanup(
+      workspace: workspace as String,
+      store: store as String?,
+    );
+  }
 
   LiquidWorkspace open(
     String folder,
     Uint8List key, {
+    bool create = true,
     CoreCalls? calls,
     Map<String, Object?>? model,
   }) {
     final port = _newPort();
     if (model != null) _askOn(port, {'model': model});
     final path = utf8.encode(folder);
-    final opened = _open(port, path.address, path.length, key.address);
+    final opened = _open(port, path.address, path.length, key.address, create);
     if (opened == 0) throw _api.unopened(_receive(port)!);
     final workspace = LiquidWorkspaceImpl.frbInternalSseDecode(
       .from(opened),
@@ -407,17 +421,19 @@ class _Api(
   Future<LiquidWorkspace> crateApiReplicaLiquidWorkspaceOpen({
     required String dir,
     required int weekBegins,
+    required bool create,
   }) => Future.sync(() {
-    final workspace = _core.open(dir, _core.keychain);
+    final workspace = _core.open(dir, _core.keychain, create: create);
     _core.ask(workspace, {'week': weekBegins});
     _core.weeksBegun.add(weekBegins);
     return workspace;
   });
 
   @override
-  Future<void> crateApiReplicaLiquidWorkspaceDeleteOlder({
+  Future<BridgeCleanup?> crateApiReplicaLiquidWorkspaceDeleteOlder({
     required String dir,
-  }) async => _core.deleteOlder(dir);
+    BridgeCleanup? removed,
+  }) async => _core.deleteOlder(dir, removed);
 
   @override
   Stream<BridgeChange> crateApiReplicaLiquidWorkspaceSubscribe({

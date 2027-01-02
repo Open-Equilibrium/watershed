@@ -38,6 +38,7 @@ struct Web {
   guint32 noted = 0;
   bool takePress(int64_t id);
   void loadHtml(int64_t id, const char* html);
+  void remove(const std::string& store, Done done);
   void clear(const std::string& store, Done done);
   void close(int64_t id);
   std::map<int64_t, WebKitWebView*> pages;

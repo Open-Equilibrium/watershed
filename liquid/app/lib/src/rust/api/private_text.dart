@@ -13,8 +13,13 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 abstract class LiquidPrivateText implements RustOpaqueInterface {
   Future<List<String>> names();
 
-  static Future<LiquidPrivateText> open({required String dir}) =>
-      RustLib.instance.api.crateApiPrivateTextLiquidPrivateTextOpen(dir: dir);
+  static Future<LiquidPrivateText?> open({
+    required String dir,
+    required bool startEmpty,
+  }) => RustLib.instance.api.crateApiPrivateTextLiquidPrivateTextOpen(
+    dir: dir,
+    startEmpty: startEmpty,
+  );
 
   Future<BridgePrivateText> read({required String name});
 

@@ -128,7 +128,7 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
   auto args = fl_method_call_get_args(call);
   auto key = fl_value_lookup_string(args, "id");
   int64_t id = key ? fl_value_get_int(key) : 0;
-  if (method == "open" || method == "clear" || method == "openSealed") {
+  if (method == "open" || method == "clear" || method == "remove" || method == "openSealed") {
     g_object_ref(call);
     Done done = [call, method](const char* error) {
       if (error)
@@ -142,6 +142,7 @@ void called(FlMethodChannel*, FlMethodCall* call, gpointer data) {
                          fl_value_get_bool(fl_value_lookup_string(args, "scripts")),
                          fl_value_get_string(fl_value_lookup_string(args, "channel")), done);
     auto store = fl_value_get_string(fl_value_lookup_string(args, "store"));
+    if (method == "remove") return web->remove(store, done);
     return method == "open" ? web->open(id, store, done) : web->clear(store, done);
   }
   if (method == "close") {

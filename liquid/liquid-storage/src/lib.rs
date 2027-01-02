@@ -205,6 +205,10 @@ impl Sqlite {
     }
 
     pub fn open(path: &Path, key: &[u8; 32]) -> Result<Self, Error> {
+        Self::open_at(path, key, true)
+    }
+
+    pub fn open_at(path: &Path, key: &[u8; 32], create: bool) -> Result<Self, Error> {
         let beside = |suffix: &str| {
             let mut name = path.as_os_str().to_owned();
             name.push(suffix);
@@ -212,7 +216,9 @@ impl Sqlite {
         };
         let had_a_log = beside("-wal").exists();
         let room = beside("-room");
-        let mut connection = Connection::open(path).map_err(failed)?;
+        let mut flags = OpenFlags::default();
+        flags.set(OpenFlags::SQLITE_OPEN_CREATE, create);
+        let mut connection = Connection::open_with_flags(path, flags).map_err(failed)?;
         keep_log(&connection, had_a_log)?;
         keyed(&connection, key)?;
         let db = &connection;
@@ -220,6 +226,7 @@ impl Sqlite {
             .map_err(failed)?;
         let version: i64 = scalar(db, "PRAGMA user_version", []).map_err(open_error)?;
         match version {
+            0 if !create => return Err(Error::NotFound),
             0 | VERSION => {}
             1..VERSION => return Err(Error::Unopened(Unopened::Older)),
             _ => return Err(Error::Unopened(Unopened::Newer { version })),

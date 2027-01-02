@@ -8,7 +8,7 @@ use liquid_core::{AppRuntime, Document, Error, MemoryStore, PersonId, Unopened, 
 use liquid_storage::Sqlite;
 use plain_files::Link;
 
-use crate::api::replica::{BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
+use crate::api::replica::{BridgeCleanup, BridgeUnopened, BridgeUnopenedWhy, LiquidWorkspace};
 use crate::keys::{
     DATABASE_FILE, DELETING_FILE, KEY_NAME_FILE, KEY_STORE, Keys, end_creation, forget_key,
     held_key, random_hex, read_key_name, read_name, replica_key, write_whole,
@@ -21,12 +21,14 @@ use crate::state::Inner;
 
 #[path = "opening_trash.rs"]
 mod trash;
+#[path = "opening_web.rs"]
+mod web;
 
 const LOCK_PATIENCE: Duration = Duration::from_millis(500);
 const CHOSEN: &str = ".chosen-";
 const LOCK_FILE: &str = "replica.lock";
 
-pub(crate) struct SessionLock(File);
+pub(crate) struct SessionLock(File, PathBuf);
 
 impl SessionLock {
     pub(crate) fn take(path: &Path) -> Result<Option<Self>, String> {
@@ -34,7 +36,7 @@ impl SessionLock {
         let since = Instant::now();
         loop {
             match lock.try_lock() {
-                Ok(()) => return Ok(Some(Self(lock))),
+                Ok(()) => return Ok(Some(Self(lock, path.to_owned()))),
                 Err(TryLockError::WouldBlock) if since.elapsed() < LOCK_PATIENCE => {
                     std::thread::sleep(Duration::from_millis(10));
                 }
@@ -59,8 +61,40 @@ fn open_lock(path: &Path) -> Result<File, String> {
         .ok_or_else(|| format!("the lock {} is no plain file", path.display()))
 }
 
+pub(crate) fn require_database(dir: &Path) -> Result<(), BridgeUnopened> {
+    let path = dir.join(DATABASE_FILE);
+    if !has_data(&path) && !is_half_deleted(dir)? {
+        return Err(BridgeUnopened {
+            why: BridgeUnopenedWhy::Missing,
+            text: path.display().to_string(),
+            untouched: false,
+        });
+    }
+    Ok(())
+}
+
+pub(crate) fn local_id(dir: &Path) -> Result<String, String> {
+    let name = match read_key_name(dir)? {
+        Some(name) => name,
+        None => read_name(&dir.join(DELETING_FILE))?.ok_or("Missing Workspace key name")?,
+    };
+    let folder = std::fs::metadata(dir).map_err(|error| error.to_string())?;
+    #[cfg(unix)]
+    let identity = std::os::unix::fs::MetadataExt::ino(&folder);
+    #[cfg(not(unix))]
+    let identity = folder
+        .created()
+        .and_then(|at| {
+            at.duration_since(std::time::UNIX_EPOCH)
+                .map_err(std::io::Error::other)
+        })
+        .map_err(|error| error.to_string())?
+        .as_nanos();
+    Ok(format!("{name}-{identity}"))
+}
+
 fn has_data(path: &Path) -> bool {
-    std::fs::metadata(path).is_ok_and(|metadata| metadata.len() > 0)
+    std::fs::metadata(path).is_ok_and(|metadata| metadata.is_file() && metadata.len() > 0)
 }
 
 fn sidecar(path: &Path, suffix: &str) -> PathBuf {
@@ -262,6 +296,13 @@ impl From<Error> for BridgeUnopened {
 
 impl BridgeUnopened {
     pub(crate) fn at(dir: &Path, error: Error) -> Self {
+        if matches!(error, Error::NotFound) || !has_data(&dir.join(DATABASE_FILE)) {
+            return Self {
+                why: BridgeUnopenedWhy::Missing,
+                text: dir.join(DATABASE_FILE).display().to_string(),
+                untouched: false,
+            };
+        }
         let mut refused = Self::from(error);
         if refused.why == BridgeUnopenedWhy::Older {
             refused.text = format!("{}\n{}", refused.text, dir.display());
@@ -288,13 +329,20 @@ impl LiquidWorkspace {
         adopted
     }
 
-    pub(crate) fn delete_older_with(dir: &Path, keys: &dyn Keys) -> Result<(), String> {
+    pub(crate) fn delete_older_with(
+        dir: &Path,
+        keys: &dyn Keys,
+        removed: Option<&BridgeCleanup>,
+    ) -> Result<Option<BridgeCleanup>, String> {
         check_own(dir, std::fs::Metadata::is_dir)?;
         let place = dir.join(LOCK_FILE);
         let lock = SessionLock::take(&place)?.ok_or_else(|| Unopened::Held.to_string())?;
         let own = || check_same(&lock.0, &place);
         let name = read_key_name(dir)?;
         if !is_half_deleted(dir)? {
+            if removed.is_some() {
+                return Err("The Workspace changed".into());
+            }
             let path = dir.join(DATABASE_FILE);
             check_own(&path, |file| file.is_file() && file.len() > 0)?;
             check_own(&dir.join(KEY_NAME_FILE), std::fs::Metadata::is_file)?;
@@ -302,7 +350,7 @@ impl LiquidWorkspace {
             let name = name.as_deref().ok_or_else(no_key)?;
             let key = keys.read(name)?.ok_or_else(no_key)?;
             let file = File::open(&path).map_err(|error| error.to_string())?;
-            match Sqlite::open(&path, &key) {
+            match Sqlite::open_at(&path, &key, false) {
                 Err(Error::Unopened(Unopened::Older)) => {}
                 Err(error) => return Err(message(error)),
                 Ok(_) => return Err("this version of Liquid can open it".into()),
@@ -316,18 +364,31 @@ impl LiquidWorkspace {
                 .map_err(|error| format!("{}: {error}", path.display()))?;
         }
         own()?;
+        if let Some(pending) = web::cleanup(dir, removed)? {
+            return Ok(Some(pending));
+        }
         if let Some(name) = name {
             forget_key(dir, &name, keys)?;
         }
-        empty_folder(dir, own)
+        empty_folder(dir, own)?;
+        Ok(None)
     }
 
+    #[cfg(test)]
     pub(crate) fn open_with(
         dir: &Path,
         keys: &dyn Keys,
     ) -> Result<LiquidWorkspace, BridgeUnopened> {
+        Self::open_local(dir, keys, true)
+    }
+
+    pub(crate) fn open_local(
+        dir: &Path,
+        keys: &dyn Keys,
+        create: bool,
+    ) -> Result<LiquidWorkspace, BridgeUnopened> {
         let file = dir.join(DATABASE_FILE);
-        Self::open_at(dir, keys, installed_app_runtime).map_err(|unopened| BridgeUnopened {
+        Self::open_at(dir, keys, create, installed_app_runtime).map_err(|unopened| BridgeUnopened {
             untouched: unopened.untouched && has_data(&file),
             text: match unopened.why {
                 BridgeUnopenedWhy::WrongKey => file.display().to_string(),
@@ -340,17 +401,26 @@ impl LiquidWorkspace {
     pub(crate) fn open_at(
         dir: &Path,
         keys: &dyn Keys,
+        create: bool,
         runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
     ) -> Result<LiquidWorkspace, BridgeUnopened> {
-        trash::prepare(dir)?;
+        if !create {
+            require_database(dir)?;
+        }
+        trash::prepare(dir, create)?;
         let lock =
             SessionLock::take(&dir.join(LOCK_FILE))?.ok_or(Error::Unopened(Unopened::Held))?;
         check_same(&lock.0, &dir.join(LOCK_FILE))?;
         refuse_half_deleted(dir)?;
         sweep_staging(dir, None);
         let path = dir.join(DATABASE_FILE);
-        let key = replica_key(dir, keys, has_data(&path))?;
-        let opened = Self::open_replica(|| Sqlite::open(&path, &key), lock, runtime);
+        let key = replica_key(dir, keys, !create || has_data(&path))?;
+        let opened = Self::open_replica(
+            || Sqlite::open_at(&path, &key, create),
+            (lock, local_id(dir)?),
+            create,
+            runtime,
+        );
         if matches!(opened, Ok(_) | Err(Error::Unopened(Unopened::WrongKey))) {
             end_creation(dir).map_err(Error::Storage)?;
         }
@@ -359,20 +429,22 @@ impl LiquidWorkspace {
 
     pub(crate) fn open_replica(
         store: impl Fn() -> Result<Sqlite, Error>,
-        lock: SessionLock,
+        (lock, id): (SessionLock, String),
+        create: bool,
         runtime: impl Fn() -> Result<AppRuntime, Error> + Send + Sync + 'static,
     ) -> Result<LiquidWorkspace, Error> {
         let disk = || store().map(Box::new).map(Replica::Disk);
-        let opened = match disk().and_then(Workspace::open) {
-            Err(Error::NotFound) => {
+        let (mut workspace, created) = match disk().and_then(Workspace::open) {
+            Err(Error::NotFound) if create => {
                 let owner = PersonId::new(random_hex().map_err(Error::Storage)?);
-                disk().and_then(|disk| Workspace::create(owner, disk))
+                (Workspace::create(owner, disk()?)?, true)
             }
-            opened => opened,
+            opened => (opened?, false),
         };
-        let mut workspace = opened?;
+        check_same(&lock.0, &lock.1).map_err(Error::Storage)?;
         workspace.set_app_runtime_source(runtime);
-        let opened = Self::around(Inner::new(workspace, Some(lock)), false);
+        let mut opened = Self::around(Inner::new(workspace, Some((lock, id))), false);
+        opened.created = created;
         let _ = crate::tidy::start(&opened.inner);
         let _ = crate::typing::start(&opened.inner);
         Ok(opened)
@@ -400,6 +472,7 @@ impl LiquidWorkspace {
     pub(crate) fn shared(inner: Arc<Mutex<Inner>>, life: Life) -> Self {
         Self {
             inner,
+            created: false,
             read_only: false,
             channel: None,
             channel_notice: None,

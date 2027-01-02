@@ -460,10 +460,7 @@ void main() {
     expect(embed().note, contains('three web pages run at a time'));
     final [store] = {...calls('open', 'store')}.toList();
     expect(store, startsWith('6C697175-6964-7765-'));
-    expect(
-      kit.core.now((bridge) => bridge.remembered(key: 'web store')),
-      store,
-    );
+    expect(kit.core.now((bridge) => bridge.webStore()), store);
     final clearing = web.clearCookies(embed());
     expect(embed(1).note, null);
     await clearing;

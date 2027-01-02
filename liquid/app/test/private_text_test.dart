@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,7 +6,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/session/private_text.dart';
 import 'package:liquid/src/session/prompt_stash.dart';
-import 'package:liquid/src/session/session_state.dart' show ThreadKey;
+import 'package:liquid/src/session/session_state.dart'
+    show SessionState, ThreadKey, quitWait;
 
 import 'fake_private_text.dart';
 import 'focus_kit.dart';
@@ -44,6 +46,105 @@ StashedPrompt _prompt(String prompt, int stashedMs) => StashedPrompt(
 );
 
 void main() {
+  test('saving waits for the retry that stores the draft', () async {
+    final store = FakePrivateText();
+    final arriving = Completer<void>();
+    var locked = true;
+    final texts = PrivateText(() async {
+      if (locked) throw 'locked';
+      await arriving.future;
+      return store;
+    });
+    final messages = <Map<String, Object?>>[];
+    texts.drafts.follow(() => messages, (_) {});
+    await texts.load();
+    locked = false;
+    messages.add({'text': 'unsent'});
+    texts.drafts.changed();
+    final saved = texts.drafts.saved;
+    final writing = store.gates['write'] = Completer<void>();
+    arriving.complete();
+    await pumpEventQueue();
+    messages.add({'text': 'latest'});
+    texts.drafts.changed();
+    writing.complete();
+    await saved;
+    expect(jsonDecode(utf8.decode(store.files['composer-drafts']!)), {
+      'drafts': messages,
+    });
+  });
+
+  testWidgets('a refused draft keeps closing pending until the person leaves', (
+    tester,
+  ) async {
+    final store = FakePrivateText()..failures['write'] = 'full';
+    final texts = PrivateText(() async => store);
+    final state = SessionState(null, privateText: texts);
+    await texts.load();
+    final messages = [
+      {'text': 'unsent'},
+    ];
+    texts.drafts.follow(() => messages, (_) {});
+    var saved = false;
+    final pending = state.finish().then((_) => saved = true);
+    await tester.pump(quitWait);
+    var left = false;
+    expect(saved, isFalse);
+    expect(state.mayLeaveDrafts(() => left = true, 'Leave'), isFalse);
+    state.notice.value!.open!();
+    await pending;
+    expect(left, isTrue);
+    expect(saved, isTrue);
+  });
+
+  for (final failure in ['write', 'sync']) {
+    test(
+      'edit back to previous draft after failed $failure survives close',
+      () async {
+        final store = FakePrivateText();
+        final texts = PrivateText(() async => store);
+        final messages = <Map<String, Object?>>[
+          {'text': 'keep'},
+        ];
+        texts.drafts.follow(() => messages, (_) {});
+        await texts.load();
+        await texts.drafts.saved;
+        store.failures[failure] = 'temporary';
+        messages[0] = {'text': 'intermediate'};
+        texts.drafts.changed();
+        await pumpEventQueue();
+        expect(texts.drafts.unsaved, isTrue);
+        store.failures.clear();
+        messages[0] = {'text': 'keep'};
+        texts.drafts.changed();
+        await texts.drafts.saved;
+        expect(texts.drafts.unsaved, isFalse);
+        expect(jsonDecode(utf8.decode(store.files['composer-drafts']!)), {
+          'drafts': messages,
+        });
+      },
+    );
+  }
+
+  test('the newest panel survives an automatic retry', () async {
+    final store = FakePrivateText();
+    const key = (environment: 'env', thread: 'thread');
+    final before = PrivateText(() async => store);
+    await before.load();
+    before.panels.keep(key, {'path': 'old'});
+    await pumpEventQueue();
+    var locked = true;
+    final texts = PrivateText(() async {
+      if (locked) throw 'locked';
+      return store;
+    });
+    await texts.load();
+    locked = false;
+    texts.panels.keep(key, {'path': 'new'});
+    await pumpEventQueue();
+    expect(texts.panels.of(key)?['path'], 'new');
+    expect((await _open(store)).texts.panels.of(key)?['path'], 'new');
+  });
   test(
     'stashed prompts with their files, last searches and unsent comments '
     'come back after a restart, and what is removed leaves the disk',
@@ -157,6 +258,50 @@ void main() {
     expect(texts.stash.value.single.prompt, 'First');
     expect(store.files.keys, containsAll([_comments, _searches]));
   });
+
+  test('only choosing to start empty requests a new key', () async {
+    final store = FakePrivateText();
+    var starts = 0;
+    final texts = PrivateText(
+      () async => null,
+      startEmpty: () async {
+        starts++;
+        return store;
+      },
+    );
+    final session = SessionState(null, privateText: texts);
+    await texts.load();
+    final action = session.notice.value!.open!;
+    texts.searches.remember('waiting');
+    await pumpEventQueue();
+    expect(starts, 0);
+    action();
+    await pumpEventQueue();
+    expect(starts, 1);
+    expect((await _open(store)).texts.searches.value, ['waiting']);
+  });
+
+  test(
+    'a new search retries the key store and merges saved searches',
+    () async {
+      final store = FakePrivateText();
+      final (texts: before, notices: _) = await _open(store);
+      before.searches.remember('kept');
+      await pumpEventQueue();
+      Object? locked = 'locked';
+      final (:texts, notices: _) = await _open(store, locked: () => locked);
+      texts.searches.remember('offline');
+      await pumpEventQueue();
+      locked = null;
+      texts.searches.remember('again');
+      await pumpEventQueue();
+      expect((await _open(store)).texts.searches.value, [
+        'again',
+        'offline',
+        'kept',
+      ]);
+    },
+  );
 
   test('a text that is not Liquid’s own is kept aside with one notice and the '
       'others open', () async {

@@ -67,11 +67,14 @@ pub(crate) struct Inner {
     pub(crate) typing: Option<Waker>,
     pub(crate) closing: bool,
     pub(crate) life: Life,
-    pub(crate) lock: Option<SessionLock>,
+    pub(crate) session: Option<(SessionLock, String)>,
 }
 
 impl Inner {
-    pub(crate) fn new(workspace: Workspace<Replica>, lock: Option<SessionLock>) -> Self {
+    pub(crate) fn new(
+        workspace: Workspace<Replica>,
+        session: Option<(SessionLock, String)>,
+    ) -> Self {
         Self {
             workspace,
             changing: Weak::new(),
@@ -87,7 +90,7 @@ impl Inner {
             typing: None,
             closing: false,
             life: Life::new(),
-            lock,
+            session,
         }
     }
 
@@ -562,6 +565,6 @@ impl Drop for LiquidWorkspace {
         let mut inner = locked(&self.inner);
         let _ = inner.finish_typing();
         drop(inner.workspace.replace_store(Replica::Closed));
-        inner.lock = None;
+        inner.session = None;
     }
 }

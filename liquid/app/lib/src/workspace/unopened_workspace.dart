@@ -164,6 +164,7 @@ class const UnopenedWorkspace({
       text:
           'Its files on this device are deleted, and so is its key in the '
           '$keyStoreName, unless another Workspace may still need the key. '
+          'Website sign-ins may remain if ownership is unclear. '
           'A copy kept elsewhere may never open again. This cannot be undone.',
     );
     if (confirmed) onDelete();

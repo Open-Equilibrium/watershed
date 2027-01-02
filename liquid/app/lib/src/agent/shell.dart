@@ -300,7 +300,10 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       if (!(await widget.workspace?.mayClose(_quit) ?? true)) return .cancel;
       final names = widget.state?.finish();
       if (await _editsUnsaved()) return .cancel;
-      await names;
+      await names?.timeout(quitWait, onTimeout: () {});
+      if (!(widget.state?.mayLeaveDrafts(_quit, leaveUnsavedLabel) ?? true)) {
+        return .cancel;
+      }
       await widget.state?.dispose(finished: true);
       await widget.workspace?.drain();
       await widget.workspace?.dispose();
