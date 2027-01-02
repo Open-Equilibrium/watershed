@@ -135,6 +135,29 @@ fn invoices() -> (Desk, BlockId) {
 }
 
 #[test]
+fn a_misfit_preserves_an_explicitly_mapped_text_field() {
+    let (mut desk, table) = invoices();
+    field(&mut desk.w, &table, "Amount (text)", FieldKind::Text);
+    desk.aim(
+        &table,
+        "No.,Amount (text),Amount\nINV-201,verified,unknown\nINV-202,checked,27\n",
+    );
+    desk.import();
+    assert_eq!(
+        &desk.texts(&table, "Amount (text)")[..2],
+        ["verified", "checked"]
+    );
+    assert_eq!(
+        desk.column_of(&table, "Amount")[1],
+        Some(Cell::Number(27.0))
+    );
+    let fields = desk.fields(&table);
+    assert!(fields.iter().any(|(name, kind)| {
+        *kind == FieldKind::Text && desk.texts(&table, name)[0] == "unknown"
+    }));
+}
+
+#[test]
 fn imported_amounts_group_thousands_without_changing_the_decimal_comma() {
     let mut desk = desk(&[(
         "Sales.csv",

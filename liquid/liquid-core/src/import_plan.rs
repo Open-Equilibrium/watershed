@@ -169,8 +169,14 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(), Error> {
         let mut names: Vec<RowNames> = Vec::new();
         let mut links = Links::default();
+        let mut mapped = HashSet::new();
         for reading in &readings {
             let table = reading.table();
+            for column in &reading.columns {
+                if let ColumnTo::Field(id) = &column.to {
+                    mapped.insert((table.clone(), id.clone()));
+                }
+            }
             if reading.first().is_none() {
                 continue;
             }
@@ -247,8 +253,13 @@ impl<S: Store> Workspace<S> {
                 Some(at) => joints.remove(at),
                 None => Joint::of(&reading),
             };
-            reading.check.columns =
-                self.plan_sheet(&mut reading, kinds, (&mut joint, &mut links), region)?;
+            reading.check.columns = self.plan_sheet(
+                &mut reading,
+                kinds,
+                (&mut joint, &mut links),
+                &mapped,
+                region,
+            )?;
             if known.is_some() || reading.first().is_some() {
                 joints.insert(known.unwrap_or(joints.len()), joint);
             }
@@ -279,6 +290,7 @@ impl<S: Store> Workspace<S> {
         reading: &mut Reading,
         kinds: Vec<Option<FoundKind>>,
         (joint, links): (&mut Joint, &mut Links),
+        mapped: &HashSet<(BlockId, FieldId)>,
         region: &Region,
     ) -> Result<Vec<ColumnCheck>, Error> {
         let mut checks = Vec::new();
@@ -428,9 +440,11 @@ impl<S: Store> Workspace<S> {
             if let Some(misfit) = &mut check.misfit {
                 let fallback = format!("{} (text)", planned.field.name);
                 let mut fields = reading.there.iter().flat_map(|it| &it.database.fields);
-                if let Some(text) =
-                    fields.find(|it| it.kind == FieldKind::Text && it.name == fallback)
-                {
+                if let Some(text) = fields.find(|it| {
+                    it.kind == FieldKind::Text
+                        && it.name == fallback
+                        && !mapped.contains(&(reading.table().clone(), it.id.clone()))
+                }) {
                     joint.texts.insert(
                         planned.field.id.clone(),
                         (text.id.clone(), text.name.clone()),
