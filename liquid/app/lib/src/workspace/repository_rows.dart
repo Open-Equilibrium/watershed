@@ -265,8 +265,9 @@ class RepositoryList({
   }
 
   Future<void> refresh(RepositoryQuery query) async {
-    if (_scope == null || rateLimited) return;
+    if (_scope == null) return;
     asked = query;
+    if (rateLimited) return;
     final generation = ++_generation;
     loading = true;
     loadingMore = null;

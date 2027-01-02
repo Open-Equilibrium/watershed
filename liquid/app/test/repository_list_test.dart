@@ -129,6 +129,23 @@ void main() {
     );
   }
 
+  testWidgets('automatic refresh uses the filter chosen during a rate limit', (
+    tester,
+  ) async {
+    final list = boundList()..watch(true);
+    git.listReason = .rateLimited;
+    await list.refresh(query);
+    git.listReason = null;
+    await list.refresh(
+      const RepositoryQuery(list: .pullRequests, filters: {'state': 'closed'}),
+    );
+    expect(git.calls.last, 'list open all');
+    await tester.pump(list.limitWait);
+    await tester.pump(list.interval);
+    expect(git.calls.last, 'list closed all');
+    list.watch(false);
+  });
+
   test(
     'branches appear before disputed pull request links are ready',
     () async {
