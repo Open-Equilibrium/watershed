@@ -121,15 +121,19 @@ impl Tickets {
             .collect()
     }
 
-    fn drag(&mut self, at: usize, from: Cell, to: Cell) -> Result<(), Error> {
-        let drag = Mutation::MoveRow {
+    fn regroup(&self, at: usize, from: Cell, to: Cell) -> Mutation {
+        Mutation::MoveRow {
             block: self.table.clone(),
             row: self.rows[at].clone(),
             place: Place::Last,
             group: Some((self.labels.clone(), to)),
             from: Some(from),
             sub: None,
-        };
+        }
+    }
+
+    fn drag(&mut self, at: usize, from: Cell, to: Cell) -> Result<(), Error> {
+        let drag = self.regroup(at, from, to);
         apply(&mut self.w, drag).map(|_| ())
     }
 
@@ -439,6 +443,45 @@ fn text_becomes_values_at_its_commas_and_turns_back_into_the_same_text() {
         text => Text(text.into()),
     });
     assert_eq!(t.cells(&text), back);
+}
+
+#[test]
+fn a_waiting_addition_and_removal_keep_an_independent_choice() {
+    for regroup in [false, true] {
+        let mut t = tickets(&[&[0]]);
+        let agent = scribe(&mut t.w, Template::CanSuggest);
+        if regroup {
+            let drag = t.regroup(0, t.of(&[0]), t.of(&[1]));
+            t.w.apply(request_by(&agent, liquid_core::Origin::Ui, drag))
+                .unwrap();
+        } else {
+            let args = json!({"table":"Tickets", "rows":[t.rows[0].to_string()],
+                "add":["Labels=Customer"], "remove":["Labels=Export"]});
+            t.w.cli(agent, "row set", args).unwrap();
+        }
+        let id = t.w.proposals().unwrap().remove(0).id;
+        t.change(0, t.of(&[2]), Empty).unwrap();
+        t.w.approve(&owner(), &Permission::Owner, &id).unwrap();
+        assert_eq!(t.held(), [t.of(&[1, 2])]);
+    }
+}
+
+#[test]
+fn a_waiting_link_addition_cannot_replace_the_only_link_after_narrowing() {
+    let mut t = tickets(&[&[], &[], &[]]);
+    let table = t.table.clone();
+    let sprint = linked(&mut t, "Sprint", &table);
+    let held = Links(vec![t.rows[1].clone()]);
+    set_cell(&mut t.w, &table, &t.rows[0], &sprint, held.clone());
+    let agent = scribe(&mut t.w, Template::CanSuggest);
+    let args = json!({"table":"Tickets", "rows":[t.rows[0].to_string()],
+        "add":[format!("Sprint={}", t.rows[2])]});
+    t.w.cli(agent, "row set", args).unwrap();
+    let id = t.w.proposals().unwrap().remove(0).id;
+    apply(&mut t.w, several_change(&table, &sprint, false)).unwrap();
+    let allowed = t.w.approve(&owner(), &Permission::Owner, &id);
+    assert!(matches!(allowed, Err(Error::Refused(_))));
+    assert_eq!(t.cells(&sprint)[0], held);
 }
 
 #[test]

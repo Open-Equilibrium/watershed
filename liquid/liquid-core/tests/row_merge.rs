@@ -803,3 +803,24 @@ fn reverting_a_redirect_removes_the_inherited_link_from_a_later_merged_row() {
     }
     assert_eq!(s.shown(), before);
 }
+
+#[test]
+fn a_waiting_merge_cannot_discard_a_new_value_on_either_row() {
+    for prefer in ["Phone=other", "Phone=keep"] {
+        let mut s = shop();
+        s.reaches(vec![grant(Target::Workspace, SUGGEST)]);
+        s.set(&s.kept.clone(), &s.phone.clone(), text("0201"));
+        let asked = s.merge(&[prefer]).unwrap();
+        let id = ProposalId::parse(asked["proposal"].as_str().unwrap()).unwrap();
+        let row = if prefer == "Phone=other" {
+            &s.kept
+        } else {
+            &s.other
+        };
+        s.set(&row.clone(), &s.phone.clone(), text("0402"));
+        let before = s.shown();
+        let allowed = s.w.approve(&owner(), &Permission::Owner, &id);
+        assert!(matches!(allowed, Err(Error::Refused(_))));
+        assert_eq!(s.shown(), before);
+    }
+}

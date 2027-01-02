@@ -37,6 +37,7 @@ import 'favorites.dart';
 import 'local_model.dart';
 import 'lookup.dart';
 import 'page_views.dart';
+import 'paste.dart' show PageCopy;
 import 'page_writing.dart';
 import 'pending_setup.dart';
 import 'pending_values.dart';
@@ -269,14 +270,13 @@ BridgeQuery query(
 );
 
 typedef CopiedView = ({
-  String text,
-  int? change,
+  PageCopy copy,
   String table,
   String title,
   List<BridgeTab> tabs,
 });
 
-typedef CopiedBlock = ({String text, int? change, String page, String view});
+typedef CopiedBlock = ({PageCopy copy, String page, String view});
 
 bool unreported(Object _) => false;
 

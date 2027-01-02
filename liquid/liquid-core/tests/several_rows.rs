@@ -687,3 +687,16 @@ fn carrying_into_a_week_leaves_its_own_days_alone() {
     b.act_on(RowsDeed::Edit(edit), &shown, None).unwrap();
     assert_eq!(b.held(&date), [sunday, held]);
 }
+
+#[test]
+fn picked_cards_with_one_tag_each_can_move_to_untagged() {
+    let mut b = Board::new(2);
+    let tags = b.tags.clone();
+    let web = Options(vec![b.web.clone()]);
+    b.set(0, &tags, web.clone());
+    b.set(1, &tags, Options(vec![b.app.clone()]));
+    let mut edit = b.change(&[0, 1], swap(&tags, Empty, web));
+    edit.carried = true;
+    b.edit(&edit).unwrap();
+    assert_eq!(b.held(&tags), [Empty, Empty]);
+}

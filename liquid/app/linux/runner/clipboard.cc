@@ -30,6 +30,7 @@ constexpr Target targets[] = {
     {"vscode-editor-data", "vscode"},
     {"application/vnd.code.copyMetadata", "vscode"},
     {cells, "cells"},
+    {"application/vnd.openequilibrium.liquid.copy", "copyId"},
     {"image/png", "image"},
 };
 
@@ -219,6 +220,7 @@ struct Read {
     }
     if (paste.change != change && --tries) {
       if (!paste.empty()) once = std::move(paste);
+      once.values.erase("copyId");
       once.change = change;
       return (void)begin(this);
     }

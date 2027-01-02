@@ -105,11 +105,10 @@ extension _TableBlockTitle on _TableBlockState {
     _state.copiedView = null;
     _state.copiedBlock = null;
     try {
-      await writeClipboard(text);
-      final written = await readClipboard();
+      final copy = await writePageCopy(text);
+      if (copy == null) return;
       _state.copiedView = (
-        text: text,
-        change: written.change,
+        copy: copy,
         table: _block,
         title: widget.view.title,
         tabs: _tabs,

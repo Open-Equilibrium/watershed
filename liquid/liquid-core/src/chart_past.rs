@@ -49,7 +49,8 @@ fn stored(kind: FieldKind) -> bool {
 }
 
 pub(crate) fn check(database: &Database, setup: &ChartSetup) -> Result<(), Error> {
-    let read = setup.filters.iter().map(|filter| &filter.field);
+    let query = every_row(database, setup);
+    let read = query.filters.iter().map(|filter| &filter.field);
     let mut read = read.chain(setup.value.field());
     let fits = setup.group.is_none()
         && setup.kind != ChartKind::Pie
@@ -68,7 +69,7 @@ fn plan<S: Store>(
     let Some(database) = workspace.database(&table)? else {
         return Ok(ChartRead::Drawn(Box::new(chart)));
     };
-    let filters = every_row(&chart.setup);
+    let filters = every_row(&database, &chart.setup);
     let filters = workspace.on_page(Some(page), &table, filters)?.filters;
     let edges = chart_axis::edges(workspace, page, &chart.setup, &mut chart.uses)?;
     chart.uses.sort();
@@ -141,10 +142,12 @@ impl<S: Store> Workspace<S> {
                 return Ok(None);
             };
             chart.used_by = crate::chart::users(w, page, block)?;
-            Ok(Some(match chart.setup.over_time {
-                true => plan(w, page, chart)?,
-                false => ChartRead::Drawn(Box::new(chart)),
-            }))
+            Ok(Some(
+                match chart.setup.over_time && chart.problem.is_none() {
+                    true => plan(w, page, chart)?,
+                    false => ChartRead::Drawn(Box::new(chart)),
+                },
+            ))
         })
     }
 

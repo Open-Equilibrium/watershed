@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import '../oval.dart';
 import '../rust/api/drawing.dart';
 import '../rust/third_party/liquid_core.dart';
 import '../theme/tokens.g.dart';
@@ -305,9 +306,8 @@ class BoardPainter({
       );
     }
     if (draft.eraser case final at?) {
-      canvas.drawCircle(
-        at,
-        draft.eraserRadius,
+      canvas.drawPath(
+        ovalPath(.fromCircle(center: at, radius: draft.eraserRadius)),
         Paint()
           ..color = ws.textMuted
           ..style = .stroke

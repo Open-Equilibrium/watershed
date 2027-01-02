@@ -663,6 +663,9 @@ void main() {
       conversationAt('thread-2', 'Add tests'),
     ]);
     await chord(tester, .meta, .keyF);
+    expectOne(find.byType(DocumentFind));
+    expectNone(inside(tiles, find.byType(DocumentFind)));
+    await key(tester, .escape);
     expectNone(find.byType(DocumentFind));
 
     await tap(tester, composerIn(tiles.first));
