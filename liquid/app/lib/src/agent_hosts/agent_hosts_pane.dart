@@ -24,6 +24,7 @@ typedef _VersionCheck = ({String? environment, bool on});
 class const AgentHostsPane({
   super.key,
   required final AgentHostsController hosts,
+  final Future<bool> Function(String address)? mayRemove,
   required final void Function(String? failure) saveOutcome,
   required final ValueChanged<UpdateScope?> onUpdate,
   required final Map<String?, int> Function() updates,
@@ -240,6 +241,9 @@ class _AgentHostsPaneState() extends State<AgentHostsPane> {
           'Its threads stay there. Until you pair it again, Liquid cannot show them and Automations cannot start agents there.',
     );
     if (!confirmed || !mounted) return;
+    if (!(await widget.mayRemove?.call(host.address) ?? true) || !mounted) {
+      return;
+    }
     await _report(() => widget.hosts.remove(host));
   }
 

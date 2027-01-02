@@ -249,6 +249,7 @@ class SessionState {
   SideChats? sideChats;
   final startingSideChats = ValueNotifier(const <String>{});
   ValueChanged<ThreadKey>? leaving;
+  Future<bool> Function(bool Function(ThreadKey))? mayCloseFiles;
 
   void _start() {
     _lastDraft = _current;
