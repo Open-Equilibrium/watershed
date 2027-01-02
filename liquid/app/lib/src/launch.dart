@@ -230,6 +230,13 @@ class RustAgentHostLinks(
   String? environmentOf(String? address) => _state.environmentOf(address);
 
   @override
+  bool pairingRefused(String address) =>
+      _state.hostProblems.value[address]?.endsWith(
+        "no longer accepts this device's pairing; pair this device again.",
+      ) ??
+      false;
+
+  @override
   void disconnect(String address) {
     _attempts.remove(address);
     _retries.remove(address)?.cancel();

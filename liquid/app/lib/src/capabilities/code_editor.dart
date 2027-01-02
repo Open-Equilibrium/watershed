@@ -23,6 +23,7 @@ import '../theme/theme.dart';
 import '../theme/tokens.g.dart';
 import '../workspace/code_block.dart';
 import '../workspace/formula_text.dart' show chipMark;
+import '../workspace/pending_values.dart';
 import '../workspace/workspace_state.dart';
 import 'check.dart';
 import 'sync_report.dart';
@@ -158,6 +159,10 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
   String? _arrived;
   late final _read = own(ValueNotifier<_Read?>(null));
 
+  late final _drafts = widget.workspace?.pendingValues.drafts;
+  late UnsentText? _draft = _drafts
+      ?.where((draft) => draft.place == (code: widget.code))
+      .firstOrNull;
   String? _stored;
   String? _base;
   String _last = '';
@@ -225,11 +230,13 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
     final read = _read.value;
     if (read == null || read.code != widget.code) return;
     final unsaved = read.typed != _stored || _base != _stored;
-    if (!unsaved) _base = read.stored;
-    if (read.stored != _stored && !unsaved) {
-      final shown = widget.mcpServer ? displayOf(read.stored) : read.stored;
+    if (unsaved) return;
+    _base = _draft?.from as String? ?? read.stored;
+    final text = _draft?.text ?? read.stored;
+    if (text != _stored) {
+      final shown = widget.mcpServer ? displayOf(text) : text;
       final at = _stored == null ? 0 : _text.selection.baseOffset;
-      _stored = read.stored;
+      _stored = text;
       _last = shown;
       _text.value = TextEditingValue(
         text: shown,
@@ -275,16 +282,22 @@ class _CodeEditorState() extends State<CodeEditor> with Owns {
     final next = widget.mcpServer ? storedOf(_last) : _last;
     if (next == stored) return;
     _stored = next;
-    _writing = _writing
-        .then((_) async {
-          await widget.documents.setCodeText(widget.code, next, basedOn: _base);
-          _base = next;
-        })
-        .catchError((Object error) {
-          widget.statusNotice?.call(
-            'Could not save ${widget.fileName}. $error',
-          );
-        });
+    final editor = widget;
+    _writing = _writing.then((_) async {
+      try {
+        await editor.documents.setCodeText(editor.code, next, basedOn: _base);
+        _base = next;
+        _drafts?.remove(_draft);
+        _draft = null;
+      } on Object catch (error) {
+        final why = 'Could not save ${editor.fileName}. $error';
+        _drafts?.remove(_draft);
+        _draft = UnsentText((code: editor.code), next, _base)..refusal = why;
+        _drafts?.add(_draft!);
+        editor.statusNotice?.call(why);
+      }
+    });
+    unawaited(editor.workspace?.track(_writing));
     widget.checks.edited(widget.code);
     _pause?.cancel();
     _pause = Timer(checkPause, () => unawaited(_check()));

@@ -809,3 +809,60 @@ fn growth_reports_large_pages_without_failing_the_check() {
     );
     s.run("app check", json!({"done":true})).unwrap();
 }
+
+#[test]
+fn proposed_check_only_marks_the_draft_that_passed() {
+    let mut s = Session::new();
+    s.write("notes.ts", "export const x = 1;").unwrap();
+    let area = Target::Area(s.w.areas().unwrap()[0].id.clone());
+    let role = role(&mut s.w, vec![grant(area, SUGGEST)], Sensitive::ALL.into());
+    set_agent_role(&mut s.w, role);
+    s.write("notes.ts", "export const x = 2;").unwrap();
+    s.run("app check", json!({})).unwrap();
+    let reply = s.run("app check", json!({"done":true})).unwrap();
+    let waiting =
+        s.w.proposals()
+            .unwrap()
+            .into_iter()
+            .find(|p| matches!(p.steps[0].mutation, Mutation::SetAppDraftCheck { .. }))
+            .unwrap();
+    apply(
+        &mut s.w,
+        Mutation::SetAppDraftFile {
+            page: s.page.clone(),
+            block: s.app.clone(),
+            path: "notes.ts".into(),
+            text: "export const x = 3;".into(),
+        },
+    )
+    .unwrap();
+    assert!(
+        s.w.approve(&owner(), &liquid_core::Permission::Owner, &waiting.id)
+            .is_err()
+    );
+    assert!(s.run("app read", json!({})).unwrap()["draft"]["check"].is_null());
+    assert_eq!(reply["proposal"], waiting.id.to_string());
+    assert!(reply["check"].is_null() && reply["note"].is_string());
+    s.run("app check", json!({})).unwrap();
+    let again = s.run("app check", json!({"done":true})).unwrap();
+    let id = liquid_core::ProposalId::parse(again["proposal"].as_str().unwrap()).unwrap();
+    s.w.approve(&owner(), &liquid_core::Permission::Owner, &id)
+        .unwrap();
+    assert!(s.run("app read", json!({})).unwrap()["draft"]["check"].is_string());
+}
+
+#[test]
+fn undoing_the_checked_draft_prevents_a_mark() {
+    let mut s = Session::new();
+    s.write("notes.ts", "export const x = 1;").unwrap();
+    let edit = Mutation::SetAppDraftFile {
+        page: s.page.clone(),
+        block: s.app.clone(),
+        path: "notes.ts".into(),
+        text: "export const x = 2;".into(),
+    };
+    apply(&mut s.w, edit).unwrap();
+    s.run("app check", json!({})).unwrap();
+    s.w.undo(&owner()).unwrap().unwrap();
+    assert!(s.run("app check", json!({"done": true})).is_err());
+}

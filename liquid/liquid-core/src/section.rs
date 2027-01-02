@@ -622,14 +622,14 @@ pub(crate) fn editor_text(doc: &AutoCommit, text: &ObjId) -> Result<String, Erro
 pub(crate) fn plain(
     doc: &AutoCommit,
     text: &ObjId,
-    link: impl FnMut(&TextMark),
+    mark: impl FnMut(&mut TextMark),
 ) -> Result<String, Error> {
-    let lines = paragraphs(doc, text)?;
+    let mut lines = paragraphs(doc, text)?;
     lines
-        .iter()
-        .flat_map(|line| &line.runs)
-        .flat_map(|run| &run.marks)
-        .for_each(link);
+        .iter_mut()
+        .flat_map(|line| &mut line.runs)
+        .flat_map(|run| &mut run.marks)
+        .for_each(mark);
     Ok(lines
         .iter()
         .map(Paragraph::text)

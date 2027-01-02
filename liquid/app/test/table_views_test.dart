@@ -266,17 +266,37 @@ void main() {
     await kit.show(tester, [TablePart(rows)]);
     final table = view().block;
     addDependents(table);
+    kit.core.addApp(kit.page, 'Budget', connections: ['costs']);
+    kit.change(
+      mutation(
+        .bindAppConnection,
+        page: kit.page,
+        block: kit.core.apps.single.id,
+        text: 'costs',
+        table: table,
+      ),
+    );
     kit.workspace.openTable(table);
     await tester.pumpAndSettle();
     await tap(tester, find.byKey(const Key('table actions')));
     await tap(tester, find.text('Move to Trash'));
     expectOne(mentioning(['Deleting', 'Table', 'removes or changes']));
+    expectOne(mentioning(['App', 'Budget']));
     expectOne(find.text('Chart “Spending”, shows no data'));
     expectOne(find.text('Calculation “Left”, shows an error'));
     expectOne(find.text('Automation “Flag”, deleted'));
     expectOne(mentioning(['Summary', 'turned off', 'needs attention']));
     await tap(tester, find.text('Cancel'));
     expect(kit.core.tables.map((table) => table.id), contains(table));
+    kit.change(mutation(.deleteTable, block: table));
+    await tester.pumpAndSettle();
+    await tap(tester, find.byTooltip('Trash'));
+    await tap(tester, find.text('Expenses').first);
+    await tap(tester, find.text('Delete for good…'));
+    for (final name in ['Budget', 'Spending', 'Left']) {
+      expectOne(mentioning(['Expenses', name]));
+    }
+    await tap(tester, find.text('Cancel'));
   });
 
   testWidgets('New under a matching formula filter', (tester) async {

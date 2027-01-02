@@ -495,3 +495,97 @@ fn filters_and_totals_use_the_whole_result_before_paging_and_grouping() {
             .eq(groups.iter().map(|g| &g.value))
     );
 }
+
+#[test]
+fn untouched_checkboxes_are_false_in_rows_and_ranges() {
+    use liquid_core::{FieldTotal, Total, Value};
+    let (mut w, t) = sheet();
+    let paid = field(&mut w, &t, "Paid", Kind::Checkbox);
+    let due = field(&mut w, &t, "Due", Kind::Formula);
+    set_formula(
+        &mut w,
+        &t,
+        &due,
+        &format!("AND({{{paid}}}=FALSE,NOT(AND(TRUE,{{{paid}}})))"),
+    );
+    row(&mut w, &t);
+    let mut q = all();
+    q.totals.push(FieldTotal {
+        field: paid.clone(),
+        total: Total::Formula(format!("COUNTIF({{{paid}}},FALSE)")),
+    });
+    let page = w.rows(&t, &q).unwrap();
+    assert_eq!(page.rows[0].computed, [(due, Value::Bool(true))]);
+    assert_eq!(page.totals[0].1, Value::Number(1.));
+}
+
+#[test]
+fn footer_emptiness_agrees_with_formula_filters() {
+    use liquid_core::{FieldTotal, Total, Value};
+    let (mut w, t) = sheet();
+    let n = field(&mut w, &t, "Number", Kind::Number);
+    let f = field(&mut w, &t, "Result", Kind::Formula);
+    set_formula(&mut w, &t, &f, &format!(r#"IF({{{n}}}<0,"",1/{{{n}}})"#));
+    for x in [-1., 0., 1.] {
+        filled_row(&mut w, &t, &n, Number(x));
+    }
+    for (total, wanted) in [
+        (Total::Empty, Match::Empty),
+        (Total::Filled, Match::NotEmpty),
+    ] {
+        let mut q = all();
+        q.totals.push(FieldTotal {
+            field: f.clone(),
+            total,
+        });
+        assert_eq!(w.rows(&t, &q).unwrap().totals[0].1, Value::Number(1.));
+        q.filters.push(filter(&f, wanted));
+        assert_eq!(w.rows(&t, &q).unwrap().count, 1);
+    }
+}
+
+#[test]
+fn direct_links_follow_visible_titles_in_order() {
+    use liquid_core::{FieldTotal, Total, Value};
+    let (mut w, area, page) = private_page("Sales");
+    let (people, title) = titled_table(&mut w, &area, "People");
+    let [a, b] = ["Ada", "Bob, Jr."].map(|s| filled_row(&mut w, &people, &title, Text(s.into())));
+    let t = table(&mut w, &page, "Orders").0;
+    let link = field(&mut w, &t, "Buyers", Kind::Link);
+    set_field_link(&mut w, &t, &link, &people);
+    let names = field(&mut w, &t, "Names", Kind::Formula);
+    set_formula(
+        &mut w,
+        &t,
+        &names,
+        &format!("IF(ISBLANK({{{link}}}),\"none\",{{{link}}})"),
+    );
+    filled_row(&mut w, &t, &link, Cell::Links(vec![b.clone(), a.clone()]));
+    row(&mut w, &t);
+    let mut q = all();
+    q.totals.push(FieldTotal {
+        field: link.clone(),
+        total: Total::Formula(format!("COUNTA({{{link}}})")),
+    });
+    let read = |w: &mut Workspace| w.rows(&t, &q).unwrap();
+    let first = read(&mut w);
+    let used = liquid_core::Used::Table(people.clone());
+    assert!(first.uses.contains(&used));
+    let shown = |name: &str| [(names.clone(), Value::Text(name.into()))];
+    assert_eq!(first.rows[0].computed, shown(r#""Bob, Jr.", Ada"#));
+    assert_eq!(first.rows[1].computed, shown("none"));
+    assert_eq!(first.totals[0].1, Value::Number(1.));
+    let block = section(&mut w, &page, None, "").0;
+    let value = liquid_core::SectionEdit::Value {
+        at: 1,
+        formula: format!("INDEX({{{t}.{link}}},1)"),
+    };
+    apply(&mut w, section_edit(&page, &block, value)).unwrap();
+    set_cell(&mut w, &people, &a, &title, Text("Eve".into()));
+    assert_eq!(
+        paragraphs(&mut w, &page, &block).unwrap().concat(),
+        r#""Bob, Jr.", Eve"#
+    );
+    apply(&mut w, row_removal(&people, &b)).unwrap();
+    assert_eq!(read(&mut w).rows[0].computed, shown("Eve"));
+}

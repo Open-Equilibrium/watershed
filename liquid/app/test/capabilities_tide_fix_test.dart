@@ -104,9 +104,15 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  void changeByTide() => core
-    ..allowAgent()
-    ..agent('code set', {'code': file, 'text': fixed});
+  void changeByTide() {
+    core.allowAgent();
+    final read = core.agent('code read', {'code': file})! as Map;
+    core.agent('code set', {
+      'code': file,
+      'text': fixed,
+      'version': read['version'],
+    });
+  }
 
   testWidgets('Fix with Tide sends the error, the file and its text at once', (
     tester,

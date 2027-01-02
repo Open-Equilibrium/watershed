@@ -488,6 +488,59 @@ fn a_person_goes_on_writing_while_an_app_is_loaded() {
 }
 
 #[test]
+fn live_totals_follow_the_table_the_formula_reads() {
+    use super::space::{links_to, number};
+    use liquid_core::FieldKind;
+
+    let space = Space::new("live-totals");
+    space
+        .with_core(|w| w.set_app_runtime(test_app_runtime()))
+        .unwrap();
+    let tasks = space.table("Summary");
+    let rates = space.table("Rates");
+    let rate = space.field(&rates, "Rate", FieldKind::Number);
+    let row = space.row(&rates);
+    space.fill(&rates, &row, &rate, number(10.));
+    let total = space.field(&tasks, "Total", FieldKind::Formula);
+    let link = space.linked_field(&tasks, "Price", &rates);
+    let id = space.row(&tasks);
+    space.fill(&tasks, &id, &link, links_to(&row));
+    let source = r#"import {app,connection,query} from "liquid:app";
+export default app({connections:{tasks:connection()},queries:{
+  rows:query(db=>db.table("tasks").list()[0].fields.Total),
+  one:query(db=>db.table("tasks").get("ROW").fields.Total)
+}});"#
+        .replace("ROW", &id);
+    let app = space.new_app(&space.page, "Totals", &[("app.ts", &source)]);
+    let live = Live { space, app, tasks };
+    live.bind(&live.tasks);
+    let latest = |seen: &Seen| seen.lock().unwrap().last().unwrap().clone().unwrap();
+    let open = live.watch(1, "rows");
+    let one = live.watch(2, "one");
+    for formula in [
+        format!("SUM({{{rates}.{rate}}})"),
+        format!("SUM({{{link}}}.{{{rate}}})"),
+        format!("INDEX({{{link}}}.{{{rate}}},1)"),
+    ] {
+        live.space.make(mutation!(
+            SetFieldFormula,
+            block = &live.tasks,
+            field = &total,
+            text = &formula
+        ));
+        live.sync(&[&open, &one]);
+        assert_eq!(latest(&open), "10");
+        assert_eq!(latest(&one), "10");
+        for value in [25., 10.] {
+            live.space.fill(&rates, &row, &rate, number(value));
+            live.sync(&[&open, &one]);
+            assert_eq!(latest(&open), value.to_string(), "{formula}");
+            assert_eq!(latest(&one), value.to_string(), "{formula}");
+        }
+    }
+}
+
+#[test]
 fn a_live_app_query_reruns_for_its_read_set_and_releases_everything_when_closed() {
     let live = Live::new("app-live-query");
     let space = &live.space;

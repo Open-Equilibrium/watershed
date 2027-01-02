@@ -95,7 +95,9 @@ pub(crate) fn join(
 pub(crate) fn joinable(order: &Order, upper: &ViewId) -> Option<(View, View)> {
     let above = order.view(upper)?;
     let below = order.below(upper)?;
-    (above.kind == BlockKind::Section && below.kind == BlockKind::Section)
+    (above.kind == BlockKind::Section
+        && below.kind == BlockKind::Section
+        && above.tile == below.tile)
         .then(|| (above.clone(), below.clone()))
 }
 
@@ -396,13 +398,14 @@ impl<S: Store> Workspace<S> {
         let index = (0..at)
             .filter(|unit| section::is_marker(doc, &text, *unit))
             .count();
-        let line = section::paragraphs(doc, &text)?
+        let mut line = section::paragraphs(doc, &text)?
             .into_iter()
             .nth(index)
-            .ok_or(Error::NotFound)?
-            .text();
+            .ok_or(Error::NotFound)?;
+        self.show_mentions(std::slice::from_mut(&mut line), &[], section_value::HIDDEN)?;
+        let (doc, order) = self.page(page)?;
         let (block, made, content) = new_block(doc, order, Some(view), kind, id)?;
-        doc.splice_text(&content, 0, 0, &line)?;
+        doc.splice_text(&content, 0, 0, &line.text())?;
         let mut trailing = None;
         if end < length {
             let (below_block, rest, below) = new_block(doc, order, Some(&made), SECTION, None)?;

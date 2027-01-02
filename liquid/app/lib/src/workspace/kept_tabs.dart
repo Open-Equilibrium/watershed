@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../rust/api/replica.dart';
+import 'row_pages.dart';
 import 'workspace_state.dart' show query;
 
 const _most = 100;
@@ -17,7 +18,7 @@ Map<String, Object?> keptJson(String? text) {
   }
 }
 
-class KeptTabs(final LiquidWorkspace _workspace) {
+class KeptTabs(final LiquidWorkspace _workspace, final RowPages _rows) {
   static const _valueBytes = 4096;
 
   final _saved = <String, String>{};
@@ -60,17 +61,13 @@ class KeptTabs(final LiquidWorkspace _workspace) {
     try {
       await _workspace.query(query: query(.views, page: page, limit: 1));
       if (tab['app'] != null) return true;
+      if (tab['table'] != null) {
+        return await _rows.refresh(page) != null;
+      }
       final found = await _workspace.query(
-        query: switch (tab['table']) {
-          final String table => query(
-            .rowPage,
-            block: table,
-            row: tab['row'] as String,
-          ),
-          _ => query(.pages, area: tab['area'] as String, page: page),
-        },
+        query: query(.pages, area: tab['area'] as String, page: page),
       );
-      return found.rowPage != null || found.pages.isNotEmpty;
+      return found.pages.isNotEmpty;
     } on Object {
       return false;
     }

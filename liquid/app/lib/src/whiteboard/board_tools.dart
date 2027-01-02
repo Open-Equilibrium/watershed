@@ -111,26 +111,17 @@ class _BoardToolBarsState() extends State<BoardToolBars> {
   }) => unawaited(
     board.edit(
       change: [
-        for (final element in elements)
-          changeOf(
-            element,
-            frame: width != null && element.kind == .text
-                ? .fromLTWH(
-                    element.x,
-                    element.y,
-                    element.w,
-                    BoardPainter.textHeight(
-                      element.text,
-                      element.w,
-                      width,
-                      board.handDrawn,
-                    ),
-                  )
-                : null,
-            color: color,
-            width: width,
-            arrowhead: arrowhead,
-          ),
+        for (final selected in elements)
+          if (board.current(selected.id!) case final element?)
+            changeOf(
+              element,
+              frame: width != null && element.kind == .text
+                  ? BoardPainter.textFrame(board, element, element.text, width)
+                  : null,
+              color: color,
+              width: width,
+              arrowhead: arrowhead,
+            ),
       ],
     ),
   );

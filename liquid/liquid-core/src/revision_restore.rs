@@ -426,7 +426,7 @@ impl<S: Store> Workspace<S> {
             },
             prelude: Written::default(),
         };
-        self.commit_with(turn, None, |this, _| {
+        self.commit_with(turn, None, |this, _, _| {
             for landing in &landings {
                 let (doc, index) = this.table_index(&block)?;
                 let writer = (&landing.by_ai[..], landing.mark.as_ref());

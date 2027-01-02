@@ -53,7 +53,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1701232111;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1613599810;
 
 // Section: executor
 
@@ -30196,6 +30196,40 @@ fn wire__crate__api__table_files__read_table_files_impl(
         },
     )
 }
+fn wire__crate__api__database__rounded_number_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "rounded_number",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_number = <f64>::sse_decode(&mut deserializer);
+            let api_decimals = <u8>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(crate::api::database::rounded_number(
+                    api_number,
+                    api_decimals,
+                ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__hosts__saved_pairing_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -34532,6 +34566,7 @@ impl SseDecode for crate::api::workspace::BridgeDependentKind {
             6 => crate::api::workspace::BridgeDependentKind::OwnAutomation,
             7 => crate::api::workspace::BridgeDependentKind::WorkspaceAutomation,
             8 => crate::api::workspace::BridgeDependentKind::Unreadable,
+            9 => crate::api::workspace::BridgeDependentKind::App,
             _ => unreachable!("Invalid variant for BridgeDependentKind: {}", inner),
         };
     }
@@ -37020,6 +37055,7 @@ impl SseDecode for crate::api::agents::BridgeMention {
         let mut var_text = <String>::sse_decode(deserializer);
         let mut var_createdMs = <i64>::sse_decode(deserializer);
         let mut var_answered = <bool>::sse_decode(deserializer);
+        let mut var_outcome = <Option<String>>::sse_decode(deserializer);
         let mut var_answer = <String>::sse_decode(deserializer);
         return crate::api::agents::BridgeMention {
             agent: var_agent,
@@ -37031,6 +37067,7 @@ impl SseDecode for crate::api::agents::BridgeMention {
             text: var_text,
             created_ms: var_createdMs,
             answered: var_answered,
+            outcome: var_outcome,
             answer: var_answer,
         };
     }
@@ -55213,8 +55250,8 @@ fn pde_ffi_dispatcher_primary_impl(
         574 => {
             wire__crate__api__table_files__read_table_files_impl(port, ptr, rust_vec_len, data_len)
         }
-        575 => wire__crate__api__hosts__saved_pairing_impl(port, ptr, rust_vec_len, data_len),
-        585 => wire__crate__api__replica__workspace_trash_key_unavailable_impl(
+        576 => wire__crate__api__hosts__saved_pairing_impl(port, ptr, rust_vec_len, data_len),
+        586 => wire__crate__api__replica__workspace_trash_key_unavailable_impl(
             port,
             ptr,
             rust_vec_len,
@@ -55301,20 +55338,21 @@ fn pde_ffi_dispatcher_sync_impl(
         }
         570 => wire__crate__api__usage__plan_capacity_impl(ptr, rust_vec_len, data_len),
         571 => wire__crate__api__usage__providers_with_usage_impl(ptr, rust_vec_len, data_len),
-        576 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
-        577 => wire__crate__api__session__task_changed_impl(ptr, rust_vec_len, data_len),
-        578 => {
+        575 => wire__crate__api__database__rounded_number_impl(ptr, rust_vec_len, data_len),
+        577 => wire__crate__api__command_output__stored_output_impl(ptr, rust_vec_len, data_len),
+        578 => wire__crate__api__session__task_changed_impl(ptr, rust_vec_len, data_len),
+        579 => {
             wire__crate__api__scheduled_tasks__task_unavailable_impl(ptr, rust_vec_len, data_len)
         }
-        579 => wire__crate__api__database__time_zones_impl(ptr, rust_vec_len, data_len),
-        580 => wire__crate__api__cells__typed_date_impl(ptr, rust_vec_len, data_len),
-        581 => wire__crate__api__calculation__typed_formula_impl(ptr, rust_vec_len, data_len),
-        582 => wire__crate__api__database__typed_number_impl(ptr, rust_vec_len, data_len),
-        583 => {
+        580 => wire__crate__api__database__time_zones_impl(ptr, rust_vec_len, data_len),
+        581 => wire__crate__api__cells__typed_date_impl(ptr, rust_vec_len, data_len),
+        582 => wire__crate__api__calculation__typed_formula_impl(ptr, rust_vec_len, data_len),
+        583 => wire__crate__api__database__typed_number_impl(ptr, rust_vec_len, data_len),
+        584 => {
             wire__crate__api__automation__unfinished_automation_impl(ptr, rust_vec_len, data_len)
         }
-        584 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
-        586 => wire__crate__api__scheduled_tasks__zoned_task_time_impl(ptr, rust_vec_len, data_len),
+        585 => wire__crate__api__database__values_that_stay_impl(ptr, rust_vec_len, data_len),
+        587 => wire__crate__api__scheduled_tasks__zoned_task_time_impl(ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -58516,6 +58554,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::workspace::BridgeDependentKin
             Self::OwnAutomation => 6.into_dart(),
             Self::WorkspaceAutomation => 7.into_dart(),
             Self::Unreadable => 8.into_dart(),
+            Self::App => 9.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -61703,6 +61742,7 @@ impl flutter_rust_bridge::IntoDart for crate::api::agents::BridgeMention {
             self.text.into_into_dart().into_dart(),
             self.created_ms.into_into_dart().into_dart(),
             self.answered.into_into_dart().into_dart(),
+            self.outcome.into_into_dart().into_dart(),
             self.answer.into_into_dart().into_dart(),
         ]
         .into_dart()
@@ -75083,6 +75123,7 @@ impl SseEncode for crate::api::workspace::BridgeDependentKind {
                 crate::api::workspace::BridgeDependentKind::OwnAutomation => 6,
                 crate::api::workspace::BridgeDependentKind::WorkspaceAutomation => 7,
                 crate::api::workspace::BridgeDependentKind::Unreadable => 8,
+                crate::api::workspace::BridgeDependentKind::App => 9,
                 _ => {
                     unimplemented!("");
                 }
@@ -76758,6 +76799,7 @@ impl SseEncode for crate::api::agents::BridgeMention {
         <String>::sse_encode(self.text, serializer);
         <i64>::sse_encode(self.created_ms, serializer);
         <bool>::sse_encode(self.answered, serializer);
+        <Option<String>>::sse_encode(self.outcome, serializer);
         <String>::sse_encode(self.answer, serializer);
     }
 }

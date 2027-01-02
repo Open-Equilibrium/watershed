@@ -202,6 +202,7 @@ impl Mirror<BridgeDependent> for Dependent {
             }
             Self::Formula(name) => (BridgeDependentKind::Formula, name),
             Self::Link(name) => (BridgeDependentKind::Link, name),
+            Self::App(name) => (BridgeDependentKind::App, name),
             Self::Chart(name) => (BridgeDependentKind::Chart, name),
             Self::Calculation(name) => (BridgeDependentKind::Calculation, name),
             Self::View(name) => (BridgeDependentKind::View, name),

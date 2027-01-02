@@ -221,6 +221,9 @@ class FakeHostLinks() implements AgentHostLinks {
       _LinkedHost(this, address, environment);
 
   @override
+  bool pairingRefused(String address) => false;
+
+  @override
   bool online(String? address) => up.contains(address);
 
   @override

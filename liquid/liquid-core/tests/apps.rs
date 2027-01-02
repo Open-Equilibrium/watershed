@@ -138,6 +138,61 @@ fn typed_actions_are_atomic_and_undoable() {
 }
 
 #[test]
+fn an_app_keeps_its_own_name_field_when_another_is_added() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let habits = table_id(&mut w, "Habits");
+    let other = field(&mut w, &habits, "name", FieldKind::Text);
+    w.run_action(
+        &page,
+        &app,
+        &owner_call(),
+        "addHabit",
+        json!({"name":"Walk"}),
+    )
+    .unwrap();
+    assert_eq!(query_value(&mut w, &page, &app, "open"), json!(["Walk"]));
+    assert_eq!(w.rows(&habits, &all()).unwrap().rows[0].cell(&other), None);
+}
+
+#[test]
+fn saving_the_displayed_phone_never_overwrites_another_phone() {
+    let source = r#"import {app,connection,action} from "liquid:app";
+export default app({connections:{tasks:connection()},actions:{
+  save:action({description:"Save phone"},db=>{
+    const people=db.table("tasks");
+    const row=people.list()[0];
+    people.update(row.id,{Phone:row.fields.Phone});
+    return row.fields.Phone;
+  })
+}});"#;
+    let (mut w, area, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, source);
+    let people = table_in_area(&mut w, &area, "Contacts");
+    let phone = field(&mut w, &people, "Phone", FieldKind::Text);
+    let work = field(&mut w, &people, "Work", FieldKind::Text);
+    let person = filled_row(&mut w, &people, &phone, Cell::Text("111".into()));
+    set_cell(&mut w, &people, &person, &work, Cell::Text("222".into()));
+    bind_tasks(&mut w, &page, &app, Some(&people));
+    let save = |w: &mut Workspace| w.run_action(&page, &app, &owner_call(), "save", json!({}));
+    assert_eq!(save(&mut w).unwrap().value, "111");
+    apply(
+        &mut w,
+        Mutation::RenameField {
+            block: people.clone(),
+            field: work.clone(),
+            name: "Phone".into(),
+        },
+    )
+    .unwrap();
+    let before = w.rows(&people, &all()).unwrap().rows.remove(0);
+    assert!(matches!(save(&mut w), Err(Error::App(_))));
+    let after = w.rows(&people, &all()).unwrap().rows.remove(0);
+    assert_eq!(after.cell(&work), before.cell(&work));
+    assert_eq!(after.cell(&phone), before.cell(&phone));
+}
+
+#[test]
 fn connections_need_both_app_and_table_access_and_denials_only_disclose_the_alias() {
     let (mut w, _, p) = app_workspace();
     let (app, _) = create_app(&mut w, &p, HABITS);
@@ -711,6 +766,31 @@ fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
 }
 
 #[test]
+fn a_draft_removing_a_trigger_field_marks_the_rule_for_repair() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let table = table_id(&mut w, "Habits");
+    let fields = w.database(&table).unwrap().unwrap().fields;
+    let done = fields.iter().find(|f| f.name == "done").unwrap();
+    let trigger = Trigger::FieldChanged(table.clone(), done.id.clone());
+    automate(&mut w, rule("Finish", trigger, vec![notify("Done")]));
+    assert!(w.automations().unwrap()[0].on);
+    draft_file(&mut w, &page, &app, "app.ts", NAMES_ONLY);
+    apply_draft(&mut w, &page, &app, 2, "Names only", false).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert!(
+        w.database(&table)
+            .unwrap()
+            .unwrap()
+            .fields
+            .iter()
+            .all(|f| f.id != done.id)
+    );
+    let rule = w.automations().unwrap().remove(0);
+    assert!(!rule.on && rule.attention.is_some());
+}
+
+#[test]
 fn a_draft_leaves_every_column_a_person_added_whatever_its_kind() {
     let (mut w, _, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, HABITS);
@@ -993,7 +1073,7 @@ fn a_formula_of_an_apps_own_table_that_reads_a_table_the_caller_cannot_read_stay
 const TIES: &str = r#"import { app, query, action, table, text, connection } from "liquid:app";
 export default app({tables:{notes:table("Notes",{name:text()})},connections:{orders:connection()},queries:{},
  actions:{tie:action({description:"Tie",args:{order:text(),buyer:text()}},(db,args)=>{
-    db.table("orders").update(args.order,{Buyer:[args.buyer]});}),
+    db.table("orders").update(args.order,{Buyer:args.buyer});}),
   add:action({description:"Add",args:{buyer:text()}},(db,args)=>db.table("orders").insert({Buyer:[args.buyer]}))}});"#;
 
 #[test]
@@ -1007,6 +1087,12 @@ fn an_app_links_no_row_of_a_table_its_caller_may_not_read() {
     let (app, _) = create_app(&mut w, &page, TIES);
     apply(&mut w, bind_app(&page, &app, "orders", &orders)).unwrap();
     let tie = json!({"order": order.as_str(), "buyer": ada.as_str()});
+    let wrong = app_error(w.run_action(&page, &app, &owner_call(), "tie", tie.clone()));
+    assert!(
+        wrong.contains("Buyer") && wrong.contains("list") && wrong.contains("row"),
+        "{wrong}"
+    );
+    apply(&mut w, several_change(&orders, &buyer, false)).unwrap();
     let blind = role_call(&mut w, &app, Some((&orders, true)), None);
     for (action, args) in [
         ("tie", tie.clone()),
@@ -1054,23 +1140,28 @@ export default app({tables:{buyers,orders},
 
 #[test]
 fn an_unchanged_status_in_an_app_does_not_trigger_a_rule() {
-    let (mut w, _, page) = app_workspace();
-    let (app, _) = create_app(&mut w, &page, ORDERS);
-    let id = w
-        .run_action(&page, &app, &owner_call(), "place", json!({}))
-        .unwrap()
-        .value;
-    let table = table_id(&mut w, "Orders");
-    let fields = w.database(&table).unwrap().unwrap().fields;
-    let status = fields.into_iter().find(|f| f.name == "status").unwrap();
-    let trigger = Trigger::FieldChanged(table, status.id);
-    automate(&mut w, rule("Dispatch", trigger, vec![notify("Shipped")]));
-    for (status, runs) in [("New", 0), ("Sent", 1)] {
-        let args = json!({"id": id, "status": status});
-        let run = w
-            .run_action(&page, &app, &owner_call(), "ship", args)
-            .unwrap();
-        assert_eq!(run.applied.unwrap().ran.len(), runs);
+    for source in [
+        ORDERS.to_owned(),
+        ORDERS.replace("qty:4", "qty:4,status:'Sent'"),
+    ] {
+        let (mut w, _, page) = app_workspace();
+        let (app, _) = create_app(&mut w, &page, &source);
+        let id = w
+            .run_action(&page, &app, &owner_call(), "place", json!({}))
+            .unwrap()
+            .value;
+        let table = table_id(&mut w, "Orders");
+        let fields = w.database(&table).unwrap().unwrap().fields;
+        let status = fields.into_iter().find(|f| f.name == "status").unwrap();
+        let trigger = Trigger::FieldChanged(table, status.id);
+        automate(&mut w, rule("Dispatch", trigger, vec![notify("Shipped")]));
+        for (status, runs) in [("New", 0), ("Sent", 1)] {
+            let args = json!({"id": id, "status": status});
+            let run = w
+                .run_action(&page, &app, &owner_call(), "ship", args)
+                .unwrap();
+            assert_eq!(run.applied.unwrap().ran.len(), runs);
+        }
     }
 }
 
@@ -1439,6 +1530,29 @@ fn an_agents_app_action_waits_for_review_after_a_page_it_changed_is_purged() {
     let added = w.to_review().unwrap()[0].action.clone();
     w.purge(&owner(), &Purge::Page(report)).unwrap();
     assert_eq!(w.to_review().unwrap()[0].action, added);
+}
+
+#[test]
+fn restore_a_version_that_no_longer_uses_tasks() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let tasks = table(&mut w, &page, "Tasks").0;
+    bind_tasks(&mut w, &page, &app, Some(&tasks));
+    draft_file(&mut w, &page, &app, "app.ts", NAMES_ONLY);
+    let v2 = apply_draft(&mut w, &page, &app, 2, "Names only", false).unwrap();
+    assert!(w.app(&page, &app).unwrap().connections.is_empty());
+    draft_file(&mut w, &page, &app, "notes.ts", "export const n = 1;");
+    apply_draft(&mut w, &page, &app, 3, "Notes", false).unwrap();
+    delete_table(&mut w, &tasks);
+    let restore = Mutation::RestoreAppVersion {
+        page: page.clone(),
+        block: app.clone(),
+        action: Some(v2.action),
+        number: 2,
+        confirm: false,
+    };
+    apply(&mut w, restore).unwrap();
+    assert_eq!(query_value(&mut w, &page, &app, "names"), json!([]));
 }
 
 #[test]
@@ -2423,4 +2537,31 @@ fn only_a_persons_press_in_an_app_schedules_a_date() {
     }
     assert_eq!(w.rows(&table, &all()).unwrap().count, 3);
     assert_eq!(w.due_after(4 * 24 * 60).unwrap().len(), 1);
+}
+
+#[test]
+fn a_connected_app_is_named_before_and_after_trashing_its_table() {
+    let (mut w, area, page) = app_workspace();
+    let (app, view) = create_app(&mut w, &page, HABITS);
+    apply(
+        &mut w,
+        Mutation::RenameView {
+            page: page.clone(),
+            view,
+            title: "Agenda".into(),
+        },
+    )
+    .unwrap();
+    let tasks = table_in_area(&mut w, &area, "Tasks");
+    apply(&mut w, bind_app(&page, &app, "tasks", &tasks)).unwrap();
+    let deletion = table_deletion(&tasks);
+    let loss = w.deletion(&deletion).unwrap().1.remove(0);
+    assert_eq!(
+        loss.dependents,
+        [liquid_core::Dependent::App("Agenda".into())]
+    );
+    apply(&mut w, deletion).unwrap();
+    assert_eq!(w.table_dependents(&tasks).unwrap(), loss.dependents);
+    let error = app_error(w.run_query_with(&page, &app, &owner_call(), "peek", Value::Null));
+    assert!(error.contains("Agenda"), "{error}");
 }

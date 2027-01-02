@@ -71,18 +71,23 @@ void main() {
     });
   });
 
-  Future<Object?> say(
-    WidgetTester tester,
-    String what,
-    int id, [
-    Map<String, Object?> more = const {},
-  ]) async {
+  Future<Object?> send(String what, int id, Map<String, Object?> more) async {
     Object? answer;
     await messenger.handlePlatformMessage(
       _channel.name,
       _codec.encodeMethodCall(MethodCall(what, {'id': id, ...more})),
       (data) => answer = _codec.decodeEnvelope(data!),
     );
+    return answer;
+  }
+
+  Future<Object?> say(
+    WidgetTester tester,
+    String what,
+    int id, [
+    Map<String, Object?> more = const {},
+  ]) async {
+    final answer = await send(what, id, more);
     await tester.pumpAndSettle();
     return answer;
   }
@@ -171,6 +176,64 @@ void main() {
     kit.workspace.open.value = OpenPage(area, other.page!);
     await tester.pumpAndSettle();
   }
+
+  testWidgets('only a visible website can ask and leaving cancels', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Read')]);
+    const url = 'https://news.example/';
+    var id = await open(tester, url);
+    await say(tester, 'at', id, {'url': url});
+    Future<Object?> ask(String kind, {bool pressed = false}) =>
+        send('dialog', id, {
+          'kind': kind,
+          'message': 'Continue?',
+          'before': 'Initial',
+          'pressed': pressed,
+        });
+
+    final first = ask('confirm');
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.textContaining('news.example'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Continue?'), findsOneWidget);
+    expect(await ask('alert'), isNull);
+    await press(tester, find.text('OK'));
+    expect(await first, '');
+    final next = ask('confirm', pressed: true);
+    await tester.pumpAndSettle();
+    expect(find.byType(Checkbox), findsNothing);
+    await press(tester, find.text('Cancel'));
+    expect(await next, isNull);
+    final second = ask('prompt');
+    await tester.pumpAndSettle();
+    expect(find.text('Initial'), findsOneWidget);
+    await press(tester, find.byType(Checkbox));
+    await press(tester, find.text('OK'));
+    expect(await second, 'Initial');
+    expect(await ask('confirm'), isNull);
+    await say(tester, 'at', id, {'url': url, 'committed': true});
+    final closing = ask('alert');
+    await tester.pumpAndSettle();
+    expect(find.text('Continue?'), findsOneWidget);
+    await kit.workspace.webEmbeds.close(embed());
+    await tester.pumpAndSettle();
+    expect(await closing, isNull);
+    id = await open(tester, url);
+    await say(tester, 'at', id, {'url': url});
+    final last = ask('alert');
+    await tester.pumpAndSettle();
+    expect(find.text('Continue?'), findsOneWidget);
+    await showOther(tester);
+    expect(await last, isNull);
+    expect(find.text('Continue?'), findsNothing);
+    expect(await ask('confirm'), isNull);
+  });
 
   testWidgets('a Linux website takes input in Full screen', (tester) async {
     WebEngine.view = (id) => LinuxWebView(id, key: ValueKey(id));
@@ -304,6 +367,22 @@ void main() {
     expect(calls('load', 'url'), [url, url, url]);
   });
 
+  testWidgets('a reload reports failed lookup and clears it on commit', (
+    tester,
+  ) async {
+    await kit.show(tester, const [TextPart('Sales')]);
+    const url = 'https://gone.example/';
+    final id = await open(tester, url);
+    await say(tester, 'at', id, {'url': url});
+    expect(await say(tester, 'may', id, {'url': url, 'reload': true}), false);
+    expect(embed().note, contains('gone.example'));
+    await say(tester, 'at', id, {'url': url});
+    expect(embed().note, isNotNull);
+    await say(tester, 'at', id, {'url': url, 'committed': true});
+    expect(embed().note, isNull);
+    expect(embed().elsewhere, isNull);
+  });
+
   testWidgets('only encrypted websites of the internet are loaded', (
     tester,
   ) async {
@@ -358,6 +437,14 @@ void main() {
     expect(await may(tester, id, 'http://news.example/'), false);
     expect(embed().note, contains('no encrypted connection'));
     expect(calls('load'), hasLength(loads));
+    await say(tester, 'may', id, {
+      'url': 'http://news.example/',
+      'main': true,
+      'pressed': true,
+    });
+    expect(calls('load'), hasLength(loads + 1));
+    expect(await may(tester, id, 'http://news.example/'), false);
+    expect(calls('load'), hasLength(loads + 1));
   });
 
   testWidgets('at most three run, cookies clear all, and the tab ends them', (
@@ -491,6 +578,11 @@ void main() {
     expect(find.text('“a.csv” is not saved here.'), findsOneWidget);
     await press(tester, find.text('Open in browser'));
     expect(browsed.last, file['url']);
+    for (final url in ['blob:https://docs.example/id', 'data:text/plain,x']) {
+      await say(tester, 'out', id, {...file, 'url': url});
+      await press(tester, find.text('Open in browser'));
+      expect(browsed.last, 'https://$long/');
+    }
 
     expect(webPagesShown.value, 1);
     await press(tester, find.byTooltip('Full screen'));

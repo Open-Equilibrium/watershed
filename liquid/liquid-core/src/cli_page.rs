@@ -430,17 +430,26 @@ impl<S: Store> Workspace<S> {
         let (_, name) = self
             .capability_label(&CapabilityRef::Code(code.clone()))?
             .ok_or(Error::NotFound)?;
-        Ok(json!({"code": code.to_string(), "name": name, "text": text}))
+        Ok(
+            json!({"code": code.to_string(), "name": name, "text": text, "version": crate::assign::digest(&text)}),
+        )
     }
 
     pub(crate) fn code_set(&mut self, call: &mut Call) -> Answer {
         let code = self.code_id(call)?;
         let text = call.required("text")?.to_owned();
-        let based_on = None;
+        let version = call.required("version")?;
+        let current = self.code_text(&code)?;
+        if version != crate::assign::digest(&current) {
+            return Err(Failure::new(
+                "conflict",
+                "The text changed. Run code read again.",
+            ));
+        }
         let set = Mutation::SetCodeText {
             code,
             text,
-            based_on,
+            based_on: Some(current),
         };
         Ok(answer(&self.write_as(call, set)?))
     }

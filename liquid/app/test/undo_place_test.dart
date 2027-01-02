@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liquid/src/agent/status_bar.dart';
 import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -43,6 +46,35 @@ void main() {
     area = kit.workspace.open.value!.area;
     table = kit.blockAt(0);
   }
+
+  testWidgets(
+    'a replacement notice cannot take a press or revive an old offer',
+    (tester) async {
+      final session = SessionState(null);
+      await kit.show(tester, [TablePart(expenses)], session: session);
+      final calls = <int>[];
+      session.notify(
+        .info,
+        'Old',
+        undo: () => calls.add(1),
+        until: Completer<void>().future,
+      );
+      await tester.pump();
+      final press = await tester.startGesture(
+        tester.getCenter(find.byKey(const Key('status undo'))),
+      );
+      session.notify(.info, 'New offer', undo: () => calls.add(2));
+      await tester.pump();
+      await press.up();
+      await tester.pump();
+      expect(calls, isEmpty);
+      expectOne(find.text('New offer'));
+      await tester.pump(noticeFade);
+      await tester.pump();
+      expect(session.notice.value, isNull);
+      expect(session.notices.value, hasLength(2));
+    },
+  );
 
   testWidgets('Undo and Redo stay where a changed cell shows and else open its '
       'row', (tester) async {

@@ -365,7 +365,9 @@ enum Fixed(
     Keys(.digit9, meta: true),
   ], repeats: false);
 
-  List<Keys> get keys => [for (final keys in _keys) keys._on(area)];
+  List<Keys> get keys => controlLeads && this == spellingMenu
+      ? const [Keys(.f10, shift: true)]
+      : [for (final keys in _keys) keys._on(area)];
 
   String get display => controlLeads && _keys.length == 1
       ? keys.single.label

@@ -887,20 +887,17 @@ impl Eval<'_> {
             "SUM" => n(self.numbers(args)?.iter().sum()),
             "AVERAGE" => average(&self.numbers(args)?)?,
             "PRODUCT" | "MIN" | "MAX" => {
-                let reduce: fn(f64, f64) -> f64 = match name {
-                    "MIN" => f64::min,
-                    "MAX" => f64::max,
-                    _ => std::ops::Mul::mul,
-                };
-                n(self
-                    .numbers(args)?
-                    .into_iter()
-                    .reduce(reduce)
-                    .unwrap_or(0.0))
+                let numbers = self.numbers(args)?.into_iter();
+                n(match name {
+                    "MIN" => numbers.min_by(|a, b| compare_numbers(*a, *b)),
+                    "MAX" => numbers.min_by(|a, b| compare_numbers(*b, *a)),
+                    _ => numbers.reduce(std::ops::Mul::mul),
+                }
+                .unwrap_or(0.0))
             }
             "MEDIAN" => {
                 let mut numbers = self.numbers(args)?;
-                numbers.sort_by(f64::total_cmp);
+                numbers.sort_by(|a, b| compare_numbers(*a, *b));
                 let middle = numbers.len() / 2;
                 match numbers.len() {
                     0 => return Err(Failure::Num),
@@ -1184,13 +1181,20 @@ fn date_text(day: i64, suffix: &str) -> Outcome<Value> {
 }
 
 fn apply(op: Op, left: &Value, right: &Value) -> Value {
-    if let (Op::Add, Value::Text(date), Value::Number(days)) = (op, left, right)
+    if let (Op::Sub, Value::Text(end), Value::Text(start)) = (op, left, right)
+        && let (Some(end), Some(start)) = (day_number(end), day_number(start))
+    {
+        return Value::Number((end - start) as f64);
+    }
+    if let (Op::Add | Op::Sub, Value::Text(date), Value::Number(days))
+    | (Op::Add, Value::Number(days), Value::Text(date)) = (op, left, right)
         && let Some(day) = day_number(date)
     {
         if days.abs() > 4_000_000.0 {
             return Value::Error(Failure::Num);
         }
-        return date_text(day + *days as i64, &date[10..]).unwrap_or_else(Value::Error);
+        let days = if op == Op::Sub { -*days } else { *days };
+        return date_text(day + days as i64, &date[10..]).unwrap_or_else(Value::Error);
     }
     let arithmetic = |f: fn(f64, f64) -> Outcome<Value>| {
         number(left)
@@ -1229,6 +1233,10 @@ fn apply(op: Op, left: &Value, right: &Value) -> Value {
     }
 }
 
+fn compare_numbers(a: f64, b: f64) -> Ordering {
+    (round15(a) + 0.0).total_cmp(&(round15(b) + 0.0))
+}
+
 fn compare(left: &Value, right: &Value) -> Ordering {
     let rank = |value: &Value| match value {
         Value::Number(_) | Value::Blank => 0,
@@ -1243,9 +1251,9 @@ fn compare(left: &Value, right: &Value) -> Ordering {
         }
         (Value::Text(a), Value::Text(b)) => a.to_lowercase().cmp(&b.to_lowercase()),
         (Value::Bool(a), Value::Bool(b)) => a.cmp(b),
-        (Value::Number(_) | Value::Blank, Value::Number(_) | Value::Blank) => number(left)
-            .unwrap_or(0.0)
-            .total_cmp(&number(right).unwrap_or(0.0)),
+        (Value::Number(_) | Value::Blank, Value::Number(_) | Value::Blank) => {
+            compare_numbers(number(left).unwrap_or(0.0), number(right).unwrap_or(0.0))
+        }
         _ => rank(left).cmp(&rank(right)),
     }
 }
@@ -1287,6 +1295,21 @@ impl Criterion {
             (Value::Text(pattern), Value::Text(text)) if matches!(self.op, Op::Eq | Op::Ne) => {
                 let hit = wildcard(&pattern.to_lowercase(), &text.to_lowercase());
                 return hit == (self.op == Op::Eq);
+            }
+            (Value::Number(_), Value::Text(text)) => {
+                let Some(n) = numeric(text) else {
+                    return self.op == Op::Ne;
+                };
+                apply(self.op, &Value::Number(n), &self.against)
+            }
+            (Value::Text(text), Value::Bool(_))
+                if text.eq_ignore_ascii_case("true") || text.eq_ignore_ascii_case("false") =>
+            {
+                apply(
+                    self.op,
+                    value,
+                    &Value::Bool(text.eq_ignore_ascii_case("true")),
+                )
             }
             (Value::Number(_), Value::Number(_))
             | (Value::Text(_), Value::Text(_))

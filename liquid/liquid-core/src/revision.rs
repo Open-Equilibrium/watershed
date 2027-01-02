@@ -204,15 +204,37 @@ fn changes_any(action: &Action, documents: &[Document]) -> bool {
     changes.any(|(document, _)| documents.contains(document))
 }
 
-fn typing(action: &Action) -> Option<&BlockId> {
+#[derive(PartialEq)]
+enum Typing<'a> {
+    Text(&'a BlockId),
+    Table(&'a BlockId),
+    Page(&'a PageId),
+    View(&'a PageId, &'a crate::ViewId),
+    Source(&'a SourceId),
+    Workspace,
+}
+
+fn typing(action: &Action) -> Option<Typing<'_>> {
     match &action.operation {
         Operation::Mutation(
             Mutation::EditText { block, .. } | Mutation::SetCodeText { code: block, .. },
-        ) => Some(block),
+        ) => Some(Typing::Text(block)),
         Operation::Mutation(Mutation::EditSection { block, edits, .. })
             if edits.iter().all(crate::SectionEdit::typing) =>
         {
-            Some(block)
+            Some(Typing::Text(block))
+        }
+        Operation::Mutation(change)
+            if action.origin == Origin::Ui && matches!(action.actor, Actor::Person(_)) =>
+        {
+            match change {
+                Mutation::RenameDatabase { block, .. } => Some(Typing::Table(block)),
+                Mutation::RenamePage { page, .. } => Some(Typing::Page(page)),
+                Mutation::RenameView { page, view, .. } => Some(Typing::View(page, view)),
+                Mutation::RenameSource { source, .. } => Some(Typing::Source(source)),
+                Mutation::RenameWorkspace { .. } => Some(Typing::Workspace),
+                _ => None,
+            }
         }
         _ => None,
     }
@@ -1379,16 +1401,18 @@ impl<S: Store> Workspace<S> {
     ) -> Result<(Vec<Document>, Option<RowPage>), Error> {
         let mut documents = self.page_documents(page)?;
         let own = match self.row_of(page)? {
-            Some((table, row)) if !documents.contains(&Document::Table(table.clone())) => {
+            Some((table, row)) => {
                 let text = documents.clone();
                 let places = self.places_of(&table, &row)?;
-                let tables = places
-                    .iter()
-                    .map(|(table, _)| Document::Table(table.clone()));
-                documents.extend(tables);
+                for (table, _) in &places {
+                    let table = Document::Table(table.clone());
+                    if !documents.contains(&table) {
+                        documents.push(table);
+                    }
+                }
                 Some(RowPage { places, text })
             }
-            _ => None,
+            None => None,
         };
         Ok((documents, own))
     }
@@ -1416,6 +1440,7 @@ impl<S: Store> Workspace<S> {
                     Mutation::AddRow { .. }
                         | Mutation::AddRows { .. }
                         | Mutation::AddViewRow { .. }
+                        | Mutation::DuplicateTable { .. }
                 ) {
                     return self.any_place(own, |w, table, row| w.adds_row(action, table, row));
                 }

@@ -112,12 +112,16 @@ async fn status_is_read_whole_and_watched_part_by_part_until_the_watcher_leaves(
             json!({"_tag": "localUpdated", "local": local("src/lib.rs")}),
             json!({"_tag": "unknown"}),
             json!({"_tag": "remoteUpdated", "remote": remote(3)}),
+            json!({"_tag": "localUpdated", "local": {"refName": "feature"}}),
         ],
     );
     for (file, behind) in [("README.md", 0), ("src/lib.rs", 0), ("src/lib.rs", 3)] {
         let seen = statuses.recv().await.unwrap();
         assert_eq!((seen.changes[0].path.as_str(), seen.behind), (file, behind));
     }
+    let switched = statuses.recv().await.unwrap();
+    assert_eq!(switched.behind, 0);
+    assert!(switched.pull_request.is_none());
     let id = fake.request_id("subscribeVcsStatus");
     drop(statuses);
     fake.interrupted(&id).await;

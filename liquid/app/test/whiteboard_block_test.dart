@@ -541,4 +541,79 @@ void main() {
       isFalse,
     );
   });
+
+  void elsewhere({
+    List<BridgeElement> add = const [],
+    List<BridgeElementChange> change = const [],
+  }) {
+    kit.change(
+      mutation(
+        .editDrawing,
+        page: kit.page,
+        block: kit.views.single.block,
+        drawing: BridgeDrawingEdit(add: add, remove: const [], change: change),
+      ),
+    );
+  }
+
+  Rect frameAt(double x) => Rect.fromLTWH(x, 100, 80, 80);
+
+  Future<BoardController> heldShape(WidgetTester t) async {
+    await showFocused(t, [box(frameAt(100), InkName.yellow)]);
+    kit.core.gate = Completer<void>();
+    kit.core.gatedKinds = {.editDrawing};
+    return kit.boardOf(t);
+  }
+
+  testWidgets('moving a shape keeps another writer’s new shape', (t) async {
+    final board = await heldShape(t);
+    final move = changeOf(stored().single, frame: frameAt(190));
+    unawaited(board.edit(change: [move]));
+    elsewhere(add: [box(frameAt(300), InkName.yellow)]);
+    await letArrive(t, kit.core.gate!);
+    expect(stored().map((e) => e.x), [190, 300]);
+  });
+
+  testWidgets('queued style edits cannot undo a concurrent move', (t) async {
+    final board = await heldShape(t);
+    final shape = stored().single;
+    for (final width in [2, 0]) {
+      unawaited(board.edit(change: [changeOf(shape, width: width)]));
+    }
+    elsewhere(change: [changeOf(shape, frame: frameAt(190))]);
+    await letArrive(t, kit.core.gate!);
+    expect(stored().single.x, 190);
+    expect(stored().single.width, 0);
+  });
+
+  for (final conflict in [false, true]) {
+    testWidgets('editing a moved note, concurrent text edit $conflict', (
+      t,
+    ) async {
+      await showFocused(t, [
+        newElement(
+          .note,
+          frame: const .fromLTWH(100, 100, 160, 160),
+          color: InkName.yellow,
+          width: 1,
+          text: 'Old',
+        ),
+      ]);
+      boardTools.tool = .note;
+      await clickAt(t, const Offset(140, 140));
+      await t.enterText(keyed('whiteboard text'), 'New');
+      final note = stored().single;
+      final change = changeOf(
+        note,
+        frame: frameOf(note).shift(const Offset(90, 0)),
+        text: conflict ? 'Other' : null,
+      );
+      elsewhere(change: [change]);
+      await t.pumpAndSettle();
+      expect(kit.boardOf(t).elements.single.x, 190);
+      await key(t, .escape);
+      expect(stored().single.text, conflict ? 'Other' : 'New');
+      expect(stored().single.x, 190);
+    });
+  }
 }

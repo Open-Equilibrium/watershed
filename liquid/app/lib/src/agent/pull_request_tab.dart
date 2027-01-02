@@ -418,6 +418,11 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
         _reloadTimeline,
       );
 
+  void _selectCommit(String? commit) => setState(() {
+    _commit = commit;
+    _files = commit == null ? _whole : _readFiles(commit);
+  });
+
   Future<_ReadFiles> _readFiles([String? commit]) async {
     final state = widget.state;
     final at = DateTime.now();
@@ -631,7 +636,14 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
                   visible: _tab == _PullRequestTab.code,
                   maintainState: true,
                   child: _Loaded(
+                    key: ValueKey(_commit),
                     future: _files,
+                    recovery: _commit == null
+                        ? null
+                        : SecondaryButton(
+                            label: 'All commits',
+                            onPressed: () => _selectCommit(null),
+                          ),
                     builder: (read) => PullRequestCode(
                       state: widget.state,
                       git: widget.git,
@@ -653,10 +665,7 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
                       ],
                       commit: _commit,
                       reveal: _reveal,
-                      onCommit: (commit) => setState(() {
-                        _commit = commit;
-                        _files = commit == null ? _whole : _readFiles(commit);
-                      }),
+                      onCommit: _selectCommit,
                     ),
                   ),
                 ),
@@ -802,6 +811,8 @@ class _PullRequestViewState() extends State<PullRequestView> with Owns {
 }
 
 class const _Loaded<T>({
+  super.key,
+  final Widget? recovery,
   required final Future<T> future,
   required final Widget Function(T value) builder,
   final T? held,
@@ -812,11 +823,16 @@ class const _Loaded<T>({
     initialData: held,
     builder: (context, snapshot) {
       if (snapshot.hasData) return builder(snapshot.requireData);
-      final muted = smallStyle(context.ws.textMuted);
-      return Text(
-        snapshot.hasError ? 'Could not load this tab.' : 'Loading…',
-        style: muted,
-      );
+      final message = snapshot.hasError
+          ? 'Could not load this tab.'
+          : 'Loading…';
+      if (snapshot.hasError && recovery != null) {
+        return Align(
+          alignment: .topCenter,
+          child: WarningNotice(message, actions: [recovery!]),
+        );
+      }
+      return Text(message, style: smallStyle(context.ws.textMuted));
     },
   );
 }

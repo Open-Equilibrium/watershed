@@ -110,15 +110,14 @@ List<CommandItem> threadActions(
     disabled: disabled,
     run: run,
   );
-  final address = state.startAddress;
-  final environment = state.environmentOf(address);
+  final environment = state.environmentOf(null);
   CommandItem start(String place, String? root) => CommandItem(
     group: 'Do',
     icon: root == null ? LucideIcons.messageSquarePlus : LucideIcons.squarePen,
     label: 'New thread $place',
     searched: true,
     run: () async =>
-        onNewThread((address: address, environment: environment, root: root)),
+        onNewThread((address: null, environment: environment, root: root)),
   );
   CommandItem copy(CopyReference reference, String? keys) => CommandItem(
     group: 'Do',

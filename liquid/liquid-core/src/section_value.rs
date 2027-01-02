@@ -534,6 +534,21 @@ impl<S: Store> Workspace<S> {
         Ok(())
     }
 
+    pub(crate) fn recompute_values(&mut self) -> Result<(), Error> {
+        self.follow_files(|w| {
+            let turned = Turned {
+                own: w.known()?.into_iter().map(|known| known.section).collect(),
+                restored: true,
+                ..Turned::default()
+            };
+            let mut touched = Vec::new();
+            let (changed, _) =
+                w.refresh_sections(turned.own.iter().cloned(), Some(&turned), &mut touched)?;
+            Ok((touched, changed))
+        })?;
+        Ok(())
+    }
+
     pub(crate) fn refresh_section_values(
         &mut self,
         touched: &mut Vec<Document>,

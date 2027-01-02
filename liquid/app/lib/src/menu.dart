@@ -997,6 +997,26 @@ class MenuButtonState<T>() extends State<MenuButton<T>> with Owns {
   );
 }
 
+Widget inTapGroups(BuildContext origin, Widget child) {
+  origin.visitAncestorElements((element) {
+    final region = element.widget;
+    if (region is TapRegion &&
+        region is! TextFieldTapRegion &&
+        region.enabled &&
+        region.groupId != null) {
+      child = TapRegion(groupId: region.groupId, child: child);
+    }
+    return true;
+  });
+  return child;
+}
+
+Widget fieldToolbar(BuildContext context, EditableTextState editor) =>
+    inTapGroups(
+      editor.context,
+      const TextField().contextMenuBuilder!(context, editor),
+    );
+
 Widget caretMenu(
   Rect place,
   Size window,

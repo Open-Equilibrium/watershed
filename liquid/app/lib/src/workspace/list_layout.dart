@@ -174,7 +174,7 @@ extension _ListLayout on _TableBlockState {
       if (group.sub != null && _splitting != null) _splitting!.id: [group.sub!],
     };
     final offered = data is JoinedData
-        ? data.offered(values)
+        ? data.offered(filters, values)
         : {
             _block: {
               for (final entry in values.entries)

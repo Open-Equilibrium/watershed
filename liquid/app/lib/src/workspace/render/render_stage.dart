@@ -90,10 +90,18 @@ class RenderStage({
   }
 }
 
+Future<void> renderFrame() {
+  final binding = WidgetsBinding.instance;
+  final done = binding.endOfFrame;
+  binding.scheduleWarmUpFrame();
+  return done;
+}
+
 Future<CssViewState> shownView(AppView app) async {
   for (var tries = 0; tries < 400; tries++) {
     await Future<void>.delayed(const Duration(milliseconds: 25));
     if (app.error case final error?) throw 'The App failed: $error';
+    await renderFrame();
     final view = viewIn(WidgetsBinding.instance.rootElement!);
     if (view != null && view.scene.root != null) return view;
   }

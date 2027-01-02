@@ -163,7 +163,7 @@ BridgeCell dateValue(String? stored) =>
     stored == null ? emptyValue : textValue(.date, stored);
 
 BridgeCell? typedValue(
-  FieldKind kind,
+  BridgeField field,
   String typed,
   NumberFormat numbers,
   String days, {
@@ -171,9 +171,9 @@ BridgeCell? typedValue(
 }) {
   final trimmed = typed.trim();
   if (trimmed.isEmpty) return emptyValue;
-  switch (kind) {
+  switch (field.kind) {
     case .number:
-      final number = readNumber(null, numbers, trimmed).number;
+      final number = readNumber(field.format, numbers, trimmed).number;
       return number == null ? null : numberValue(number);
     case .date:
       final stored = dateInput(trimmed, days, held: held);

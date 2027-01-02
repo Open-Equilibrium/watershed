@@ -210,6 +210,7 @@ pub struct Mention {
     pub created_ms: u64,
     pub root: String,
     pub answered: bool,
+    pub outcome: Option<String>,
     pub answer: String,
 }
 
@@ -293,7 +294,9 @@ pub(crate) fn free_name(db: &Connection, home: &Path, name: &str) -> Result<Stri
         return Ok(name.to_owned());
     }
     for number in 2..100 {
-        let candidate = format!("{name}-{number}");
+        let suffix = format!("-{number}");
+        let base = name.get(..MAX_NAME_CHARS - suffix.len()).unwrap_or(name);
+        let candidate = format!("{base}{suffix}");
         if check_name(&candidate).is_ok() && get(db, home, &candidate)?.is_none() {
             return Ok(candidate);
         }
@@ -678,13 +681,16 @@ pub(crate) fn heading(instructions: &str) -> Option<&str> {
     check_title(name).ok().map(|()| name)
 }
 
-pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
-    let body = match instructions.split_once('\n') {
+pub(crate) fn body(instructions: &str) -> &str {
+    match instructions.split_once('\n') {
         Some((first, rest)) if first.starts_with("# ") => rest,
         None if instructions.starts_with("# ") => "",
         _ => instructions,
-    };
-    format!("# {name}\n{}", body)
+    }
+}
+
+pub(crate) fn with_heading(instructions: &str, name: &str) -> String {
+    format!("# {name}\n{}", body(instructions))
 }
 
 pub(crate) fn create(
@@ -1400,6 +1406,7 @@ pub(crate) fn mentions(db: &Connection, source: &str) -> Result<Vec<Mention>, St
                 root: row.get(6)?,
                 text: row.get(7)?,
                 answered: false,
+                outcome: None,
                 answer: String::new(),
             })
         },

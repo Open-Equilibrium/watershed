@@ -423,6 +423,10 @@ impl<S: Store> Workspace<S> {
         for step in steps {
             let operation = Operation::Mutation(step.mutation.clone());
             let mut title = self.nameless_title(&operation, &mut Known::default());
+            if let Mutation::SetAppDraftCheck { block, .. } = &step.mutation {
+                let draft = self.app_draft(block)?.ok_or(Error::DraftChanged)?;
+                title.push_str(&format!(" (version {})", draft.content));
+            }
             if step.mutation.sets_automation() {
                 title.push_str(&self.automation_later(&step.mutation)?);
             }
@@ -753,6 +757,9 @@ impl<S: Store> Workspace<S> {
                 for table in tables {
                     self.scope_gate(&proposer, &Scope::Table(table))?;
                 }
+            }
+            if matches!(step.mutation, Mutation::SetAppDraftCheck { .. }) {
+                check_description = true;
             }
             if step.mutation.sets_automation() {
                 check_description = true;

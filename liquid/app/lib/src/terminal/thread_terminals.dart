@@ -23,12 +23,6 @@ class ThreadTerminals(
 
   void drop(String id) => _live.remove(id)?.dispose();
 
-  Future<void> close(String id) async {
-    final terminal = of(id);
-    _live.remove(id);
-    await terminal.close();
-  }
-
   void dispose() {
     for (final terminal in _live.values) {
       terminal.dispose();

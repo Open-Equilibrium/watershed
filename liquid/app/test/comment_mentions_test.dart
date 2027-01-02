@@ -8,6 +8,7 @@ import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/workspace/section/section_model.dart' show agentName;
 
 import 'page_clipboard.dart';
+import 'pasted_keys_kit.dart' show pasteInto;
 import 'comments_kit.dart';
 import 'core_kit.dart';
 import 'core_workspace.dart' show canView;
@@ -101,6 +102,50 @@ Finder _asked(String agent) => find.byWidgetPredicate(
 );
 
 void main() {
+  testWidgets('Paste from the menu edits the open Ask box', (tester) async {
+    await _Asking().writeName(tester, 'Check ');
+    await key(tester, .enter);
+    await pasteInto(tester, _box, 'details', fromMenu: true);
+    expect(
+      tester.widget<TextField>(_box).controller!.text,
+      contains('details'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+
+  testWidgets('an Ask draft survives choosing a day and clicking outside', (
+    tester,
+  ) async {
+    await _Asking().writeName(tester, 'Check ');
+    await key(tester, .enter);
+    await tester.enterText(_box, '@builder due @choose');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('Choose a day…'));
+    expectOne(_box);
+    await key(tester, .arrowDown);
+    await key(tester, .enter);
+    final draft = tester.widget<TextField>(_box).controller!.text;
+    expect(draft, startsWith('@builder due liquid://date/'));
+    await tap(tester, find.text('Builder of exports').last);
+    expectNone(_box);
+    await tap(tester, find.text('Ask Builder of exports…'));
+    expect(tester.widget<TextField>(_box).controller!.text, draft);
+    await key(tester, .escape);
+    expectNone(_box);
+  });
+
+  testWidgets('a comment opens the linked Block', (tester) async {
+    final kit = _Asking();
+    await kit.open(tester);
+    final state = kit.workspace;
+    final target = kit.tickets;
+    await kit.openRow(tester, 't1');
+    await openComments(tester);
+    await kit.say(tester, '[Visit report](liquid://page/${kit.page}/$target)');
+    await tap(tester, find.text('Visit report'));
+    expect(state.open.value?.page, kit.page);
+    expect(state.currentPage.value!.selected.value, kit.views.first.id);
+  });
+
   testWidgets('a quoted Page follows its title and deletion', (tester) async {
     final kit = _Asking();
     await kit.writeName(tester, 'Check ');

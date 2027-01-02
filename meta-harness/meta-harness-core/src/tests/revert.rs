@@ -80,3 +80,18 @@ async fn files_are_offered_once_the_thread_has_a_worktree_of_its_own() {
     });
     assert!(told, "{seen:?}");
 }
+
+#[tokio::test]
+async fn returning_to_the_project_root_releases_the_worktree() {
+    let (fake, thread) = follow(records(json!("/w")), 1).await;
+    thread
+        .set_branch("main", Some(std::path::Path::new("/repo")))
+        .await
+        .unwrap();
+    assert_eq!(thread.worktree(), None);
+    assert_eq!(fake.payloads(COMMAND)[0]["worktreePath"], Value::Null);
+    assert_eq!(
+        thread.known_turns()[1].revertible,
+        Some(Revertible::SharedFolder)
+    );
+}

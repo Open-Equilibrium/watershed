@@ -104,7 +104,11 @@ extension SessionLifecycle on SessionState {
         : chosen == null || isNoProjectRoot(chosen)
         ? null
         : chosen;
-    final address = start == null ? source.startAddress : start.address;
+    final address = start == null
+        ? source.startAddress
+        : chosen != null && root == null
+        ? null
+        : start.address;
     final home = root == null
         ? environmentOf(null)
         : environment ??

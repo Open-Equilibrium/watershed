@@ -115,7 +115,11 @@ impl<S: Store> Workspace<S> {
                 written.new.push((Document::Table(table.clone()), doc));
                 written.touched.push(Document::Table(table.clone()));
             } else {
-                let live = self.narrowed_links(&table, known)?;
+                let fields = brought(self.table_doc(&table)?, &table)?;
+                for field in removed(&fields, known) {
+                    self.repair_automations(&table, &field.id, None, &mut written)?;
+                }
+                let live = self.narrowed_links(&table, known, &fields)?;
                 let (doc, index) = self.table_index(&table)?;
                 declare_fields(doc, index, &table, known, &ids, &live)?;
                 let targets = database::link_targets(doc, &table)?;
@@ -139,10 +143,14 @@ impl<S: Store> Workspace<S> {
         Ok(written)
     }
 
-    fn narrowed_links(&mut self, table: &BlockId, known: &DeclaredTable) -> Result<Links, Error> {
-        let brought = brought(self.table_doc(table)?, table)?;
+    fn narrowed_links(
+        &mut self,
+        table: &BlockId,
+        known: &DeclaredTable,
+        fields: &[database::Field],
+    ) -> Result<Links, Error> {
         let mut live = HashMap::new();
-        for field in &brought {
+        for field in fields {
             let narrows = |declared: &DeclaredField| {
                 declared.name == field.name && !holds_several(declared) && field.several
             };
@@ -163,9 +171,9 @@ impl<S: Store> Workspace<S> {
         drops: &mut Dropping,
     ) -> Result<(), Error> {
         let database = self.database(table)?.ok_or(Error::NotFound)?;
-        let links = self.narrowed_links(table, known)?;
-        let (doc, index) = self.table_index(table)?;
-        let brought = brought(doc, table)?;
+        let brought = brought(self.table_doc(table)?, table)?;
+        let links = self.narrowed_links(table, known, &brought)?;
+        let (_, index) = self.table_index(table)?;
         let mut changes = Vec::new();
         for field in &brought {
             let held = |option: Option<&Cell>| -> Vec<(&RowId, &Cell)> {
@@ -293,6 +301,18 @@ fn free_name(name: &str, taken: &HashSet<String>) -> String {
     free.unwrap_or_else(|| name.to_owned())
 }
 
+fn removed<'a>(
+    fields: &'a [database::Field],
+    known: &'a DeclaredTable,
+) -> impl Iterator<Item = &'a database::Field> {
+    fields.iter().filter(|field| {
+        !known
+            .fields
+            .iter()
+            .any(|declared| declared.name == field.name)
+    })
+}
+
 fn declare_fields(
     doc: &mut AutoCommit,
     index: &mut database::Index,
@@ -303,15 +323,9 @@ fn declare_fields(
 ) -> Result<(), Error> {
     let current = database::read(doc, table)?.ok_or(Error::NotFound)?.fields;
     let brought = brought(doc, table)?;
-    for field in &brought {
-        if !known
-            .fields
-            .iter()
-            .any(|declared| declared.name == field.name)
-        {
-            database::remove_field(doc, table, &field.id)?;
-            index.forget(&field.id);
-        }
+    for field in removed(&brought, known) {
+        database::remove_field(doc, table, &field.id)?;
+        index.forget(&field.id);
     }
     let mut taken: HashSet<String> = current.iter().map(|field| field.name.clone()).collect();
     taken.extend(known.fields.iter().map(|field| field.name.clone()));

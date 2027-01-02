@@ -314,7 +314,10 @@ impl LiquidWorkspace {
         }
         if matches!(
             query.kind,
-            BridgeQueryKind::Section | BridgeQueryKind::Code | BridgeQueryKind::Math
+            BridgeQueryKind::Section
+                | BridgeQueryKind::Code
+                | BridgeQueryKind::Math
+                | BridgeQueryKind::BlockMarkdown
         ) && let Ok(answer) = &mut answer
         {
             let resource = BridgeResource::of(&Changed::Block(

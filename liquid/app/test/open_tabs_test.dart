@@ -107,6 +107,45 @@ void main() {
       identical(tab, tabs.selected) ? '[${tab.label.title}]' : tab.label.title,
   ].join(', ');
 
+  for (final purge in [false, true]) {
+    testWidgets('Back follows a moved row with old Table purged $purge', (
+      tester,
+    ) async {
+      await start(tester);
+      final from = (await workspace.apply(
+        mutation(.createTable, area: area, text: 'Open'),
+      )).block!;
+      final to = (await workspace.apply(
+        mutation(.createTable, area: area, text: 'Closed'),
+      )).block!;
+      final row = (await workspace.apply(mutation(.addRow, block: from))).row!;
+      await workspace.openRow(from, row);
+      await tester.pumpAndSettle();
+      final ticket = workspace.open.value!.page;
+      expect(workspace.open.value!.rowOf, from);
+      await open(tester, await page(tester, 'Notes'));
+      core.person({
+        'MoveRows': {
+          'from': from,
+          'to': to,
+          'rows': [row],
+          'fields': [],
+        },
+      });
+      await tester.pumpAndSettle();
+      final deletion = await workspace.apply(
+        mutation(.deleteTable, block: from),
+      );
+      if (purge) await core.bridge.purgeTrash(action: deletion.action);
+      await tester.pumpAndSettle();
+      expect(core.ask(.rowPage, page: ticket).rowPage!.table, to);
+      tabs.go(-1);
+      await tester.pumpAndSettle();
+      expect(workspace.open.value?.page, ticket);
+      expect(workspace.open.value?.rowOf, to);
+    });
+  }
+
   testWidgets('opening something shows it in the current tab, aside puts it '
       'into its own tab, and what is open is never opened twice', (
     tester,

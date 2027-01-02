@@ -10,6 +10,7 @@ import 'package:liquid/src/workspace/cell_values.dart';
 
 import 'core_kit.dart';
 import 'focus_kit.dart';
+import 'pasted_keys_kit.dart' show pasteInto;
 import 'row_agents_kit.dart' show assignOf;
 
 const _tags = BridgeField(
@@ -152,6 +153,18 @@ void main() {
       [for (final row in order()) category(row!)],
       ['food', 'home', 'home'],
     );
+  }, variant: _mac);
+
+  testWidgets('Paste from the menu fills the selected rows value', (
+    tester,
+  ) async {
+    await show(tester);
+    await tick(tester, 'r1');
+    await tap(tester, keyed('set field'));
+    await tap(tester, find.byKey(ValueKey('set field ${kit.id('amount')}')));
+    await pasteInto(tester, keyed('set value'), '12', fromMenu: true);
+    await pressDone(tester);
+    expect(held('r1', 'amount')?.number, 12);
   }, variant: _mac);
 
   testWidgets('a number and a cleared value are written to every row', (

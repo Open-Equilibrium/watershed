@@ -43,15 +43,23 @@ fn spells_entity(text: &str) -> bool {
     end.is_some_and(|end| end > 0 && name[end..].starts_with(';'))
 }
 
-pub(crate) fn escape_entities(url: &str) -> String {
+pub(crate) fn destination(url: &str) -> String {
     let mut out = String::with_capacity(url.len());
     for (at, ch) in url.char_indices() {
-        if ch == '&' && spells_entity(&url[at..]) {
+        if matches!(ch, '\\' | '<' | '>') || ch == '&' && spells_entity(&url[at..]) {
             out.push('\\');
         }
         out.push(ch);
     }
-    out
+    if url.contains(['(', ')', ' ', '\t']) {
+        format!("<{out}>")
+    } else {
+        out
+    }
+}
+
+pub(crate) fn literal(text: &str) -> String {
+    escaped(text, false, false, &[]).0
 }
 
 pub(crate) fn escape(text: &str, line_start: bool, blank: bool, more_dollars: bool) -> String {

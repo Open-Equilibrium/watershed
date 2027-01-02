@@ -29,6 +29,7 @@ type Key = (String, BlockId);
 static TURNS: AtomicU64 = AtomicU64::new(1);
 
 struct Held {
+    draft: Option<String>,
     turn: u64,
     held: Arc<()>,
     session: Option<AppCheck>,
@@ -52,7 +53,7 @@ fn busy() -> Failure {
 }
 
 impl Checks {
-    fn begin(&mut self, key: &Key) -> (u64, Weak<()>) {
+    fn begin(&mut self, key: &Key, draft: Option<String>) -> (u64, Weak<()>) {
         self.held.remove(key);
         while self.held.len() >= MAX_CHECK_SESSIONS {
             let oldest = self.held.iter().min_by_key(|(_, held)| held.turn);
@@ -66,6 +67,7 @@ impl Checks {
         let granted = Arc::downgrade(&held);
         let session = None;
         let held = Held {
+            draft,
             turn,
             held,
             session,
@@ -74,9 +76,12 @@ impl Checks {
         (turn, granted)
     }
 
-    pub(crate) fn ready(&self, key: &Key) -> Result<&AppCheck, Failure> {
+    pub(crate) fn ready(&self, key: &Key) -> Result<(&AppCheck, Option<&str>), Failure> {
         let held = self.held.get(key).ok_or_else(no_check)?;
-        held.session.as_ref().ok_or_else(busy)
+        Ok((
+            held.session.as_ref().ok_or_else(busy)?,
+            held.draft.as_deref(),
+        ))
     }
 
     fn take(&mut self, key: &Key) -> Result<(u64, Weak<()>, AppCheck), Failure> {
@@ -139,9 +144,14 @@ impl CheckRun {
 }
 
 impl<S: Store> Workspace<S> {
-    pub(crate) fn begin_check(&mut self, key: Key, copy: CopySource) -> CheckRun {
+    pub(crate) fn begin_check(
+        &mut self,
+        key: Key,
+        copy: CopySource,
+        draft: Option<String>,
+    ) -> CheckRun {
         self.end_unlive_checks();
-        let (turn, granted) = self.checks.begin(&key);
+        let (turn, granted) = self.checks.begin(&key, draft);
         CheckRun {
             turn,
             granted,
@@ -285,7 +295,7 @@ mod tests {
     fn a_check_turn_is_never_numbered_again_by_another_workspace() {
         let key: Key = ("thread".into(), BlockId::stored("app"));
         let [first, second] =
-            [Checks::default(), Checks::default()].map(|mut checks| checks.begin(&key).0);
+            [Checks::default(), Checks::default()].map(|mut checks| checks.begin(&key, None).0);
         assert!(first < second);
     }
 }

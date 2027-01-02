@@ -67,14 +67,15 @@ function submit(form, sender) {
 }
 
 async function perform(act, form, sender) {
+  const submitted = new Map(fieldsOf(form).map(node => [node, node.own?.dirty]));
   await act(new FormData(handle(form), sender && handle(sender)));
-  if (form.order >= 0) blank(form);
+  if (form.order >= 0) blank(form, submitted);
 }
 
-function blank(form) {
+function blank(form, submitted) {
   for (const node of fieldsOf(form)) {
-    if (!node.own) continue;
-    Object.assign(node.own, { files: NO_FILES, dirty: false, touched: false, half: false, part: "", text: node.own.text });
+    if (!node.own || submitted && submitted.get(node) !== node.own.dirty) continue;
+    Object.assign(node.own, { files: NO_FILES, dirty: false, touched: false, half: false, part: "" });
     begin(node);
   }
   view.stale = true;

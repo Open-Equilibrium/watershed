@@ -77,9 +77,9 @@ String numberText(NumberFormat format, double number, {int shift = 0}) {
 String typedText(BridgeField field, BridgeCell? cell, NumberFormat numbers) =>
     switch (cell?.kind) {
       .text => cell!.text ?? '',
-      .number when field.found && field.format?.style != .plain =>
+      .number when field.found && field.format?.style == .currency =>
         fieldNumberText(field.format, numbers, cell!.number),
-      .number when field.format?.style == .plain => fieldNumberText(
+      .number when field.format?.style != .currency => fieldNumberText(
         field.format,
         numbers,
         cell!.number,
@@ -98,20 +98,16 @@ String fieldNumberText(
   bool bare = false,
 }) {
   if (!number.isFinite) return numberText(numbers, number);
-  if (computed) {
-    number = double.parse(number.toStringAsPrecision(15));
-  }
   final style = format?.style ?? .plain;
   final decimals = format?.decimals ?? (style == .currency ? 2 : null);
-  final whole = exact || decimals == null;
   final shift = style == .percent ? 2 : 0;
-  final rounded = whole
-      ? number
-      : double.parse(
-          (shift == 0 ? number : number * 100).toStringAsFixed(decimals),
-        );
+  final rounded = !exact && decimals != null
+      ? roundedNumber(number: number, decimals: decimals + shift)
+      : computed
+      ? double.parse(number.toStringAsPrecision(15))
+      : number;
   final magnitude = style == .currency && !bare ? rounded.abs() : rounded;
-  var text = numberText(numbers, magnitude, shift: whole ? shift : 0);
+  var text = numberText(numbers, magnitude, shift: shift);
   if (decimals != null) {
     final point = numbers.symbols.DECIMAL_SEP;
     final have = text.contains(point) ? text.split(point).last.length : 0;

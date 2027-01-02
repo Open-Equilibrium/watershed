@@ -180,7 +180,31 @@ fn lists_its_references_and_rejects_what_it_cannot_read() {
 
 #[test]
 fn written_dates_in_formulas() {
+    assert_eq!(shown(r#""2024-03-07 12:45"-7"#), "2024-02-29 12:45");
+    assert_eq!(shown("7+DATE(2024,2,29)"), "2024-03-07");
+    assert_eq!(shown(r#""2024-03-01 01:00"-"2024-02-28 23:00""#), "2");
     assert_eq!(shown("DATE(2024,2,28)+1"), "2024-02-29");
     assert_eq!(shown("DAYS(DATE(2024,3,1),DATE(2024,2,28))"), "2");
     assert_eq!(shown("DAYS(NOW(),TODAY())"), "0");
+}
+
+#[test]
+fn numeric_text_criteria_match_across_types() {
+    assert_eq!(shown(r#"COUNTIF($R,"10") + COUNTIF($R,10)"#), "2");
+    assert_eq!(shown(r#"COUNTIF($R,"<>10")"#), "0");
+    assert_eq!(shown(r#"SUMIF($R,"=10",$A)"#), "900");
+    assert_eq!(shown("AVERAGEIF($R,10,$A)"), "900");
+    assert_eq!(
+        shown(r#"COUNTIF(FALSE,"false") + COUNTIF(TRUE,"TRUE")"#),
+        "2"
+    );
+}
+
+#[test]
+fn visible_precision_decides_comparisons_and_ties() {
+    assert_eq!(shown("0.1+0.2=0.3"), "TRUE");
+    assert_eq!(shown("COUNTIF(0.1+0.2,0.3)"), "1");
+    assert_eq!(shown("0=-0"), "TRUE");
+    assert_eq!(shown("MAX(0.3,0.1+0.2)-0.3"), "0");
+    assert_eq!(shown("MIN(0.1+0.2,0.3)-(0.1+0.2)"), "0");
 }

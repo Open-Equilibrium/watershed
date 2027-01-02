@@ -319,7 +319,11 @@ SearchMenu _refs(
                 'Create new ref “$name”',
                 () => state.reported(
                   'Failed to create and switch ref',
-                  () => git.backend.createBranch(name),
+                  () => _checkout(
+                    thread,
+                    name,
+                    () => git.backend.createBranch(name),
+                  ),
                 ),
                 branch: name,
                 icon: LucideIcons.gitBranch,
@@ -358,6 +362,18 @@ Future<void> _switchTo(
       await thread.setBranch(ref.name, worktree: worktree);
       return;
     }
-    await git.backend.switchTo(_branch(ref));
+    final branch = _branch(ref);
+    await _checkout(thread, branch, () => git.backend.switchTo(branch));
   });
+}
+
+Future<void> _checkout(
+  ThreadSession thread,
+  String branch,
+  AsyncCallback run,
+) async {
+  final session = thread.session;
+  await run();
+  if (session == null || !identical(thread.session, session)) return;
+  await session.setBranch(branch, worktree: await session.worktree());
 }

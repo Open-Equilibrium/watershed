@@ -73,7 +73,7 @@ import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
 import '../workspace/explorer.dart' show TrashDrop;
 import '../workspace/trash_dialog.dart';
-import '../confirm.dart' show confirmAction;
+import '../confirm.dart';
 import '../workspace/workspace_switcher.dart' show shownWorkspace;
 import '../workspace/workspaces.dart';
 import 'action_area.dart';
@@ -314,6 +314,19 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   Set<UnsavedFile> _toldUnsaved = const {};
 
+  Future<bool> _mayCloseFiles([bool Function(ThreadKey)? closing]) async {
+    final edits = await _panels?.saveEdits(quitWait, closing) ?? const {};
+    if (!mounted) return false;
+    if (edits.isEmpty) return true;
+    return confirmDanger(
+      context,
+      title: 'Leave without saving file edits?',
+      text: {for (final edit in edits) edit.path}.join(', '),
+      action: leaveUnsavedLabel,
+      cancelFirst: true,
+    );
+  }
+
   Future<bool> _editsUnsaved() async {
     final unsaved = await _panels?.saveEdits(quitWait) ?? const {};
     if (unsaved.every(
@@ -334,7 +347,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   @override
   void initState() {
     super.initState();
-    widget.workspaces?.shellMounted();
+    widget.workspaces?.shellMounted(_mayCloseFiles);
     listen(_tabs, _tabsChanged);
     _areas;
     _recent?.visited();
@@ -375,6 +388,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       listen(widget.workspaces, () {
         if (widget.workspaces!.switching) _leaveRestore();
       });
+      state.mayCloseFiles = _mayCloseFiles;
       state.hostLabel = _hostName;
       state.openProvider = _showProviders;
       if (widget.workspace case final workspace?) {
@@ -529,7 +543,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _rowAgents?.dispose();
     _notifications?.dispose();
     _links?.dispose();
-    widget.workspaces?.shellUnmounted();
+    widget.workspaces?.shellUnmounted(_mayCloseFiles);
     if (Links.unopened == _linkUnopened) Links.unopened = null;
     HardwareKeyboard.instance.removeHandler(_keyDown);
     FocusManager.instance.removeEarlyKeyEventHandler(_tabKeys);
@@ -550,6 +564,9 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _keptScroll.stop();
     _recent?.dispose();
     _areas.dispose();
+    if (widget.state?.mayCloseFiles == _mayCloseFiles) {
+      widget.state?.mayCloseFiles = null;
+    }
     _panels?.dispose();
     _finding.dispose();
     _card.dispose();
@@ -968,13 +985,12 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   }
 
   void _addProject(SessionState state) {
-    final address = state.startAddress;
-    final environment = state.environmentOf(address);
+    final environment = state.environmentOf(null);
     unawaited(
       addProjectFolder(
         state,
         (root) => _startThread(state, (
-          address: address,
+          address: null,
           environment: environment,
           root: root,
         )),
@@ -985,10 +1001,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   Future<void> _askTideNow(SessionState state, String request) async {
     _tabs.aside(() {
       _showSession();
-      state.newSession(
-        builtIn: true,
-        start: (address: state.startAddress, root: null),
-      );
+      state.newSession(builtIn: true, start: (address: null, root: null));
     });
     final draft = state.thread;
     await state.loadStart();
@@ -1830,6 +1843,11 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     );
   }
 
+  String? get _settingsAddress => switch (_settingsAt) {
+    final place? => place.address,
+    null => widget.state?.viewAddress,
+  };
+
   void _followHost() {
     final state = widget.state;
     final section = _settings.value;
@@ -1837,10 +1855,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       _settingsAt = null;
       _shownProvider = null;
     }
-    final address = switch (_settingsAt) {
-      final place? => place.address,
-      null => state?.startHostAddress,
-    };
+    final address = _settingsAddress;
     final environment = state?.environmentOf(address);
     if (_hosted case (final shown?, final at, final known, _)
         when shown == section && at == address && known != environment) {
@@ -1856,11 +1871,18 @@ class _AgentShellState() extends State<AgentShell> with Owns {
         when state != null) {
       return LiveHost(
         key: ValueKey((state, address, environment)),
+        place: _hostName(address),
+        report: widget._report,
         find: () => state.liveHost(address, environment),
         child: build(host),
       );
     }
-    return null;
+    if (state == null) return null;
+    return WaitingThread(
+      title: _hostName(_settingsAddress),
+      text: 'This agent host is not connected.',
+      onHosts: () => _settings.value = .agentHosts,
+    );
   }
 
   Widget _withSettings(Widget child) => ListenableBuilder(
@@ -1989,6 +2011,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                     widget.agentHosts,
                     (hosts) => AgentHostsPane(
                       hosts: hosts,
+                      mayRemove: widget.state?.mayRemoveHost,
                       saveOutcome: (failure) => _saveOutcome(hosts, failure),
                       updateNews: widget.state?.hostNotices.updateNews,
                       updates: () => offeredCounts(

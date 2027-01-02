@@ -161,6 +161,33 @@ void main() {
     ),
   };
 
+  for (final name in [
+    'a Table name',
+    'a Table View title',
+    'a Source name',
+    'the Workspace name',
+    'a Page title',
+  ]) {
+    testWidgets('one Undo restores $name after typing', (tester) async {
+      final writing = writings[name]!;
+      await kit.show(tester, writing.parts);
+      await writing.open(tester);
+      final before = writing.stored();
+      final count = kit.core.entries().length;
+      for (final text in ['N', 'Ne', 'New']) {
+        await tester.enterText(writing.field, text);
+        await tester.pumpAndSettle();
+      }
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      expect(writing.stored(), 'New');
+      expect(kit.core.entries(), hasLength(count + 1));
+      await kit.workspace.undo();
+      await tester.pumpAndSettle();
+      expect(writing.stored(), before);
+    });
+  }
+
   String shown(WidgetTester tester, Finder field) =>
       find
           .descendant(of: field, matching: find.byType(LineField))

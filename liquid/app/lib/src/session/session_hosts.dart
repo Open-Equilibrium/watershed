@@ -489,13 +489,31 @@ extension SessionHosts on SessionState {
     }
   }
 
+  Set<String> _environmentsOf(String? address) => {
+    ?_agents.lastEnvironmentOf(address),
+    ...panelMemory.environmentsAt(address),
+  };
+
+  Future<bool> mayRemoveHost(String address) async {
+    final lost = _environmentsOf(address)
+      ..removeWhere((id) => hostsIn(id).any((host) => host.address != address));
+    return await mayCloseFiles?.call((key) => lost.contains(key.environment)) ??
+        true;
+  }
+
   Future<void> removeHost(String? address) async {
+    if (address != null) {
+      for (final state in together) {
+        for (final draft in {...state._drafts, state._lastDraft}) {
+          if (draft.startAddress != address) continue;
+          state._setStartRoot(draft, null, null);
+          draft.startAddress = null;
+        }
+      }
+    }
     if (!thread.draft && thread.address == address) newSession();
     _agents.close(address);
-    for (final environment in {
-      ?_agents.lastEnvironmentOf(address),
-      ...panelMemory.environmentsAt(address),
-    }) {
+    for (final environment in _environmentsOf(address)) {
       if (_agents.inEnvironment(environment) == null) {
         panelMemory.forget(environment);
         final others = {..._agents.addresses, ...hostPins.savedAddresses}

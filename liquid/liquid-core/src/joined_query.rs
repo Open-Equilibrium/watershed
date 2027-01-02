@@ -41,7 +41,7 @@ pub(crate) struct Sources {
     pub(crate) title: String,
     pub(crate) stored: Option<Arc<Joined>>,
     pub(crate) members: Vec<Member>,
-    pub(crate) incomplete: bool,
+    pub(crate) closed: Vec<BlockId>,
 }
 
 pub(crate) struct Plan {
@@ -62,7 +62,7 @@ pub(crate) struct Source {
 
 #[derive(Clone, PartialEq)]
 pub(crate) struct Asked {
-    filters: Vec<Filter>,
+    filters: Vec<(Filter, bool)>,
     sorts: Vec<Sort>,
     search: Option<String>,
     groups: Vec<FieldId>,
@@ -100,12 +100,12 @@ enum Test<'a> {
 impl Plan {
     pub(crate) fn new(from: Sources) -> Self {
         let shown = match (&from.stored, from.members.first()) {
-            (Some(stored), _) => joined::resolve(stored, &from.members, from.incomplete),
+            (Some(stored), _) => joined::resolve(stored, &from.members, !from.closed.is_empty()),
             (None, Some(only)) => joined::single(only),
             (None, None) => JoinedTables {
                 tables: Vec::new(),
                 columns: Vec::new(),
-                incomplete: from.incomplete,
+                incomplete: !from.closed.is_empty(),
             },
         };
         let members = from
@@ -157,6 +157,27 @@ impl Plan {
         }
     }
 
+    pub(crate) fn usable(&self, query: RowQuery, today: crate::moving_date::Today) -> RowQuery {
+        let mut database = Cow::Borrowed(&self.database);
+        if !self.from.closed.is_empty()
+            && query.filters.iter().any(|it| it.field == table_column())
+            && let Some(field) = database
+                .to_mut()
+                .fields
+                .iter_mut()
+                .find(|it| it.id == table_column())
+        {
+            field
+                .options
+                .extend(self.from.closed.iter().map(|id| crate::SelectOption {
+                    id: OptionId::stored(id.as_str()),
+                    name: String::new(),
+                    color: 0,
+                }));
+        }
+        database_query::usable(&database, query, today)
+    }
+
     pub(crate) fn alike(&self, other: &Self) -> bool {
         self.from.members == other.from.members && self.shown == other.shown
     }
@@ -171,21 +192,21 @@ impl Plan {
         groups: &[&FieldId],
         this_row: Vec<RowAt>,
     ) -> Asked {
-        let query = query.clone();
         Asked {
             filters: query
-                .filters
-                .into_iter()
-                .chain(query.within)
-                .filter(|filter| self.knows(&filter.field) || self.shown.incomplete)
+                .conditions()
+                .filter(|(filter, _)| self.knows(&filter.field) || self.shown.incomplete)
+                .map(|(filter, within)| (filter.clone(), within))
                 .collect(),
             sorts: query
                 .sorts
-                .into_iter()
+                .iter()
                 .filter(|sort| query.limit > 0 && self.knows(&sort.field))
+                .cloned()
                 .collect(),
             search: query
                 .search
+                .as_ref()
                 .filter(|text| !text.is_empty())
                 .map(|text| text.to_lowercase()),
             groups: groups.iter().copied().cloned().collect(),
@@ -265,14 +286,14 @@ impl Source {
         asked
             .filters
             .iter()
-            .map(|filter| &filter.field)
+            .map(|(filter, _)| &filter.field)
             .chain(asked.sorts.iter().map(|sort| &sort.field))
             .chain(&asked.groups)
             .any(|column| self.computes(column) && !self.withholds(column))
     }
 
     pub(crate) fn version(&self, asked: &Asked, index: &Index) -> u64 {
-        let filters = asked.filters.iter().map(|filter| &filter.field);
+        let filters = asked.filters.iter().map(|(filter, _)| &filter.field);
         let sorts = asked.sorts.iter().map(|sort| &sort.field);
         let read = filters.chain(sorts).chain(&asked.groups);
         match asked.search {
@@ -282,7 +303,7 @@ impl Source {
     }
 
     pub(crate) fn own_filters(&self, asked: &Asked) -> Vec<Filter> {
-        let own = |filter: &Filter| {
+        let own = |(filter, _): &(Filter, bool)| {
             Some(Filter {
                 field: self.native(&filter.field)?.clone(),
                 matches: filter.matches.clone(),
@@ -399,13 +420,17 @@ impl Source {
         gone: &Gone,
         rows: impl Iterator<Item = R>,
     ) -> Matched {
-        let tests: Vec<Test> = asked
+        let tests: Vec<_> = asked
             .filters
             .iter()
-            .map(|filter| self.test(filter, gone, &asked.this_row))
+            .map(|(filter, within)| (self.test(filter, gone, &asked.this_row), *within))
             .collect();
         let withheld = asked.groups.iter().any(|group| self.withholds(group));
-        if withheld || tests.iter().any(|test| matches!(test, Test::Always(false))) {
+        if withheld
+            || tests
+                .iter()
+                .any(|(test, _)| matches!(test, Test::Always(false)))
+        {
             return Matched::default();
         }
         let found = asked.search.as_deref().map(|text| self.searching(text));
@@ -420,7 +445,9 @@ impl Source {
             ..Matched::default()
         };
         for (at, row) in rows.enumerate() {
-            if !tests.iter().all(|test| passes(test, &row))
+            if !tests
+                .iter()
+                .all(|(test, within)| passes(test, &row, *within))
                 || found.as_ref().is_some_and(|found| !found(&row))
             {
                 continue;
@@ -487,10 +514,10 @@ impl Source {
     }
 }
 
-fn passes(test: &Test<'_>, row: &impl QueryRow) -> bool {
+fn passes(test: &Test<'_>, row: &impl QueryRow, within: bool) -> bool {
     match test {
         Test::Always(passes) => *passes,
-        Test::Cell(field, found, gone) => fulfils(row, field, found, *gone),
+        Test::Cell(field, found, gone) => fulfils(row, field, found, *gone, within),
         Test::Option(field, among, wanted) => {
             let among = match row.value(field).as_deref() {
                 Some(Cell::Select(option)) => among.contains(option),

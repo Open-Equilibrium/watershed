@@ -1,13 +1,9 @@
 part of 'automation_editor.dart';
 
 extension _ValueEditing on _AutomationEditorState {
-  TextEditingController _text(String key, String stored) {
-    final text = _texts.putIfAbsent(key, () => own(TextEditingController()));
-    if (!_focused.containsKey(key) && text.text != stored) {
-      writeText(text, TextEditingValue(text: stored));
-    }
-    return text;
-  }
+  SetupText _text(String key, String stored) =>
+      _texts.putIfAbsent(key, () => own(SetupText(stored)))
+        ..follow(stored, editing: _focused.containsKey(key));
 
   TokenField _typedValue(
     String key,
@@ -23,7 +19,9 @@ extension _ValueEditing on _AutomationEditorState {
       width: width,
       hint: hint,
       onFocus: _saveOnBlur(key, () => submit(text.text)),
-      onSubmitted: submit,
+      onSubmitted: (typed) {
+        if (text.take(_state)) submit(typed);
+      },
     );
   }
 
@@ -128,7 +126,7 @@ extension _ValueEditing on _AutomationEditorState {
               _update(() {});
               return;
             }
-            final cell = typedValue(field.kind, typed, numbers, days);
+            final cell = typedValue(field, typed, numbers, days);
             if (cell == null) return _state.report(misfit(field.kind, typed));
             if (cell.kind != .empty) onSet(cell);
           },

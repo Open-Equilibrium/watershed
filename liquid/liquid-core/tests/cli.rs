@@ -1631,3 +1631,20 @@ fn a_row_moved_to_another_table_shows_its_links_only_to_readers_of_that_table() 
         }
     }
 }
+
+#[test]
+fn comment_list_masks_page_references_in_quotes() {
+    let (mut w, _, page) = private_page("Trip");
+    let actor = scribe(&mut w, Template::CanView);
+    let quote = (
+        "view".into(),
+        "mark".into(),
+        vec![("See ".into(), false), (page.to_string(), true)],
+    );
+    w.mention(&owner(), &page, "why?", None, &[], Some(quote))
+        .unwrap();
+    let (read, _) = w
+        .cli(actor, "comment list", json!({"page":"Trip"}))
+        .unwrap();
+    assert_eq!(read["comments"][0]["quote"], "See hidden");
+}

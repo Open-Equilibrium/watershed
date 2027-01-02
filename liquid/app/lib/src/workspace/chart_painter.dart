@@ -4,6 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart' show NumberFormat;
 
 import '../rust/third_party/liquid_core.dart';
+import '../rust/api/database.dart' show roundedNumber;
+
+String chartNumber(NumberFormat numbers, double value) =>
+    numbers.format(roundedNumber(number: value, decimals: 2));
 
 class ChartPainter({
   required final List<ChartPoint> points,
@@ -88,7 +92,7 @@ class ChartPainter({
       }
       _centered(
         canvas,
-        numbers.format(point.value),
+        chartNumber(numbers, point.value),
         x,
         y(math.max(point.value, 0)) - _values + (kind == .line ? -4 : 2),
         step,
@@ -135,7 +139,7 @@ class ChartPainter({
           Paint()..color = color,
         );
         _text(
-          '${point.label}  ${numbers.format(point.value)}',
+          '${point.label}  ${chartNumber(numbers, point.value)}',
           size.width - legend.dx - 16,
         ).paint(canvas, legend.translate(16, 0));
       }

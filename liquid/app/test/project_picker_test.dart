@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
 import 'package:liquid/src/menu.dart';
 import 'package:liquid/src/session/projects.dart';
+import 'package:liquid/src/rust/third_party/meta_harness_core.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/session/thread_folders.dart';
 import 'package:liquid/src/workspace/workspace_state.dart';
@@ -45,6 +46,50 @@ void main() {
     );
     await tester.pump();
   }
+
+  testWidgets('remote project selection uses only the chosen host', (
+    tester,
+  ) async {
+    final state = stateWith();
+    final remote = FakeAgentHost()
+      ..environment = 'studio'
+      ..hostName = 'Studio'
+      ..taskProjectList = const [
+        TaskProject(
+          id: 'site',
+          root: '/srv/site',
+          title: 'Site',
+          switchedOff: [],
+        ),
+      ];
+    await state.addHost('studio', remote);
+    await show(tester, state);
+    await tap(tester, find.byTooltip('Agent host'));
+    await tap(
+      tester,
+      find.descendant(of: find.byType(Menu), matching: find.text('Studio')),
+    );
+    expectOne(find.text('Choose a project on Studio'));
+    await expectLater(
+      state.newTarget(state.thread),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('Choose a project on Studio'),
+        ),
+      ),
+    );
+    await chooseNewThread(tester, 'New thread');
+    expectNone(find.byKey(const Key('project $acmeRoot')));
+    expectNone(find.byKey(const Key('project add')));
+    await tap(tester, find.byKey(const Key('project /srv/site')));
+    expect(
+      (state.startHostAddress, state.startRoot.value),
+      ('studio', '/srv/site'),
+    );
+    expectOne(find.text('Run on Studio'));
+  });
 
   testWidgets('the project picker has choices even without saved projects', (
     tester,

@@ -58,7 +58,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   bool _invalid = false;
   late final NumberFormat _numbers;
   bool _done = false;
-  String? _loaded;
+  (String, List<Reference>)? _loaded;
   late final _drafts = widget.line?.drafts;
   UnsentText? _draft;
 
@@ -73,7 +73,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       numbers: _numbers,
       always: widget.always,
     );
-    _loaded = text;
+    _loaded = (text, chips);
     _text.always = widget.always;
     final held = _draft = _drafts
         ?.where((d) => d.place == widget.line!.id && d.refusal != null)
@@ -91,9 +91,18 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
     });
   }
 
+  bool _matches((String, List<Reference>) edit) {
+    final (text, chips) = edit;
+    return _text.text == text &&
+        _text.chips.length == chips.length &&
+        chips.indexed.every(
+          (item) => item.$2.token == _text.chips[item.$1].token,
+        );
+  }
+
   @override
   void dispose() {
-    if (widget.saveOnDispose && _text.text != _loaded) _submit();
+    if (widget.saveOnDispose && !_matches(_loaded!)) _submit();
     super.dispose();
   }
 
@@ -156,17 +165,20 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
   }
 
   Future<void> _save() async {
-    final text = _text.text;
+    final edit = (_text.text, _text.chips);
     final saving = _draft?.refusal == null ? _draft : null;
-    if (saving?.text == text) return;
-    if (saving == null && text == _loaded) return _finish();
+    if (saving != null &&
+        _matches((saving.text, saving.from as List<Reference>))) {
+      return;
+    }
+    if (saving == null && _matches(_loaded!)) return _finish();
     final (formula, issue) = _read(widget.known());
     if (saving == null && formula == widget.formula.trim()) return _finish();
     _clearDraft();
     final draft = _draft = UnsentText(
       widget.line?.id ?? this,
-      text,
-      _text.chips,
+      edit.$1,
+      edit.$2,
     );
     _drafts?.add(draft);
     if (formula == null) {
@@ -177,11 +189,11 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       await widget.onCommit(formula);
       if (_draft != draft) return;
       _clearDraft();
-      _loaded = text;
-      if (mounted && _text.text == text) _finish();
+      _loaded = edit;
+      if (mounted && _matches(edit)) _finish();
     } on Object catch (error) {
       draft.refusal = messageOf(error);
-      if (!mounted || _draft != draft || _text.text != text) return;
+      if (!mounted || _draft != draft || !_matches(edit)) return;
       setState(() {
         _invalid = true;
         _issue = draft.refusal;
@@ -240,7 +252,10 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
       height:
           WsMetrics.rowMenu * (_suggestions.length + (_issue == null ? 0 : 1)) +
           2 * WsMetrics.space1,
-      menu: (_) => formulaMenu(_choices, _suggestions, _issue, ws: ws),
+      menu: (_) => inTapGroups(
+        context,
+        formulaMenu(_choices, _suggestions, _issue, ws: ws),
+      ),
       child: Container(
         height: 26,
         padding: const .symmetric(horizontal: WsMetrics.space3),
@@ -250,6 +265,7 @@ class _FormulaFieldState() extends State<FormulaField> with Owns {
           children: [
             Expanded(
               child: TextField(
+                contextMenuBuilder: fieldToolbar,
                 controller: _text,
                 selectAllOnFocus: widget.input == null ? null : false,
                 focusNode: _focus,
