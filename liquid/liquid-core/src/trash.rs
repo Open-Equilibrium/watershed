@@ -469,16 +469,21 @@ impl<S: Store> Workspace<S> {
 }
 
 impl<S: Store> Workspace<S> {
-    pub fn trash_table(
-        &mut self,
-        table: &BlockId,
-        start: usize,
-    ) -> Result<Vec<Vec<String>>, Error> {
+    pub(crate) fn require_trashed_table(&mut self, table: &BlockId) -> Result<(), Error> {
         let doc = self.doc(&Document::Workspace)?;
         let entry = model::child(doc, &ROOT, TABLES)
             .and_then(|top| model::child(doc, &top, table.as_str()))
             .ok_or(Error::NotFound)?;
         deletion(doc, &entry).ok_or(Error::NotFound)?;
+        Ok(())
+    }
+
+    pub fn trash_table(
+        &mut self,
+        table: &BlockId,
+        start: usize,
+    ) -> Result<Vec<Vec<String>>, Error> {
+        self.require_trashed_table(table)?;
         let schema = self.table_setup(table)?.ok_or(Error::NotFound)?;
         let names = schema
             .fields

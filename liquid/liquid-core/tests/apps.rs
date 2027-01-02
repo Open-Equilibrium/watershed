@@ -1073,7 +1073,7 @@ fn a_formula_of_an_apps_own_table_that_reads_a_table_the_caller_cannot_read_stay
 const TIES: &str = r#"import { app, query, action, table, text, connection } from "liquid:app";
 export default app({tables:{notes:table("Notes",{name:text()})},connections:{orders:connection()},queries:{},
  actions:{tie:action({description:"Tie",args:{order:text(),buyer:text()}},(db,args)=>{
-    db.table("orders").update(args.order,{Buyer:[args.buyer]});}),
+    db.table("orders").update(args.order,{Buyer:args.buyer});}),
   add:action({description:"Add",args:{buyer:text()}},(db,args)=>db.table("orders").insert({Buyer:[args.buyer]}))}});"#;
 
 #[test]
@@ -1087,6 +1087,12 @@ fn an_app_links_no_row_of_a_table_its_caller_may_not_read() {
     let (app, _) = create_app(&mut w, &page, TIES);
     apply(&mut w, bind_app(&page, &app, "orders", &orders)).unwrap();
     let tie = json!({"order": order.as_str(), "buyer": ada.as_str()});
+    let wrong = app_error(w.run_action(&page, &app, &owner_call(), "tie", tie.clone()));
+    assert!(
+        wrong.contains("Buyer") && wrong.contains("list") && wrong.contains("row"),
+        "{wrong}"
+    );
+    apply(&mut w, several_change(&orders, &buyer, false)).unwrap();
     let blind = role_call(&mut w, &app, Some((&orders, true)), None);
     for (action, args) in [
         ("tie", tie.clone()),
@@ -2531,4 +2537,31 @@ fn only_a_persons_press_in_an_app_schedules_a_date() {
     }
     assert_eq!(w.rows(&table, &all()).unwrap().count, 3);
     assert_eq!(w.due_after(4 * 24 * 60).unwrap().len(), 1);
+}
+
+#[test]
+fn a_connected_app_is_named_before_and_after_trashing_its_table() {
+    let (mut w, area, page) = app_workspace();
+    let (app, view) = create_app(&mut w, &page, HABITS);
+    apply(
+        &mut w,
+        Mutation::RenameView {
+            page: page.clone(),
+            view,
+            title: "Agenda".into(),
+        },
+    )
+    .unwrap();
+    let tasks = table_in_area(&mut w, &area, "Tasks");
+    apply(&mut w, bind_app(&page, &app, "tasks", &tasks)).unwrap();
+    let deletion = table_deletion(&tasks);
+    let loss = w.deletion(&deletion).unwrap().1.remove(0);
+    assert_eq!(
+        loss.dependents,
+        [liquid_core::Dependent::App("Agenda".into())]
+    );
+    apply(&mut w, deletion).unwrap();
+    assert_eq!(w.table_dependents(&tasks).unwrap(), loss.dependents);
+    let error = app_error(w.run_query_with(&page, &app, &owner_call(), "peek", Value::Null));
+    assert!(error.contains("Agenda"), "{error}");
 }

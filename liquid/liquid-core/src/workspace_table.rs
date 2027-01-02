@@ -24,6 +24,7 @@ pub enum Dependent {
     Table(BlockId, String),
     Link(String),
     Formula(String),
+    App(String),
     Chart(String),
     Calculation(String),
     View(String),
@@ -142,9 +143,37 @@ impl<S: Store> Workspace<S> {
         taken: &BTreeSet<BlockId>,
     ) -> Result<Vec<Dependent>, Error> {
         if self.table_name(table)?.is_none() {
-            return Err(Error::NotFound);
+            self.require_trashed_table(table)?;
         }
         let mut found = Vec::new();
+        for app in self.apps()? {
+            let connected = self.visiting(Document::App(app.id.clone()), |w| {
+                let doc = w.app_doc(&app.id)?;
+                Ok::<_, Error>(
+                    crate::app::read_connections(doc, &automerge::ROOT)
+                        .values()
+                        .any(|id| id == table),
+                )
+            });
+            match connected {
+                Ok(true)
+                    if !gone.contains(&app.page)
+                        || self
+                            .app_views(&app.id)?
+                            .iter()
+                            .any(|(_, page)| !gone.contains(page)) =>
+                {
+                    found.push(Dependent::App(app.name))
+                }
+                Err(Error::Document(_) | Error::NotFound) => {
+                    if !found.contains(&Dependent::Unreadable) {
+                        found.push(Dependent::Unreadable);
+                    }
+                }
+                Err(error) => return Err(error),
+                Ok(_) => {}
+            }
+        }
         for reader in self.link_dependents(table)? {
             if reader != *table && !taken.contains(&reader) {
                 found.extend(self.table_name(&reader)?.map(Dependent::Link));

@@ -3,10 +3,9 @@ import 'dart:collection';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/widgets.dart';
-
 import '../../rust/api/replica.dart';
 import '../../rust/api/workspace.dart';
+import 'render_stage.dart';
 
 const _rounds = 8;
 
@@ -69,7 +68,7 @@ base class RenderLink(
     for (var round = 0; round < _rounds; round++) {
       final sent = _sent;
       await appFonts(page: '', block: '', files: const [], held: const []);
-      await WidgetsBinding.instance.endOfFrame;
+      await renderFrame();
       if (sent == _sent) return;
     }
   }
