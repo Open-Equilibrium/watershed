@@ -1181,13 +1181,20 @@ fn date_text(day: i64, suffix: &str) -> Outcome<Value> {
 }
 
 fn apply(op: Op, left: &Value, right: &Value) -> Value {
-    if let (Op::Add, Value::Text(date), Value::Number(days)) = (op, left, right)
+    if let (Op::Sub, Value::Text(end), Value::Text(start)) = (op, left, right)
+        && let (Some(end), Some(start)) = (day_number(end), day_number(start))
+    {
+        return Value::Number((end - start) as f64);
+    }
+    if let (Op::Add | Op::Sub, Value::Text(date), Value::Number(days))
+    | (Op::Add, Value::Number(days), Value::Text(date)) = (op, left, right)
         && let Some(day) = day_number(date)
     {
         if days.abs() > 4_000_000.0 {
             return Value::Error(Failure::Num);
         }
-        return date_text(day + *days as i64, &date[10..]).unwrap_or_else(Value::Error);
+        let days = if op == Op::Sub { -*days } else { *days };
+        return date_text(day + days as i64, &date[10..]).unwrap_or_else(Value::Error);
     }
     let arithmetic = |f: fn(f64, f64) -> Outcome<Value>| {
         number(left)

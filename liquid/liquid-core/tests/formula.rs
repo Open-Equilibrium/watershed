@@ -180,6 +180,9 @@ fn lists_its_references_and_rejects_what_it_cannot_read() {
 
 #[test]
 fn written_dates_in_formulas() {
+    assert_eq!(shown(r#""2024-03-07 12:45"-7"#), "2024-02-29 12:45");
+    assert_eq!(shown("7+DATE(2024,2,29)"), "2024-03-07");
+    assert_eq!(shown(r#""2024-03-01 01:00"-"2024-02-28 23:00""#), "2");
     assert_eq!(shown("DATE(2024,2,28)+1"), "2024-02-29");
     assert_eq!(shown("DAYS(DATE(2024,3,1),DATE(2024,2,28))"), "2");
     assert_eq!(shown("DAYS(NOW(),TODAY())"), "0");
