@@ -39,6 +39,7 @@ class _HostSettingListState() extends HostPaneState<HostSettingList> {
       () => queue((host) => host.updateHostSettings(patch)),
     );
     if (mounted && saved) widget.onSaved?.call();
+    if (!mounted && !saved) live?.report(_settings.problem!);
     return saved;
   }
 

@@ -1858,6 +1858,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       return LiveHost(
         key: ValueKey((state, address, environment)),
         place: _hostName(address),
+        report: widget._report,
         find: () => state.liveHost(address, environment),
         child: build(host),
       );

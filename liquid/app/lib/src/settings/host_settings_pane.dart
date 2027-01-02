@@ -15,6 +15,7 @@ import '../setting_text.dart';
 class const LiveHost({
   super.key,
   required final String place,
+  required final ValueChanged<String> report,
   required final HostBackend Function() find,
   required super.child,
 }) extends InheritedWidget {
@@ -29,12 +30,12 @@ abstract class HostPaneState<W extends HostPane>()
     extends State<W>
     with Holds<W> {
   Future<void> _saves = Future.value();
-  HostBackend Function()? _find;
+  LiveHost? live;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _find = context.dependOnInheritedWidgetOfExactType<LiveHost>()?.find;
+    live = context.dependOnInheritedWidgetOfExactType<LiveHost>();
   }
 
   @override
@@ -47,7 +48,7 @@ abstract class HostPaneState<W extends HostPane>()
 
   Future<void> queue(Future<void> Function(HostBackend host) write) {
     final host = widget.host;
-    final find = _find;
+    final find = live?.find;
     final save = _saves.then((_) => write(find == null ? host : find()));
     _saves = save.catchError((_) {});
     return save;

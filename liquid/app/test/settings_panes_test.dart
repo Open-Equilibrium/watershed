@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/agent/shell.dart';
+import 'package:liquid/src/settings_page.dart';
 import 'package:liquid/src/session/session_state.dart';
 import 'package:liquid/src/settings/host_pages.dart';
 import 'package:liquid/src/settings/snooze_options.dart';
@@ -65,6 +66,24 @@ void main() {
         matching: find.textContaining('Studio'),
       ),
     );
+  });
+
+  testWidgets('closed settings still report a refused edit', (tester) async {
+    final host = FakeAgentHost();
+    final state = SessionState(host);
+    final settings = ValueNotifier<SettingsSection?>(.threads);
+    await pumpApp(
+      tester,
+      AgentShell(state: state, settings: settings),
+      size: const Size(1600, 1200),
+    );
+    final gate = host.gates['updateHostSettings'] = Completer<void>();
+    host.failures['updateHostSettings'] = StateError('disk full');
+    await tester.enterText(keyed('add-project-base-directory'), '/work');
+    settings.value = null;
+    await tester.pumpAndSettle();
+    await letArrive(tester, gate);
+    expect(state.notice.value?.text, contains('disk full'));
   });
 
   testWidgets('Licenses shows the notices of what the app ships', (
