@@ -21,6 +21,7 @@ import 'package:liquid/src/shortcuts/shortcut_store.dart';
 import 'package:liquid/src/theme/icons.dart';
 import 'package:liquid/src/workspace/workspaces.dart';
 
+import 'chat_kit.dart' show ChatBench;
 import 'fake_backend.dart';
 import 'focus_kit.dart';
 
@@ -533,6 +534,25 @@ void main() {
     studio.session.fail('the host is down');
     await tester.pump(const Duration(seconds: 2));
     expectOne(find.textContaining('Studio mini is reconnecting.'));
+  });
+
+  testWidgets('a conflicting file can stop removal before forgetting a host', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(1600, 1000));
+    final hosts = controller(settings: const AgentHostsSettings([mini]));
+    final host = FakeAgentHost();
+    final state = SessionState(null);
+    await state.addHost(remote, host);
+    await state.openThread('thread-1', address: remote, root: acmeRoot);
+    await pumpApp(tester, AgentShell(state: state, agentHosts: hosts));
+    await ChatBench(tester, host, state).conflictingFile();
+    await openAgentHosts(tester);
+    await chooseInRow(tester, remote, 'Remove from this device…');
+    await tap(tester, find.widgetWithText(DangerButton, 'Remove host'));
+    expect(bridge.calls, isNot(contains('forget $remote')));
+    await tap(tester, find.text('Cancel'));
+    expect(hosts.value.hosts, [mini]);
   });
 
   testWidgets(

@@ -12,6 +12,7 @@ import 'package:liquid/src/agent/panel_tabs.dart';
 import 'package:liquid/src/agent/tabs/sliding_tabs.dart';
 import 'package:liquid/src/rust/api/terminal.dart';
 import 'package:liquid/src/rust/api/timeline.dart';
+import 'package:liquid/src/session/session_state.dart';
 
 import 'chat_kit.dart';
 import 'fake_backend.dart';
@@ -267,12 +268,7 @@ void main() {
     tester,
   ) async {
     final chat = await showChat(tester);
-    final session = chat.session..files['a.dart'] = 'a';
-    await chat.openPanel('Files');
-    await tap(tester, find.text('a.dart'));
-    final editor = find.byKey(const Key('file editor'));
-    session.files['a.dart'] = 'outside';
-    await enterCode(tester, editor, 'mine');
+    final editor = await chat.conflictingFile();
     await tester.pump(const Duration(milliseconds: 600));
     await tester.pumpAndSettle();
     await menuOf(tester, chat.tab('a.dart'), 'Close');
@@ -281,6 +277,27 @@ void main() {
     await tap(tester, find.text('Open'));
     expect(codeIn(tester, editor).text, 'mine');
     expectOne(find.text('Compare'));
+  });
+
+  testWidgets('a hidden file draft can stop archiving or deleting its thread', (
+    tester,
+  ) async {
+    final chat = await showTwoThreads(tester);
+    final listed = chat.state.thread.listed!;
+    final session = chat.session;
+    final editor = await chat.conflictingFile();
+    await chat.open('thread-2');
+    for (final leave in [
+      () => chat.state.archive(listed, archived: true),
+      () => chat.state.delete(listed, worktree: false),
+    ]) {
+      final result = leave();
+      await tester.pumpAndSettle();
+      await tap(tester, find.text('Cancel'));
+      expect(await result, isFalse);
+    }
+    await chat.open('thread-1', session);
+    expect(codeIn(tester, editor).text, 'mine');
   });
 
   testWidgets('each unsaved draft keeps Liquid open once across disk changes', (

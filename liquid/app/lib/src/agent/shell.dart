@@ -73,7 +73,7 @@ import '../workspace/workspace_general.dart';
 import '../workspace/workspace_state.dart';
 import '../workspace/explorer.dart' show TrashDrop;
 import '../workspace/trash_dialog.dart';
-import '../confirm.dart' show confirmAction;
+import '../confirm.dart';
 import '../workspace/workspace_switcher.dart' show shownWorkspace;
 import '../workspace/workspaces.dart';
 import 'action_area.dart';
@@ -314,6 +314,19 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   Set<UnsavedFile> _toldUnsaved = const {};
 
+  Future<bool> _mayCloseFiles([bool Function(ThreadKey)? closing]) async {
+    final edits = await _panels?.saveEdits(quitWait, closing) ?? const {};
+    if (!mounted) return false;
+    if (edits.isEmpty) return true;
+    return confirmDanger(
+      context,
+      title: 'Leave without saving file edits?',
+      text: {for (final edit in edits) edit.path}.join(', '),
+      action: leaveUnsavedLabel,
+      cancelFirst: true,
+    );
+  }
+
   Future<bool> _editsUnsaved() async {
     final unsaved = await _panels?.saveEdits(quitWait) ?? const {};
     if (unsaved.every(
@@ -334,7 +347,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   @override
   void initState() {
     super.initState();
-    widget.workspaces?.shellMounted();
+    widget.workspaces?.shellMounted(_mayCloseFiles);
     listen(_tabs, _tabsChanged);
     _areas;
     _recent?.visited();
@@ -375,6 +388,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
       listen(widget.workspaces, () {
         if (widget.workspaces!.switching) _leaveRestore();
       });
+      state.mayCloseFiles = _mayCloseFiles;
       state.hostLabel = _hostName;
       state.openProvider = _showProviders;
       if (widget.workspace case final workspace?) {
@@ -529,7 +543,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _rowAgents?.dispose();
     _notifications?.dispose();
     _links?.dispose();
-    widget.workspaces?.shellUnmounted();
+    widget.workspaces?.shellUnmounted(_mayCloseFiles);
     if (Links.unopened == _linkUnopened) Links.unopened = null;
     HardwareKeyboard.instance.removeHandler(_keyDown);
     FocusManager.instance.removeEarlyKeyEventHandler(_tabKeys);
@@ -550,6 +564,9 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _keptScroll.stop();
     _recent?.dispose();
     _areas.dispose();
+    if (widget.state?.mayCloseFiles == _mayCloseFiles) {
+      widget.state?.mayCloseFiles = null;
+    }
     _panels?.dispose();
     _finding.dispose();
     _card.dispose();
@@ -1997,6 +2014,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                     widget.agentHosts,
                     (hosts) => AgentHostsPane(
                       hosts: hosts,
+                      mayRemove: widget.state?.mayRemoveHost,
                       saveOutcome: (failure) => _saveOutcome(hosts, failure),
                       updateNews: widget.state?.hostNotices.updateNews,
                       updates: () => offeredCounts(

@@ -54,13 +54,13 @@ class Workspaces._(
   bool _switching = false;
   bool get switching => _switching;
 
-  int _shells = 0;
+  final _shells = <Future<bool> Function()>{};
   Completer<void>? _vacated;
 
-  void shellMounted() => _shells++;
+  void shellMounted(Future<bool> Function() mayClose) => _shells.add(mayClose);
 
-  void shellUnmounted() {
-    if (--_shells == 0) _vacated?.complete();
+  void shellUnmounted(Future<bool> Function() mayClose) {
+    if (_shells.remove(mayClose) && _shells.isEmpty) _vacated?.complete();
   }
 
   String? _problem;
@@ -251,8 +251,15 @@ class Workspaces._(
         }
       }).whenComplete(() => _creating = null);
 
-  Future<bool> _mayClose(Future<void> Function() again) async =>
-      await _current?.mayClose(() => unawaited(again())) ?? true;
+  Future<bool> _mayClose(Future<void> Function() again) async {
+    if (!(await _current?.mayClose(() => unawaited(again())) ?? true)) {
+      return false;
+    }
+    for (final mayClose in [..._shells]) {
+      if (!await mayClose()) return false;
+    }
+    return true;
+  }
 
   Future<void> _queued(Future<void> Function() step) {
     final next = _work.then((_) => step());
@@ -424,7 +431,7 @@ class Workspaces._(
     state?.named.removeListener(_named);
     _current = null;
     _switching = true;
-    _vacated = _shells == 0 ? null : Completer<void>();
+    _vacated = _shells.isEmpty ? null : Completer<void>();
     notifyListeners();
     await _vacated?.future;
     _vacated = null;

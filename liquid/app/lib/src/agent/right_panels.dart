@@ -239,9 +239,13 @@ class RightPanels({
 
   FilesController get files => _panel.files;
 
-  Future<Set<UnsavedFile>> saveEdits(Duration wait) async => {
+  Future<Set<UnsavedFile>> saveEdits(
+    Duration wait, [
+    bool Function(ThreadKey)? closing,
+  ]) async => {
     for (final unsaved in await Future.wait([
-      for (final panel in _threads.values) panel.files.saveEdits(wait),
+      for (final MapEntry(:key, :value) in _threads.entries)
+        if (closing == null || closing(key)) value.files.saveEdits(wait),
     ]))
       ...unsaved,
   };
