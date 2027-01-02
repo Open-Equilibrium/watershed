@@ -74,6 +74,7 @@ extension SessionActions on SessionState {
 
   void _setStartRoot(ThreadSession draft, String? root, String? environment) {
     final before = (draft.startHostAddress, draft.startEnvironment);
+    if (root == null) draft.startAddress = null;
     draft.startRoot.value = root;
     final at = draft.startHostAddress;
     draft.startEnvironment =
@@ -105,6 +106,12 @@ extension SessionActions on SessionState {
   ) async {
     final root = draft.startRoot.value;
     if (root != null) return (address: draft.startAddress, root: root);
+    if (draft.startAddress case final address?) {
+      throw StateError(
+        'Choose a project on ${hostNameOf(address)}, or No project to run on '
+        '${hostNameOf(null)}.',
+      );
+    }
     final folders = this.folders;
     if (folders == null) {
       throw StateError('Liquid has no folder for a thread without a project.');

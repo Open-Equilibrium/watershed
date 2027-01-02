@@ -37,7 +37,15 @@ Future<void> pickProject(
       address == null && state.projects.canRemove(root);
   void chose(String? root) {
     if (state.startAddress == address) {
-      choose((address: address, environment: environment, root: root));
+      choose(
+        root == null
+            ? (
+                address: null,
+                environment: state.environmentOf(null),
+                root: null,
+              )
+            : (address: address, environment: environment, root: root),
+      );
     }
   }
 

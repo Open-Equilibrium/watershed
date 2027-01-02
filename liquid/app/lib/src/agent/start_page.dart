@@ -215,7 +215,11 @@ class _RunOnMenuState() extends State<RunOnMenu> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: .merge([state.thread.startAt, state.hostPins]),
+    listenable: .merge([
+      state.thread.startAt,
+      state.thread.startRoot,
+      state.hostPins,
+    ]),
     builder: (context, _) => MenuButton<String?>(
       key: widget.menu,
       tooltip: 'Agent host',
@@ -240,7 +244,9 @@ class _RunOnMenuState() extends State<RunOnMenu> {
           child: Center(
             widthFactor: 1,
             child: Text(
-              'Run on ${state.hostNameOf(state.startAddress)}',
+              state.startHostAddress == state.startAddress
+                  ? 'Run on ${state.hostNameOf(state.startAddress)}'
+                  : 'Choose a project on ${state.hostNameOf(state.startAddress)}',
               style: smallStyle(context.ws.textMuted),
             ),
           ),

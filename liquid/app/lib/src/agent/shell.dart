@@ -984,10 +984,7 @@ class _AgentShellState() extends State<AgentShell> with Owns {
   Future<void> _askTideNow(SessionState state, String request) async {
     _tabs.aside(() {
       _showSession();
-      state.newSession(
-        builtIn: true,
-        start: (address: state.startAddress, root: null),
-      );
+      state.newSession(builtIn: true, start: (address: null, root: null));
     });
     final draft = state.thread;
     await state.loadStart();

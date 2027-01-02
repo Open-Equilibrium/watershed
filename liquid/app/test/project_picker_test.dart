@@ -69,7 +69,17 @@ void main() {
       tester,
       find.descendant(of: find.byType(Menu), matching: find.text('Studio')),
     );
-    expectOne(find.textContaining('Run on Studio'));
+    expectOne(find.text('Choose a project on Studio'));
+    await expectLater(
+      state.newTarget(state.thread),
+      throwsA(
+        isA<StateError>().having(
+          (error) => error.message,
+          'message',
+          contains('Choose a project on Studio'),
+        ),
+      ),
+    );
     await chooseNewThread(tester, 'New thread');
     expectNone(find.byKey(const Key('project $acmeRoot')));
     expectNone(find.byKey(const Key('project add')));
@@ -78,6 +88,7 @@ void main() {
       (state.startHostAddress, state.startRoot.value),
       ('studio', '/srv/site'),
     );
+    expectOne(find.text('Run on Studio'));
   });
 
   testWidgets('the project picker has choices even without saved projects', (
