@@ -286,6 +286,13 @@ void main() {
     await tester.ensureVisible(more);
     await tap(tester, more);
     expect(rows, findsNWidgets(9));
+    expect(
+      inside(
+        find.byType(RestoreDialog),
+        find.textContaining('New ', findRichText: true),
+      ),
+      findsNWidgets(9),
+    );
     await tap(tester, find.text('Cancel'));
   });
 }
