@@ -2,10 +2,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liquid/src/workspace/page_views.dart';
-import 'package:liquid/src/workspace/paste.dart';
 import 'package:liquid/src/workspace/workspace_state.dart' show OpenPage;
 
 import 'core_kit.dart';
+import 'page_clipboard.dart';
 
 void main() {
   final kit = CoreKit(statusBar: true);
@@ -220,7 +220,7 @@ void main() {
   testWidgets('⌘C copies the whole range as Markdown', (tester) async {
     await show(tester);
     final written = <String>[];
-    writeClipboard = (text) async => written.add(text);
+    pageClipboard((value) => written.add(value.text!));
     await place(tester, 0, (para: 0, offset: 4));
     await shifted(tester, .arrowDown);
     await shifted(tester, .arrowDown);

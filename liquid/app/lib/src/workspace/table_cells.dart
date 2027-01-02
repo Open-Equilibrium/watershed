@@ -198,9 +198,11 @@ Widget _editTime(String value, DateFormat days) {
   );
 }
 
-Widget _dateCell(String value, DateFormat days) {
-  final child = cellText(dateText(value, days));
-  if (!value.contains('[')) return child;
+Widget _dateCell(String value, DateFormat days) =>
+    dateHover(value, days, cellText(dateText(value, days)));
+
+Widget dateHover(String? value, DateFormat days, Widget child) {
+  if (value == null || !value.contains('[')) return child;
   final here = localMinute(value: value);
   if (here == null || value.startsWith(here)) return child;
   final at = DateTime.parse(here);

@@ -56,7 +56,13 @@ pub(crate) fn direct(
     let carried = doc.get(&entry, carried_key(field)).ok()?;
     let by_person = match carried.filter(|(_, id)| doc.hash_for_opid(id) == Some(hash)) {
         Some((by_person, _)) => by_person.as_bool()?,
-        None => written == DateWriter::Person && matches!(header.actor, crate::Actor::Person(_)),
+        None => {
+            written == DateWriter::Person
+                && matches!(
+                    crate::review_lines::thread_of(&header.actor),
+                    crate::Actor::Person(_)
+                )
+        }
     };
     by_person.then(|| (change.timestamp(), cells, id))
 }
@@ -115,7 +121,7 @@ impl<S: Store> Workspace<S> {
             .filter(|(version, name, next)| *version == stamp && name == place && *next > now);
         let waiting = cached.is_some();
         let mut next = cached.map_or(i64::MAX, |entry| entry.2);
-        for automation in self.automations()? {
+        for mut automation in self.automations()? {
             let Some(trigger) = automation.setup.trigger.as_ref().filter(|t| t.scheduled()) else {
                 continue;
             };
@@ -281,6 +287,9 @@ impl<S: Store> Workspace<S> {
                     clock.partial = Some((time, row.clone()));
                 }
                 let passed = mark(&clock);
+                if course.scheduled.is_some() {
+                    automation.last = self.stored_automation(&automation.id)?.and_then(|a| a.last);
+                }
                 self.pending.push(passed.clone());
                 let mut results = self.run_triggered(
                     std::slice::from_ref(&automation),

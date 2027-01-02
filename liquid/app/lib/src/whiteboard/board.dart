@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:perfect_freehand/perfect_freehand.dart';
 
+import '../oval.dart';
 import '../rust/api/drawing.dart';
 import '../rust/api/media.dart';
 import '../rust/third_party/liquid_core.dart';
@@ -348,7 +349,7 @@ Path shapePath(BridgeElement element, bool hand) {
           : (Path()..addRRect(.fromRectAndRadius(box, const .circular(4))));
     case .ellipse:
       final box = Rect.fromLTWH(0, 0, w, h);
-      return hand ? roughEllipse(box, options) : (Path()..addOval(box));
+      return hand ? roughEllipse(box, options) : ovalPath(box);
     case .triangle:
       final c = element.corners.length == 6
           ? element.corners

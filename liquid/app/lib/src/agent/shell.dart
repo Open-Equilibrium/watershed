@@ -744,6 +744,11 @@ class _AgentShellState() extends State<AgentShell> with Owns {
     _openThread(threads[((at < 0 && by < 0 ? 0 : at) + by) % threads.length]);
   }
 
+  late final _findPage = Fixed.findInDocument
+      .bind([() => widget.workspace?.currentPage.value?.find.start()])
+      .entries
+      .single;
+
   KeyEventResult _tabKeys(KeyEvent event) {
     if (_settings.value != null || !_onTop) {
       return .ignored;
@@ -1313,11 +1318,15 @@ class _AgentShellState() extends State<AgentShell> with Owns {
 
   Widget _build(BuildContext context, ShortcutSettings keys) {
     final ws = context.ws;
+    final entryWidth = _narrow
+        ? WsMetrics.sizeButton
+        : _width -
+              WsMetrics.space1 -
+              WsMetrics.space2 -
+              WsMetrics.sizeButton -
+              WsMetrics.space4;
     final toggleStart =
-        railWidth +
-        WsMetrics.space3 +
-        CommandCenterEntry.widthOf(compact: _narrow) +
-        WsMetrics.space2;
+        railWidth + WsMetrics.space1 + entryWidth + WsMetrics.space2;
     return AppMenuBar(
       keys: keys,
       actions: _actions,
@@ -1343,6 +1352,22 @@ class _AgentShellState() extends State<AgentShell> with Owns {
               FocusScope(
                 child: Focus(
                   focusNode: _focus,
+                  onKeyEvent: (_, event) {
+                    if (!_findPage.key.accepts(event, .instance) ||
+                        _tabs.selected.place is! PagePlace ||
+                        _settings.value != null ||
+                        _overTabs ||
+                        _overlaying.isNotEmpty) {
+                      return .ignored;
+                    }
+                    if (_sidebarOver) {
+                      _uncover();
+                      afterBuild(_findPage.value);
+                    } else {
+                      _findPage.value();
+                    }
+                    return .handled;
+                  },
                   autofocus: true,
                   skipTraversal: true,
                   child: _withSettings(
@@ -1416,8 +1441,9 @@ class _AgentShellState() extends State<AgentShell> with Owns {
                                         ),
                                         if (widget.workspace != null)
                                           PositionedDirectional(
-                                            start: railWidth + WsMetrics.space3,
+                                            start: railWidth + WsMetrics.space1,
                                             top: WsMetrics.space3,
+                                            width: entryWidth,
                                             child: CommandCenterEntry(
                                               compact: _narrow,
                                               onPressed: _showCommandCenter,

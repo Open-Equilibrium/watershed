@@ -13,9 +13,6 @@ class const CommandCenterEntry({
 }) extends StatelessWidget {
   static const label = 'Search, run or ask';
 
-  static double widthOf({required bool compact}) =>
-      compact ? WsMetrics.sizeButton : WsMetrics.widthCommandEntry;
-
   @override
   Widget build(BuildContext context) {
     if (compact) {
@@ -40,7 +37,6 @@ class const CommandCenterEntry({
           borderRadius: .circular(WsMetrics.radius),
         ),
         child: Container(
-          width: widthOf(compact: false),
           height: WsMetrics.heightCommandEntry,
           padding: const EdgeInsetsDirectional.only(start: 10, end: 9),
           decoration: roundedBox(hovered ? ws.hover : ws.field),

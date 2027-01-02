@@ -14,13 +14,13 @@ use crate::proposal::Staged;
 use crate::role::Scope;
 use crate::row_json::row_fields;
 use crate::store::Store;
-use crate::workspace::{Loaded, Workspace, Written};
-use crate::workspace_commit::trigger;
+use crate::workspace::{Loaded, Recorded, Workspace, Written};
+use crate::workspace_commit::Events;
 use crate::zone::Moment;
 use crate::{
     Action, ActionId, Actor, Allows, Applied, AreaId, BlockId, Capability, Cell, Changed, Created,
     Document, Error, Field, FieldId, FieldKind, IndexWrite, MemoryStore, Mutation, Operation,
-    OptionId, Origin, PageId, Permission, Place, Row, RowId, Trigger, Write,
+    OptionId, Origin, PageId, Permission, Place, Row, RowId, Write,
 };
 
 pub use liquid_channel::APP_PAGE_ROWS;
@@ -438,11 +438,11 @@ impl<S: Store> Workspace<S> {
             mut touched,
             mut changed,
             mut index,
-            fired,
+            events,
             unasked,
             ..
         } = pending;
-        let starts = !unasked && starts_automations(&call.actor);
+        let starts = !unasked && approver.is_none() && starts_automations(&call.actor);
         touched.sort_by_key(Document::key);
         touched.dedup();
         let unchanged = touched.iter().all(|document| {
@@ -460,6 +460,7 @@ impl<S: Store> Workspace<S> {
         touched.sort_by_key(Document::key);
         touched.dedup();
         changed.dedup();
+        let fired = events.finish(self).inspect_err(|_| self.rollback())?;
         let id = ActionId::new()?;
         let record = Action {
             id: id.clone(),
@@ -484,7 +485,17 @@ impl<S: Store> Workspace<S> {
         if crate::review::awaits_review(&record) {
             changed.push(crate::Changed::Reviews);
         }
-        self.record(record, &touched, Vec::new(), index, &mut changed)?;
+        let recorded = Recorded {
+            app_pressed: starts,
+            ..Recorded::default()
+        };
+        self.record_noted(
+            record,
+            &touched,
+            (Vec::new(), recorded),
+            index,
+            &mut changed,
+        )?;
         self.settle_files(&mut changed);
         let ran = self.run_fired(starts, &fired, &id, &mut changed);
         Ok(Some(Applied {
@@ -644,7 +655,7 @@ struct Pending {
     touched: Vec<Document>,
     changed: Vec<Changed>,
     index: Vec<IndexWrite>,
-    fired: Vec<(Trigger, RowId)>,
+    events: Events,
     steps: Vec<Staged>,
     held: bool,
     unasked: bool,
@@ -655,10 +666,14 @@ fn track<S: Store>(
     pending: &mut Pending,
     mutation: &Mutation,
 ) -> Result<Option<Created>, Error> {
+    pending.events.before(workspace, mutation)?;
     let written = workspace.write(mutation, false)?;
+    if written.touched.is_empty() {
+        return Ok(written.created);
+    }
     let index = workspace.index_writes(mutation, &written, None)?;
     let created = written.created;
-    pending.fired.extend(trigger(mutation, created.as_ref()));
+    pending.events.created(mutation, created.as_ref());
     pending.touched.extend(written.touched);
     pending.changed.extend(written.changed);
     pending.index.extend(index);

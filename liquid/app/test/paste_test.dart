@@ -8,6 +8,7 @@ import 'package:liquid/src/rust/api/workspace.dart';
 import 'package:liquid/src/rust/third_party/liquid_core.dart';
 import 'package:liquid/src/workspace/paste.dart';
 
+import 'page_clipboard.dart';
 import 'comments_kit.dart' show openComments;
 import 'core_kit.dart';
 import 'focus_kit.dart' show chord, copied, undo;
@@ -16,7 +17,10 @@ void main() {
   final kit = CoreKit();
   var clipboard = const Pasted();
 
-  setUp(() => readClipboard = () async => clipboard);
+  setUp(() {
+    pageClipboard((value) => clipboard = value);
+    readClipboard = () async => clipboard;
+  });
 
   List<BridgeBlockKind> kinds() => [for (final view in kit.views) view.kind];
 
@@ -381,7 +385,6 @@ void main() {
 
   testWidgets('part of a line goes into the text at the caret as it was, a '
       'whole one becomes a paragraph', (tester) async {
-    writeClipboard = (text) async => clipboard = Pasted(text: text);
     Future<void> copy(int from, int to) async {
       final editor = editorOf(tester, 0);
       editor.select((para: 0, offset: from), (para: 0, offset: to));
@@ -399,7 +402,7 @@ void main() {
       editor.select((para: 0, offset: 10), (para: 0, offset: 14));
       await chord(tester, .metaLeft, .keyB);
       await copy(9, 14);
-      expect(clipboard.text, ' **drei**');
+      expect(clipboard.text, ' drei');
       await paste(tester, 0, offset);
       expect(kit.core.textsOf(kit.page), [text]);
       expect(editor.caret, (para: 0, offset: offset + 5));
@@ -413,9 +416,7 @@ void main() {
     expect(kit.core.textsOf(kit.page), hasLength(2));
   });
 
-  Future<void> copyMention(WidgetTester tester, {int? change}) async {
-    writeClipboard = (text) async =>
-        clipboard = Pasted(text: text, change: change);
+  Future<void> copyMention(WidgetTester tester) async {
     await kit.show(tester, const [TextPart('A Due '), TextPart('Qz')]);
     await place(tester, 0, (para: 0, offset: 6));
     await typeIn(tester, '@2027-01-01');
@@ -429,7 +430,7 @@ void main() {
   testWidgets('a part with a mention pastes inline and undoes as one', (
     tester,
   ) async {
-    await copyMention(tester, change: 1);
+    await copyMention(tester);
     await paste(tester, 1, 1);
     expect(kit.core.textsOf(kit.page).last, 'QDue \uFFFCz');
     expect(
@@ -487,7 +488,6 @@ void main() {
   testWidgets('Blocks copied after a part of a line paste as themselves', (
     tester,
   ) async {
-    writeClipboard = (text) async => clipboard = Pasted(text: text);
     await kit.show(tester, const [
       TextPart('alpha beta'),
       TextPart('second'),
@@ -511,7 +511,6 @@ void main() {
 
   testWidgets('one Undo takes back a whole paste, and spaces of two formats '
       'can be cut', (tester) async {
-    writeClipboard = (text) async => clipboard = Pasted(text: text);
     final words = 'word ' * 24;
     await kit.show(tester, [
       TextPart('${words}bold tail'),

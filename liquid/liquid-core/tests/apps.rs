@@ -711,6 +711,31 @@ fn a_draft_leaves_the_agent_field_of_an_assigning_automation() {
 }
 
 #[test]
+fn a_draft_removing_a_trigger_field_marks_the_rule_for_repair() {
+    let (mut w, _, page) = app_workspace();
+    let (app, _) = create_app(&mut w, &page, HABITS);
+    let table = table_id(&mut w, "Habits");
+    let fields = w.database(&table).unwrap().unwrap().fields;
+    let done = fields.iter().find(|f| f.name == "done").unwrap();
+    let trigger = Trigger::FieldChanged(table.clone(), done.id.clone());
+    automate(&mut w, rule("Finish", trigger, vec![notify("Done")]));
+    assert!(w.automations().unwrap()[0].on);
+    draft_file(&mut w, &page, &app, "app.ts", NAMES_ONLY);
+    apply_draft(&mut w, &page, &app, 2, "Names only", false).unwrap();
+    let mut w = Workspace::open(w.into_store()).unwrap();
+    assert!(
+        w.database(&table)
+            .unwrap()
+            .unwrap()
+            .fields
+            .iter()
+            .all(|f| f.id != done.id)
+    );
+    let rule = w.automations().unwrap().remove(0);
+    assert!(!rule.on && rule.attention.is_some());
+}
+
+#[test]
 fn a_draft_leaves_every_column_a_person_added_whatever_its_kind() {
     let (mut w, _, page) = app_workspace();
     let (app, _) = create_app(&mut w, &page, HABITS);
@@ -1051,6 +1076,33 @@ export default app({tables:{buyers,orders},
     db.table(orders).update(args.id,{status:args.status});
     return true;
  })}});"#;
+
+#[test]
+fn an_unchanged_status_in_an_app_does_not_trigger_a_rule() {
+    for source in [
+        ORDERS.to_owned(),
+        ORDERS.replace("qty:4", "qty:4,status:'Sent'"),
+    ] {
+        let (mut w, _, page) = app_workspace();
+        let (app, _) = create_app(&mut w, &page, &source);
+        let id = w
+            .run_action(&page, &app, &owner_call(), "place", json!({}))
+            .unwrap()
+            .value;
+        let table = table_id(&mut w, "Orders");
+        let fields = w.database(&table).unwrap().unwrap().fields;
+        let status = fields.into_iter().find(|f| f.name == "status").unwrap();
+        let trigger = Trigger::FieldChanged(table, status.id);
+        automate(&mut w, rule("Dispatch", trigger, vec![notify("Shipped")]));
+        for (status, runs) in [("New", 0), ("Sent", 1)] {
+            let args = json!({"id": id, "status": status});
+            let run = w
+                .run_action(&page, &app, &owner_call(), "ship", args)
+                .unwrap();
+            assert_eq!(run.applied.unwrap().ran.len(), runs);
+        }
+    }
+}
 
 #[test]
 fn copies_have_independent_rows_and_failed_updates_roll_back_the_whole_action() {
@@ -2343,4 +2395,62 @@ fn deleting_a_table_after_warning_about_an_unreadable_view() {
     let (mut w, _) = unread_document(w, &Document::Page(home));
     w.deletion(&table_deletion(&t)).unwrap();
     delete_table(&mut w, &t);
+}
+
+#[test]
+fn one_app_action_triggers_each_rule_once_on_the_final_value() {
+    let (mut w, _, page) = app_workspace();
+    let source = LIST.replace(
+        "db.table(items).insert({ name: args.name }); return",
+        "const id = db.table(items).insert({ name: 'Pending' }); db.table(items).update(id, {name: args.name}); return",
+    );
+    let (app, _) = create_app(&mut w, &page, &source);
+    let table = table_id(&mut w, "Items");
+    let field = first_field(&mut w, &table);
+    let added = Trigger::RowAdded(table.clone());
+    automate(&mut w, rule("Added", added, vec![notify("New")]));
+    let trigger = Trigger::FieldChanged(table, field.clone());
+    let mut setup = rule("Order", trigger, vec![notify("Cup")]);
+    setup.conditions.push(filter(
+        &field,
+        liquid_core::Match::Is(Cell::Text("Cup".into())),
+    ));
+    automate(&mut w, setup);
+    for (name, runs) in [("Cup", 2), ("Mug", 1)] {
+        let run = w
+            .run_action(&page, &app, &owner_call(), "add", json!({"name":name}))
+            .unwrap();
+        assert_eq!(run.applied.unwrap().ran.len(), runs);
+    }
+}
+
+#[cfg(feature = "test-clock")]
+#[test]
+fn only_a_persons_press_in_an_app_schedules_a_date() {
+    let (mut w, _, page) = app_workspace();
+    let later = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(48);
+    let date = jiff::tz::TimeZone::UTC.to_datetime(later).date();
+    let source = LABELLED.replace("name:\"x\"", &format!("name:\"x\",due:\"{date}\""));
+    let (app, _) = create_app(&mut w, &page, &source);
+    let table = table_id(&mut w, "Tickets");
+    let fields = w.database(&table).unwrap().unwrap().fields;
+    let due = fields.into_iter().find(|f| f.name == "due").unwrap().id;
+    let trigger = Trigger::DateComes(table.clone(), due, 540);
+    let id = automate(&mut w, rule("Remind", trigger, vec![notify("Due")]));
+    apply(&mut w, switch_on(&id)).unwrap();
+    let args = json!({"labels":[]});
+    let mut lease = w
+        .lease_action(&page, &app, &owner_call(), "add", args.clone(), None)
+        .unwrap();
+    let worker = lease.prepare().unwrap();
+    let insert = json!({"op":"insert","table":"Tickets","values":{"due":date.to_string()}});
+    let result = w.answer_app(&mut lease, &insert);
+    w.finish_action(lease, Some(worker), result, false).unwrap();
+    let agent = agent_call(&mut w, Vec::new(), &app);
+    for call in [agent, owner_call()] {
+        w.run_action(&page, &app, &call, "add", args.clone())
+            .unwrap();
+    }
+    assert_eq!(w.rows(&table, &all()).unwrap().count, 3);
+    assert_eq!(w.due_after(4 * 24 * 60).unwrap().len(), 1);
 }

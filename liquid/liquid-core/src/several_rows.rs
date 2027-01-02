@@ -69,10 +69,10 @@ fn worker_on(row: &Row) -> Option<(RowId, Worker)> {
     })
 }
 
-fn left_behind(now: &Cell, onto: &Cell, from: &Cell) -> Cell {
+fn left_behind(now: &Cell, from: &Cell) -> Cell {
     let held = ids(now);
     let leaves = ids(from).iter().any(|id| held.contains(id));
-    match !leaves && held.len() == 1 && *onto != Cell::Empty {
+    match !leaves && held.len() == 1 {
         true => now.clone(),
         false => from.clone(),
     }
@@ -172,8 +172,8 @@ impl<S: Store> Workspace<S> {
             },
             prelude: Written::default(),
         };
-        self.commit_with(turn, None, |w, mutation| {
-            let written = w.write_rows(edit, unit)?;
+        self.commit_with(turn, None, |w, mutation, events| {
+            let written = w.write_rows(edit, unit, events)?;
             if written.is_empty() && !places {
                 return Err(Error::NoChange);
             }
@@ -188,6 +188,7 @@ impl<S: Store> Workspace<S> {
         &mut self,
         edit: &RowsEdit,
         unit: crate::GroupUnit,
+        events: &mut crate::workspace_commit::Events,
     ) -> Result<Vec<(Vec<RowId>, Cells)>, Error> {
         let table = &edit.table;
         let carried = edit.carried.then(|| self.stride(unit));
@@ -196,6 +197,7 @@ impl<S: Store> Workspace<S> {
             for row in rows {
                 let mut fields = Vec::new();
                 for change in changes {
+                    events.watch(self, table, row, &change.field)?;
                     if self.write_one_of_many(table, row, change, carried)? {
                         fields.push(&change.field);
                     }
@@ -247,7 +249,7 @@ impl<S: Store> Workspace<S> {
             None => drop(self.write_set_cell(table, row, field, value, true)?),
             Some(from) if carried.is_some() => {
                 self.drop_gone_links(table, field, &mut now, &Cell::Empty)?;
-                let left = left_behind(&now, value, from);
+                let left = left_behind(&now, from);
                 self.write_drag(table, row, field, Some(&left), (value, true))?;
             }
             Some(from) => {

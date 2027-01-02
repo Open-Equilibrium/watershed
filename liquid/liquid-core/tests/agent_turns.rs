@@ -110,6 +110,9 @@ fn turns_of_one_thread_stay_apart_and_a_change_without_one_stands_alone() {
     desk.act(desk.set(0, &name, text("after a restart")));
     let joined = lines(&mut desk, None).remove(0);
     assert_eq!(joined.len(), 3);
+    begin(&mut desk, "run-1");
+    desk.act(desk.set(1, &name, text("resumed")));
+    assert_eq!(lines(&mut desk, None)[0].len(), 3);
 }
 
 #[test]
@@ -479,4 +482,79 @@ fn a_purged_change_does_not_mask_a_conflict_on_the_rest_of_a_turn() {
         Err(Error::Conflict)
     );
     assert_eq!(desk.w.rows(&table, &all()).unwrap().count, 1);
+}
+
+#[test]
+fn a_late_approval_does_not_split_the_current_turn_after_reopening() {
+    let mut desk = Desk::new();
+    let name = desk.name.clone();
+    begin(&mut desk, "old");
+    desk.act(row_removal(&desk.table, &desk.rows[2]));
+    begin(&mut desk, "current");
+    desk.act(desk.set(0, &name, text("One")));
+    desk.w.in_turn(None);
+    let waiting = desk.w.proposals().unwrap().remove(0);
+    desk.w
+        .approve(&owner(), &liquid_core::Permission::Owner, &waiting.id)
+        .unwrap();
+    desk.w = liquid_core::Workspace::open(desk.w.into_store()).unwrap();
+    begin(&mut desk, "current");
+    desk.act(desk.set(1, &name, text("Two")));
+    let turn = ids(&lines(&mut desk, None)[0]);
+    desk.w.in_turn(None);
+    desk.w.revert(&owner(), &turn).unwrap();
+    assert_eq!(desk.cells(&name), ["Press kit", "Pricing"].map(text));
+}
+
+#[test]
+fn a_live_run_stays_together_after_many_other_actions() {
+    let mut desk = Desk::new();
+    let name = desk.name.clone();
+    for i in 0..1_999 {
+        begin(&mut desk, &i.to_string());
+        desk.act(desk.set(2, &name, text(&i.to_string())));
+    }
+    begin(&mut desk, "current");
+    let first = desk.act(desk.set(0, &name, text("One"))).0;
+    for i in 0..1_000 {
+        desk.person(desk.set(2, &name, text(&i.to_string())));
+    }
+    desk.act(desk.set(1, &name, text("Two")));
+    assert!(ids(&lines(&mut desk, None)[0]).contains(&first));
+}
+
+#[test]
+fn a_late_approval_recovers_a_run_older_than_recent_history() {
+    let mut desk = Desk::new();
+    let name = desk.name.clone();
+    begin(&mut desk, "old");
+    desk.act(desk.set(0, &name, text("One")));
+    desk.act(row_removal(&desk.table, &desk.rows[2]));
+    desk.w.in_turn(None);
+    let note = field(
+        &mut desk.w,
+        &desk.table,
+        "Note",
+        liquid_core::FieldKind::Text,
+    );
+    for i in 0..1_000 {
+        desk.person(desk.set(0, &note, text(&i.to_string())));
+    }
+    desk.w = liquid_core::Workspace::open(desk.w.into_store()).unwrap();
+    begin(&mut desk, "new");
+    desk.act(desk.set(0, &note, text("New")));
+    desk.w.in_turn(None);
+    let waiting = desk.w.proposals().unwrap().remove(0);
+    desk.w
+        .approve(&owner(), &liquid_core::Permission::Owner, &waiting.id)
+        .unwrap();
+    begin(&mut desk, "old");
+    desk.act(desk.set(1, &name, text("Two")));
+    let turn = ids(&lines(&mut desk, None)[0]);
+    desk.w.in_turn(None);
+    desk.w.revert(&owner(), &turn).unwrap();
+    assert_eq!(
+        desk.cells(&name),
+        ["Press kit", "Pricing", "Beta"].map(text)
+    );
 }
